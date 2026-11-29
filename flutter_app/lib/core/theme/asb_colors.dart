@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 
-/// Exact color tokens mirrored from css/src/01-tokens.css and 16-reader-core.css.
+/// Exact color tokens mirrored from css/src/01-tokens.css, 16-reader-core.css,
+/// and verified against the mobile render of https://www.asbpub.ir.
 class AsbColors {
   AsbColors._();
 
   // Brand & Accents
   static const Color accentOchre = Color(0xFFD49A00);
   static const Color accentOchreHover = Color(0xFFB8860B);
+  static const Color accentGoldGlow = Color(0xFFF4CC5C);
   static const Color foldLight = Color(0xFF8A6400);
   static const Color foldDark = Color(0xFFF0C24A);
 
@@ -18,7 +20,7 @@ class AsbColors {
   static const Color mountainRed = Color(0xFFD94848);
   static const Color brandPink = Color(0xFFE83E8C);
 
-  // Light Mode Palette
+  // Light Mode Palette (exact mobile paper tones)
   static const Color lightBgBody = Color(0xFFF3EFE3);
   static const Color lightBgSurface = Color(0xFFFBF8F0);
   static const Color lightBgSurfaceHover = Color(0xFFEDE6D3);
@@ -26,11 +28,13 @@ class AsbColors {
   static const Color lightTextPrimary = Color(0xFF1A1A1A);
   static const Color lightTextSecondary = Color(0xFF555555);
   static const Color lightBadgeFreeText = Color(0xFF2E7D32);
-  static const Color lightBadgeFreeBg = Color(0xFFE8F5E9);
+  static const Color lightBadgeFreeBg = Color(0xFFE1EBDC);
+  static const Color lightBadgeFreeBorder = Color(0x522E7D32);
   static const Color lightBadgeLoginText = Color(0xFF0277BD);
   static const Color lightBadgeLoginBg = Color(0xFFE1F5FE);
-  static const Color lightBadgePaidText = Color(0xFFD49A00);
-  static const Color lightBadgePaidBg = Color(0xFFFFF8E1);
+  static const Color lightBadgePaidText = Color(0xFF9C7200);
+  static const Color lightBadgePaidBg = Color(0xFFF3E7C3);
+  static const Color lightBadgePaidBorder = Color(0x66D49A00);
 
   // Dark Mode Palette
   static const Color darkBgBody = Color(0xFF121212);
@@ -40,11 +44,13 @@ class AsbColors {
   static const Color darkTextPrimary = Color(0xFFEAEAEA);
   static const Color darkTextSecondary = Color(0xFFA0A0A0);
   static const Color darkBadgeFreeText = Color(0xFF81C784);
-  static const Color darkBadgeFreeBg = Color(0x332E7D32);
+  static const Color darkBadgeFreeBg = Color(0x2E2E7D32);
+  static const Color darkBadgeFreeBorder = Color(0x5581C784);
   static const Color darkBadgeLoginText = Color(0xFF4FC3F7);
   static const Color darkBadgeLoginBg = Color(0x330277BD);
   static const Color darkBadgePaidText = Color(0xFFFFD54F);
-  static const Color darkBadgePaidBg = Color(0x33D49A00);
+  static const Color darkBadgePaidBg = Color(0x2ED49A00);
+  static const Color darkBadgePaidBorder = Color(0x66D49A00);
 
   // Hero & Dark Showcase Text
   static const Color heroCream = Color(0xFFEFE8D8);
@@ -70,8 +76,10 @@ class AsbPalette extends ThemeExtension<AsbPalette> {
     required this.foldAccent,
     required this.badgeFreeText,
     required this.badgeFreeBg,
+    required this.badgeFreeBorder,
     required this.badgePaidText,
     required this.badgePaidBg,
+    required this.badgePaidBorder,
     required this.headerBg,
     required this.headerBorder,
   });
@@ -85,8 +93,10 @@ class AsbPalette extends ThemeExtension<AsbPalette> {
   final Color foldAccent;
   final Color badgeFreeText;
   final Color badgeFreeBg;
+  final Color badgeFreeBorder;
   final Color badgePaidText;
   final Color badgePaidBg;
+  final Color badgePaidBorder;
   final Color headerBg;
   final Color headerBorder;
 
@@ -100,8 +110,10 @@ class AsbPalette extends ThemeExtension<AsbPalette> {
     foldAccent: AsbColors.foldLight,
     badgeFreeText: AsbColors.lightBadgeFreeText,
     badgeFreeBg: AsbColors.lightBadgeFreeBg,
+    badgeFreeBorder: AsbColors.lightBadgeFreeBorder,
     badgePaidText: AsbColors.lightBadgePaidText,
     badgePaidBg: AsbColors.lightBadgePaidBg,
+    badgePaidBorder: AsbColors.lightBadgePaidBorder,
     headerBg: AsbColors.lightBgSurface,
     headerBorder: AsbColors.lightBorder,
   );
@@ -116,8 +128,10 @@ class AsbPalette extends ThemeExtension<AsbPalette> {
     foldAccent: AsbColors.foldDark,
     badgeFreeText: AsbColors.darkBadgeFreeText,
     badgeFreeBg: AsbColors.darkBadgeFreeBg,
+    badgeFreeBorder: AsbColors.darkBadgeFreeBorder,
     badgePaidText: AsbColors.darkBadgePaidText,
     badgePaidBg: AsbColors.darkBadgePaidBg,
+    badgePaidBorder: AsbColors.darkBadgePaidBorder,
     headerBg: AsbColors.charcoalMain,
     headerBorder: AsbColors.darkBorder,
   );
@@ -133,8 +147,10 @@ class AsbPalette extends ThemeExtension<AsbPalette> {
     Color? foldAccent,
     Color? badgeFreeText,
     Color? badgeFreeBg,
+    Color? badgeFreeBorder,
     Color? badgePaidText,
     Color? badgePaidBg,
+    Color? badgePaidBorder,
     Color? headerBg,
     Color? headerBorder,
   }) {
@@ -148,8 +164,10 @@ class AsbPalette extends ThemeExtension<AsbPalette> {
       foldAccent: foldAccent ?? this.foldAccent,
       badgeFreeText: badgeFreeText ?? this.badgeFreeText,
       badgeFreeBg: badgeFreeBg ?? this.badgeFreeBg,
+      badgeFreeBorder: badgeFreeBorder ?? this.badgeFreeBorder,
       badgePaidText: badgePaidText ?? this.badgePaidText,
       badgePaidBg: badgePaidBg ?? this.badgePaidBg,
+      badgePaidBorder: badgePaidBorder ?? this.badgePaidBorder,
       headerBg: headerBg ?? this.headerBg,
       headerBorder: headerBorder ?? this.headerBorder,
     );
@@ -171,9 +189,15 @@ class AsbPalette extends ThemeExtension<AsbPalette> {
       badgeFreeText:
           Color.lerp(badgeFreeText, other.badgeFreeText, t) ?? badgeFreeText,
       badgeFreeBg: Color.lerp(badgeFreeBg, other.badgeFreeBg, t) ?? badgeFreeBg,
+      badgeFreeBorder:
+          Color.lerp(badgeFreeBorder, other.badgeFreeBorder, t) ??
+              badgeFreeBorder,
       badgePaidText:
           Color.lerp(badgePaidText, other.badgePaidText, t) ?? badgePaidText,
       badgePaidBg: Color.lerp(badgePaidBg, other.badgePaidBg, t) ?? badgePaidBg,
+      badgePaidBorder:
+          Color.lerp(badgePaidBorder, other.badgePaidBorder, t) ??
+              badgePaidBorder,
       headerBg: Color.lerp(headerBg, other.headerBg, t) ?? headerBg,
       headerBorder:
           Color.lerp(headerBorder, other.headerBorder, t) ?? headerBorder,

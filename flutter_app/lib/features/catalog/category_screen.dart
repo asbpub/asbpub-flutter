@@ -10,7 +10,7 @@ import '../../shared/widgets/asb_widgets.dart';
 import '../work/work_detail_screen.dart';
 
 /// Archive screen for categories, latest works, or topic tags, with access filters
-/// and sort controls mirroring js/src/24-archive-sort-controls.js.
+/// and sort controls mirroring the mobile website.
 class CategoryScreen extends StatefulWidget {
   const CategoryScreen({
     super.key,
@@ -49,52 +49,39 @@ class _CategoryScreenState extends State<CategoryScreen> {
     );
 
     return Scaffold(
+      backgroundColor: p.bgBody,
       appBar: AppBar(
-        title: Text(
-          widget.title,
-          style: TextStyle(
-            fontFamily: AsbTheme.fontUi,
-            fontSize: 17,
-            fontWeight: FontWeight.w600,
-            color: p.textPrimary,
-          ),
-        ),
+        title: AsbWordmark(width: 72, height: 20, color: p.textPrimary),
       ),
       body: CustomScrollView(
         slivers: [
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+              padding: const EdgeInsets.fromLTRB(16, 22, 16, 10),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       if (widget.categoryId != null &&
                           widget.categoryId != 'latest') ...[
-                        Icon(
-                          asbCategoryIcon(widget.categoryId!),
+                        AsbSvgIcon(
+                          AsbSvgIcons.forCategory(widget.categoryId!),
                           color: AsbColors.accentOchre,
-                          size: 22,
+                          size: 23,
                         ),
                         const SizedBox(width: 8),
                       ],
-                      Expanded(
+                      Flexible(
                         child: Text(
                           widget.title,
+                          textAlign: TextAlign.center,
                           style: TextStyle(
-                            fontFamily: AsbTheme.fontDisplay,
-                            fontSize: 22,
+                            fontFamily: AsbTheme.fontBody,
+                            fontSize: 23,
+                            fontWeight: FontWeight.w700,
                             color: p.textPrimary,
                           ),
-                        ),
-                      ),
-                      Text(
-                        '${PersianUtils.toPersianDigits(works.length)} اثر',
-                        style: TextStyle(
-                          fontFamily: AsbTheme.fontBody,
-                          fontSize: 12.5,
-                          color: p.textSecondary,
                         ),
                       ),
                     ],
@@ -104,6 +91,7 @@ class _CategoryScreenState extends State<CategoryScreen> {
                     const SizedBox(height: 6),
                     Text(
                       widget.subtitle!,
+                      textAlign: TextAlign.center,
                       style: TextStyle(
                         fontFamily: AsbTheme.fontBody,
                         fontSize: 13.5,
@@ -111,10 +99,19 @@ class _CategoryScreenState extends State<CategoryScreen> {
                       ),
                     ),
                   ],
-                  const SizedBox(height: 14),
-                  const AsbOrnamentRule(),
-                  const SizedBox(height: 14),
-                  // Access Filter & Sort Controls
+                  const SizedBox(height: 6),
+                  Text(
+                    '${PersianUtils.toPersianDigits(works.length)} اثر',
+                    style: TextStyle(
+                      fontFamily: AsbTheme.fontBody,
+                      fontSize: 12.5,
+                      color: p.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const AsbOrnamentRule(maxWidth: 220),
+                  const SizedBox(height: 18),
+                  // Access Filter & Sort Controls (capsule pills)
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(
@@ -142,9 +139,9 @@ class _CategoryScreenState extends State<CategoryScreen> {
                             () => _accessFilter = WorkAccessFilter.paid,
                           ),
                         ),
-                        const SizedBox(width: 14),
+                        const SizedBox(width: 12),
                         Container(width: 1, height: 22, color: p.border),
-                        const SizedBox(width: 14),
+                        const SizedBox(width: 12),
                         _FilterChipButton(
                           label: 'تازه‌ترین',
                           active: _sortOrder == WorkSortOrder.newest,
@@ -162,6 +159,8 @@ class _CategoryScreenState extends State<CategoryScreen> {
                       ],
                     ),
                   ),
+                  const SizedBox(height: 10),
+                  Divider(height: 1, thickness: 1, color: p.border),
                 ],
               ),
             ),
@@ -195,23 +194,21 @@ class _CategoryScreenState extends State<CategoryScreen> {
             )
           else
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 36),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 40),
               sliver: SliverList(
                 delegate: SliverChildBuilderDelegate(
                   (context, index) {
                     final work = works[index];
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: AsbStoryRowCard(
-                        work: work,
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => WorkDetailScreen(work: work),
-                            ),
-                          );
-                        },
-                      ),
+                    return AsbStoryRowCard(
+                      work: work,
+                      showDivider: index < works.length - 1,
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => WorkDetailScreen(work: work),
+                          ),
+                        );
+                      },
                     );
                   },
                   childCount: works.length,
@@ -239,26 +236,27 @@ class _FilterChipButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.asb;
     return Material(
-      color: active ? AsbColors.accentOchre : p.bgSurface,
-      borderRadius: BorderRadius.circular(8),
+      color: active ? AsbColors.accentOchre.withAlpha(36) : p.bgSurface,
+      borderRadius: BorderRadius.circular(999),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(999),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(999),
             border: Border.all(
               color: active ? AsbColors.accentOchre : p.border,
+              width: active ? 1.2 : 1,
             ),
           ),
           child: Text(
             label,
             style: TextStyle(
-              fontFamily: AsbTheme.fontUi,
+              fontFamily: AsbTheme.fontBody,
               fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: active ? Colors.white : p.textPrimary,
+              fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+              color: active ? AsbColors.accentOchre : p.textSecondary,
             ),
           ),
         ),

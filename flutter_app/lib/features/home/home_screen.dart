@@ -1,8 +1,8 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -17,35 +17,55 @@ import '../catalog/category_screen.dart';
 import '../creators/creators_screen.dart';
 import '../work/work_detail_screen.dart';
 
-/// Faithful Flutter home screen mirroring templates/home_template.html & _footer.html.
+/// Home screen pixel-for-pixel faithful to the mobile web render of https://www.asbpub.ir:
+/// 1. Stacked Centered Hero Carousel on #151515 (cover -> category -> title -> byline -> faded summary -> مطالعه -> glowing dashes)
+/// 2. «تازه‌های نشر اسب» (ochre vertical bar, 3 items: 1st .is-newest ochre-bordered, 2nd & 3rd frameless with hairline divider)
+/// 3. «پُربازدیدها / محبوب‌ها» (pill toggles outside card, 5 ranked items inside bgSurface card) + «موضوع‌ها» single-row swipeable pills
+/// 4. «مجله‌ی اسب» (light header + 3-dot rule -> rounded-16 #1A1A1A dark card with clean 4:3 image + 3 hairline rows -> ochre link)
+/// 5. Category Shelves (frameless 3:4 covers directly on #F3EFE3, ~2.4 cards visible)
+/// 6. «پدیدآورندگان» centered spotlight carousel (active creator 1.0x with ochre ring, flanking 0.78x faded)
+/// 7. Manifesto Quote + 4 Big Ochre Stats
+/// 8. Horizon Support Bar + Full Dark Footer (2-col links, 3 circular social SVGs, BitPay badge, joined newsletter box)
+/// 9. Floating ochre Back-to-Top button
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({
+    super.key,
+    required this.onOpenSearch,
+    required this.onOpenCategories,
+  });
+
+  final VoidCallback onOpenSearch;
+  final VoidCallback onOpenCategories;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  final ScrollController _scrollController = ScrollController();
   final PageController _heroController = PageController();
   final TextEditingController _newsletterController = TextEditingController();
 
+  int _heroPage = 0;
   Timer? _heroTimer;
-  int _heroIndex = 0;
-  int _rankTabIndex = 0; // 0: پُربازدیدها, 1: محبوب‌ها
+  bool _showBackToTop = false;
+
+  int _rankedTab = 0; // 0 = پُربازدیدها, 1 = محبوب‌ها
   int _activeMagIndex = 0;
 
   bool _submittingNewsletter = false;
-  String? _newsletterMsg;
+  String? _newsletterFeedback;
   bool _newsletterOk = false;
 
   @override
   void initState() {
     super.initState();
-    _heroTimer = Timer.periodic(const Duration(seconds: 6), (_) {
+    _scrollController.addListener(_handleScroll);
+    _heroTimer = Timer.periodic(const Duration(seconds: 7), (_) {
       if (!mounted || !_heroController.hasClients) return;
-      final count = context.read<CatalogProvider>().heroWorks.length;
-      if (count <= 1) return;
-      final next = (_heroIndex + 1) % count;
+      final heroCount = context.read<CatalogProvider>().heroWorks.length;
+      if (heroCount <= 1) return;
+      final next = (_heroPage + 1) % heroCount;
       _heroController.animateToPage(
         next,
         duration: const Duration(milliseconds: 520),
@@ -54,8 +74,27 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  void _handleScroll() {
+    if (!_scrollController.hasClients) return;
+    final shouldShow = _scrollController.offset > 320;
+    if (shouldShow != _showBackToTop) {
+      setState(() => _showBackToTop = shouldShow);
+    }
+  }
+
+  void _scrollToTop() {
+    if (!_scrollController.hasClients) return;
+    _scrollController.animateTo(
+      0,
+      duration: const Duration(milliseconds: 450),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
   @override
   void dispose() {
+    _scrollController.removeListener(_handleScroll);
+    _scrollController.dispose();
     _heroTimer?.cancel();
     _heroController.dispose();
     _newsletterController.dispose();
@@ -64,9 +103,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _openWork(WorkItem work) {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => WorkDetailScreen(work: work),
-      ),
+      MaterialPageRoute<void>(builder: (_) => WorkDetailScreen(work: work)),
     );
   }
 
@@ -85,12 +122,21 @@ class _HomeScreenState extends State<HomeScreen> {
   void _openTag(String tag) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => CategoryScreen(title: tag, tagFilter: tag),
+        builder: (_) => CategoryScreen(
+          title: tag,
+          tagFilter: tag,
+        ),
       ),
     );
   }
 
-  Future<void> _openExternal(String url) async {
+  void _openCreators() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const CreatorsScreen()),
+    );
+  }
+
+  Future<void> _launchExternal(String url) async {
     final uri = Uri.tryParse(url);
     if (uri != null) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -101,20 +147,16 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_submittingNewsletter) return;
     setState(() {
       _submittingNewsletter = true;
-      _newsletterMsg = null;
+      _newsletterFeedback = null;
     });
-
-    final result = await context
-        .read<CatalogProvider>()
-        .api
-        .subscribeNewsletter(_newsletterController.text);
-
+    final api = context.read<CatalogProvider>().api;
+    final res = await api.subscribeNewsletter(_newsletterController.text);
     if (!mounted) return;
     setState(() {
       _submittingNewsletter = false;
-      _newsletterMsg = result.message;
-      _newsletterOk = result.success;
-      if (result.success) {
+      _newsletterOk = res.success;
+      _newsletterFeedback = res.message;
+      if (res.success) {
         _newsletterController.clear();
       }
     });
@@ -122,12 +164,35 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.asb;
     final catalog = context.watch<CatalogProvider>();
+    final p = context.asb;
 
     if (catalog.isLoading && catalog.allWorks.isEmpty) {
-      return const Center(
-        child: CircularProgressIndicator(color: AsbColors.accentOchre),
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const AsbLogoMark(size: 46, color: AsbColors.accentOchre),
+            const SizedBox(height: 16),
+            const SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.2,
+                color: AsbColors.accentOchre,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'در حال بارگذاری آثار نشر اسب…',
+              style: TextStyle(
+                fontFamily: AsbTheme.fontBody,
+                fontSize: 13.5,
+                color: p.textSecondary,
+              ),
+            ),
+          ],
+        ),
       );
     }
 
@@ -138,14 +203,15 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const AsbLogoMark(size: 46, color: AsbColors.accentOchre),
+              AsbLogoMark(size: 46, color: p.textSecondary),
               const SizedBox(height: 14),
               Text(
                 catalog.errorMessage!,
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontFamily: AsbTheme.fontBody,
-                  color: p.textSecondary,
+                  fontSize: 14,
+                  color: p.textPrimary,
                 ),
               ),
               const SizedBox(height: 16),
@@ -160,895 +226,998 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     final heroWorks = catalog.heroWorks;
-    final latestWorks = catalog.homeLatestWorks;
+    // Exact mobile website limit: 3 stories shown in «تازه‌های نشر اسب»
+    final latestWorks = catalog.homeLatestWorks.take(3).toList(growable: false);
     final magazineWorks = catalog.magazineWorks.take(3).toList(growable: false);
     final shelves = catalog.homeShelves;
-    final topTags = catalog.topTags;
-    final creators = catalog.creators.take(14).toList(growable: false);
+    final tags = catalog.topTags;
+    final creators = catalog.creators;
     final stats = catalog.siteStats;
 
-    return RefreshIndicator(
-      color: AsbColors.accentOchre,
-      onRefresh: catalog.refresh,
-      child: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          // 1. Hero Carousel
-          if (heroWorks.isNotEmpty) _buildHeroCarousel(heroWorks),
-
-          // 2. Latest Works (تازه‌های نشر اسب)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 26, 16, 8),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'تازه‌های نشر اسب',
-                  style: TextStyle(
-                    fontFamily: AsbTheme.fontDisplay,
-                    fontSize: 21,
-                    color: p.textPrimary,
-                  ),
+    return Stack(
+      children: [
+        RefreshIndicator(
+          color: AsbColors.accentOchre,
+          backgroundColor: p.bgSurface,
+          onRefresh: catalog.refresh,
+          child: CustomScrollView(
+            controller: _scrollController,
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              // 1. Stacked Centered Hero Carousel (#151515)
+              if (heroWorks.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: _buildHeroCarousel(heroWorks),
                 ),
-                TextButton(
-                  onPressed: () =>
-                      _openCategory('latest', 'تازه‌های نشر اسب'),
-                  child: const Text(
-                    'مشاهده‌ی همه',
-                    style: TextStyle(
-                      fontFamily: AsbTheme.fontUi,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AsbColors.accentOchre,
+
+              // 2. «تازه‌های نشر اسب» (3 items: 1st framed ochre, 2nd & 3rd frameless)
+              if (latestWorks.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: _buildLatestSection(latestWorks),
+                ),
+
+              // 3. «پُربازدیدها / محبوب‌ها» & «موضوع‌ها»
+              SliverToBoxAdapter(
+                child: _buildRankedAndTopicsSection(catalog, tags),
+              ),
+
+              // 4. «مجله‌ی اسب» (Light Header -> Dark Rounded Card -> Ochre Link)
+              if (magazineWorks.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: _buildMagazineSection(magazineWorks),
+                ),
+
+              // 5. Category Shelves (Frameless 3:4 covers on #F3EFE3)
+              for (final shelf in shelves)
+                SliverToBoxAdapter(
+                  child: _buildCategoryShelf(shelf),
+                ),
+
+              // 6. «پدیدآورندگان» Centered Spotlight Carousel
+              if (creators.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: _buildCreatorsSpotlightSection(creators),
+                ),
+
+              // 7. Editorial Manifesto + 4 Big Ochre Stats
+              SliverToBoxAdapter(
+                child: _buildStatsManifestoSection(stats),
+              ),
+
+              // 8. Horizon Support Bar + Full Dark Footer
+              SliverToBoxAdapter(
+                child: _buildHorizonAndFooter(),
+              ),
+            ],
+          ),
+        ),
+
+        // 9. Floating Ochre Back-to-Top Button (matches mobile-mid1.png & mobile-footer.png)
+        Positioned(
+          right: 16,
+          bottom: 18,
+          child: IgnorePointer(
+            ignoring: !_showBackToTop,
+            child: AnimatedOpacity(
+              duration: const Duration(milliseconds: 220),
+              opacity: _showBackToTop ? 1.0 : 0.0,
+              child: AnimatedScale(
+                duration: const Duration(milliseconds: 220),
+                scale: _showBackToTop ? 1.0 : 0.85,
+                child: Material(
+                  color: AsbColors.accentOchre,
+                  shape: const CircleBorder(),
+                  elevation: 4,
+                  shadowColor: Colors.black.withAlpha(70),
+                  child: InkWell(
+                    onTap: _scrollToTop,
+                    customBorder: const CircleBorder(),
+                    child: const SizedBox(
+                      width: 38,
+                      height: 38,
+                      child: Icon(
+                        Icons.keyboard_arrow_up_rounded,
+                        color: Colors.white,
+                        size: 22,
+                      ),
                     ),
                   ),
                 ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(
-              children: [
-                for (var i = 0; i < latestWorks.length; i++) ...[
-                  AsbStoryRowCard(
-                    work: latestWorks[i],
-                    highlightNewest: i == 0,
-                    onTap: () => _openWork(latestWorks[i]),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-              ],
-            ),
-          ),
-
-          // 3. Ranked Switcher (پُربازدیدها / محبوب‌ها)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            child: _buildRankedSection(catalog),
-          ),
-
-          // 4. Topics (موضوع‌ها)
-          if (topTags.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'موضوع‌ها',
-                    style: TextStyle(
-                      fontFamily: AsbTheme.fontDisplay,
-                      fontSize: 19,
-                      color: p.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: topTags.map((tag) {
-                      return Material(
-                        color: p.bgSurface,
-                        borderRadius: BorderRadius.circular(8),
-                        child: InkWell(
-                          onTap: () => _openTag(tag),
-                          borderRadius: BorderRadius.circular(8),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 7,
-                            ),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: p.border),
-                            ),
-                            child: Text(
-                              tag,
-                              style: TextStyle(
-                                fontFamily: AsbTheme.fontBody,
-                                fontSize: 12.5,
-                                color: p.textPrimary,
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                ],
               ),
             ),
-
-          // 5. Magazine Showcase (مجله‌ی اسب)
-          if (magazineWorks.isNotEmpty) ...[
-            const SizedBox(height: 30),
-            _buildMagazineSection(magazineWorks),
-          ],
-
-          // 6. Category Shelves
-          for (final shelf in shelves) ...[
-            const SizedBox(height: 30),
-            _buildCategoryShelf(shelf),
-          ],
-
-          // 7. Creators Strip (پدیدآورندگان)
-          if (creators.isNotEmpty) ...[
-            const SizedBox(height: 32),
-            _buildCreatorsSection(creators),
-          ],
-
-          // 8. Editorial Manifesto & Live Publisher Stats
-          const SizedBox(height: 34),
-          _buildPublisherStats(stats),
-
-          // 9. Support Bar & Full Footer
-          const SizedBox(height: 30),
-          _buildFooter(),
-        ],
-      ),
+          ),
+        ),
+      ],
     );
   }
 
+  // ---------------------------------------------------------------------------
+  // 1. Stacked Centered Hero Carousel (exact match to mobile-top.png)
+  // ---------------------------------------------------------------------------
   Widget _buildHeroCarousel(List<WorkItem> heroWorks) {
     return Container(
       color: AsbColors.charcoalDark,
-      padding: const EdgeInsets.fromLTRB(0, 18, 0, 18),
+      padding: const EdgeInsets.only(top: 26, bottom: 24),
       child: Column(
         children: [
           SizedBox(
-            height: 290,
+            height: 468,
             child: PageView.builder(
               controller: _heroController,
               itemCount: heroWorks.length,
-              onPageChanged: (index) => setState(() => _heroIndex = index),
+              onPageChanged: (index) => setState(() => _heroPage = index),
               itemBuilder: (context, index) {
                 final work = heroWorks[index];
                 return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 22),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              work.categoryTitle,
-                              style: const TextStyle(
-                                fontFamily: AsbTheme.fontDisplay,
-                                fontSize: 13,
-                                color: AsbColors.accentOchre,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              work.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontFamily: AsbTheme.fontDisplay,
-                                fontSize: 24,
-                                color: Colors.white,
-                                height: 1.32,
-                              ),
-                            ),
-                            if (work.byline.isNotEmpty) ...[
-                              const SizedBox(height: 8),
-                              Text(
-                                work.byline,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontFamily: AsbTheme.fontBody,
-                                  fontSize: 12.5,
-                                  color: AsbColors.heroCream,
-                                  height: 1.5,
-                                ),
-                              ),
-                            ],
-                            if (work.tags.isNotEmpty) ...[
-                              const SizedBox(height: 10),
-                              Container(
-                                padding: const EdgeInsets.only(right: 10),
-                                decoration: const BoxDecoration(
-                                  border: Border(
-                                    right: BorderSide(
-                                      color: AsbColors.accentOchre,
-                                      width: 2.5,
-                                    ),
-                                  ),
-                                ),
-                                child: Text(
-                                  work.tags.take(3).join(' · '),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontFamily: AsbTheme.fontBody,
-                                    fontSize: 12,
-                                    color: AsbColors.heroSummary,
-                                  ),
-                                ),
-                              ),
-                            ],
-                            const SizedBox(height: 16),
-                            ElevatedButton(
-                              onPressed: () => _openWork(work),
-                              style: ElevatedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 18,
-                                  vertical: 10,
-                                ),
-                              ),
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text('مشاهده و مطالعه'),
-                                  SizedBox(width: 6),
-                                  Icon(Icons.arrow_back_rounded, size: 16),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 14),
+                      // Centered 3:4 Cover on top
                       GestureDetector(
                         onTap: () => _openWork(work),
                         child: Container(
+                          width: 122,
+                          height: 162,
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(10),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0x66000000),
-                                blurRadius: 22,
-                                offset: Offset(0, 10),
-                              ),
-                            ],
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: Colors.white.withAlpha(32),
+                              width: 1,
+                            ),
                           ),
                           child: AsbBookCover(
                             coverUrl: work.coverUrl,
                             title: work.title,
-                            width: 132,
-                            height: 198,
-                            borderRadius: 10,
+                            width: 122,
+                            height: 162,
+                            borderRadius: 5.5,
                           ),
                         ),
                       ),
+                      const SizedBox(height: 16),
+                      // Ochre Category Kicker
+                      Text(
+                        work.categoryTitle,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontFamily: AsbTheme.fontDisplay,
+                          fontSize: 14,
+                          color: AsbColors.accentOchre,
+                          height: 1.4,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      // Pure White Display Title
+                      Text(
+                        work.title,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontFamily: AsbTheme.fontDisplay,
+                          fontSize: 27,
+                          color: Colors.white,
+                          height: 1.35,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      // Byline (bold white author + lighter translator)
+                      if (work.displayAuthor.isNotEmpty)
+                        RichText(
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          text: TextSpan(
+                            style: const TextStyle(
+                              fontFamily: AsbTheme.fontBody,
+                              fontSize: 14.5,
+                              color: Color(0xFFD5CFC0),
+                              height: 1.5,
+                            ),
+                            children: [
+                              TextSpan(
+                                text: work.displayAuthor,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              if (work.translator.isNotEmpty)
+                                TextSpan(
+                                  text: '، ترجمه‌ی ${work.translator}',
+                                ),
+                            ],
+                          ),
+                        ),
+                      const SizedBox(height: 14),
+                      // Real 2-line Persian summary with smooth bottom fade into #151515
+                      if (work.summary.isNotEmpty)
+                        SizedBox(
+                          height: 54,
+                          child: ShaderMask(
+                            shaderCallback: (bounds) => const LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              stops: [0.0, 0.52, 1.0],
+                              colors: [
+                                Colors.white,
+                                Color(0xCCFFFFFF),
+                                Color(0x40FFFFFF),
+                              ],
+                            ).createShader(bounds),
+                            blendMode: BlendMode.dstIn,
+                            child: Text(
+                              work.summary,
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              overflow: TextOverflow.clip,
+                              style: const TextStyle(
+                                fontFamily: AsbTheme.fontBody,
+                                fontSize: 13.8,
+                                color: AsbColors.heroSummary,
+                                height: 1.85,
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        const SizedBox(height: 20),
+                      const Spacer(),
+                      // Centered Ochre «مطالعه» button
+                      SizedBox(
+                        height: 44,
+                        child: ElevatedButton(
+                          onPressed: () => _openWork(work),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AsbColors.accentOchre,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(horizontal: 34),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
+                          child: const Text(
+                            'مطالعه',
+                            style: TextStyle(
+                              fontFamily: AsbTheme.fontBody,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
                     ],
                   ),
                 );
               },
             ),
           ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: List.generate(heroWorks.length, (i) {
-              final active = i == _heroIndex;
-              return GestureDetector(
-                onTap: () {
-                  _heroController.animateToPage(
-                    i,
-                    duration: const Duration(milliseconds: 360),
-                    curve: Curves.easeOut,
-                  );
-                },
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
-                  margin: const EdgeInsets.symmetric(horizontal: 4),
-                  width: active ? 22 : 7,
-                  height: 7,
-                  decoration: BoxDecoration(
-                    color: active
-                        ? AsbColors.accentOchre
-                        : Colors.white.withAlpha(75),
-                    borderRadius: BorderRadius.circular(4),
+
+          const SizedBox(height: 16),
+
+          // Flanking thin grey fade lines + 5 slim dashes with glowing active gold dash
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 42),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    height: 1,
+                    color: Colors.white.withAlpha(32),
                   ),
                 ),
-              );
-            }),
+                const SizedBox(width: 14),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: List.generate(heroWorks.length, (i) {
+                    final active = i == _heroPage;
+                    return GestureDetector(
+                      onTap: () => _heroController.animateToPage(
+                        i,
+                        duration: const Duration(milliseconds: 350),
+                        curve: Curves.easeOut,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 3.5,
+                          vertical: 6,
+                        ),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 280),
+                          width: active ? 28 : 12,
+                          height: 3,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(3),
+                            gradient: active
+                                ? const LinearGradient(
+                                    colors: [
+                                      Color(0x00F4CC5C),
+                                      AsbColors.accentGoldGlow,
+                                      Color(0x00F4CC5C),
+                                    ],
+                                  )
+                                : null,
+                            color: active ? null : Colors.white.withAlpha(58),
+                            boxShadow: active
+                                ? [
+                                    BoxShadow(
+                                      color: AsbColors.accentGoldGlow
+                                          .withAlpha(140),
+                                      blurRadius: 6,
+                                    ),
+                                  ]
+                                : null,
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Container(
+                    height: 1,
+                    color: Colors.white.withAlpha(32),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildRankedSection(CatalogProvider catalog) {
+  // ---------------------------------------------------------------------------
+  // 2. «تازه‌های نشر اسب» (exact match to mobile-top.png & mobile-mid1.png)
+  // ---------------------------------------------------------------------------
+  Widget _buildLatestSection(List<WorkItem> works) {
     final p = context.asb;
-    final items = _rankTabIndex == 0 ? catalog.topViews : catalog.topLikes;
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: p.bgSurface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: p.border),
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 30, 16, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Expanded(
-                child: _RankSwitchButton(
-                  label: 'پُربازدیدها',
-                  active: _rankTabIndex == 0,
-                  onTap: () => setState(() => _rankTabIndex = 0),
+              // Vertical ochre accent pill bar on start (right in RTL)
+              Container(
+                width: 5,
+                height: 22,
+                decoration: BoxDecoration(
+                  color: AsbColors.accentOchre,
+                  borderRadius: BorderRadius.circular(4),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 10),
               Expanded(
-                child: _RankSwitchButton(
-                  label: 'محبوب‌ها',
-                  active: _rankTabIndex == 1,
-                  onTap: () => setState(() => _rankTabIndex = 1),
+                child: Text(
+                  'تازه‌های نشر اسب',
+                  style: TextStyle(
+                    fontFamily: AsbTheme.fontBody,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: p.textPrimary,
+                  ),
+                ),
+              ),
+              GestureDetector(
+                onTap: () => _openCategory('latest', 'تازه‌های نشر اسب'),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                  child: Text(
+                    'مشاهده‌ی همه',
+                    style: TextStyle(
+                      fontFamily: AsbTheme.fontBody,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: AsbColors.accentOchre,
+                    ),
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 14),
-          if (catalog.isLoadingTop && items.isEmpty)
+          Divider(height: 1, thickness: 1, color: p.border),
+          const SizedBox(height: 20),
+          for (var i = 0; i < works.length; i++)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 20),
-              child: Center(
-                child: Text(
-                  'در حال بارگذاری…',
-                  style: TextStyle(
-                    fontFamily: AsbTheme.fontBody,
-                    fontSize: 13,
-                    color: p.textSecondary,
-                  ),
-                ),
+              padding: EdgeInsets.only(bottom: i == 0 ? 6 : 0),
+              child: AsbStoryRowCard(
+                work: works[i],
+                highlightNewest: i == 0,
+                showDivider: true,
+                onTap: () => _openWork(works[i]),
               ),
-            )
-          else if (items.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Center(
-                child: Text(
-                  _rankTabIndex == 0
-                      ? 'هنوز آماری ثبت نشده‌است.'
-                      : 'هنوز محبوبیتی ثبت نشده‌است.',
-                  style: TextStyle(
-                    fontFamily: AsbTheme.fontBody,
-                    fontSize: 13,
-                    color: p.textSecondary,
-                  ),
-                ),
-              ),
-            )
-          else
-            Column(
-              children: [
-                for (var i = 0; i < items.length; i++) ...[
-                  _buildRankedItemRow(items[i], i + 1),
-                  if (i < items.length - 1)
-                    Divider(height: 16, color: p.border),
-                ],
-              ],
             ),
         ],
       ),
     );
   }
 
-  Widget _buildRankedItemRow(RankedWork item, int rank) {
+  // ---------------------------------------------------------------------------
+  // 3. «پُربازدیدها / محبوب‌ها» & «موضوع‌ها» (exact match to mobile-mid1/2.png)
+  // ---------------------------------------------------------------------------
+  Widget _buildRankedAndTopicsSection(
+    CatalogProvider catalog,
+    List<String> tags,
+  ) {
     final p = context.asb;
-    return InkWell(
-      onTap: item.work != null ? () => _openWork(item.work!) : null,
-      borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 30,
-              child: Text(
-                PersianUtils.formatRank(rank),
-                style: const TextStyle(
-                  fontFamily: AsbTheme.fontDisplay,
-                  fontSize: 19,
-                  color: AsbColors.accentOchre,
+    final ranked = _rankedTab == 0 ? catalog.topViews : catalog.topLikes;
+    final fallbackWorks = catalog.literaryWorks.take(5).toList(growable: false);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Two pill toggle buttons sitting OUTSIDE above the card
+          Row(
+            children: [
+              Expanded(
+                child: _RankedPillToggle(
+                  label: 'پُربازدیدها',
+                  active: _rankedTab == 0,
+                  onTap: () => setState(() => _rankedTab = 0),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            AsbBookCover(
-              coverUrl: item.coverUrl,
-              title: item.title,
-              width: 40,
-              height: 58,
-              borderRadius: 6,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    item.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: AsbTheme.fontUi,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: p.textPrimary,
-                    ),
-                  ),
-                  if (item.author.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      item.author,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: AsbTheme.fontBody,
-                        fontSize: 12,
-                        color: p.textSecondary,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            Icon(Icons.chevron_left_rounded, size: 18, color: p.textSecondary),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMagazineSection(List<WorkItem> articles) {
-    final safeIndex = _activeMagIndex.clamp(0, articles.length - 1);
-    final activeArticle = articles[safeIndex];
-
-    return Container(
-      color: AsbColors.charcoalDark,
-      padding: const EdgeInsets.fromLTRB(16, 26, 16, 26),
-      child: Column(
-        children: [
-          const Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                Icons.newspaper_rounded,
-                color: AsbColors.accentOchre,
-                size: 22,
-              ),
-              SizedBox(width: 8),
-              Text(
-                'مجله‌ی اسب',
-                style: TextStyle(
-                  fontFamily: AsbTheme.fontDisplay,
-                  fontSize: 23,
-                  color: Colors.white,
+              const SizedBox(width: 12),
+              Expanded(
+                child: _RankedPillToggle(
+                  label: 'محبوب‌ها',
+                  active: _rankedTab == 1,
+                  onTap: () => setState(() => _rankedTab = 1),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          const Text(
-            'تأملاتی در جهان ادبیات: گفت‌وگو، نقد و یادداشت',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: AsbTheme.fontBody,
-              fontSize: 13,
-              color: AsbColors.heroSummary,
-            ),
-          ),
           const SizedBox(height: 14),
-          const AsbOrnamentRule(lineColor: Color(0xFF343434)),
-          const SizedBox(height: 18),
 
-          // Active Magazine Feature Stage
-          GestureDetector(
-            onTap: () => _openWork(activeArticle),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: AspectRatio(
-                aspectRatio: 16 / 9,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (activeArticle.coverUrl.isNotEmpty)
-                      CachedNetworkImage(
-                        imageUrl: activeArticle.coverUrl,
-                        fit: BoxFit.cover,
-                        errorWidget: (_, __, ___) =>
-                            Container(color: AsbColors.charcoalLight),
-                      )
-                    else
-                      Container(color: AsbColors.charcoalLight),
-                    Container(
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Color(0x22000000),
-                            Color(0xCC151515),
-                          ],
+          // Single rounded-16 bgSurface card with 5 ranked works
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            decoration: BoxDecoration(
+              color: p.bgSurface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: p.border, width: 1),
+            ),
+            child: ranked.isEmpty && catalog.isLoadingTop
+                ? const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 28),
+                    child: Center(
+                      child: SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AsbColors.accentOchre,
                         ),
                       ),
                     ),
-                    Positioned(
-                      right: 14,
-                      left: 14,
-                      bottom: 14,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            activeArticle.tags.isNotEmpty
-                                ? activeArticle.tags.first
-                                : 'یادداشت',
-                            style: const TextStyle(
-                              fontFamily: AsbTheme.fontUi,
-                              fontSize: 11.5,
-                              color: AsbColors.accentOchre,
+                  )
+                : Column(
+                    children: List.generate(
+                      ranked.isNotEmpty ? ranked.length : fallbackWorks.length,
+                      (index) {
+                        final count = ranked.isNotEmpty
+                            ? ranked.length
+                            : fallbackWorks.length;
+                        final isLast = index == count - 1;
+                        final item = ranked.isNotEmpty ? ranked[index] : null;
+                        final work = item?.work ??
+                            (ranked.isEmpty ? fallbackWorks[index] : null);
+                        final title = item?.title ?? work?.title ?? '';
+                        final author = item?.author ?? work?.displayAuthor ?? '';
+                        final coverUrl =
+                            item?.coverUrl ?? work?.coverUrl ?? '';
+
+                        return Column(
+                          children: [
+                            InkWell(
+                              onTap: work != null
+                                  ? () => _openWork(work)
+                                  : null,
+                              borderRadius: BorderRadius.circular(8),
+                              child: Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 14),
+                                child: Row(
+                                  children: [
+                                    SizedBox(
+                                      width: 28,
+                                      child: Text(
+                                        PersianUtils.formatRank(index + 1),
+                                        style: const TextStyle(
+                                          fontFamily: AsbTheme.fontBody,
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w700,
+                                          color: AsbColors.accentOchre,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    AsbBookCover(
+                                      coverUrl: coverUrl,
+                                      title: title,
+                                      width: 40,
+                                      height: 53,
+                                      borderRadius: 4,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            title,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontFamily: AsbTheme.fontBody,
+                                              fontSize: 14.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: p.textPrimary,
+                                              height: 1.4,
+                                            ),
+                                          ),
+                                          if (author.isNotEmpty) ...[
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              author,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontFamily: AsbTheme.fontBody,
+                                                fontSize: 12.5,
+                                                color: p.textSecondary,
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            if (!isLast)
+                              Divider(
+                                height: 1,
+                                thickness: 1,
+                                color: p.border,
+                              ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+          ),
+
+          // «موضوع‌ها» Card with single-row horizontally swipeable capsule chips
+          if (tags.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
+              decoration: BoxDecoration(
+                color: p.bgSurface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: p.border, width: 1),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'موضوع‌ها',
+                    style: TextStyle(
+                      fontFamily: AsbTheme.fontBody,
+                      fontSize: 17.5,
+                      fontWeight: FontWeight.w700,
+                      color: p.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Divider(height: 1, thickness: 1, color: p.border),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    height: 38,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: tags.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 8),
+                      itemBuilder: (context, idx) {
+                        final tag = tags[idx];
+                        return Material(
+                          color: p.bgBody,
+                          borderRadius: BorderRadius.circular(999),
+                          child: InkWell(
+                            onTap: () => _openTag(tag),
+                            borderRadius: BorderRadius.circular(999),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 7,
+                              ),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(color: p.border, width: 1),
+                              ),
+                              child: Text(
+                                tag,
+                                style: TextStyle(
+                                  fontFamily: AsbTheme.fontBody,
+                                  fontSize: 13.5,
+                                  color: p.textSecondary,
+                                  height: 1.2,
+                                ),
+                              ),
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            activeArticle.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontFamily: AsbTheme.fontDisplay,
-                              fontSize: 18,
-                              color: Colors.white,
-                              height: 1.35,
-                            ),
-                          ),
-                        ],
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // 4. «مجله‌ی اسب» (exact match to mobile-mid2.png & mobile-shelf.png)
+  // ---------------------------------------------------------------------------
+  Widget _buildMagazineSection(List<WorkItem> articles) {
+    final p = context.asb;
+    final safeIdx = _activeMagIndex.clamp(0, articles.length - 1);
+    final activeArticle = articles[safeIdx];
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 52, bottom: 12),
+      child: Column(
+        children: [
+          // Header on LIGHT #F3EFE3 background!
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Column(
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const AsbSvgIcon(
+                      AsbSvgIcons.newspaper,
+                      size: 24,
+                      color: AsbColors.accentOchre,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      'مجله‌ی اسب',
+                      style: TextStyle(
+                        fontFamily: AsbTheme.fontBody,
+                        fontSize: 24,
+                        fontWeight: FontWeight.w700,
+                        color: p.textPrimary,
                       ),
                     ),
                   ],
                 ),
+                const SizedBox(height: 6),
+                Text(
+                  'تأملاتی در جهان ادبیات: گفت‌وگو، نقد و یادداشت',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: AsbTheme.fontBody,
+                    fontSize: 14,
+                    color: p.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                const AsbOrnamentRule(maxWidth: 220),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 26),
+
+          // Inner rounded-16 DARK #1A1A1A card
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
+              decoration: BoxDecoration(
+                color: AsbColors.charcoalMain,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Clean 4:3 feature image on top (ZERO text overlays!)
+                  GestureDetector(
+                    onTap: () => _openWork(activeArticle),
+                    child: AspectRatio(
+                      aspectRatio: 4 / 3,
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 300),
+                        child: ClipRRect(
+                          key: ValueKey(activeArticle.coverUrl),
+                          borderRadius: BorderRadius.circular(10),
+                          child: activeArticle.coverUrl.isEmpty
+                              ? Container(color: AsbColors.charcoalLight)
+                              : CachedNetworkImage(
+                                  imageUrl: activeArticle.coverUrl,
+                                  fit: BoxFit.cover,
+                                  width: double.infinity,
+                                  height: double.infinity,
+                                  placeholder: (_, __) => Container(
+                                    color: AsbColors.charcoalLight,
+                                  ),
+                                  errorWidget: (_, __, ___) => Container(
+                                    color: AsbColors.charcoalLight,
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+
+                  // 3 stacked minimal editorial items separated by hairline dividers
+                  for (var i = 0; i < articles.length; i++) ...[
+                    _MagazineEditorialRow(
+                      article: articles[i],
+                      active: i == safeIdx,
+                      onTap: () {
+                        if (i == safeIdx) {
+                          _openWork(articles[i]);
+                        } else {
+                          setState(() => _activeMagIndex = i);
+                        }
+                      },
+                    ),
+                    if (i < articles.length - 1)
+                      Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: Colors.white.withAlpha(22),
+                      ),
+                  ],
+                ],
               ),
             ),
           ),
 
-          const SizedBox(height: 14),
+          const SizedBox(height: 20),
 
-          // 3 Magazine Items List
-          Column(
-            children: List.generate(articles.length, (index) {
-              final article = articles[index];
-              final isSelected = index == safeIndex;
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Material(
-                  color: isSelected
-                      ? AsbColors.charcoalLight
-                      : const Color(0xFF1C1C1C),
-                  borderRadius: BorderRadius.circular(10),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(10),
-                    onTap: () {
-                      if (isSelected) {
-                        _openWork(article);
-                      } else {
-                        setState(() => _activeMagIndex = index);
-                      }
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: isSelected
-                              ? AsbColors.accentOchre
-                              : const Color(0xFF2E2E2E),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  article.tags.isNotEmpty
-                                      ? article.tags.first
-                                      : 'یادداشت',
-                                  style: const TextStyle(
-                                    fontFamily: AsbTheme.fontUi,
-                                    fontSize: 11,
-                                    color: AsbColors.accentOchre,
-                                  ),
-                                ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  article.title,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontFamily: AsbTheme.fontUi,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                                if (article.author.isNotEmpty) ...[
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    article.author,
-                                    style: const TextStyle(
-                                      fontFamily: AsbTheme.fontBody,
-                                      fontSize: 11.5,
-                                      color: AsbColors.textMutedOnDark,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: () => _openWork(article),
-                            icon: const Icon(
-                              Icons.arrow_back_rounded,
-                              size: 18,
-                              color: AsbColors.accentOchre,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }),
-          ),
-
-          const SizedBox(height: 8),
-          OutlinedButton(
-            onPressed: () => _openCategory(
+          // Centered ochre text link on LIGHT page background
+          GestureDetector(
+            onTap: () => _openCategory(
               'magazine',
               'مجله‌ی اسب',
               subtitle: 'تأملاتی در جهان ادبیات: گفت‌وگو، نقد و یادداشت',
             ),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AsbColors.heroCream,
-              side: const BorderSide(color: Color(0xFF444444)),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              child: Text(
+                'همه‌ی نوشته‌های مجله',
+                style: TextStyle(
+                  fontFamily: AsbTheme.fontBody,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: AsbColors.accentOchre,
+                ),
+              ),
             ),
-            child: const Text('همه‌ی نوشته‌های مجله'),
           ),
         ],
       ),
     );
   }
 
+  // ---------------------------------------------------------------------------
+  // 5. Category Shelves (exact frameless 3:4 covers in mobile-creators-stats.png)
+  // ---------------------------------------------------------------------------
   Widget _buildCategoryShelf(HomeShelfData shelf) {
     final p = context.asb;
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Column(
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    asbCategoryIcon(shelf.id),
-                    color: AsbColors.accentOchre,
-                    size: 21,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    shelf.title,
-                    style: TextStyle(
-                      fontFamily: AsbTheme.fontDisplay,
-                      fontSize: 21,
-                      color: p.textPrimary,
+    final screenWidth = MediaQuery.of(context).size.width;
+    // Exact ~36.5vw so ~2.4 books show horizontally and the 3rd peeks in cleanly
+    final cardWidth = (screenWidth * 0.365).clamp(134.0, 174.0);
+    final coverHeight = cardWidth * (4 / 3);
+    final shelfHeight = coverHeight + 102;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 52, bottom: 6),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Column(
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    AsbSvgIcon(
+                      AsbSvgIcons.forCategory(shelf.id),
+                      size: 24,
+                      color: AsbColors.accentOchre,
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                shelf.subtitle,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: AsbTheme.fontBody,
-                  fontSize: 13,
-                  color: p.textSecondary,
+                    const SizedBox(width: 9),
+                    Text(
+                      shelf.title,
+                      style: TextStyle(
+                        fontFamily: AsbTheme.fontBody,
+                        fontSize: 23,
+                        fontWeight: FontWeight.w700,
+                        color: p.textPrimary,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 12),
-              const AsbOrnamentRule(),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        SizedBox(
-          height: 300,
-          child: ListView.separated(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            scrollDirection: Axis.horizontal,
-            itemCount: shelf.works.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 12),
-            itemBuilder: (context, index) {
-              final work = shelf.works[index];
-              return AsbBookCard(
-                work: work,
-                onTap: () => _openWork(work),
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextButton(
-          onPressed: () => _openCategory(
-            shelf.id,
-            shelf.title,
-            subtitle: shelf.subtitle,
-          ),
-          child: const Text(
-            'مشاهده‌ی همه',
-            style: TextStyle(
-              fontFamily: AsbTheme.fontUi,
-              fontSize: 13.5,
-              fontWeight: FontWeight.w600,
-              color: AsbColors.accentOchre,
+                const SizedBox(height: 6),
+                Text(
+                  shelf.subtitle,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: AsbTheme.fontBody,
+                    fontSize: 14,
+                    color: p.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                const AsbOrnamentRule(maxWidth: 220),
+              ],
             ),
           ),
-        ),
-      ],
+          const SizedBox(height: 24),
+          SizedBox(
+            height: shelfHeight,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: shelf.works.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 16),
+              itemBuilder: (context, index) {
+                final work = shelf.works[index];
+                return AsbBookCard(
+                  work: work,
+                  width: cardWidth,
+                  onTap: () => _openWork(work),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 18),
+          GestureDetector(
+            onTap: () => _openCategory(
+              shelf.id,
+              shelf.title,
+              subtitle: shelf.subtitle,
+            ),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              child: Text(
+                'مشاهده‌ی همه',
+                style: TextStyle(
+                  fontFamily: AsbTheme.fontBody,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: AsbColors.accentOchre,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _buildCreatorsSection(List<CreatorItem> creators) {
+  // ---------------------------------------------------------------------------
+  // 6. «پدیدآورندگان» Centered Spotlight Carousel (exact match to mobile-footer-top.png)
+  // ---------------------------------------------------------------------------
+  Widget _buildCreatorsSpotlightSection(List<CreatorItem> creators) {
     final p = context.asb;
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
+    return Padding(
+      padding: const EdgeInsets.only(top: 52, bottom: 16),
+      child: Column(
+        children: [
+          Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(
-                Icons.groups_outlined,
+              const AsbSvgIcon(
+                AsbSvgIcons.users,
+                size: 24,
                 color: AsbColors.accentOchre,
-                size: 22,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 9),
               Text(
                 'پدیدآورندگان',
                 style: TextStyle(
-                  fontFamily: AsbTheme.fontDisplay,
-                  fontSize: 21,
+                  fontFamily: AsbTheme.fontBody,
+                  fontSize: 23,
+                  fontWeight: FontWeight.w700,
                   color: p.textPrimary,
                 ),
               ),
             ],
           ),
-        ),
-        const SizedBox(height: 16),
-        SizedBox(
-          height: 112,
-          child: ListView.separated(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            scrollDirection: Axis.horizontal,
-            itemCount: creators.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 12),
-            itemBuilder: (context, index) {
-              final creator = creators[index];
-              return GestureDetector(
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => CreatorDetailScreen(creator: creator),
-                    ),
-                  );
-                },
-                child: SizedBox(
-                  width: 82,
-                  child: Column(
-                    children: [
-                      CreatorAvatar(creator: creator, radius: 30),
-                      const SizedBox(height: 7),
-                      Text(
-                        creator.name,
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: AsbTheme.fontUi,
-                          fontSize: 11.5,
-                          color: p.textPrimary,
-                          height: 1.3,
-                        ),
-                      ),
-                    ],
-                  ),
+          const SizedBox(height: 26),
+          _CreatorsSpotlightCarousel(
+            creators: creators,
+            onTapCreator: (creator) {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => CreatorDetailScreen(creator: creator),
                 ),
               );
             },
           ),
-        ),
-        const SizedBox(height: 8),
-        TextButton(
-          onPressed: () {
-            Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const CreatorsScreen()),
-            );
-          },
-          child: const Text(
-            'مشاهده‌ی همه',
-            style: TextStyle(
-              fontFamily: AsbTheme.fontUi,
-              fontSize: 13.5,
-              fontWeight: FontWeight.w600,
-              color: AsbColors.accentOchre,
+          const SizedBox(height: 16),
+          GestureDetector(
+            onTap: _openCreators,
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              child: Text(
+                'مشاهده‌ی همه',
+                style: TextStyle(
+                  fontFamily: AsbTheme.fontBody,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: AsbColors.accentOchre,
+                ),
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
-  Widget _buildPublisherStats(SiteStats stats) {
+  // ---------------------------------------------------------------------------
+  // 7. Editorial Manifesto + 4 Big Ochre Stats (exact match to mobile-footer-top.png)
+  // ---------------------------------------------------------------------------
+  Widget _buildStatsManifestoSection(SiteStats stats) {
     final p = context.asb;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      padding: const EdgeInsets.fromLTRB(20, 42, 20, 44),
       child: Column(
         children: [
-          const AsbOrnamentRule(),
-          const SizedBox(height: 20),
+          const AsbOrnamentRule(maxWidth: 220),
+          const SizedBox(height: 30),
           Text(
-            AsbConfig.manifestoQuote,
+            'هر نوشته‌ای که این‌جا می‌خوانید راهی طولانی را پشت‌سر گذاشته‌است: از انتخاب میان ده‌ها اثر تا متنی که سطربه‌سطر سنجیده و بارها ویرایش شده و جلدی که اختصاصاً برای همان اثر طراحی شده‌است.',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontFamily: AsbTheme.fontBody,
-              fontSize: 14,
-              height: 2.0,
+              fontSize: 16,
               color: p.textSecondary,
+              height: 2.0,
             ),
           ),
-          const SizedBox(height: 22),
-          Row(
+          const SizedBox(height: 34),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 28,
+            runSpacing: 22,
             children: [
-              _PubStatCell(
+              _EditorialStatBlock(
                 value: PersianUtils.toPersianDigits(stats.worksCount),
                 label: 'اثر منتشرشده',
               ),
-              _PubStatCell(
+              _EditorialStatBlock(
                 value: PersianUtils.toPersianDigits(stats.creatorsCount),
                 label: 'پدیدآورنده',
               ),
-              _PubStatCell(
+              _EditorialStatBlock(
                 value: PersianUtils.toPersianDigits(stats.magazineCount),
                 label: 'مطلب مجله',
               ),
-              _PubStatCell(
+              _EditorialStatBlock(
                 value: PersianUtils.toPersianDigits(stats.supportersCount),
                 label: 'حامی مالی',
               ),
@@ -1059,215 +1228,459 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildFooter() {
+  // ---------------------------------------------------------------------------
+  // 8. Horizon Support Bar + Full Dark Footer (exact match to mobile-footer.png)
+  // ---------------------------------------------------------------------------
+  Widget _buildHorizonAndFooter() {
     return Container(
-      color: AsbColors.charcoalDark,
-      padding: const EdgeInsets.fromLTRB(18, 26, 18, 36),
+      color: AsbColors.charcoalMain,
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Horizon Support Bar
+          // Horizon Gradient & Support Bar (13-footer.css)
           Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: AsbColors.charcoalMain,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AsbColors.accentOchre.withAlpha(110)),
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: [0.0, 0.46, 0.72, 1.0],
+                colors: [
+                  Color(0xFF080808),
+                  Color(0xFF0C0C0C),
+                  Color(0xFF121212),
+                  AsbColors.charcoalMain,
+                ],
+              ),
             ),
-            child: Column(
+            padding: const EdgeInsets.fromLTRB(16, 48, 16, 30),
+            child: Stack(
+              alignment: Alignment.center,
               children: [
-                const Text(
-                  'با همراهی‌تان اسب چابک‌تر می‌تازد',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: AsbTheme.fontDisplay,
-                    fontSize: 18,
-                    color: Colors.white,
+                // Subtle golden horizon glow behind the card
+                Container(
+                  height: 36,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        AsbColors.accentOchre.withAlpha(0),
+                        AsbColors.accentOchre.withAlpha(24),
+                        AsbColors.accentOchre.withAlpha(0),
+                      ],
+                    ),
                   ),
                 ),
-                const SizedBox(height: 6),
-                const Text(
-                  'حمایت شما امکان انتشار آثار مستقل و ارزشمند بیش‌تری را فراهم می‌کند.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: AsbTheme.fontBody,
-                    fontSize: 12.5,
-                    color: AsbColors.heroSummary,
-                    height: 1.7,
+                // Support card
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 22),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0xFF181818), Color(0xFF101010)],
+                    ),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: AsbColors.accentOchre.withAlpha(78),
+                      width: 1,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 14),
-                ElevatedButton.icon(
-                  onPressed: () => _openExternal(AsbConfig.supportUrl),
-                  icon: const Icon(Icons.favorite_border_rounded, size: 17),
-                  label: const Text('حمایت مالی'),
+                  child: Column(
+                    children: [
+                      const Text(
+                        'با همراهی‌تان اسب چابک‌تر می‌تازد',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: AsbTheme.fontDisplay,
+                          fontSize: 20,
+                          color: Colors.white,
+                          height: 1.5,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        width: 170,
+                        height: 1,
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [
+                              Color(0x47D49A00),
+                              Color(0xFFFADE8C),
+                              Color(0x47D49A00),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'حمایت شما امکان انتشار آثار مستقل و ارزشمند بیش‌تری را فراهم می‌کند.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: AsbTheme.fontBody,
+                          fontSize: 13.5,
+                          color: Color(0xFFB4B4B4),
+                          height: 1.85,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 46,
+                        child: ElevatedButton(
+                          onPressed: () =>
+                              _launchExternal(AsbConfig.supportUrl),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AsbColors.accentOchre,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
+                          child: const Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              AsbSvgIcon(
+                                AsbSvgIcons.heartOutline,
+                                size: 17,
+                                color: Colors.white,
+                              ),
+                              SizedBox(width: 8),
+                              Text(
+                                'حمایت مالی',
+                                style: TextStyle(
+                                  fontFamily: AsbTheme.fontBody,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
 
-          const SizedBox(height: 26),
-
-          // Brand Wordmarks + 3-Peak Mountains
-          SvgPicture.asset(
-            'assets/images/typo_part1.svg',
-            height: 34,
-            colorFilter:
-                const ColorFilter.mode(Colors.white, BlendMode.srcIn),
-          ),
-          const SizedBox(height: 8),
-          const AsbMountainsMark(width: 150, height: 24),
-          const SizedBox(height: 8),
-          SvgPicture.asset(
-            'assets/images/typo_part2.svg',
-            height: 22,
-            colorFilter:
-                const ColorFilter.mode(AsbColors.heroSummary, BlendMode.srcIn),
-          ),
-          const SizedBox(height: 10),
-          const Text(
-            AsbConfig.tagline,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: AsbTheme.fontBody,
-              fontSize: 12.5,
-              color: AsbColors.textMutedOnDark,
-            ),
-          ),
-
-          const SizedBox(height: 24),
-
-          // Newsletter Form
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: AsbColors.charcoalMain,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFF2E2E2E)),
-            ),
+          // Main Footer Sections (separated by 1px #333333 hairlines, exact match to mobile-footer.png)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Brand block
+                const SizedBox(height: 10),
+                const AsbWordmark(
+                  width: 144,
+                  height: 40,
+                  color: Colors.white,
+                ),
+                const SizedBox(height: 12),
+                const AsbMountainsBanner(width: 124),
+                const SizedBox(height: 10),
+                const AsbSloganMark(
+                  width: 196,
+                  height: 32,
+                  color: Color(0xFFD8D2C2),
+                ),
+                const SizedBox(height: 14),
                 const Text(
-                  'خبرنامه‌ی نشر اسب',
+                  'خانه‌ی داستان و ناداستان، و مجله‌ی تخصصی ادبیات.',
                   style: TextStyle(
-                    fontFamily: AsbTheme.fontUi,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                    fontFamily: AsbTheme.fontBody,
+                    fontSize: 14,
+                    color: Color(0xFF9F9F9F),
+                    height: 1.9,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                const Divider(height: 1, thickness: 1, color: Color(0xFF333333)),
+
+                // «بیش‌تر بدانید» 2-column grid (exact match to mobile-footer.png)
+                const SizedBox(height: 24),
+                const Text(
+                  'بیش‌تر بدانید',
+                  style: TextStyle(
+                    fontFamily: AsbTheme.fontBody,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
                     color: Colors.white,
                   ),
                 ),
-                const SizedBox(height: 4),
-                const Text(
-                  'تازه‌های نشر اسب را در ایمیل خود بخوانید.',
-                  style: TextStyle(
-                    fontFamily: AsbTheme.fontBody,
-                    fontSize: 12.5,
-                    color: AsbColors.textMutedOnDark,
-                  ),
-                ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 16),
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
-                      child: TextField(
-                        controller: _newsletterController,
-                        keyboardType: TextInputType.emailAddress,
-                        textDirection: TextDirection.ltr,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 13.5,
-                        ),
-                        decoration: InputDecoration(
-                          hintText: 'نشانی ایمیل',
-                          hintStyle: const TextStyle(
-                            color: AsbColors.textMutedOnDark,
-                            fontSize: 13,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _FooterTextLink(
+                            label: 'پدیدآورندگان',
+                            onTap: _openCreators,
                           ),
-                          filled: true,
-                          fillColor: AsbColors.charcoalDark,
-                          isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 11,
+                          _FooterTextLink(
+                            label: 'دریافت برنامه',
+                            onTap: () =>
+                                _launchExternal('${AsbConfig.siteOrigin}/app'),
                           ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide:
-                                const BorderSide(color: Color(0xFF3A3A3A)),
+                          _FooterTextLink(
+                            label: 'ارتباط با ما',
+                            onTap: () => _launchExternal(
+                              '${AsbConfig.siteOrigin}/contact',
+                            ),
                           ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            borderSide:
-                                const BorderSide(color: Color(0xFF3A3A3A)),
-                          ),
-                        ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    ElevatedButton(
-                      onPressed:
-                          _submittingNewsletter ? null : _submitNewsletter,
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
-                        ),
-                      ),
-                      child: Text(
-                        _submittingNewsletter ? 'در حال ثبت…' : 'عضویت',
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _FooterTextLink(
+                            label: 'داستان ما',
+                            onTap: () => _launchExternal(
+                              '${AsbConfig.siteOrigin}/about',
+                            ),
+                          ),
+                          _FooterTextLink(
+                            label: 'همکاری با ما',
+                            onTap: () => _launchExternal(
+                              '${AsbConfig.siteOrigin}/collab',
+                            ),
+                          ),
+                          _FooterTextLink(
+                            label: 'حریم خصوصی',
+                            onTap: () => _launchExternal(
+                              '${AsbConfig.siteOrigin}/privacy',
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
-                if (_newsletterMsg != null) ...[
-                  const SizedBox(height: 8),
+                const SizedBox(height: 12),
+                const Divider(height: 1, thickness: 1, color: Color(0xFF333333)),
+
+                // «همراه ما باشید» 3 circular social icon buttons
+                const SizedBox(height: 24),
+                const Text(
+                  'همراه ما باشید',
+                  style: TextStyle(
+                    fontFamily: AsbTheme.fontBody,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    _FooterSocialCircle(
+                      svg: AsbSvgIcons.telegram,
+                      tooltip: 'تلگرام',
+                      onTap: () => _launchExternal(AsbConfig.telegramUrl),
+                    ),
+                    const SizedBox(width: 12),
+                    _FooterSocialCircle(
+                      svg: AsbSvgIcons.xBrand,
+                      iconSize: 16,
+                      tooltip: 'ایکس',
+                      onTap: () => _launchExternal(AsbConfig.xUrl),
+                    ),
+                    const SizedBox(width: 12),
+                    _FooterSocialCircle(
+                      svg: AsbSvgIcons.instagram,
+                      tooltip: 'اینستاگرام',
+                      onTap: () => _launchExternal(AsbConfig.instagramUrl),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                const Divider(height: 1, thickness: 1, color: Color(0xFF333333)),
+
+                // «نمادها» trust seal card
+                const SizedBox(height: 24),
+                const Text(
+                  'نمادها',
+                  style: TextStyle(
+                    fontFamily: AsbTheme.fontBody,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                InkWell(
+                  onTap: () => _launchExternal(
+                    'https://bitpay.ir/certificate-781883-asbpub.ir',
+                  ),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    width: 64,
+                    height: 64,
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    alignment: Alignment.center,
+                    child: const Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.verified_user_outlined,
+                          size: 24,
+                          color: Color(0xFF1A56DB),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          'بیت‌پی',
+                          style: TextStyle(
+                            fontFamily: AsbTheme.fontBody,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF1A1A1A),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                const Divider(height: 1, thickness: 1, color: Color(0xFF333333)),
+
+                // «خبرنامه‌ی نشر اسب» single joined rounded-8 box (exact match to mobile-footer.png)
+                const SizedBox(height: 24),
+                const Text(
+                  'خبرنامه‌ی نشر اسب',
+                  style: TextStyle(
+                    fontFamily: AsbTheme.fontBody,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'تازه‌های نشر اسب را در ایمیل خود بخوانید.',
+                  style: TextStyle(
+                    fontFamily: AsbTheme.fontBody,
+                    fontSize: 13.5,
+                    color: Color(0xFF9F9F9F),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withAlpha(18),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: Colors.white.withAlpha(42),
+                      width: 1,
+                    ),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _newsletterController,
+                          keyboardType: TextInputType.emailAddress,
+                          style: const TextStyle(
+                            fontFamily: AsbTheme.fontBody,
+                            fontSize: 13.5,
+                            color: Colors.white,
+                          ),
+                          decoration: const InputDecoration(
+                            hintText: 'نشانی ایمیل',
+                            hintStyle: TextStyle(
+                              fontFamily: AsbTheme.fontBody,
+                              fontSize: 13.5,
+                              color: Color(0xFF8A8A8A),
+                            ),
+                            filled: false,
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
+                          ),
+                          onSubmitted: (_) => _submitNewsletter(),
+                        ),
+                      ),
+                      Container(
+                        width: 1,
+                        color: Colors.white.withAlpha(42),
+                      ),
+                      Material(
+                        color: Colors.white.withAlpha(15),
+                        child: InkWell(
+                          onTap: _submittingNewsletter
+                              ? null
+                              : _submitNewsletter,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                            alignment: Alignment.center,
+                            child: _submittingNewsletter
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Text(
+                                    'عضویت',
+                                    style: TextStyle(
+                                      fontFamily: AsbTheme.fontBody,
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: AsbColors.textMutedOnDark,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (_newsletterFeedback != null) ...[
+                  const SizedBox(height: 10),
                   Text(
-                    _newsletterMsg!,
+                    _newsletterFeedback!,
                     style: TextStyle(
                       fontFamily: AsbTheme.fontBody,
-                      fontSize: 12,
+                      fontSize: 12.5,
                       color: _newsletterOk
-                          ? AsbColors.darkBadgeFreeText
-                          : AsbColors.mountainRed,
+                          ? const Color(0xFF81C784)
+                          : const Color(0xFFE57373),
                     ),
                   ),
                 ],
+                const SizedBox(height: 28),
+                const Divider(height: 1, thickness: 1, color: Color(0xFF2B2B2B)),
+                const Padding(
+                  padding: EdgeInsets.only(top: 18, bottom: 38),
+                  child: Text(
+                    '© ۱۴۰۵ نشر اسب. تمامی حقوق محفوظ است.',
+                    style: TextStyle(
+                      fontFamily: AsbTheme.fontBody,
+                      fontSize: 13,
+                      color: Color(0xFFA3A3A3),
+                    ),
+                  ),
+                ),
               ],
-            ),
-          ),
-
-          const SizedBox(height: 20),
-
-          // Social Row
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _SocialPill(
-                label: 'تلگرام',
-                onTap: () => _openExternal(AsbConfig.telegramUrl),
-              ),
-              const SizedBox(width: 10),
-              _SocialPill(
-                label: 'ایکس',
-                onTap: () => _openExternal(AsbConfig.xUrl),
-              ),
-              const SizedBox(width: 10),
-              _SocialPill(
-                label: 'اینستاگرام',
-                onTap: () => _openExternal(AsbConfig.instagramUrl),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 18),
-          const Divider(color: Color(0xFF2B2B2B)),
-          const SizedBox(height: 10),
-          const Text(
-            AsbConfig.copyright,
-            style: TextStyle(
-              fontFamily: AsbTheme.fontBody,
-              fontSize: 11.5,
-              color: AsbColors.textMutedOnDark,
             ),
           ),
         ],
@@ -1276,8 +1689,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-class _RankSwitchButton extends StatelessWidget {
-  const _RankSwitchButton({
+/// Full-pill switch button for «پُربازدیدها» / «محبوب‌ها» matching mobile-mid1.png.
+class _RankedPillToggle extends StatelessWidget {
+  const _RankedPillToggle({
     required this.label,
     required this.active,
     required this.onTap,
@@ -1291,21 +1705,28 @@ class _RankSwitchButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.asb;
     return Material(
-      color: active ? AsbColors.accentOchre : p.bgBody,
-      borderRadius: BorderRadius.circular(9),
+      color: active ? AsbColors.accentOchre.withAlpha(36) : Colors.transparent,
+      borderRadius: BorderRadius.circular(999),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(9),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 9),
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          height: 44,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: active ? AsbColors.accentOchre : p.border,
+              width: active ? 1.2 : 1,
+            ),
+          ),
           child: Text(
             label,
-            textAlign: TextAlign.center,
             style: TextStyle(
-              fontFamily: AsbTheme.fontUi,
-              fontSize: 13.5,
-              fontWeight: FontWeight.w600,
-              color: active ? Colors.white : p.textPrimary,
+              fontFamily: AsbTheme.fontBody,
+              fontSize: 14.5,
+              fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+              color: active ? AsbColors.accentOchre : p.textSecondary,
             ),
           ),
         ),
@@ -1314,8 +1735,193 @@ class _RankSwitchButton extends StatelessWidget {
   }
 }
 
-class _PubStatCell extends StatelessWidget {
-  const _PubStatCell({required this.value, required this.label});
+/// Minimal hairline-separated editorial row inside the dark Magazine card (mobile-shelf.png).
+class _MagazineEditorialRow extends StatelessWidget {
+  const _MagazineEditorialRow({
+    required this.article,
+    required this.active,
+    required this.onTap,
+  });
+
+  final WorkItem article;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 240),
+        opacity: active ? 1.0 : 0.45,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                article.displayKicker,
+                style: const TextStyle(
+                  fontFamily: AsbTheme.fontBody,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: AsbColors.accentOchre,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                article.title,
+                style: const TextStyle(
+                  fontFamily: AsbTheme.fontBody,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                  height: 1.45,
+                ),
+              ),
+              if (article.displayAuthor.isNotEmpty) ...[
+                const SizedBox(height: 5),
+                Text(
+                  article.displayAuthor,
+                  style: const TextStyle(
+                    fontFamily: AsbTheme.fontBody,
+                    fontSize: 13.5,
+                    color: Color(0xFFA0A0A0),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Centered spotlight carousel for «پدیدآورندگان» matching mobile-footer-top.png:
+/// active creator sits centered at scale 1.0 with an ochre ring; neighbors scale down and fade.
+class _CreatorsSpotlightCarousel extends StatefulWidget {
+  const _CreatorsSpotlightCarousel({
+    required this.creators,
+    required this.onTapCreator,
+  });
+
+  final List<CreatorItem> creators;
+  final ValueChanged<CreatorItem> onTapCreator;
+
+  @override
+  State<_CreatorsSpotlightCarousel> createState() =>
+      _CreatorsSpotlightCarouselState();
+}
+
+class _CreatorsSpotlightCarouselState
+    extends State<_CreatorsSpotlightCarousel> {
+  static const int _initialMultiplier = 200;
+  late PageController _controller;
+  double _currentPage = 0;
+  Timer? _autoTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    final initialPage = widget.creators.isNotEmpty
+        ? widget.creators.length * _initialMultiplier
+        : 0;
+    _currentPage = initialPage.toDouble();
+    _controller = PageController(
+      initialPage: initialPage,
+      viewportFraction: 0.36,
+    );
+    _controller.addListener(_onScroll);
+    _autoTimer = Timer.periodic(const Duration(milliseconds: 3600), (_) {
+      if (!mounted || !_controller.hasClients || widget.creators.length <= 1) {
+        return;
+      }
+      final next = (_controller.page ?? _currentPage).round() + 1;
+      _controller.animateToPage(
+        next,
+        duration: const Duration(milliseconds: 520),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
+
+  void _onScroll() {
+    if (!mounted || !_controller.hasClients) return;
+    final page = _controller.page;
+    if (page != null && (page - _currentPage).abs() > 0.005) {
+      setState(() => _currentPage = page);
+    }
+  }
+
+  @override
+  void dispose() {
+    _autoTimer?.cancel();
+    _controller.removeListener(_onScroll);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.asb;
+    final len = widget.creators.length;
+    if (len == 0) return const SizedBox.shrink();
+
+    return SizedBox(
+      height: 132,
+      child: PageView.builder(
+        controller: _controller,
+        itemBuilder: (context, index) {
+          final creator = widget.creators[index % len];
+          final dist = (_currentPage - index).abs();
+          final t = (1.0 - dist.clamp(0.0, 1.4) / 1.4).clamp(0.0, 1.0);
+          final scale = 0.78 + (0.22 * t);
+          final opacity = 0.36 + (0.64 * math.pow(t, 1.3));
+          final isCenter = dist < 0.45;
+
+          return GestureDetector(
+            onTap: () => widget.onTapCreator(creator),
+            child: Opacity(
+              opacity: opacity.clamp(0.32, 1.0),
+              child: Transform.scale(
+                scale: scale,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    AsbCreatorAvatar(
+                      creator: creator,
+                      size: 78,
+                      highlighted: isCenter,
+                    ),
+                    const SizedBox(height: 9),
+                    Text(
+                      creator.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: AsbTheme.fontBody,
+                        fontSize: 12.5,
+                        fontWeight:
+                            isCenter ? FontWeight.w700 : FontWeight.w500,
+                        color: isCenter ? p.textPrimary : p.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _EditorialStatBlock extends StatelessWidget {
+  const _EditorialStatBlock({required this.value, required this.label});
 
   final String value;
   final String label;
@@ -1323,24 +1929,27 @@ class _PubStatCell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.asb;
-    return Expanded(
+    return SizedBox(
+      width: 90,
       child: Column(
         children: [
           Text(
             value,
             style: const TextStyle(
-              fontFamily: AsbTheme.fontDisplay,
-              fontSize: 24,
+              fontFamily: AsbTheme.fontBody,
+              fontSize: 32,
+              fontWeight: FontWeight.w700,
               color: AsbColors.accentOchre,
+              height: 1.2,
             ),
           ),
-          const SizedBox(height: 3),
+          const SizedBox(height: 4),
           Text(
             label,
             textAlign: TextAlign.center,
             style: TextStyle(
               fontFamily: AsbTheme.fontBody,
-              fontSize: 11.5,
+              fontSize: 12.5,
               color: p.textSecondary,
             ),
           ),
@@ -1350,23 +1959,71 @@ class _PubStatCell extends StatelessWidget {
   }
 }
 
-class _SocialPill extends StatelessWidget {
-  const _SocialPill({required this.label, required this.onTap});
+class _FooterTextLink extends StatelessWidget {
+  const _FooterTextLink({required this.label, required this.onTap});
 
   final String label;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return OutlinedButton(
-      onPressed: onTap,
-      style: OutlinedButton.styleFrom(
-        foregroundColor: AsbColors.heroCream,
-        side: const BorderSide(color: Color(0xFF3A3A3A)),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        minimumSize: Size.zero,
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Text(
+          label,
+          style: const TextStyle(
+            fontFamily: AsbTheme.fontBody,
+            fontSize: 14.5,
+            color: AsbColors.textMutedOnDark,
+          ),
+        ),
       ),
-      child: Text(label, style: const TextStyle(fontSize: 12.5)),
+    );
+  }
+}
+
+class _FooterSocialCircle extends StatelessWidget {
+  const _FooterSocialCircle({
+    required this.svg,
+    required this.tooltip,
+    required this.onTap,
+    this.iconSize = 19,
+  });
+
+  final String svg;
+  final String tooltip;
+  final VoidCallback onTap;
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.transparent,
+        shape: const CircleBorder(),
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: Container(
+            width: 46,
+            height: 46,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: const Color(0xFF333333), width: 1),
+            ),
+            child: AsbSvgIcon(
+              svg,
+              size: iconSize,
+              color: AsbColors.textMutedOnDark,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

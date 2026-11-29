@@ -11,8 +11,7 @@ import '../../shared/widgets/asb_widgets.dart';
 import '../catalog/category_screen.dart';
 import '../creators/creators_screen.dart';
 
-/// Work landing/detail screen (Phase 1), wired to live /api/view & /api/like.
-/// In Phase 3, the primary action launches the native E-Reader directly.
+/// Work landing/detail screen faithful to Asb Publishing's mobile editorial design.
 class WorkDetailScreen extends StatefulWidget {
   const WorkDetailScreen({super.key, required this.work});
 
@@ -86,16 +85,9 @@ class _WorkDetailScreenState extends State<WorkDetailScreen> {
         .toList(growable: false);
 
     return Scaffold(
+      backgroundColor: p.bgBody,
       appBar: AppBar(
-        title: Text(
-          work.categoryTitle,
-          style: TextStyle(
-            fontFamily: AsbTheme.fontUi,
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-            color: p.textPrimary,
-          ),
-        ),
+        title: AsbWordmark(width: 72, height: 20, color: p.textPrimary),
         actions: [
           IconButton(
             tooltip: 'باز کردن در وبگاه نشر اسب',
@@ -105,236 +97,228 @@ class _WorkDetailScreenState extends State<WorkDetailScreen> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 20, 16, 40),
+        padding: const EdgeInsets.fromLTRB(16, 22, 16, 44),
         children: [
-          // Editorial Hero Card
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: p.bgSurface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: p.border),
-            ),
-            child: Column(
-              children: [
-                SizedBox(
-                  width: 170,
-                  height: 254,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x33000000),
-                          blurRadius: 20,
-                          offset: Offset(0, 10),
-                        ),
-                      ],
-                    ),
-                    child: AsbBookCover(
-                      coverUrl: work.coverUrl,
-                      title: work.title,
-                      width: 170,
-                      height: 254,
-                      borderRadius: 10,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  work.categoryTitle,
-                  style: TextStyle(
-                    fontFamily: AsbTheme.fontUi,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: p.foldAccent,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  work.title,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: AsbTheme.fontDisplay,
-                    fontSize: 25,
-                    color: p.textPrimary,
-                    height: 1.35,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                if (work.author.isNotEmpty)
-                  InkWell(
-                    onTap: creator == null
-                        ? null
-                        : () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) =>
-                                    CreatorDetailScreen(creator: creator),
-                              ),
-                            );
-                          },
-                    borderRadius: BorderRadius.circular(6),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      child: Text(
-                        work.author,
-                        style: TextStyle(
-                          fontFamily: AsbTheme.fontBody,
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w600,
-                          color: creator != null
-                              ? AsbColors.accentOchre
-                              : p.textPrimary,
-                        ),
-                      ),
-                    ),
-                  ),
-                if (work.translator.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    'ترجمه‌ی ${work.translator}',
-                    style: TextStyle(
-                      fontFamily: AsbTheme.fontBody,
-                      fontSize: 13.5,
-                      color: p.textSecondary,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 14),
-                AsbAccessBadge(work: work),
-                const SizedBox(height: 18),
-                // Live View & Like Stats Row
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    _StatPill(
-                      icon: Icons.visibility_outlined,
-                      label: _loadingStats
-                          ? '…'
-                          : PersianUtils.toPersianDigits(_stats?.views ?? 0),
-                      caption: 'بازدید',
-                    ),
-                    const SizedBox(width: 12),
-                    InkWell(
-                      onTap: _onToggleLike,
-                      borderRadius: BorderRadius.circular(10),
-                      child: _StatPill(
-                        icon: (_stats?.hasLiked ?? false)
-                            ? Icons.favorite_rounded
-                            : Icons.favorite_border_rounded,
-                        iconColor: (_stats?.hasLiked ?? false)
-                            ? AsbColors.mountainRed
-                            : null,
-                        label: _loadingStats
-                            ? '…'
-                            : PersianUtils.toPersianDigits(_stats?.likes ?? 0),
-                        caption: 'پسند',
-                      ),
+          // Editorial Hero Showcase
+          Column(
+            children: [
+              Container(
+                width: 162,
+                height: 216, // exact 3:4
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: p.border, width: 0.8),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withAlpha(32),
+                      blurRadius: 18,
+                      offset: const Offset(0, 8),
                     ),
                   ],
                 ),
-                const SizedBox(height: 20),
-                // Primary CTA
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: _openOnWeb,
-                    icon: Icon(
-                      work.isPremium
-                          ? Icons.lock_open_rounded
-                          : Icons.menu_book_rounded,
-                      size: 18,
-                    ),
-                    label: Text(
-                      work.isPremium
-                          ? 'مشاهده و خرید اثر در وبگاه نشر اسب'
-                          : 'خواندن متن کامل در وبگاه نشر اسب',
+                child: AsbBookCover(
+                  coverUrl: work.coverUrl,
+                  title: work.title,
+                  width: 162,
+                  height: 216,
+                  borderRadius: 7.5,
+                ),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                work.displayKicker,
+                style: const TextStyle(
+                  fontFamily: AsbTheme.fontBody,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AsbColors.accentOchre,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                work.title,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: AsbTheme.fontDisplay,
+                  fontSize: 27,
+                  color: p.textPrimary,
+                  height: 1.35,
+                ),
+              ),
+              const SizedBox(height: 8),
+              if (work.displayAuthor.isNotEmpty)
+                InkWell(
+                  onTap: creator == null
+                      ? null
+                      : () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  CreatorDetailScreen(creator: creator),
+                            ),
+                          );
+                        },
+                  borderRadius: BorderRadius.circular(6),
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    child: Text(
+                      work.displayAuthor,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: AsbTheme.fontBody,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: creator != null
+                            ? AsbColors.accentOchre
+                            : p.textPrimary,
+                      ),
                     ),
                   ),
                 ),
-                const SizedBox(height: 10),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: p.bgBody,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: p.border),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.auto_stories_outlined,
-                        size: 18,
-                        color: AsbColors.accentOchre,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'کتاب‌خوان بومی فلاتر (با فونت‌های وزیرمتن، لوتوس و نازنین، هایلایت و پاورقی تعاملی) در مرحله‌ی ۳ به همین دکمه متصل می‌شود.',
-                          style: TextStyle(
-                            fontFamily: AsbTheme.fontBody,
-                            fontSize: 12,
-                            color: p.textSecondary,
-                            height: 1.6,
-                          ),
-                        ),
-                      ),
-                    ],
+              if (work.translator.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  'ترجمه‌ی ${work.translator}',
+                  style: TextStyle(
+                    fontFamily: AsbTheme.fontBody,
+                    fontSize: 13.5,
+                    color: p.textSecondary,
                   ),
                 ),
               ],
-            ),
+              if (work.summary.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Text(
+                    work.summary,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: AsbTheme.fontBody,
+                      fontSize: 14.5,
+                      color: p.textSecondary,
+                      height: 1.95,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              AsbAccessBadge(work: work),
+              const SizedBox(height: 18),
+
+              // Live View & Like Stats Row
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  _StatPill(
+                    icon: Icons.visibility_outlined,
+                    label: _loadingStats
+                        ? '…'
+                        : PersianUtils.toPersianDigits(_stats?.views ?? 0),
+                    caption: 'بازدید',
+                  ),
+                  const SizedBox(width: 12),
+                  InkWell(
+                    onTap: _onToggleLike,
+                    borderRadius: BorderRadius.circular(999),
+                    child: _StatPill(
+                      icon: (_stats?.hasLiked ?? false)
+                          ? Icons.favorite_rounded
+                          : Icons.favorite_border_rounded,
+                      iconColor: (_stats?.hasLiked ?? false)
+                          ? AsbColors.mountainRed
+                          : null,
+                      label: _loadingStats
+                          ? '…'
+                          : PersianUtils.toPersianDigits(_stats?.likes ?? 0),
+                      caption: 'پسند',
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 22),
+
+              // Primary CTA
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton(
+                  onPressed: _openOnWeb,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AsbColors.accentOchre,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  child: Text(
+                    work.isPremium ? 'مشاهده و مطالعه' : 'مطالعه',
+                    style: const TextStyle(
+                      fontFamily: AsbTheme.fontBody,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
 
           // Tags
           if (work.tags.isNotEmpty) ...[
-            const SizedBox(height: 24),
+            const SizedBox(height: 28),
+            Divider(height: 1, thickness: 1, color: p.border),
+            const SizedBox(height: 20),
             Text(
-              'برچسب‌ها و موضوع‌ها',
+              'موضوع‌ها',
               style: TextStyle(
-                fontFamily: AsbTheme.fontUi,
-                fontSize: 15.5,
-                fontWeight: FontWeight.w600,
+                fontFamily: AsbTheme.fontBody,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
                 color: p.textPrimary,
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: work.tags.map((tag) {
-                return ActionChip(
-                  label: Text(
-                    tag,
-                    style: TextStyle(
-                      fontFamily: AsbTheme.fontBody,
-                      fontSize: 12.5,
-                      color: p.textPrimary,
-                    ),
-                  ),
-                  backgroundColor: p.bgSurface,
-                  side: BorderSide(color: p.border),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => CategoryScreen(
-                          title: tag,
-                          tagFilter: tag,
+                return Material(
+                  color: p.bgSurface,
+                  borderRadius: BorderRadius.circular(999),
+                  child: InkWell(
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => CategoryScreen(
+                            title: tag,
+                            tagFilter: tag,
+                          ),
+                        ),
+                      );
+                    },
+                    borderRadius: BorderRadius.circular(999),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: p.border),
+                      ),
+                      child: Text(
+                        tag,
+                        style: TextStyle(
+                          fontFamily: AsbTheme.fontBody,
+                          fontSize: 13,
+                          color: p.textSecondary,
                         ),
                       ),
-                    );
-                  },
+                    ),
+                  ),
                 );
               }).toList(),
             ),
@@ -342,29 +326,30 @@ class _WorkDetailScreenState extends State<WorkDetailScreen> {
 
           // Related Works
           if (related.isNotEmpty) ...[
-            const SizedBox(height: 28),
+            const SizedBox(height: 32),
             const AsbOrnamentRule(),
-            const SizedBox(height: 18),
+            const SizedBox(height: 20),
             Text(
               'آثار دیگر در ${work.categoryTitle}',
               style: TextStyle(
-                fontFamily: AsbTheme.fontUi,
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
+                fontFamily: AsbTheme.fontBody,
+                fontSize: 16.5,
+                fontWeight: FontWeight.w700,
                 color: p.textPrimary,
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
             SizedBox(
-              height: 298,
+              height: 292,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: related.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 12),
+                separatorBuilder: (_, __) => const SizedBox(width: 16),
                 itemBuilder: (context, index) {
                   final item = related[index];
                   return AsbBookCard(
                     work: item,
+                    width: 142,
                     onTap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute<void>(
@@ -402,14 +387,14 @@ class _StatPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
-        color: p.bgBody,
-        borderRadius: BorderRadius.circular(10),
+        color: p.bgSurface,
+        borderRadius: BorderRadius.circular(999),
         border: Border.all(color: p.border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 17, color: iconColor ?? p.textSecondary),
+          Icon(icon, size: 16, color: iconColor ?? p.textSecondary),
           const SizedBox(width: 6),
           Text(
             label,
@@ -425,7 +410,7 @@ class _StatPill extends StatelessWidget {
             caption,
             style: TextStyle(
               fontFamily: AsbTheme.fontBody,
-              fontSize: 11.5,
+              fontSize: 12,
               color: p.textSecondary,
             ),
           ),

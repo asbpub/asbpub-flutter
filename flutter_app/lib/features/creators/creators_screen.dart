@@ -210,19 +210,18 @@ class CreatorDetailScreen extends StatelessWidget {
               ),
             )
           else
-            for (final work in works) ...[
+            for (var i = 0; i < works.length; i++)
               AsbStoryRowCard(
-                work: work,
+                work: works[i],
+                showDivider: i < works.length - 1,
                 onTap: () {
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) => WorkDetailScreen(work: work),
+                      builder: (_) => WorkDetailScreen(work: works[i]),
                     ),
                   );
                 },
               ),
-              const SizedBox(height: 12),
-            ],
         ],
       ),
     );

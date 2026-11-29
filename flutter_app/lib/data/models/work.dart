@@ -1,6 +1,6 @@
 import '../../core/utils/persian_utils.dart';
 
-/// Represents a literary work or magazine article from books.json + search.json.
+/// Represents a literary work or magazine article from books.json + search.json + catalog_rich.json.
 class WorkItem {
   const WorkItem({
     required this.bookId,
@@ -16,6 +16,12 @@ class WorkItem {
     required this.price,
     required this.isReaderEnabled,
     this.tags = const [],
+    this.summary = '',
+    this.section = '',
+    this.authorsPlain = '',
+    this.date = '',
+    this.salePercent = 0,
+    this.isUpcoming = false,
   });
 
   final String bookId;
@@ -31,16 +37,39 @@ class WorkItem {
   final int price;
   final bool isReaderEnabled;
   final List<String> tags;
+  final String summary;
+  final String section;
+  final String authorsPlain;
+  final String date;
+  final int salePercent;
+  final bool isUpcoming;
 
   String get categoryTitle => PersianUtils.categoryTitleFor(category);
   String get categoryGroup => PersianUtils.categoryGroupFor(category);
   bool get isMagazine => categoryGroup == 'magazine';
   String get coverUrl => PersianUtils.resolveMediaUrl(cover);
   String get webUrl => PersianUtils.resolveMediaUrl(url);
-  String get byline =>
-      PersianUtils.formatByline(author: author, translator: translator);
 
-  WorkItem copyWith({List<String>? tags}) {
+  /// Preferred author string (preserves multi-author formatting like «محسن حامد، تامس مالِن»).
+  String get displayAuthor =>
+      authorsPlain.trim().isNotEmpty ? authorsPlain.trim() : author;
+
+  /// Magazine kicker (e.g. «مقاله», «گفت‌وگو», «کارگاه») or category title.
+  String get displayKicker =>
+      section.trim().isNotEmpty ? section.trim() : categoryTitle;
+
+  String get byline =>
+      PersianUtils.formatByline(author: displayAuthor, translator: translator);
+
+  WorkItem copyWith({
+    List<String>? tags,
+    String? summary,
+    String? section,
+    String? authorsPlain,
+    String? date,
+    int? salePercent,
+    bool? isUpcoming,
+  }) {
     return WorkItem(
       bookId: bookId,
       slug: slug,
@@ -55,6 +84,12 @@ class WorkItem {
       price: price,
       isReaderEnabled: isReaderEnabled,
       tags: tags ?? this.tags,
+      summary: summary ?? this.summary,
+      section: section ?? this.section,
+      authorsPlain: authorsPlain ?? this.authorsPlain,
+      date: date ?? this.date,
+      salePercent: salePercent ?? this.salePercent,
+      isUpcoming: isUpcoming ?? this.isUpcoming,
     );
   }
 
@@ -77,6 +112,10 @@ class WorkItem {
       isPremium: json['is_premium'] == true,
       price: parsedPrice,
       isReaderEnabled: json['is_reader_enabled'] == true,
+      summary: (json['summary'] ?? '').toString(),
+      section: (json['section'] ?? '').toString(),
+      authorsPlain: (json['authors_plain'] ?? '').toString(),
+      date: (json['date'] ?? '').toString(),
     );
   }
 }

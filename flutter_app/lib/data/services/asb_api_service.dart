@@ -32,11 +32,36 @@ class AsbApiService {
   final http.Client _client;
   static const Duration _timeout = Duration(seconds: 12);
 
+  Map<String, Map<String, dynamic>>? _richMetaCache;
+
+  Future<Map<String, Map<String, dynamic>>> _loadRichMeta() async {
+    if (_richMetaCache != null) return _richMetaCache!;
+    try {
+      final raw = await rootBundle.loadString('assets/data/catalog_rich.json');
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        final mapped = <String, Map<String, dynamic>>{};
+        decoded.forEach((key, value) {
+          if (value is Map<String, dynamic>) {
+            mapped[key] = value;
+          }
+        });
+        _richMetaCache = mapped;
+        return mapped;
+      }
+    } catch (_) {
+      // Optional enrichment asset.
+    }
+    _richMetaCache = const {};
+    return const {};
+  }
+
   Future<List<WorkItem>> loadBundledCatalog() async {
     try {
       final booksRaw = await rootBundle.loadString('assets/data/books.json');
       final searchRaw = await rootBundle.loadString('assets/data/search.json');
-      return _parseAndMergeCatalog(booksRaw, searchRaw);
+      final richMeta = await _loadRichMeta();
+      return _parseAndMergeCatalog(booksRaw, searchRaw, richMeta);
     } catch (_) {
       return const [];
     }
@@ -61,12 +86,8 @@ class AsbApiService {
   /// Fetches live books.json and search.json from https://www.asbpub.ir.
   Future<List<WorkItem>> fetchLiveCatalog() async {
     final results = await Future.wait<http.Response>([
-      _client
-          .get(Uri.parse(AsbConfig.booksCatalogUrl))
-          .timeout(_timeout),
-      _client
-          .get(Uri.parse(AsbConfig.searchIndexUrl))
-          .timeout(_timeout),
+      _client.get(Uri.parse(AsbConfig.booksCatalogUrl)).timeout(_timeout),
+      _client.get(Uri.parse(AsbConfig.searchIndexUrl)).timeout(_timeout),
     ]);
 
     final booksResp = results[0];
@@ -80,11 +101,16 @@ class AsbApiService {
     final searchBody = searchResp.statusCode == 200
         ? utf8.decode(searchResp.bodyBytes)
         : '[]';
+    final richMeta = await _loadRichMeta();
 
-    return _parseAndMergeCatalog(booksBody, searchBody);
+    return _parseAndMergeCatalog(booksBody, searchBody, richMeta);
   }
 
-  List<WorkItem> _parseAndMergeCatalog(String booksRaw, String searchRaw) {
+  List<WorkItem> _parseAndMergeCatalog(
+    String booksRaw,
+    String searchRaw,
+    Map<String, Map<String, dynamic>> richMeta,
+  ) {
     final booksJson = jsonDecode(booksRaw);
     final searchJson = jsonDecode(searchRaw);
 
@@ -110,7 +136,29 @@ class AsbApiService {
       if (raw is Map<String, dynamic>) {
         final work = WorkItem.fromBookJson(raw);
         final tags = tagsByUrl[work.url] ?? const <String>[];
-        items.add(work.copyWith(tags: tags));
+        final rich = richMeta[work.url];
+        final richSummary = (rich?['summary'] ?? '').toString();
+        final richSection = (rich?['section'] ?? '').toString();
+        final richAuthorsPlain = (rich?['authors_plain'] ?? '').toString();
+        final richDate = (rich?['date'] ?? '').toString();
+        final richSale = rich?['sale_percent'] is num
+            ? (rich?['sale_percent'] as num).toInt()
+            : 0;
+        final richUpcoming = rich?['is_upcoming'] == true;
+
+        items.add(
+          work.copyWith(
+            tags: tags,
+            summary: work.summary.isNotEmpty ? work.summary : richSummary,
+            section: work.section.isNotEmpty ? work.section : richSection,
+            authorsPlain: work.authorsPlain.isNotEmpty
+                ? work.authorsPlain
+                : richAuthorsPlain,
+            date: work.date.isNotEmpty ? work.date : richDate,
+            salePercent: richSale,
+            isUpcoming: richUpcoming,
+          ),
+        );
       }
     }
     return items;
