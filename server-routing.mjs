@@ -39,6 +39,7 @@ const BLOCKED_PREFIXES = [
   '.vscode/',
   '.git/',
   '.playwright-cli/',
+  'flutter_app/',
   'data/authors.json',
   'data/latest.json',
 ];

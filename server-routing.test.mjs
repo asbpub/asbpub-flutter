@@ -85,6 +85,8 @@ test('blocks internal/source files and path traversal', () => {
   }
 
   assert.equal(isBlockedRelativePath('asb-backend/src/index.js'), true);
+  assert.equal(isBlockedRelativePath('flutter_app/pubspec.yaml'), true);
+  assert.equal(isBlockedRelativePath('flutter_app/lib/main.dart'), true);
 
   const traversal = resolveStaticFile(ROOT_DIR, '/../etc/passwd');
   assert.equal(traversal.status, 400);

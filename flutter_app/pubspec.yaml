@@ -1,0 +1,66 @@
+name: asbpub_flutter
+description: "نشر اسب — خانه‌ی داستان و ناداستان، و مجله‌ی تخصصی ادبیات (نسخه‌ی فلاتر)"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  cached_network_image: ^3.4.1
+  flutter_svg: ^2.0.10+1
+  http: ^1.2.2
+  provider: ^6.1.2
+  shared_preferences: ^2.3.2
+  url_launcher: ^6.3.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/images/
+    - assets/data/
+
+  fonts:
+    - family: Vazirmatn
+      fonts:
+        - asset: assets/fonts/Vazirmatn-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Vazirmatn-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Vazirmatn-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Vazirmatn-Bold.ttf
+          weight: 700
+
+    - family: Arad
+      fonts:
+        - asset: assets/fonts/Arad-VF.ttf
+
+    - family: Gandom
+      fonts:
+        - asset: assets/fonts/Gandom.ttf
+          weight: 400
+
+    - family: Lotus
+      fonts:
+        - asset: assets/fonts/IRLotus.ttf
+          weight: 400
+        - asset: assets/fonts/IRLotusBold.ttf
+          weight: 700
+
+    - family: Nazanin
+      fonts:
+        - asset: assets/fonts/IRNazanin.ttf
+          weight: 400
+        - asset: assets/fonts/IRNazaninBold.ttf
+          weight: 700
