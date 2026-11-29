@@ -1,0 +1,459 @@
+/* Support page and generic page content */
+
+/* ==========================================================================
+   Support Page
+   ========================================================================== */
+.support-methods {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 24px;
+  margin-bottom: 40px;
+}
+
+.support-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 24px 18px;
+  background: transparent;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  text-decoration: none;
+  color: inherit;
+  transition: border-color var(--transition-fast), transform var(--transition-fast);
+}
+
+a.support-card:hover {
+  border-color: var(--accent-ochre);
+  transform: translateY(-2px);
+}
+
+.support-qr {
+  width: 150px;
+  height: 150px;
+  object-fit: contain;
+  background-color: #FFFFFF;
+  border-radius: 6px;
+  padding: 10px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  margin-bottom: 18px;
+}
+
+@media (max-width: 600px) {
+  .support-qr {
+    width: 168px;
+    height: 168px;
+  }
+}
+
+.support-card-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.support-card-title {
+  font-size: 1.15rem;
+  font-weight: var(--fw-bold);
+  color: var(--text-primary);
+}
+
+.support-card-desc {
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+}
+
+.support-link-text {
+  font-size: 0.88rem;
+  font-weight: var(--fw-bold);
+  color: var(--accent-ochre);
+  margin-top: 10px;
+}
+
+.support-address {
+  font-family: monospace;
+  font-size: 0.72rem;
+  direction: ltr;
+  unicode-bidi: isolate;
+  word-break: break-all;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 6px 10px;
+  margin: 8px 0;
+  color: var(--text-secondary);
+  width: 100%;
+}
+
+.support-btn-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.support-copy-btn {
+  background: transparent;
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  --title-stroke: 0;
+  font-size: 0.9rem;
+  font-weight: var(--fw-semibold);
+  padding: 11px 22px;
+  border-radius: var(--radius-md, 8px);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.support-copy-btn:hover {
+  border-color: var(--accent-ochre);
+  color: var(--accent-ochre);
+}
+
+.support-copy-btn.is-copied {
+  background-color: var(--accent-ochre);
+  border-color: var(--accent-ochre);
+  color: #FFFFFF;
+}
+
+.support-wallet-link {
+  font-size: 0.82rem;
+  font-weight: var(--fw-bold);
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+
+.support-wallet-link:hover {
+  color: var(--accent-ochre);
+}
+
+.support-footnote {
+  text-align: center;
+  font-size: 0.92rem;
+  color: var(--text-secondary);
+  line-height: 2;
+  margin-top: 20px;
+}
+
+/* ==========================================================================
+   Page Content
+   ========================================================================== */
+.about-content,
+.support-content,
+.guidelines-content {
+  font-size: 1.08rem;
+  line-height: 2.15;
+  color: var(--text-primary);
+  text-align: justify;
+  text-justify: inter-word;
+}
+
+.about-content p,
+.support-content p,
+.guidelines-content p {
+  margin: 0 0 1.4em;
+}
+
+.guidelines-content h2,
+.guidelines-content h3 {
+  margin: 2.4rem 0 0.9rem;
+  font-size: 1.15rem;
+  font-weight: var(--fw-bold);
+  color: var(--accent-ochre);
+}
+
+.guidelines-content ul {
+  margin: 0 0 1.6rem;
+  padding-right: 1.4rem;
+}
+
+.guidelines-content li {
+  margin-bottom: 0.9rem;
+}
+
+.guidelines-content strong,
+.about-highlight,
+.support-highlight {
+  font-weight: var(--fw-bold);
+}
+
+.about-highlight,
+.support-highlight {
+  color: var(--accent-ochre);
+}
+
+.contact-options {
+  display: flex;
+  flex-direction: column;
+  gap: 3.5rem;
+}
+
+.contact-section-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 1.2rem;
+  font-size: 1.15rem;
+  font-weight: var(--fw-bold);
+  color: var(--text-primary);
+}
+
+.contact-text {
+  margin: 0 0 1.5rem;
+  font-size: 0.98rem;
+  line-height: 1.9;
+  color: var(--text-secondary);
+}
+
+/* The box is .ltr-input because the address that arrives in it is latin. The
+   line shown before it arrives is Persian, so while the box is still empty the
+   whole box reads right-to-left; the moment a value lands in it, this stops
+   matching and the address goes back to reading from the left. */
+#contact-account:placeholder-shown {
+  direction: rtl;
+  text-align: right;
+}
+
+.contact-telegram-btn {
+  display: block;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.external-form-cta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 3.5rem;
+  padding: 2.5rem 1.5rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  text-align: center;
+}
+
+.collab-form-intro {
+  max-width: 460px;
+  margin: 0;
+  font-size: 0.98rem;
+  line-height: 1.9;
+  color: var(--text-secondary);
+}
+
+.account-identity {
+  margin-bottom: 2.5rem;
+}
+
+.account-identity .profile-name-text {
+  margin: 0 0 0.4rem;
+  font-size: 1.25rem;
+  font-weight: var(--fw-bold);
+  color: var(--text-primary);
+}
+
+.account-identity .profile-email-text {
+  margin: 0 0 1rem;
+  font-size: 0.92rem;
+  direction: ltr;
+  text-align: right;
+  color: var(--text-secondary);
+}
+
+.account-identity .btn-logout {
+  display: inline-block;
+  padding: 0;
+  background: none;
+  border: none;
+  font-size: 0.9rem;
+  font-weight: var(--fw-regular);
+  color: var(--text-secondary);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+  transition: color var(--transition-fast, 0.2s ease);
+}
+
+.account-identity .btn-logout:hover {
+  color: var(--clr-red);
+}
+
+.contact-options>div+div {
+  padding-top: 2.5rem;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.contact-telegram-btn {
+  background: transparent;
+  color: var(--accent-ochre);
+  border: 1px solid var(--accent-ochre);
+}
+
+.contact-telegram-btn:hover {
+  background: rgba(212, 154, 0, 0.1);
+  color: var(--accent-ochre);
+}
+
+.support-methods {
+  align-items: stretch;
+}
+
+.support-card {
+  justify-content: flex-start;
+  gap: 4px;
+}
+
+.support-card--primary {
+  background: linear-gradient(180deg, rgba(212, 154, 0, 0.07) 0%, rgba(212, 154, 0, 0.02) 100%);
+  border-color: rgba(212, 154, 0, 0.45);
+}
+
+a.support-card--primary:hover {
+  border-color: var(--accent-ochre);
+  box-shadow: 0 10px 26px rgba(212, 154, 0, 0.16);
+}
+
+.support-cta {
+  display: inline-block;
+  margin-top: 16px;
+  padding: 11px 26px;
+  background-color: var(--accent-ochre);
+  border-radius: var(--radius-md, 8px);
+  color: #FFFFFF;
+  font-size: 0.92rem;
+  font-weight: var(--fw-bold);
+  transition: background-color var(--transition-fast, 0.2s ease);
+}
+
+a.support-card--primary:hover .support-cta {
+  background-color: var(--accent-ochre-hover, #B8860B);
+}
+
+.support-footnote {
+  margin-top: 32px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.support-card-static {
+  background: var(--bg-surface);
+  border-color: transparent;
+}
+
+.support-card-static .support-card-title {
+  font-size: 1.02rem;
+}
+
+.support-card {
+  transition: border-color var(--transition-fast, 0.2s ease),
+    box-shadow var(--transition-fast, 0.2s ease);
+}
+
+a.support-card:hover {
+  transform: none;
+}
+
+/* ==========================================================================
+   Privacy page
+   ========================================================================== */
+.privacy-content {
+  margin-top: 36px;
+  color: var(--text-primary);
+}
+
+.privacy-section {
+  margin: 0 0 42px;
+}
+
+.privacy-section:last-child {
+  margin-bottom: 0;
+}
+
+.privacy-section-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 18px;
+  font-size: 1.18rem;
+  font-weight: var(--fw-bold);
+  line-height: 1.7;
+  color: var(--text-primary);
+}
+
+.privacy-section-icon {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  color: var(--accent-ochre);
+}
+
+.privacy-list {
+  margin: 0;
+  padding-inline-start: 1.35rem;
+  padding-inline-end: 0;
+  list-style: disc outside;
+  font-size: 1.06rem;
+  line-height: 2.05;
+  text-align: justify;
+  text-justify: inter-word;
+  text-align-last: right;
+}
+
+.privacy-list li {
+  margin: 0 0 0.85rem;
+}
+
+.privacy-list li:last-child {
+  margin-bottom: 0;
+}
+
+.privacy-list li::marker {
+  color: var(--accent-ochre);
+}
+
+.privacy-inline-link {
+  color: var(--accent-ochre);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-weight: var(--fw-bold);
+}
+
+.privacy-inline-link:hover {
+  color: var(--accent-ochre-hover);
+}
+
+@media (max-width: 600px) {
+  .privacy-content {
+    margin-top: 28px;
+  }
+
+  .privacy-section {
+    margin-bottom: 32px;
+  }
+
+  .privacy-section-title {
+    gap: 8px;
+    margin-bottom: 14px;
+    font-size: 1.05rem;
+  }
+
+  .privacy-section-icon {
+    width: 22px;
+    height: 22px;
+  }
+
+  .privacy-list {
+    padding-inline-start: 1.2rem;
+    font-size: 1rem;
+    line-height: 1.95;
+  }
+
+  .privacy-list li {
+    margin-bottom: 0.75rem;
+  }
+}

@@ -1,0 +1,475 @@
+/* Standard footnotes and sources */
+
+/* ==========================================================================
+   Standard Footnotes & Sources Styles
+   ========================================================================== */
+sup a.footnote-ref {
+  color: var(--clr-ochre);
+  font-weight: var(--fw-medium);
+  text-decoration: none;
+  padding: 0;
+}
+
+sup a.footnote-ref:hover {
+  text-decoration: underline;
+  color: var(--text-primary);
+}
+
+/* The number is a control, not a word. A finger that rests on it to read the
+   note must not lift it into the reader's own selection, and must not answer
+   with the browser's copy/lookup callout. */
+sup a.footnote-ref {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  cursor: pointer;
+}
+
+.story-body ol,
+.story-body ul {
+  padding-right: 1.5rem;
+  padding-left: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.story-body li {
+  margin-bottom: 0.8rem;
+  color: var(--text-secondary);
+  line-height: 1.8;
+}
+
+.story-body ol li:dir(rtl) {
+  list-style-type: persian;
+}
+
+.story-body ol li:dir(ltr) {
+  list-style-type: decimal;
+}
+
+.story-body ol li::marker,
+.story-body .footnote li::marker {
+  color: var(--clr-ochre);
+  font-weight: var(--fw-bold);
+  /* The markers inherit the reading font, and some reading faces draw the
+     Persian digits low and small, so a footnote number like ۱۲ collapses
+     into a smudge that reads as ۱. Pinning the marker to Vazirmatn -- the
+     site's own face, whose Persian digits stand full height -- restores
+     them. Font-size is deliberately left alone: the digits inherit the
+     list's size, and oversizing a marker makes Chrome shear its glyphs. */
+  font-family: 'Vazirmatn', sans-serif;
+  --title-stroke: 0;
+}
+
+/* Native ::marker numbering breaks down exactly here: a multi-character
+   non-Latin counter (persian) inside an RTL list item, where the browser's
+   marker box shears or overlaps every value of two digits or more -- ۱۲
+   prints as a smudged ۱. No font-family or font-size on ::marker repairs
+   that; the marker box layout itself is what is unstable. So the footnotes
+   stop using native markers altogether: the numbers are drawn by ::before
+   with our own counter, where direction and bidi isolation are ours to
+   control. Scoped to the footnote list only -- prose lists and the sources
+   list keep the native persian/decimal numbering above. */
+.story-body .footnote ol {
+  counter-reset: footnote-counter;
+}
+
+.story-body .footnote ol li {
+  counter-increment: footnote-counter;
+  /* Flex, not a guessed gutter: the ::before number becomes a flex item
+     measured at its own rendered width -- however many digits, in whichever
+     script -- and the paragraph starts right after it. The previous fixed
+     1.8em padding worked for two digits and let three-digit numbers,
+     especially the wider Latin ones, print straight into the text. Wrapped
+     lines inside the paragraph's own flex item start at that item's edge,
+     which is the hanging indent, with no separate trick to maintain. */
+  display: flex;
+  align-items: baseline;
+  gap: 0.4em;
+}
+
+.story-body .footnote ol li > p {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* list-style: none has to outrank the story-wide persian/decimal rule, which
+   is why this selector carries .footnote ol rather than the plainer
+   .footnote li -- the plain form loses the specificity contest and the
+   native markers would come back alongside the drawn ones. */
+.story-body .footnote ol li:dir(rtl),
+.story-body .footnote ol li:dir(ltr) {
+  list-style: none;
+}
+
+.story-body .footnote ol li::before {
+  flex: 0 0 auto;
+  color: var(--clr-ochre);
+  font-weight: var(--fw-bold);
+  font-family: 'Vazirmatn', sans-serif;
+  --title-stroke: 0;
+  unicode-bidi: isolate;
+}
+
+.story-body .footnote ol li:dir(rtl)::before {
+  content: counter(footnote-counter, persian) ".";
+  direction: rtl;
+}
+
+.story-body .footnote ol li:dir(ltr)::before {
+  content: counter(footnote-counter, decimal) ".";
+  direction: ltr;
+}
+
+/* The title's note (front matter `title_note`): marked with a star, not a
+   number, and first in the list; the numbered notes still count from ۱. */
+.story-body .footnote ol li.title-note {
+  counter-increment: none;
+}
+
+/* :dir() is repeated so this outranks the numbering rules further down. */
+.story-body .footnote ol li.title-note:dir(rtl)::before,
+.story-body .footnote ol li.title-note:dir(ltr)::before {
+  content: "*";
+  min-width: 0.6em;
+  text-align: center;
+}
+
+/* Its star beside the title, on the page and on the reader's first page: gold like every note mark, small and lifted,
+   with room for a finger. */
+.content-info h1 .title-note-ref,
+.ereader-title .title-note-ref {
+  font-size: 0.5em;
+  line-height: 0;
+  vertical-align: super;
+  margin-inline-start: 0.12em;
+}
+
+.content-info h1 .title-note-ref a.footnote-ref,
+.ereader-title .title-note-ref a.footnote-ref {
+  display: inline-block;
+  padding: 0.1em 0.25em;
+  font-family: 'Vazirmatn', sans-serif;
+  --title-stroke: 0;
+}
+
+.story-body .footnote {
+  margin-top: 3rem;
+  margin-bottom: 3rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--border-subtle);
+  /* Reaching the list from a footnote card is a scroll to the top of it, and
+     the reader's floating bar sits over that top edge. */
+  scroll-margin-top: 76px;
+}
+
+.story-body .footnote hr {
+  display: none;
+}
+
+.story-body .footnote h3 {
+  font-size: 1.1rem;
+  margin-top: 0;
+  margin-bottom: 1.5rem;
+}
+
+.story-body .footnote li {
+  font-size: 0.9rem;
+}
+
+.story-body .footnote li p {
+  display: inline;
+}
+
+/* Each note keeps the direction its own text asks for: a Persian gloss is
+   numbered in Persian from the right, an English-only note in Latin from the
+   left. Only the justification goes. These entries are one or two lines, and
+   justifying them stretches the words and strands the back-arrow on a line of
+   its own. text-align: start resolves per item, so one rule serves both. */
+.story-body .footnote li {
+  text-align: start;
+}
+
+a.footnote-backref {
+  color: var(--clr-ochre);
+  text-decoration: none;
+  margin: 0 0.2rem;
+  margin-inline-end: -1.325rem;
+  font-weight: var(--fw-bold);
+  /* Device symbol fonts draw this glyph differently; keep one fixed shape. */
+  font-size: 0;
+  display: inline-block;
+  width: 1.125rem;
+  height: 1.125rem;
+  vertical-align: 0.75rem;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 5v7a4 4 0 0 1-4 4H6m0 0 3-3m-3 3 3 3'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 5v7a4 4 0 0 1-4 4H6m0 0 3-3m-3 3 3 3'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.story-body .footnote li:dir(rtl) a.footnote-backref {
+  transform: scaleX(-1);
+}
+
+a.footnote-backref:hover {
+  color: var(--text-primary);
+}
+
+.story-body .sources-container li,
+.story-body .sources-container p {
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  line-height: 1.8;
+}
+
+/* Sources and bibliographies are written both ways: as a numbered list, and as
+   plain paragraphs. Both need the same treatment, or the paragraph form keeps
+   the page's justification and comes out stretched, with the full stop at the
+   wrong end of the line. */
+.story-body .sources-container li,
+.story-body .sources-container p {
+  text-align: start;
+}
+
+.story-body .sources-container li:dir(ltr),
+.story-body .sources-container p:dir(ltr) {
+  text-align: left;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  direction: ltr;
+}
+
+/* The hanging indent a bibliography is set with: the author's name starts at
+   the margin and the rest of the entry tucks under it. */
+.story-body .sources-container > p {
+  padding-inline-start: 1.7rem;
+  text-indent: -1.7rem;
+  margin-top: 0.7rem;
+}
+
+/* ==========================================================================
+   New Capabilities
+   ========================================================================== */
+/* display:block turns the table into its own scrolling box. Left as a table,
+   a wide one simply overflowed the column -- and since the page body carries
+   overflow-x: hidden, the extra columns were cut off with no scrollbar and no
+   way to reach them at all. */
+.story-body table {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-collapse: collapse;
+  margin: 2rem 0;
+  font-size: 0.95rem;
+}
+
+.story-body th,
+.story-body td {
+  border: 1px solid var(--border-subtle);
+  padding: 0.6rem 0.9rem;
+  text-align: start;
+}
+
+.story-body th {
+  font-weight: var(--fw-bold);
+  background-color: var(--bg-body);
+  color: var(--text-primary);
+}
+
+.story-body code {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.9em;
+  direction: ltr;
+  unicode-bidi: isolate;
+  background-color: var(--bg-body);
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  padding: 0.1em 0.4em;
+}
+
+.story-body pre {
+  background-color: var(--bg-body);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 1rem 1.2rem;
+  margin: 1.5rem 0;
+  overflow-x: auto;
+  direction: ltr;
+}
+
+.story-body pre code {
+  border: 0;
+  padding: 0;
+  background: none;
+}
+
+.story-body img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 2rem auto;
+  border-radius: var(--radius-md);
+}
+
+.story-body h1[id],
+.story-body h2[id],
+.story-body h3[id] {
+  scroll-margin-top: 120px;
+}
+
+/* ==========================================================================
+   Footnote Card
+   ========================================================================== */
+/* Answering a tap on a footnote number where the number stands, instead of
+   throwing the reader to the bottom of the story and back again. It is a card
+   and not a dialog: it dims nothing, locks nothing and stops nothing, because
+   the reader is still reading -- the same reason the note card behaves this
+   way. Every colour comes from the active reading theme, so the card is the
+   colour of the page it sits on. */
+.fn-card {
+  position: fixed;
+  z-index: var(--z-ereader-ui);
+  width: min(288px, calc(100vw - 24px));
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  box-shadow: 0 14px 34px rgba(45, 32, 12, 0.22);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(6px);
+  transition: opacity 0.22s ease, transform 0.22s ease, visibility 0.22s ease;
+}
+
+body.theme-night .fn-card {
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+}
+
+.fn-card.active {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+/* The diamond that points at the number. Its horizontal place is set in
+   script, because it has to land on the number and not on the card. */
+.fn-card-caret {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  background-color: var(--bg-surface);
+  border-left: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  transform: rotate(45deg);
+  bottom: -7px;
+}
+
+.fn-card.below .fn-card-caret {
+  bottom: auto;
+  top: -7px;
+  transform: rotate(225deg);
+}
+
+.fn-card-head {
+  position: relative;
+  padding: 0.62rem 2.6rem 0.55rem;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 0.8rem;
+  font-weight: var(--fw-bold);
+  text-align: center;
+  color: var(--clr-ochre);
+}
+
+/* Physical left: the dismiss control sits opposite the reading start, the same
+   corner every other dialog on the site uses. */
+.fn-card-close {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  left: 0.45rem;
+  right: auto;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.fn-card-close:hover {
+  color: var(--clr-ochre);
+  background-color: rgba(212, 154, 0, 0.09);
+}
+
+/* direction:ltr is what puts the scrollbar on the RIGHT, the same trick the
+   reader's own column uses. The note inside is handed back the direction its
+   own text asks for, so a Persian gloss runs right to left and an English-only
+   one left to right. */
+.fn-card-body {
+  direction: ltr;
+  padding: 0.8rem 0.9rem;
+  max-height: 132px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  font-size: 0.87rem;
+  line-height: 2.05;
+  color: var(--text-primary);
+}
+
+.fn-card-body > * {
+  direction: rtl;
+  margin: 0;
+  text-align: justify;
+  text-justify: inter-word;
+}
+
+.fn-card-body > [dir="ltr"] {
+  direction: ltr;
+  text-align: left;
+}
+
+.fn-card-body em,
+.fn-card-body i {
+  font-style: italic;
+}
+
+.fn-card-body strong,
+.fn-card-body b {
+  font-weight: var(--fw-bold);
+  color: inherit;
+}
+
+.fn-card-body a {
+  color: var(--clr-ochre);
+  text-decoration: underline;
+}
+
+.fn-card-foot {
+  padding: 0.42rem 0.6rem 0.58rem;
+  border-top: 1px solid var(--border-subtle);
+  text-align: center;
+}
+
+.fn-card-index {
+  padding: 0.15rem 0.5rem;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font-family: inherit;
+  font-size: 0.76rem;
+  color: var(--clr-ochre);
+  cursor: pointer;
+  transition: background-color var(--transition-fast);
+}
+
+.fn-card-index:hover {
+  background-color: rgba(212, 154, 0, 0.09);
+}

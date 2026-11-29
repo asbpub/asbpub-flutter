@@ -1,0 +1,45 @@
+# A build a day, so that time can pass.
+#
+# The site is static: a sale ends, a preorder is released and the hero picks a
+# new five only when build.py runs. Without this, a discount that "ends on the
+# 31st" quietly goes on selling at the discount until somebody remembers to
+# push -- out of your own pocket -- and a preordered work never returns to its
+# full price.
+#
+# Vercel rebuilds when the branch moves, so this asks Vercel to rebuild the
+# branch as it stands. Nothing is committed and no file changes.
+name: Daily rebuild
+
+on:
+  schedule:
+    # 20:35 UTC = 00:05 Tehran. Just after midnight, so a sale that ends
+    # "on the 31st" is over when the 1st begins.
+    - cron: '35 20 * * *'
+  workflow_dispatch: {}
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Ask Vercel to rebuild
+        env:
+          HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "VERCEL_DEPLOY_HOOK is not set. Nothing to do."
+            exit 1
+          fi
+          # The code alone does not fail a step: curl exits 0 for a 4xx/5xx
+          # response, so a rejected hook used to go green. Print the body, then
+          # judge the status and fail the run on anything that is not 2xx/3xx.
+          HTTP_CODE="$(curl -sS -X POST "$HOOK" -o response.json -w '%{http_code}')"
+          echo "HTTP $HTTP_CODE"
+          cat response.json
+          echo
+          case "$HTTP_CODE" in
+            2*|3*) ;;
+            *)
+              echo "The deploy hook answered $HTTP_CODE."
+              exit 1
+              ;;
+          esac

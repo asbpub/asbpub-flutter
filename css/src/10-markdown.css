@@ -1,0 +1,1400 @@
+/* Markdown output: typography, poetry, footnotes */
+
+/* ==========================================================================
+   Studio Markdown Modifiers
+   ========================================================================== */
+.story-body .color-ochre,
+.story-excerpt .color-ochre {
+  color: var(--accent-ochre);
+}
+
+.story-body .color-blue,
+.story-excerpt .color-blue {
+  color: var(--clr-blue);
+}
+
+.story-body .color-red,
+.story-excerpt .color-red {
+  color: var(--clr-red);
+}
+
+.story-body .color-white,
+.story-excerpt .color-white {
+  color: #FFFFFF;
+}
+
+.story-body .color-gray,
+.story-excerpt .color-gray {
+  color: var(--text-secondary);
+}
+
+/* Bold inside a mark must follow the mark, not the blanket `.story-body strong`
+   below, which paints every bold --text-primary. Two classes beat one class, so
+   plain inheritance is enough here -- no !important. */
+.story-body .color-ochre :is(strong, b),
+.story-excerpt .color-ochre :is(strong, b),
+.story-body .color-blue :is(strong, b),
+.story-excerpt .color-blue :is(strong, b),
+.story-body .color-red :is(strong, b),
+.story-excerpt .color-red :is(strong, b),
+.story-body .color-white :is(strong, b),
+.story-excerpt .color-white :is(strong, b),
+.story-body .color-gray :is(strong, b),
+.story-excerpt .color-gray :is(strong, b) {
+  color: inherit;
+}
+
+.story-body p.text-center,
+.story-body div.text-center,
+.story-excerpt p.text-center,
+.story-excerpt div.text-center,
+.teaser .box-text p.text-center,
+.teaser .box-text div.text-center {
+  text-align: center;
+  text-align-last: center;
+  text-indent: 0;
+}
+
+/* --------------------------------------------------------------------------
+   Four small marks for the lines that are not the work itself
+   --------------------------------------------------------------------------
+   A translator's note, a place and a date under the last paragraph, a line
+   saying whose the footnotes are. None of these is prose and none of them
+   should be set like prose. Each one names its own text-align-last, because
+   the edge a signature or a date sits on belongs to the mark, not to the
+   default the running text wears.
+   -------------------------------------------------------------------------- */
+
+/* Pushed to the left in a right-to-left page: a date, a signature, a place. */
+.story-body .text-end,
+.story-excerpt .text-end,
+.teaser .box-text .text-end {
+  text-align: end;
+  text-align-last: end;
+  text-indent: 0;
+}
+
+/* Back to the right, for a line that follows something centred. */
+.story-body .text-start,
+.story-excerpt .text-start,
+.teaser .box-text .text-start {
+  text-align: start;
+  text-align-last: start;
+  text-indent: 0;
+}
+
+/* Quieter and smaller, without changing where it sits. */
+.story-body .small,
+.story-excerpt .small,
+.teaser .box-text .small {
+  font-size: 0.82em;
+  line-height: 1.9;
+  color: var(--text-secondary);
+}
+
+/* The finished line at the foot of a work: place, date, signature. Small,
+   quiet, pushed left, with air above it. One class instead of three. */
+.story-body .colophon,
+.story-excerpt .colophon,
+.teaser .box-text .colophon {
+  margin-top: 2.6rem;
+  font-family: var(--font-ui);
+  --title-stroke: 0;
+  font-size: 0.8em;
+  line-height: 1.75;
+  color: var(--text-secondary);
+  text-align: end;
+  text-align-last: end;
+  text-indent: 0;
+}
+
+/* A signature is often three lines that belong to one another: a greeting, a
+   date, a name. Only the first of them stands away from the text above; the
+   rest follow at reading distance, or the block reads as three separate notes. */
+.story-body .colophon+.colophon,
+.story-excerpt .colophon+.colophon,
+.teaser .box-text .colophon+.colophon {
+  margin-top: 0.1rem;
+}
+
+/* The reader sets every paragraph at reading leading (2 and more), which
+   pulled a three-line signature apart into three notes; small lines keep
+   their own, tighter leading there too, so the block reads as one. */
+body.reading-mode-active .ereader-text-stream p.colophon {
+  line-height: 1.75;
+}
+
+/* A motto's attribution: the small lines under an epigraph at the head of
+   the text (the first paragraph, or one right after another motto's lines)
+   belong to it, so they stand close below it, on the page and in the
+   reader alike. The air above stays for the signature at a work's end. */
+.story-body .ereader-cover-page+p+.colophon,
+.story-body .colophon+p+.colophon {
+  margin-top: 0.6rem;
+}
+
+/* An aside about the text rather than part of it -- "the explanatory footnotes
+   are all the translator's". A thin ochre rule above sets it apart without
+   turning it into a box.
+
+   Four names for one look, so the class can say WHO is speaking and the file
+   still reads plainly a year from now. They are identical on purpose: the
+   reader sees a note, and the name is for the person writing the file. */
+.story-body .author-note,
+.story-body .translator-note,
+.story-body .editor-note,
+.story-body .note-line,
+.story-excerpt .author-note,
+.story-excerpt .translator-note,
+.story-excerpt .editor-note,
+.story-excerpt .note-line,
+.teaser .box-text .author-note,
+.teaser .box-text .translator-note,
+.teaser .box-text .editor-note,
+.teaser .box-text .note-line {
+  position: relative;
+  margin-top: 2.2rem;
+  padding-top: 1.2rem;
+  font-family: var(--font-ui);
+  --title-stroke: 0;
+  font-size: 0.82em;
+  line-height: 1.95;
+  font-style: italic;
+  color: var(--text-secondary);
+  text-align: start;
+  text-align-last: start;
+  text-indent: 0;
+}
+
+.story-body .author-note::before,
+.story-body .translator-note::before,
+.story-body .editor-note::before,
+.story-body .note-line::before,
+.story-excerpt .author-note::before,
+.story-excerpt .translator-note::before,
+.story-excerpt .editor-note::before,
+.story-excerpt .note-line::before,
+.teaser .box-text .author-note::before,
+.teaser .box-text .translator-note::before,
+.teaser .box-text .editor-note::before,
+.teaser .box-text .note-line::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0;
+  width: 46px;
+  height: 1px;
+  background: linear-gradient(90deg,
+      rgba(226, 176, 42, 0.75) 0%,
+      rgba(212, 154, 0, 0) 100%);
+}
+
+/* The scene break wears the same ornament the home page uses between its
+   sections: a hairline that fades out at both ends, three ochre dots in the
+   middle. There is no element to hang the dots on -- the div is empty by
+   design -- so the two lines are painted as the div's own background and the
+   dots are one pseudo-element carrying its neighbours as box-shadows. */
+.story-body .scene-break,
+.story-body .page-break,
+.story-excerpt .scene-break,
+.story-excerpt .page-break {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  max-width: 300px;
+  height: 4px;
+  margin: 3rem auto;
+  background-color: transparent;
+  background-image:
+    linear-gradient(to left, transparent, rgba(212, 154, 0, 0.45) 55%),
+    linear-gradient(to right, transparent, rgba(212, 154, 0, 0.45) 55%);
+  background-repeat: no-repeat;
+  background-size: calc(50% - 29px) 1px, calc(50% - 29px) 1px;
+  background-position: left center, right center;
+}
+
+.story-body .scene-break::before,
+.story-body .page-break::before,
+.story-excerpt .scene-break::before,
+.story-excerpt .page-break::before {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background-color: var(--accent-ochre);
+  box-shadow:
+    -13px 0 0 rgba(212, 154, 0, 0.7),
+    13px 0 0 rgba(212, 154, 0, 0.7);
+}
+
+@media (max-width: 700px) {
+
+  .story-body .scene-break,
+  .story-body .page-break,
+  .story-excerpt .scene-break,
+  .story-excerpt .page-break {
+    max-width: 220px;
+  }
+}
+
+/* float:none belongs here. .drop-cap in 20-story-intro.css floats the letter
+   and sets it at 3.5rem; this rule is more specific and takes the size back to
+   1.6em, but leaves the float behind. The letter ended up hoisted out of the
+   paragraph at almost body size, sitting above the first baseline and cutting
+   the first line short. The reader and the teaser both reset it already. */
+.story-body .drop-cap,
+.story-excerpt .drop-cap {
+  float: none;
+  display: inline;
+  padding-left: 0;
+  padding-top: 0;
+  font-size: 1.6em;
+  font-weight: var(--fw-bold);
+  color: var(--clr-ochre);
+  margin-left: 2px;
+  vertical-align: baseline;
+}
+
+.story-body .scene-start,
+.story-excerpt .scene-start {
+  font-weight: var(--fw-bold);
+  color: var(--clr-ochre);
+  font-size: 1em;
+}
+
+/* ==========================================================================
+   Core Typography Styles (Inside Markdown Context)
+   ========================================================================== */
+.story-body hr {
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  margin: 3rem 0;
+}
+
+.story-body strong {
+  color: var(--text-primary);
+}
+
+.story-body em {
+  font-style: italic;
+  opacity: 0.9;
+}
+
+.story-body a {
+  color: var(--clr-ochre);
+  text-decoration: none;
+  transition: color var(--transition-fast);
+}
+
+.story-body a:hover {
+  color: var(--accent-ochre-hover);
+  text-decoration: underline;
+}
+
+.story-body blockquote {
+  border-right: 3px solid var(--clr-ochre);
+  margin: 2rem 2.5rem 2rem 0;
+  padding: 1rem 1.5rem;
+  background-color: rgba(212, 154, 0, 0.05);
+  border-radius: 8px 0 0 8px;
+  color: var(--text-secondary);
+  font-style: italic;
+  font-weight: var(--fw-medium);
+}
+
+.story-body blockquote p,
+.story-body blockquote p+p {
+  text-indent: 0;
+  margin-bottom: 0;
+}
+
+/* A letter of several paragraphs is one quote now (build.py joins the '>'
+   lines): its paragraphs need air between them, as on a page of a letter. */
+.story-body blockquote p+p {
+  margin-top: 0.9em;
+}
+
+body.reading-mode-active.theme-night .story-body blockquote {
+  background-color: rgba(212, 154, 0, 0.1);
+  color: var(--text-primary);
+}
+
+/* ==========================================================================
+   Story Meta Enhancements (Reading Time & Series)
+   ========================================================================== */
+.meta-reading-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  font-weight: var(--fw-semibold);
+  background-color: var(--bg-body);
+  padding: 0.2rem 0.6rem;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+}
+
+.meta-reading-time svg {
+  width: 14px;
+  height: 14px;
+  stroke: var(--clr-ochre);
+}
+
+.story-series-badge {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: var(--fw-bold);
+  color: var(--clr-ochre);
+  background-color: rgba(212, 154, 0, 0.1);
+  padding: 0.2rem 0.8rem;
+  border-radius: 12px;
+  margin-bottom: 1rem;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  border: 1px solid rgba(212, 154, 0, 0.2);
+}
+
+/* ==========================================================================
+   Elements markdown can produce that nothing else styles
+   The reader's own highlights are mark.asb-highlight and keep their rules; a
+   bare <mark> is the author's own emphasis and gets a quieter wash.
+   ========================================================================== */
+.story-body mark:not([class]),
+.story-excerpt mark:not([class]) {
+  background-color: rgba(212, 154, 0, 0.22);
+  color: inherit;
+  padding: 0 0.15em;
+  border-radius: 2px;
+}
+
+.story-body del,
+.story-excerpt del {
+  color: var(--text-secondary);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.story-body abbr[title],
+.story-excerpt abbr[title] {
+  text-decoration: underline dotted;
+  text-underline-offset: 0.28em;
+  cursor: help;
+}
+
+.story-body sub {
+  font-size: 0.75em;
+  line-height: 0;
+  position: relative;
+  vertical-align: baseline;
+  bottom: -0.25em;
+}
+
+.story-body dl {
+  margin: 1.6rem 0;
+}
+
+.story-body dt {
+  margin-top: 1rem;
+  font-weight: var(--fw-bold);
+  color: var(--text-primary);
+  text-indent: 0;
+}
+
+.story-body dd {
+  margin: 0.2rem 0 0;
+  padding-inline-start: 1.2rem;
+  color: var(--text-secondary);
+  text-indent: 0;
+}
+
+/* ==========================================================================
+   Admonitions — the /// boxes (pymdownx.blocks.admonition + .details)
+
+   build.py has shipped with these two extensions enabled, but their output
+   went to the page undressed: nothing in css/src styled `.admonition`, so a
+   warning box read as an ordinary paragraph and a spoiler as the browser's
+   bare <details>.
+
+   The hooks here are the exact classes pymdownx emits — the type travels as
+   the second class (`admonition note`, `admonition tip`, …) and the title
+   rides in its own `.admonition-title` paragraph. When the markdown changes
+   type, only the accent moves.
+
+   Tones, per RAHNAMANEVESHTAN.md بخش نه:
+     note · important · hint   → ochre   (a remark, not an alarm)
+     tip                       → blue    (a hand offered to the reader)
+     warning · attention · caution · danger · error → red
+   ========================================================================== */
+.admonition {
+  margin: 2em 0;
+  padding: 16px 20px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-inline-start: 3px solid var(--accent-ochre);
+  border-radius: var(--radius-md);
+  font-size: 0.95rem;
+  line-height: 2;
+}
+
+/* A box is a voice commenting on the text — the prose inside it keeps the
+   article's rhythm but drops the paragraph indent, the way a blockquote
+   already does. */
+.admonition p {
+  text-indent: 0;
+}
+
+.admonition-title {
+  font-weight: var(--fw-bold);
+  font-size: 0.9em;
+  color: var(--accent-ochre-hover);
+  margin: 0 0 0.6em;
+}
+
+/* --- the three tones ------------------------------------------------------ */
+
+.admonition.note,
+.admonition.important,
+.admonition.hint {
+  background: rgba(212, 154, 0, 0.06);
+}
+
+.admonition.tip {
+  border-inline-start-color: var(--clr-blue);
+  background: rgba(52, 170, 225, 0.06);
+}
+
+.admonition.tip .admonition-title {
+  color: var(--clr-blue);
+}
+
+.admonition.warning,
+.admonition.attention,
+.admonition.caution,
+.admonition.danger,
+.admonition.error {
+  border-inline-start-color: var(--clr-red);
+  background: rgba(217, 72, 72, 0.06);
+}
+
+.admonition.warning .admonition-title,
+.admonition.attention .admonition-title,
+.admonition.caution .admonition-title,
+.admonition.danger .admonition-title,
+.admonition.error .admonition-title {
+  color: var(--clr-red);
+}
+
+/* ==========================================================================
+   The collapsible — `/// details | عنوان`
+   A spoiler hides inside the same box; the summary row carries the accent
+   wash so the folded state already says "something is in here".
+   ========================================================================== */
+
+details.admonition {
+  padding: 0;
+  overflow: hidden;
+}
+
+details.admonition summary {
+  cursor: pointer;
+  padding: 12px 20px;
+  font-weight: var(--fw-bold);
+  color: var(--accent-ochre-hover);
+  background: rgba(212, 154, 0, 0.06);
+  list-style: none;
+}
+
+/* The browser's triangle points the wrong way for an RTL page; a caret of
+   our own flips with the open state instead. */
+details.admonition summary::-webkit-details-marker {
+  display: none;
+}
+
+details.admonition summary::after {
+  content: ' ▾';
+  opacity: 0.6;
+}
+
+details.admonition[open] summary::after {
+  content: ' ▴';
+}
+
+details.admonition[open] summary {
+  border-bottom: 1px solid var(--border-color);
+}
+
+details.admonition>*:not(summary) {
+  margin-inline: 20px;
+}
+
+details.admonition> :last-child {
+  margin-bottom: 16px;
+}
+
+/* ==========================================================================
+   Dark theme — same hues, dimmer ground
+   The tints drop to a lower alpha over near-black, and the title colours
+   lift to the brighter variants the badges already use at night.
+   ========================================================================== */
+
+[data-theme="dark"] .admonition {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: var(--border-dark);
+}
+
+[data-theme="dark"] .admonition.note,
+[data-theme="dark"] .admonition.important,
+[data-theme="dark"] .admonition.hint {
+  background: rgba(212, 154, 0, 0.08);
+}
+
+[data-theme="dark"] .admonition.tip {
+  background: rgba(52, 170, 225, 0.08);
+}
+
+[data-theme="dark"] .admonition.warning,
+[data-theme="dark"] .admonition.attention,
+[data-theme="dark"] .admonition.caution,
+[data-theme="dark"] .admonition.danger,
+[data-theme="dark"] .admonition.error {
+  background: rgba(217, 72, 72, 0.08);
+}
+
+[data-theme="dark"] .admonition-title {
+  color: var(--accent-ochre);
+}
+
+[data-theme="dark"] .admonition.tip .admonition-title {
+  color: var(--badge-login);
+}
+
+[data-theme="dark"] .admonition.warning .admonition-title,
+[data-theme="dark"] .admonition.attention .admonition-title,
+[data-theme="dark"] .admonition.caution .admonition-title,
+[data-theme="dark"] .admonition.danger .admonition-title,
+[data-theme="dark"] .admonition.error .admonition-title {
+  color: #E57373;
+}
+
+[data-theme="dark"] details.admonition summary {
+  color: var(--accent-ochre);
+}
+
+/* ==========================================================================
+   Folding box  ( /// details | title )
+   For a spoiler, a long aside, a question and its answer. Closed until the
+   reader asks, which is the point: the page stays short.
+   ========================================================================== */
+.story-body details,
+.story-excerpt details {
+  margin: 2rem 0;
+  padding: 0 1.3rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
+}
+
+.story-body details>summary,
+.story-excerpt details>summary {
+  padding: 0.95rem 0;
+  font-family: var(--font-ui);
+  --title-stroke: 0;
+  font-size: 0.92rem;
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
+  cursor: pointer;
+  list-style: none;
+  text-indent: 0;
+}
+
+.story-body details>summary::-webkit-details-marker {
+  display: none;
+}
+
+/* The caret is drawn rather than listed, so it points the way the page reads
+   and turns when the box opens. */
+.story-body details>summary::before {
+  content: '';
+  display: inline-block;
+  width: 0.42em;
+  height: 0.42em;
+  margin-inline-end: 0.6em;
+  border-inline-start: 2px solid var(--accent-ochre);
+  border-block-end: 2px solid var(--accent-ochre);
+  transform: rotate(45deg);
+  transition: transform 0.2s ease;
+  vertical-align: 0.15em;
+}
+
+.story-body details[open]>summary::before {
+  transform: rotate(-45deg);
+}
+
+.story-body details>*:not(summary),
+.story-excerpt details>*:not(summary) {
+  text-indent: 0;
+}
+
+.story-body details>summary+* {
+  margin-top: 0;
+}
+
+.story-body details>*:last-child {
+  margin-bottom: 1.1rem;
+}
+
+/* ==========================================================================
+   Code colouring  ( ```python )
+   Pygments wraps the block in .codehilite. The frame is already on pre in
+   25-footnotes.css, so only the token colours belong here. They are chosen to
+   sit on the page's own paper rather than import a code editor's dark theme.
+   ========================================================================== */
+.story-body .codehilite {
+  margin: 1.5rem 0;
+}
+
+.story-body .codehilite pre {
+  margin: 0;
+}
+
+.story-body .codehilite .c,
+.story-body .codehilite .c1,
+.story-body .codehilite .cm,
+.story-body .codehilite .cs {
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.story-body .codehilite .k,
+.story-body .codehilite .kd,
+.story-body .codehilite .kn,
+.story-body .codehilite .kc,
+.story-body .codehilite .kr,
+.story-body .codehilite .ow {
+  color: #9C27B0;
+  font-weight: var(--fw-semibold);
+}
+
+.story-body .codehilite .s,
+.story-body .codehilite .s1,
+.story-body .codehilite .s2,
+.story-body .codehilite .sb,
+.story-body .codehilite .sd,
+.story-body .codehilite .se {
+  color: #2E7D32;
+}
+
+.story-body .codehilite .m,
+.story-body .codehilite .mi,
+.story-body .codehilite .mf,
+.story-body .codehilite .mh {
+  color: var(--clr-red);
+}
+
+.story-body .codehilite .nf,
+.story-body .codehilite .nb,
+.story-body .codehilite .nc {
+  color: #0277BD;
+}
+
+.story-body .codehilite .nt,
+.story-body .codehilite .na {
+  color: var(--accent-ochre-hover);
+}
+
+.story-body .codehilite .err {
+  color: var(--clr-red);
+  background: none;
+}
+
+[data-theme="dark"] .story-body .codehilite .k,
+[data-theme="dark"] .story-body .codehilite .kd,
+[data-theme="dark"] .story-body .codehilite .kn,
+[data-theme="dark"] .story-body .codehilite .kc,
+[data-theme="dark"] .story-body .codehilite .kr,
+[data-theme="dark"] .story-body .codehilite .ow {
+  color: #CE93D8;
+}
+
+[data-theme="dark"] .story-body .codehilite .s,
+[data-theme="dark"] .story-body .codehilite .s1,
+[data-theme="dark"] .story-body .codehilite .s2,
+[data-theme="dark"] .story-body .codehilite .sb,
+[data-theme="dark"] .story-body .codehilite .sd,
+[data-theme="dark"] .story-body .codehilite .se {
+  color: #A5D6A7;
+}
+
+[data-theme="dark"] .story-body .codehilite .nf,
+[data-theme="dark"] .story-body .codehilite .nb,
+[data-theme="dark"] .story-body .codehilite .nc {
+  color: #81D4FA;
+}
+
+/* ==========================================================================
+   Poetry Formatting
+   ========================================================================== */
+.poem {
+  text-align: center;
+  text-align-last: center;
+  color: var(--text-primary);
+  font-size: 1.15rem;
+  font-weight: var(--fw-medium);
+  margin: 2rem auto;
+  padding: 1.5rem 2rem;
+  background-color: transparent;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  white-space: pre-line;
+  line-height: 2.2;
+  font-style: italic;
+  text-indent: 0;
+}
+
+/* ==========================================================================
+   Unified Footnotes & Sources System
+   ========================================================================== */
+.footnotes-container,
+.sources-container {
+  margin-top: 0.5rem;
+  padding-top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.footnote-item,
+.source-item {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  line-height: 1.8;
+}
+
+.footnote-item.fa,
+.source-item.fa {
+  text-align: right;
+  font-family: var(--font-primary);
+  --title-stroke: 0;
+}
+
+.footnote-item.en,
+.source-item.en {
+  text-align: left;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* ==========================================================================
+   Interactive Footnotes System
+   ========================================================================== */
+:target {
+  scroll-margin-top: 120px;
+}
+
+/* ==========================================================================
+   Excerpt carousel on the story page (.teaser-cards)
+   Same flippable leaves as the preorder landing, but dressed by the site's
+   own theme: the cards follow the theme the reader picked, exactly like
+   every other box on the page -- surface, border and text all come from the
+   theme variables (light default, [data-theme="dark"]).
+   ========================================================================== */
+.teaser-cards .pl-ex-carousel {
+  margin-top: 1.1rem;
+}
+
+.teaser-cards .pl-ex-track .pl-excerpt {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 18px;
+}
+
+.teaser-cards .pl-ex-track .pl-excerpt:hover {
+  border-color: var(--accent-ochre);
+}
+
+.teaser-cards .pl-excerpt-mark {
+  color: var(--accent-ochre);
+  opacity: 0.5;
+}
+
+.teaser-cards .pl-excerpt-text {
+  color: var(--text-primary);
+}
+
+.teaser-cards .pl-excerpt-source {
+  border-top: 1px dashed var(--border-color);
+  color: var(--text-secondary);
+}
+
+.teaser-cards .pl-ex-pager {
+  color: var(--text-secondary);
+}
+
+/* --- the drawer ---
+   The box has one fixed depth: a leaf whose words run past it is clipped,
+   a soft fade eats the last line, and a tongue at the foot of the card
+   pulls the full text out. Opening again folds it back; turning to another
+   leaf folds it too (the driver below does the folding, the shared
+   scroll handler of the carousel does the turning). */
+.teaser-cards .pl-ex-track .pl-excerpt {
+  position: relative;
+  padding-bottom: 3.7rem;
+  /* No borrowed depth: the shared min-height would leave a void between
+     the faded text and the tongue. The clamp fixes every leaf's depth, so
+     the card hugs its text. */
+  min-height: 0;
+  /* flex-start, not the shared space-between: a leaf with no source line
+     has only two children, and space-between would throw the text to the
+     bottom and leave a void under the mark. The words belong right under
+     the mark; the spare depth stays below them, by the tongue. */
+  justify-content: flex-start;
+}
+
+/* The preview is clamped to five lines -- the site's own line-clamp
+   pattern (06-cards-carousels.css, .book-title) -- so every overflowing
+   leaf is exactly as deep as every other, whatever it actually holds.
+   The clamp runs one line ahead of the box (six clamped, five shown): the
+   clamp's own "..." lands on the hidden line and is clipped away.
+
+   The fade is NOT unconditional any more: a leaf whose words fit inside
+   the box used to lose the bottom of its last line to a mask that was
+   there for a cut that never happened (a four-line excerpt read as
+   half-erased). The driver measures each leaf and marks the really
+   clipped ones with .has-more (scrollHeight past clientHeight plus an
+   eight-pixel safety margin); only those dissolve into the card's paper,
+   with the same mask-image fade the soft paywall uses (09-paywall.css,
+   .soft-paywall-fade), whole words only. */
+.teaser-cards .pl-excerpt-text {
+  text-align: justify;
+  text-justify: inter-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 6;
+  line-clamp: 6;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-height: 10.75em;
+}
+
+.teaser-cards .pl-ex-track .pl-excerpt.has-more .pl-excerpt-text {
+  -webkit-mask-image: linear-gradient(to bottom, black 0%, black 82%, transparent 100%);
+  mask-image: linear-gradient(to bottom, black 0%, black 82%, transparent 100%);
+}
+
+/* --- the excerpt viewer: a dialog on desktop, a bottom sheet on phones ---
+   The overlay follows the share modal's pattern (34-content-pages.css):
+   fixed, faded, `.open` turns it on and `[hidden]` keeps it from swallowing
+   clicks while off. On a phone it lands at the bottom edge like the site's
+   own mobile drawer (03-header-nav.css) instead of floating mid-screen. */
+.excerpt-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* Dark enough to retire the page behind it, and blurred, so the story
+     dims into scenery instead of competing with the excerpt. */
+  background: rgba(24, 20, 14, 0.62);
+  -webkit-backdrop-filter: blur(10px) saturate(0.85);
+  backdrop-filter: blur(10px) saturate(0.85);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+
+.excerpt-modal-overlay[hidden] {
+  display: none;
+}
+
+.excerpt-modal-overlay.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.excerpt-modal {
+  width: min(640px, 92vw);
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  padding: 22px 28px 26px;
+  /* Not the site surface: the viewer lifts one shade above the boxes
+     around it, so it reads as its own page, and a hairline of ochre
+     crowns it. Two shadow layers -- a tight contact shadow and a long
+     ambient one -- make the box float instead of lying flat. */
+  background: #FFFDF4;
+  border: 1px solid var(--border-color);
+  border-top: 3px solid var(--accent-ochre);
+  border-radius: 20px;
+  transform: translateY(16px) scale(0.97);
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 6px 18px rgba(31, 26, 16, 0.12), 0 32px 80px rgba(31, 26, 16, 0.24);
+}
+
+[data-theme="dark"] .excerpt-modal {
+  background: #2A2A2A;
+}
+
+.excerpt-modal-overlay.open .excerpt-modal {
+  transform: translateY(0) scale(1);
+}
+
+/* The head carries its weight now: the work's name on one side, the close
+   button on the other, a hairline under both. */
+.excerpt-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.excerpt-modal-title {
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--font-ui);
+  --title-stroke: 0;
+  font-size: 0.95rem;
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The head is a right-to-left flex row, so the single button would otherwise
+   rest on the reading side. The auto margin takes the free space to its right
+   and leaves the button on the physical left, opposite the title. */
+.excerpt-modal-close {
+  flex: 0 0 auto;
+  margin-right: auto;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  background: none;
+  border: 1px solid var(--border-color);
+  border-radius: 50%;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: color 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.excerpt-modal-close svg {
+  width: 15px;
+  height: 15px;
+}
+
+.excerpt-modal-close:hover {
+  color: var(--accent-ochre);
+  border-color: rgba(212, 154, 0, 0.55);
+  background: rgba(212, 154, 0, 0.08);
+}
+
+.excerpt-modal-close:focus-visible {
+  outline: 2px solid var(--accent-ochre);
+  outline-offset: 2px;
+}
+
+/* The scroller carries the site's RTL scrollbar fix: the track itself runs
+   ltr so the scrollbar sits on the right where the page keeps it, and the
+   prose inside stays rtl; the extra end padding keeps the text off the bar. */
+.excerpt-modal-body {
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  direction: ltr;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding-inline-end: 12px;
+  font-size: 1rem;
+  line-height: 2.05;
+  color: var(--text-primary);
+  text-align: justify;
+  text-justify: inter-word;
+}
+
+/* The shared house bar (18-utilities.css) paints the resting thumb; while the
+   reader is actually scrolling (JS toggles .is-scrolling) it warms to the
+   hover token. The colour rides the webkit thumb, not scrollbar-color, so
+   Chromium does not switch regimes mid-scroll. */
+.excerpt-modal-body.is-scrolling::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+@supports (-moz-appearance: none) {
+  .excerpt-modal-body.is-scrolling {
+    scrollbar-color: var(--scrollbar-thumb-hover) transparent;
+  }
+}
+
+.excerpt-modal-body > * {
+  direction: rtl;
+}
+
+/* The opened view carries the same quotation mark the closed card does. */
+.excerpt-modal-body .pl-excerpt-mark {
+  display: block;
+  font-size: 2.2rem;
+  line-height: 0.6;
+  margin-bottom: 0.7rem;
+  color: var(--accent-ochre);
+  opacity: 0.45;
+}
+
+.excerpt-modal-body p {
+  margin: 0 0 0.3rem;
+}
+
+.excerpt-modal-body p:last-child {
+  margin-bottom: 0;
+}
+
+.excerpt-modal-source {
+  margin-top: 1rem;
+  padding-top: 0.8rem;
+  border-top: 1px dashed var(--border-color);
+  font-family: var(--font-ui);
+  --title-stroke: 0;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+/* Phone: the same markup becomes a bottom sheet. The breakpoint is the site's
+   phone line, not the older 768px one, so every dialog above it is centred. */
+@media (max-width: 640px) {
+  .excerpt-modal-overlay {
+    align-items: flex-end;
+  }
+
+  .excerpt-modal {
+    position: relative;
+    width: 100%;
+    max-width: none;
+    /* A fixed-height sheet: every excerpt opens into the same box, never a
+       taller one for longer text -- the body scrolls when it must. */
+    height: min(76vh, 640px);
+    border-radius: 24px 24px 0 0;
+    /* The desktop crown (3px ochre border-top) dies here: wrapped around a
+       24px radius it reads as a loose gold stick lying on the sheet. A real
+       sheet wears a drag handle instead. */
+    border-top: none;
+    padding: 18px 20px calc(20px + env(safe-area-inset-bottom, 0px));
+    transform: translateY(100%);
+    transition: transform 0.28s cubic-bezier(0.25, 0.8, 0.25, 1);
+  }
+
+  .excerpt-modal::before {
+    content: '';
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 44px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--accent-ochre);
+    opacity: 0.6;
+    pointer-events: none;
+  }
+
+  .excerpt-modal-overlay.open .excerpt-modal {
+    transform: translateY(0);
+  }
+}
+
+/* Transitions drop, positions don't: the mobile sheet still leaves the
+   screen by its translateY(100%), it just does so without animating. */
+@media (prefers-reduced-motion: reduce) {
+
+  .excerpt-modal-overlay,
+  .excerpt-modal,
+  .excerpt-modal-close {
+    transition: none;
+  }
+}
+
+/* The tongue is only a nodding chevron -- no box, no words. It points down
+   while there is more to pull out, and turns up once the drawer is open. */
+.teaser-cards .pl-ex-more {
+  display: none;
+  position: absolute;
+  bottom: 0.55rem;
+  inset-inline: 0;
+  margin-inline: auto;
+  width: 2.4rem;
+  height: 2.4rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: color var(--transition-fast);
+}
+
+.teaser-cards .pl-ex-more:hover,
+.teaser-cards .pl-ex-more:focus-visible {
+  color: var(--accent-ochre);
+}
+
+.teaser-cards .pl-ex-more svg {
+  width: 1.5rem;
+  height: 1.5rem;
+  transition: transform var(--transition-standard);
+}
+
+@keyframes pl-ex-nudge {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(4px); }
+}
+
+.teaser-cards .pl-excerpt.has-more .pl-ex-more svg {
+  animation: pl-ex-nudge 1.7s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .teaser-cards .pl-excerpt.has-more .pl-ex-more svg {
+    animation: none;
+  }
+}
+
+.teaser-cards .pl-excerpt.has-more .pl-ex-more {
+  display: inline-flex;
+}
+
+/* The page arrows ride a fixed rail, never the content: the collapsed box
+   is ~22rem deep, so the arrows hang at its own middle and a leaf opening
+   downward cannot push them around by a single pixel. */
+.teaser-cards .pl-ex-carousel .carousel-nav {
+  top: 11rem;
+}
+
+/* On a phone nothing says there are more leaves unless the arrows stand at
+   the edge -- the same request the landing page makes. */
+@media (hover: none), (max-width: 768px) {
+  .teaser-cards .pl-ex-carousel .carousel-nav {
+    display: flex;
+    top: 11rem;
+    width: 36px;
+    height: 36px;
+    opacity: 0.9;
+  }
+
+  /* The driver hides the arrows when one leaf is all there is; an author
+     rule beats the browser's [hidden] rule, so the hiding is repeated. */
+  .teaser-cards .pl-ex-carousel .carousel-nav[hidden] {
+    display: none;
+  }
+}
+
+/* On a phone the leaf is narrower, so the words need to breathe: a touch
+   more air inside the card, a calmer line, and the mark tucked closer to
+   the text. */
+@media (max-width: 768px) {
+  .teaser-cards .pl-ex-track .pl-excerpt {
+    padding: 2.1rem 2.6rem 3.4rem;
+  }
+
+  .teaser-cards .pl-excerpt-text {
+    font-size: 0.95rem;
+    line-height: 2.05;
+    max-height: 10.25em;
+  }
+
+  .teaser-cards .pl-excerpt-mark {
+    margin-bottom: 0.55rem;
+  }
+
+  .teaser-cards .pl-excerpt-source {
+    margin-top: 0.7rem;
+    padding-top: 0.7rem;
+  }
+}
+
+/* The story excerpt carries site typography (bold, italics, lists may all
+   arrive from the markdown); the sheet keeps its own spacing -- tight,
+   natural: every dialogue line is its own paragraph and big margins between
+   single-line paragraphs read as double-spacing. */
+.teaser-cards .pl-excerpt-text p {
+  margin: 0 0 0.3rem;
+}
+
+.teaser-cards .pl-excerpt-text p:last-child {
+  margin-bottom: 0;
+}
+
+
+/* 2026-11-20: the excerpts are a small deck of paper.
+   Every leaf sits in the same grid cell, so the deck is as deep as its
+   deepest leaf and never grows or shrinks as the pages turn. The front leaf
+   lies straight; the two behind it are tilted a couple of degrees either
+   way, like sheets dropped on a desk. Turning a page slides the front leaf
+   off to the side it is turned towards, with a small turn of the wrist, and
+   the next one comes up from the deck (29-pre-launch-countdown.js sets
+   data-pos and the leaving classes). The arrows stand under the deck on
+   either side of «۱ از ۳», so they never cover a leaf. */
+.teaser-cards .pl-ex-carousel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-areas:
+    "track track track"
+    "prev  pager next";
+  align-items: center;
+  column-gap: 16px;
+  row-gap: 10px;
+}
+
+.teaser-cards .pl-ex-track {
+  grid-area: track;
+  display: grid;
+  overflow: visible;
+  scroll-snap-type: none;
+  padding: 8px 10px 14px;
+  touch-action: pan-y;
+}
+
+.teaser-cards .pl-ex-track .pl-excerpt {
+  grid-area: 1 / 1;
+  min-width: 0;
+  transform-origin: 50% 90%;
+  transition: transform 0.35s cubic-bezier(0.22, 0.8, 0.24, 1),
+    opacity 0.35s ease, box-shadow 0.35s ease, border-color var(--transition-fast);
+}
+
+.teaser-cards .pl-ex-track .pl-excerpt[data-pos="0"] {
+  z-index: 3;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
+}
+
+.teaser-cards .pl-ex-track .pl-excerpt[data-pos="1"] {
+  z-index: 2;
+  transform: rotate(-2deg) translate(-4px, 5px);
+  opacity: 0.9;
+}
+
+.teaser-cards .pl-ex-track .pl-excerpt[data-pos="2"] {
+  z-index: 1;
+  transform: rotate(1.8deg) translate(4px, 8px);
+  opacity: 0.75;
+}
+
+.teaser-cards .pl-ex-track .pl-excerpt[data-pos="far"] {
+  z-index: 0;
+  opacity: 0;
+}
+
+/* Only the front leaf is read and touched; the ones behind are paper. */
+.teaser-cards .pl-ex-track .pl-excerpt:not([data-pos="0"]) {
+  pointer-events: none;
+}
+
+.teaser-cards .pl-ex-track .pl-excerpt:not([data-pos="0"]) > * {
+  visibility: hidden;
+}
+
+/* In light the sheets behind need a breath of shadow to part from it. */
+.teaser-cards .pl-ex-track .pl-excerpt[data-pos="1"],
+.teaser-cards .pl-ex-track .pl-excerpt[data-pos="2"] {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.teaser-cards .pl-ex-track .pl-excerpt.is-leaving-next,
+.teaser-cards .pl-ex-track .pl-excerpt.is-leaving-prev {
+  z-index: 4;
+  opacity: 0;
+}
+
+.teaser-cards .pl-ex-track .pl-excerpt.is-leaving-next {
+  transform: translateX(-110%) rotate(-8deg);
+}
+
+.teaser-cards .pl-ex-track .pl-excerpt.is-leaving-prev {
+  transform: translateX(110%) rotate(8deg);
+}
+
+/* The arrows keep their own look (32-home-sections.css); only their place
+   changes, from the deck's sides to the foot, beside the page number. */
+.teaser-cards .pl-ex-carousel .carousel-nav {
+  position: static;
+  transform: none;
+  margin: 0;
+}
+
+.teaser-cards .pl-ex-carousel .carousel-nav--prev {
+  grid-area: prev;
+  justify-self: end;
+}
+
+.teaser-cards .pl-ex-carousel .carousel-nav--next {
+  grid-area: next;
+  justify-self: start;
+}
+
+.teaser-cards .pl-ex-pager {
+  grid-area: pager;
+  margin: 0;
+  min-width: 3rem;
+}
+
+.teaser-cards .pl-excerpt-source {
+  margin-top: auto;
+}
+
+/* «ادامه» wears the soft fold pill, a size smaller (41-fold-pill.css has
+   the full one), in its fixed corner of the leaf. */
+.teaser-cards .pl-excerpt.has-more .pl-ex-more {
+  inset-inline: auto 1.2rem;
+  bottom: 0.8rem;
+  width: auto;
+  height: 2rem;
+  margin: 0;
+  gap: 3px;
+  padding: 0 0.75rem;
+  font-family: var(--font-ui);
+  --title-stroke: 0;
+  font-size: 0.8rem;
+  font-weight: var(--fw-medium);
+  color: var(--fold-fg);
+  background: transparent;
+  border: 1px solid rgba(212, 154, 0, 0.28);
+  border-radius: 999px;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.teaser-cards .pl-excerpt.has-more .pl-ex-more:hover {
+  color: var(--fold-fg);
+  background: rgba(212, 154, 0, 0.1);
+  border-color: rgba(212, 154, 0, 0.55);
+}
+
+.teaser-cards .pl-ex-more:focus-visible {
+  outline: 2px solid var(--accent-ochre);
+  outline-offset: 2px;
+}
+
+.teaser-cards .pl-ex-more svg {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+@media (max-width: 768px) {
+  .teaser-cards .pl-excerpt.has-more .pl-ex-more {
+    inset-inline-end: 1rem;
+    bottom: 0.7rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .teaser-cards .pl-ex-track .pl-excerpt {
+    transition: none;
+  }
+}
+
+/* With one leaf the driver hides both arrows; an author display rule would
+   otherwise beat the browser's [hidden]. */
+.teaser-cards .pl-ex-carousel .carousel-nav[hidden] {
+  display: none;
+}

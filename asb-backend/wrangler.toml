@@ -1,0 +1,136 @@
+name = "forms"
+main = "src/index.js"
+compatibility_date = "2024-04-01"
+
+# The workers.dev address stays on: Telegram's webhooks may be registered
+# against it, and losing it would kill the office bots.
+workers_dev = true
+
+[observability.logs]
+enabled = true
+
+
+# ---------------------------------------------------------------------------
+# Plain settings
+# ---------------------------------------------------------------------------
+# This file is committed to git, so anything written here is readable by
+# anyone who can read the repository. Only values that are safe in public
+# belong under [vars]. The anon key is one of them: the browser carries it on
+# every request already, and it grants nothing on its own -- the database's
+# row-level policies decide what it may see.
+#
+# Everything secret is set from the command line instead, inside this folder:
+#
+#   npx wrangler secret put NAME
+#
+# and the ones the worker currently reads include:
+#
+#   SUPABASE_SERVICE_KEY     full access to the database; the most dangerous
+#   BOT_TOKEN                the notifications bot
+#   CREATOR_BOT_TOKEN        the creators bot -- the one a panel owner has
+#                            spoken to, and the only one allowed to tell them
+#                            about a comment or a sale
+#   BUY_BOT_TOKEN            the card-to-card billing bot
+#   BUY_BOT_WEBHOOK_SECRET   proves an update really came from Telegram
+#   TELEGRAM_SECRET_TOKEN    the same, for the other bot
+#   HOOK_SECRET              proves a new-member hook came from Supabase
+#   IP_SALT                  scrambles addresses before they are stored
+#   FALLBACK_CARD            the publisher's own card, shown on the deposit screen
+#   BITPAY_API               the BitPay gateway key (52 characters); missing,
+#                            shorter or longer turns the automatic lane off
+#   PANEL_TOKEN              the creators panel's bridge token; must equal the
+#                            string stored in the panel's bridge_token setting
+#   CHAT_ID                  the comments desk; see the note below
+#   NOTICE_CHAT_ID           the quiet room for non-actionable notices
+#   ADMIN_CHAT_ID            the publisher's own Telegram id
+#
+# To see which are set:  npx wrangler secret list
+# ---------------------------------------------------------------------------
+# The three chat ids used to sit in [vars]. A group id is not a credential, but
+# ADMIN_CHAT_ID is a personal Telegram account and this file is committed to git,
+# so all three are Cloudflare secrets now. Set them once from this folder:
+#
+#   npx wrangler secret put CHAT_ID
+#   npx wrangler secret put NOTICE_CHAT_ID
+#   npx wrangler secret put ADMIN_CHAT_ID
+#
+# CHAT_ID is the comments desk: the group where the office approves, refuses and
+# deletes comments, and where an official reply is posted. Commands only work in
+# this chat -- index.js gates the whole office lane on it.
+#
+# NOTICE_CHAT_ID is the quiet room. Newsletter signups, unsubscribes, new
+# accounts, name changes and the contact form land here instead, because none of
+# them are actionable and they buried the comments.
+#
+# Anything unset falls back to CHAT_ID, so a missing NOTICE_CHAT_ID sends the
+# notices to the comments desk rather than nowhere.
+[vars]
+SUPABASE_URL = "https://wwngxntkhaaplbtxhnuf.supabase.co"
+SUPABASE_ANON_KEY = "sb_publishable_CC6xA38bnTZC8QZNiegmKA_UVWK41W-"
+# The sms.ir template that tells a gift recipient (variable #SENDER#), and the
+# longest sender name it may carry and still stay one SMS. The API key itself
+# is a secret: npx wrangler secret put SMS_IR_API_KEY
+SMS_GIFT_TEMPLATE_ID = "656053"
+SMS_GIFT_NAME_MAX = "20"
+
+
+# ---------------------------------------------------------------------------
+# Storage
+# ---------------------------------------------------------------------------
+# KV is the quick shelf: rate-limit marks, newsletter records, the invoice
+# number of an order while it is being paid. It has a daily quota, so nothing
+# that must never be lost is trusted to it alone.
+[[kv_namespaces]]
+binding = "ASB_DATA"
+id = "bc649e70e0794cca8f5540deda227401"
+
+
+# ---------------------------------------------------------------------------
+# Durable Objects
+# ---------------------------------------------------------------------------
+# Each binding is the name index.js uses -- env.COMMENTS_DO and so on -- and
+# must match exactly. The migration below is how Cloudflare is told a class
+# exists; a tag runs once and never again, so tags are only ever added.
+[[durable_objects.bindings]]
+name = "ARTICLE_STATS_DO"
+class_name = "ArticleStats"
+
+[[durable_objects.bindings]]
+name = "SITE_STATS_DO"
+class_name = "SiteStats"
+
+[[durable_objects.bindings]]
+name = "COMMENTS_DO"
+class_name = "CommentsDO"
+
+[[durable_objects.bindings]]
+name = "PUSH_BROADCAST_DO"
+class_name = "PushBroadcastDO"
+
+# new_sqlite_classes, not new_classes: on a free plan only the SQLite-backed
+# kind may be created, and asking for the other is refused with error 10097.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ArticleStats", "SiteStats"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["CommentsDO"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["PushBroadcastDO"]
+
+
+# ---------------------------------------------------------------------------
+# Schedule
+# ---------------------------------------------------------------------------
+# Every six hours the worker rebuilds the top lists and marks abandoned
+# checkouts as expired. Every minute it also drains the admin notices
+# outbox (bot_admin_notices) into the notifications chat -- cheap, one
+# small select, and it is what keeps account deletions and renames from
+# sitting unread. The drain used to ride a five-minute cron, and a rename
+# could wait most of that interval before the chat heard about it.
+
+[triggers]
+crons = ["0 */6 * * *", "* * * * *"]

@@ -1,0 +1,2 @@
+# Keep the pinned SDK byte-identical; core.autocrlf would otherwise rewrite it.
+vendor/supabase-js-2.118.0.min.js -text

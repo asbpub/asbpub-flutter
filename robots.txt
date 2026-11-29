@@ -1,0 +1,11 @@
+User-agent: *
+Disallow: /*.md
+Disallow: /*/index.html
+Disallow: /templates/
+Disallow: /tests/
+Disallow: /supabase/
+Disallow: /asb-backend/
+Disallow: /.github/
+Disallow: /.vscode/
+
+Sitemap: https://www.asbpub.ir/sitemap.xml

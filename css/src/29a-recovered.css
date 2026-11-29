@@ -1,0 +1,258 @@
+/* Recovered rules.
+ *
+ * These were in the stylesheet before it was split into css/src and did not
+ * survive the split. The templates still use every class here, so without them
+ * the library page lost its sort dropdown and its timeline, and the story body
+ * lost its drop cap, scene breaks and colour classes. Recovered by comparing
+ * the pre-split stylesheet against the built one and keeping only the rules
+ * whose classes still appear in the templates.
+ *
+ * This file loads before 30-, 33- and 34-, so newer work still wins.
+ */
+
+button,
+input,
+select,
+textarea,
+.nav-link,
+.dropdown-item,
+.dropdown-group-title,
+.accordion-header,
+.bottom-nav-label,
+.book-author,
+.search-input,
+.badge,
+.rank-number,
+.view-all,
+.side-view-all,
+.interaction-btn,
+.annotation-tab-btn,
+.ereader-progress-text,
+.hero-kicker,
+.hero-byline,
+.hero-btn,
+.story-row-format,
+.footer-link,
+.footer-support-btn,
+.newsletter-input,
+.newsletter-btn,
+.btn-primary,
+.btn-text,
+.btn-auth,
+.fc-btn {
+font-family: var(--font-ui);
+--title-stroke: 0;
+}
+
+.story-body .color-ochre {
+color: var(--accent-ochre);
+}
+
+.story-body .color-blue {
+color: var(--clr-blue);
+}
+
+.story-body .color-red {
+color: var(--clr-red);
+}
+
+.story-body .color-white {
+color: #FFFFFF;
+}
+
+.story-body .color-gray {
+color: var(--text-secondary);
+}
+
+.story-body p.text-center,
+.story-body div.text-center {
+text-align: center;
+  text-indent: 0;
+}
+
+.story-body .drop-cap {
+font-size: 1.6em;
+  font-weight: var(--fw-bold);
+  color: var(--clr-ochre);
+  margin-left: 2px;
+  vertical-align: baseline;
+}
+
+.story-body .scene-start {
+font-weight: var(--fw-bold);
+  color: var(--clr-ochre);
+  font-size: 1em;
+}
+
+#ereader-fluid-engine,
+.story-body {
+font-family: var(--ereader-font-family, var(--font-primary));
+--title-stroke: 0;
+}
+
+/* The unconditional ".auth-required-element { display: none !important }"
+   that used to sit here was recovered from the old stylesheet by mistake. It
+   was written before 22-badges-cards.css gained the conditional version
+   (body:not(.user-is-logged-in) ...), and because this file loads later it
+   kept the library button and the read mark hidden even after sign-in.
+   The rule in 22-badges-cards.css is the only one that should exist. */
+
+.path-controls {
+display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.custom-select-wrapper {
+position: relative;
+}
+
+.custom-select-trigger {
+background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  padding: 8px 16px;
+  border-radius: 20px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: border-color var(--transition-fast);
+}
+
+.custom-select-trigger:hover,
+.custom-select-wrapper.active .custom-select-trigger {
+border-color: var(--accent-ochre);
+}
+
+.custom-select-arrow {
+width: 16px;
+  height: 16px;
+  transition: transform var(--transition-fast);
+}
+
+.custom-select-wrapper.active .custom-select-arrow {
+transform: rotate(180deg);
+}
+
+.custom-select-list {
+display: none;
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  min-width: 180px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  box-shadow: var(--shadow-sm);
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  z-index: 50;
+}
+
+.custom-select-wrapper.active .custom-select-list {
+display: block;
+}
+
+.custom-select-option {
+padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+
+.custom-select-option:hover {
+background: rgba(212, 154, 0, 0.08);
+}
+
+.custom-select-option.active {
+background: var(--accent-ochre);
+  color: #FFFFFF;
+  font-weight: var(--fw-bold);
+}
+
+.footprint-timeline {
+position: relative;
+  padding-right: 20px;
+  border-right: 2px solid var(--border-color);
+  margin-top: 20px;
+}
+
+.footprint-item {
+position: relative;
+  margin-bottom: 25px;
+  padding-right: 20px;
+  animation: fadeIn 0.4s ease forwards;
+}
+
+.footprint-item::before {
+content: '';
+  position: absolute;
+  right: -27px;
+  top: 5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent-ochre);
+  border: 3px solid var(--bg-body);
+}
+
+.footprint-date {
+font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+  display: block;
+  font-weight: var(--fw-bold);
+}
+
+.footprint-content {
+background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  padding: 16px;
+  border-radius: 12px;
+  box-shadow: var(--shadow-sm);
+}
+
+.footprint-title {
+font-size: 0.95rem;
+  font-weight: var(--fw-bold);
+  color: var(--text-primary);
+  margin-bottom: 8px;
+  display: block;
+  text-decoration: none;
+}
+
+.footprint-title:hover {
+color: var(--accent-ochre);
+}
+
+.footprint-desc {
+font-size: 0.9rem;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+.sync-modal-title {
+line-height: 1.6;
+  margin-bottom: 20px;
+}
+
+.sync-modal-actions {
+flex-direction: column;
+  gap: 12px;
+}
+
+.mag-shelf-sub,
+.mag-masthead-sub {
+font-family: var(--font-ui);
+--title-stroke: 0;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  margin: 0;
+}

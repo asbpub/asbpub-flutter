@@ -1,0 +1,207 @@
+# Weekly copy of everything that exists nowhere else.
+#
+# The works themselves are in this repository, versioned and safe. The database
+# is not: orders, entitlements, accounts and the paid text of every work live
+# only in Supabase, and the free plan takes no backups. One bad night there and
+# there is nothing to go back to.
+#
+# The dump lands on a branch of its own so it never touches the site build, and
+# it lands there encrypted with age: without the owner's private key, what is
+# committed here is unreadable.
+name: Weekly Supabase Backup
+
+on:
+  schedule:
+    - cron: '17 3 * * 0'
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+# One dump writer at a time. A manual run during the Sunday schedule would
+# otherwise push a second commit to `backups` while the first is still there,
+# and the retention step can delete a file the other run is about to commit.
+concurrency: { group: backup, cancel-in-progress: false }
+
+jobs:
+  backup:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: backups
+
+      # Ubuntu ships an older client than Supabase's server, and pg_dump flatly
+      # refuses to read a server newer than itself. Supabase is on 17, so the
+      # 17 client is installed by name from the PostgreSQL archive.
+      - name: Install PostgreSQL 17 client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+
+      # apt ships age in Ubuntu's universe (1.1.1 on 24.04) and the file format
+      # has not changed across age 1.x, so a dump encrypted by the runner's old
+      # age opens with a current age anywhere else. The release tarball from the
+      # age repository would pin a newer binary in exchange for a download URL
+      # and a checksum to keep fresh; here the index the step above already
+      # refreshed is the whole mechanism, and a failed install stops the run
+      # before anything reaches the branch.
+      - name: Install age
+        run: sudo apt-get install -y age
+
+      - name: Dump database
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          # A connection string pasted into a browser field arrives with a line
+          # break on the end more often than not, and the break lands inside the
+          # database name: postgres becomes "postgres\n", which does not exist.
+          # Windows adds a carriage return on top of that. Both are stripped
+          # here so the secret can be pasted without ceremony.
+          DB_URL="$(printf '%s' "$SUPABASE_DB_URL" | tr -d '\r\n')"
+
+          # The newest client on the machine, whatever it turns out to be. Naming
+          # the version here as well would mean this file has to be edited again
+          # the next time Supabase moves the server forward, and the failure
+          # would arrive as a red run on a Sunday morning rather than a warning.
+          PGDUMP="$(ls -d /usr/lib/postgresql/*/bin/pg_dump | sort -V | tail -1)"
+          echo "using $PGDUMP"
+
+          DUMP="backup-$(date +%Y-%m-%d).dump"
+
+          "$PGDUMP" "$DB_URL" \
+            --no-owner --no-privileges -Fc \
+            -f "$DUMP"
+
+          # The name the file was actually written under, handed to the steps
+          # that follow. Recomputing `date +%Y-%m-%d` in each of them would
+          # agree every Sunday at 03:17 UTC and disagree if a manual run ever
+          # straddled midnight — and a disagreement in the commit step would
+          # mean a hash of the wrong file, or no file at all.
+          echo "BACKUP_DUMP=$DUMP" >> "$GITHUB_ENV"
+
+      # pg_dump -Fc compresses and does nothing else, and the file above is the
+      # whole database: auth.users (e-mails, phone numbers, password hashes),
+      # withdrawal card numbers, the private text of every gift message, and the
+      # paid text of every work in premium_contents. Anyone who could read this
+      # branch could restore it. age encrypts to a public key, so the runner can
+      # write backups it cannot open and the private key never has to be inside
+      # GitHub at all — which is the property that matters, because the threat
+      # here is a leaked token or an added collaborator, not an outsider.
+      - name: Encrypt the dump
+        env:
+          AGE_RECIPIENT: ${{ vars.BACKUP_AGE_PUBLIC_KEY }}
+        run: |
+          set -eu
+
+          # Empty is the failure mode with no other symptom: the job goes red
+          # once, and if nobody is watching the alerts, the backups simply
+          # stop. Falling back to "no encryption" would be the one outcome
+          # worse than a missing backup, so the step refuses instead.
+          if [ -z "${AGE_RECIPIENT:-}" ]; then
+            echo "BACKUP_AGE_PUBLIC_KEY is not set (Settings > Secrets and variables > Actions > Variables)."
+            echo "Refusing to commit an unencrypted dump. Failing the run."
+            exit 1
+          fi
+
+          # Same pasted-into-a-browser-field hazard as the connection string.
+          AGE_RECIPIENT="$(printf '%s' "$AGE_RECIPIENT" | tr -d '\r\n')"
+
+          # The dump has to exist and be non-empty before it is encrypted. A
+          # zero-byte dump encrypts perfectly and restores to nothing, which is
+          # how a backup looks healthy for a year and then fails.
+          test -s "$BACKUP_DUMP"
+
+          # No --armor: the repository already holds this file as a blob, and
+          # armoured text costs about a third of its size for nothing.
+          age --encrypt --recipient "$AGE_RECIPIENT" \
+            --output "$BACKUP_DUMP.age" "$BACKUP_DUMP"
+          test -s "$BACKUP_DUMP.age"
+
+          {
+            echo "BACKUP_AGE_FILE=$BACKUP_DUMP.age"
+            echo "BACKUP_SHA256=$(sha256sum "$BACKUP_DUMP.age" | cut -d' ' -f1)"
+          } >> "$GITHUB_ENV"
+
+          # The plaintext has to be gone before the commit step runs, because
+          # that step stages with `git add -A`. The removal is checked rather
+          # than assumed: an rm that silently failed would otherwise become the
+          # leak this whole step exists to prevent.
+          rm -f "$BACKUP_DUMP"
+          test ! -e "$BACKUP_DUMP"
+
+      # What this step does is keep the *working tree* small; it is worth being
+      # precise, because the comment here used to call it retention and it is
+      # not. `rm` removes a file from the tip of the branch and nothing more:
+      # every dump ever taken stays a git object, reachable from that week's
+      # commit, and an ordinary `git clone` fetches every branch and with it
+      # every one of those blobs. Measured on 2026-11-06: eleven dumps from
+      # 2026-08-27 onward were all still present while only four appeared here.
+      # The behaviour is deliberately unchanged — shrinking it further would
+      # take a history rewrite, which is a different decision with different
+      # risks. What changed is the name, because dumps are now written as
+      # `.dump.age`; and what changed about the old ones is nothing at all: the
+      # blobs already in history stay plain text, encrypted or not, until
+      # somebody rewrites history or the repository itself goes away.
+      - name: Keep the last four
+        run: |
+          ls -1t backup-*.dump.age 2>/dev/null | tail -n +5 | xargs -r rm --
+
+      # Two files keep this branch from ever being deployed: vercel.json
+      # disables it, and .vercelignore refuses to upload anything but that
+      # config. They are rewritten on every run because the commit step below is
+      # `git add -A`, which would happily keep a vercel.json that someone edited
+      # into a serving configuration. This branch's old vercel.json had no
+      # outputDirectory, so a deployment of it served the dump from the
+      # repository root; the content here must stay byte-identical to the copy
+      # on the branch, which is what makes the re-assertion meaningful.
+      - name: Keep the branch undeployable
+        run: |
+          cat > vercel.json <<'JSON'
+          {
+            "git": {
+              "deploymentEnabled": false
+            }
+          }
+          JSON
+          cat > .vercelignore <<'IGNORE'
+          # This branch exists to hold a production database dump. Nothing on it may ever
+          # reach a deployment. vercel.json sets git.deploymentEnabled to false, which is
+          # the first lock; this file is the second, in case that setting is ever removed
+          # or a deploy hook is ever pointed at this branch. `*` ignores every path at
+          # every depth, so a deployment created by mistake would build from zero files
+          # and fail instead of serving the dump. The explicit *.dump line is here so a
+          # reader grepping for the dump finds the rule that protects it. vercel.json is
+          # re-allowed so Vercel can still read the setting that disables the branch.
+          *
+          *.dump
+          !vercel.json
+          IGNORE
+
+      - name: Commit backup
+        run: |
+          set -eu
+          git config user.name "asb-backup-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+
+          # The second lock on "only the encrypted file is committed", after the
+          # rm above. `git add -A` is what makes the retention and lockdown steps
+          # work at all, so it is not going away; this is the check that it cannot
+          # stage a plaintext dump. Only what is staged is inspected, so the plain
+          # dumps already sitting in the tree from earlier weeks are not
+          # re-committed here and do not stop the run.
+          if git diff --cached --name-only | grep -E '\.dump$'; then
+            echo "A plain-text dump is staged. Refusing to commit."
+            exit 1
+          fi
+
+          # The digest belongs in the message rather than in a file beside the
+          # dump, because a file beside it is only as trustworthy as the branch.
+          # It is what turns "this is the dump from the 1st" from a claim about a
+          # name into something the owner can prove before restoring it.
+          git commit -m "backup $(date +%Y-%m-%d) sha256:${BACKUP_SHA256}" \
+            || echo "nothing changed"
+          git push

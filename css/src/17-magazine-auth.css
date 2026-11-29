@@ -1,0 +1,430 @@
+/* Magazine UI, horizon dividers, auth modal, sort controls */
+
+/* ==========================================================================
+   Magazine Specific UI
+   ========================================================================== */
+.article-card .book-cover-wrapper {
+  aspect-ratio: 4 / 3;
+}
+
+.article-card .post-cover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ==========================================================================
+   Section Dividers (Horizon Rule)
+   ========================================================================== */
+/* Every owner of a horizon line establishes its own containing block. The
+   comment header was the exception: without it, its ::after resolved against
+   the initial containing block and painted a full-viewport rule at page
+   y = viewport height - 1, across whatever content sat there. */
+.story-tags-section,
+.story-share-section,
+.post-interactions,
+.comment-header {
+  position: relative;
+}
+
+.article-hero {
+  position: relative;
+  margin-bottom: 3rem;
+  padding-bottom: 1.5rem;
+}
+
+.story-tags-section::before,
+.story-share-section::before,
+.post-interactions::before,
+.comment-header::after,
+.article-hero::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  height: 1px;
+  background: linear-gradient(90deg,
+      rgba(212, 154, 0, 0) 0%,
+      rgba(212, 154, 0, 0.16) 22%,
+      rgba(226, 176, 42, 0.5) 50%,
+      rgba(212, 154, 0, 0.16) 78%,
+      rgba(212, 154, 0, 0) 100%);
+}
+
+.story-tags-section::before,
+.story-share-section::before,
+.post-interactions::before {
+  top: 0;
+}
+
+.comment-header::after,
+.article-hero::after {
+  bottom: 0;
+}
+
+/* ==========================================================================
+   Auth Modal Styles
+   ========================================================================== */
+.auth-modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  z-index: var(--z-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.3s ease, visibility 0.3s ease;
+}
+
+.auth-modal-overlay.active {
+  opacity: 1;
+  visibility: visible;
+}
+
+.auth-modal-box {
+  background: var(--bg-surface, #FFFFFF);
+  padding: 2.5rem 2rem;
+  border-radius: 16px;
+  width: 90%;
+  max-width: 400px;
+  box-shadow: 0 15px 35px rgba(0, 0, 0, 0.2);
+  position: relative;
+  text-align: center;
+  transform: translateY(20px);
+  transition: transform 0.3s ease;
+}
+
+.auth-modal-overlay.active .auth-modal-box {
+  transform: translateY(0);
+}
+
+.close-modal-btn {
+  position: absolute;
+  top: 15px;
+  left: 15px;
+  color: var(--text-secondary);
+}
+
+.auth-modal-title {
+  margin-bottom: 0.5rem;
+  color: var(--text-primary);
+  font-size: 1.5rem;
+}
+
+.auth-modal-desc {
+  margin-bottom: 1.5rem;
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.auth-form input {
+  padding: 0.9rem;
+  border: 1px solid var(--border-color, #CCCCCC);
+  border-radius: 8px;
+  font-family: inherit;
+  background: var(--bg-body);
+  color: var(--text-primary);
+  font-size: 1rem;
+}
+
+.auth-form input:focus {
+  outline: 2px solid var(--accent-ochre);
+}
+
+/* A flex item's default min-width is auto, which lets long content push it
+   wider than its column. Zero lets it shrink instead, and the placeholder
+   trails off rather than being sliced. */
+.auth-form input {
+  min-width: 0;
+  width: 100%;
+  text-overflow: ellipsis;
+}
+
+.auth-form input::placeholder {
+  text-overflow: ellipsis;
+}
+
+/* The narrow-screen cut this dialog never got. The paywall card, the welcome
+   box, the share card and the code grid all have one; without it the sign-in
+   field is the narrowest input on the site and its placeholder is clipped. */
+@media (max-width: 480px) {
+  .auth-modal-box {
+    padding: 2rem 1.15rem;
+  }
+
+  .auth-form input {
+    padding: 0.78rem 0.85rem;
+    font-size: 0.95rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .auth-modal-box {
+    width: 94%;
+    padding: 1.8rem 0.95rem;
+  }
+
+  /* Measured, not guessed: at 0.95rem the placeholder still wants 246px and
+     a 320px phone offers 241. At 0.9rem it wants 234 and fits with room. */
+  .auth-form input {
+    font-size: 0.9rem;
+  }
+}
+
+.auth-form .btn-primary {
+  padding: 0.9rem;
+  width: 100%;
+}
+
+.auth-status-msg {
+  margin-top: 1rem;
+  font-size: 0.9rem;
+  min-height: 24px;
+}
+
+.auth-status-msg.success {
+  color: #2E7D32;
+}
+
+.auth-status-msg.error {
+  color: #D32F2F;
+}
+
+.hidden-element {
+  display: none !important;
+}
+
+.btn-text {
+  margin-top: 8px;
+  background-color: transparent;
+  border: none;
+  color: var(--text-muted-on-dark);
+  text-decoration: underline;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 0.9rem;
+  transition: color var(--transition-fast);
+}
+
+.btn-text:hover,
+.btn-text:focus {
+  color: var(--accent-ochre);
+  outline: none;
+}
+
+#otp-back-btn {
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   Grid & Slider Controls
+   ========================================================================== */
+.content-grid {
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 1.5rem;
+  justify-items: center;
+}
+
+.content-grid .book-card,
+.content-grid .article-card {
+  max-width: 180px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+@media (max-width: 768px) {
+  .content-grid {
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 1rem;
+  }
+
+  /* Work cards fill their column on phones; the cover fills with them. */
+  .content-grid .book-card {
+    max-width: none;
+  }
+
+  /* Article cards carry both classes, so their rule stays last and the
+     magazine cascade is exactly what it was. */
+  .content-grid .article-card {
+    max-width: 140px;
+  }
+}
+
+.category-icon-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 28px;
+  height: 28px;
+  background-color: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--charcoal-main);
+  z-index: 5;
+  box-shadow: var(--shadow-sm);
+}
+
+.category-icon-badge svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.5;
+}
+
+.slider-controls-bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  margin-top: 24px;
+  width: 100%;
+}
+
+.slider-arrows {
+  display: flex;
+  gap: 16px;
+  direction: ltr;
+}
+
+.slider-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  transition: all var(--transition-fast);
+  box-shadow: var(--shadow-sm);
+}
+
+.slider-arrow:hover {
+  background-color: var(--accent-ochre);
+  color: #FFFFFF;
+  border-color: var(--accent-ochre);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(212, 154, 0, 0.25);
+}
+
+.view-all-btn {
+  color: var(--accent-ochre);
+  font-size: 0.95rem;
+  font-weight: var(--fw-bold);
+  transition: color var(--transition-fast);
+}
+
+.view-all-btn:hover {
+  color: var(--accent-ochre-hover);
+  text-decoration: underline;
+}
+
+.carousel-container {
+  cursor: grab;
+}
+
+.carousel-container:active {
+  cursor: grabbing;
+}
+
+/* ==========================================================================
+   Category Group Headers (Latest & Tags Archive)
+   ========================================================================== */
+.category-group {
+  margin-bottom: 4rem;
+}
+
+.category-group-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 2rem;
+  padding-bottom: 1rem;
+  border-bottom: 2px solid var(--border-color);
+  color: var(--text-primary);
+}
+
+.category-group-header svg {
+  width: 28px;
+  height: 28px;
+  color: var(--accent-ochre);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.category-group-header h3 {
+  font-size: 1.4rem;
+  font-weight: var(--fw-bold);
+  margin: 0;
+}
+
+.dynamic-chunk {
+  animation: fadeInChunk 0.8s ease-in-out forwards;
+}
+
+.chunk-loader {
+  text-align: center;
+  padding: 2rem;
+}
+
+/* Stands where the paywall stood when the saved copy is shorter than the
+   work: a door to a purchase would be a lie in a tunnel. */
+.premium-offline-notice {
+  margin: 2rem 0;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+  line-height: 1.9;
+  text-align: center;
+}
+
+@keyframes fadeInChunk {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Three covers to a row on a phone, as a bookshop app shows them: two filled
+   the screen and made every card read as oversized. Below 360px wide the
+   grid falls back to two by itself. */
+@media (max-width: 599px) {
+  .content-grid:not(.magazine-grid) {
+    grid-template-columns: repeat(auto-fill, minmax(98px, 1fr));
+    gap: 1.25rem 0.75rem;
+  }
+
+  .content-grid:not(.magazine-grid) .book-title {
+    font-size: 0.88rem;
+  }
+
+  .content-grid:not(.magazine-grid) .book-author {
+    font-size: 0.72rem;
+  }
+}

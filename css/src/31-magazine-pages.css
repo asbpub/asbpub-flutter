@@ -1,0 +1,540 @@
+/* Magazine archive and article pages, figures, indentation */
+
+/* A premium magazine never has the landing gate or the reader chrome: the
+   page itself is the reader. Its paywall lock therefore cannot lean on
+   reading mode or on absolute positioning over a clipped body -- it stands
+   in the flow, right where the free part ends, the way the reader draws
+   its own lock. */
+body.is-magazine .paywall-overlay {
+  position: static;
+  display: block;
+  padding-top: 2.5rem;
+  padding-bottom: 0.5rem;
+  background: none;
+}
+
+/* ==========================================================================
+   Magazine Archive — Editorial Layout
+   ========================================================================== */
+.mag-kicker {
+  display: block;
+  font-family: var(--font-ui);
+  --title-stroke: 0;
+  font-size: 0.74rem;
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.04em;
+  color: var(--accent-ochre);
+  margin-bottom: 0.75rem;
+}
+
+.mag-byline {
+  font-family: var(--font-ui);
+  --title-stroke: 0;
+  font-size: 0.86rem;
+  color: var(--text-secondary);
+  margin-bottom: 0.9rem;
+}
+
+/* --- Body: list + aside --- */
+.mag-body {
+  display: grid;
+  grid-template-columns: 1fr 240px;
+  gap: 4rem;
+  align-items: start;
+}
+
+.mag-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.mag-row {
+  display: grid;
+  grid-template-columns: 1fr 150px;
+  gap: 2rem;
+  align-items: start;
+  padding: 2.25rem 0;
+  border-bottom: 1px solid var(--border-color);
+  text-decoration: none;
+  color: inherit;
+  transition: opacity var(--transition-fast);
+}
+
+.mag-row:first-child {
+  padding-top: 0;
+}
+
+.mag-row:last-child {
+  border-bottom: none;
+}
+
+.mag-row:hover {
+  opacity: 0.8;
+}
+
+.mag-row-body {
+  min-width: 0;
+}
+
+.mag-row-title {
+  font-family: var(--font-display);
+  --title-stroke: 0.02em;
+  font-size: 1.5rem;
+  font-weight: var(--fw-bold);
+  line-height: 1.45;
+  color: var(--text-primary);
+  margin-bottom: 0.5rem;
+}
+
+.mag-row-excerpt {
+  font-size: 0.84rem;
+  line-height: 1.65;
+  color: var(--text-secondary);
+  margin-bottom: 0.8rem;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.mag-row-thumb {
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background-color: var(--bg-surface);
+}
+
+.mag-row-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* --- Aside --- */
+.mag-aside {
+  position: sticky;
+  top: 100px;
+}
+
+.mag-aside-title {
+  font-family: var(--font-display);
+  --title-stroke: 0.02em;
+  font-size: 1.05rem;
+  font-weight: var(--fw-bold);
+  color: var(--text-primary);
+  padding-bottom: 0.7rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.mag-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.mag-topic {
+  font-family: var(--font-ui);
+  --title-stroke: 0;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  padding: 0.35rem 0.85rem;
+  text-decoration: none;
+  transition: all var(--transition-fast);
+}
+
+.mag-topic:hover {
+  border-color: var(--accent-ochre);
+  color: var(--accent-ochre);
+}
+
+@media (max-width: 900px) {
+  .mag-body {
+    grid-template-columns: 1fr;
+    gap: 2.5rem;
+  }
+
+  .mag-aside {
+    position: static;
+  }
+}
+
+@media (max-width: 700px) {
+  .mag-row {
+    grid-template-columns: 1fr 92px;
+    gap: 1.1rem;
+    padding: 14px 0;
+  }
+
+  .mag-row-title {
+    font-size: 1.02rem;
+  }
+}
+
+/* ==========================================================================
+   Magazine Article Page
+   ========================================================================== */
+.mag-article-head {
+  text-align: center;
+  margin-bottom: 2.5rem;
+}
+
+.mag-article-kicker {
+  display: block;
+  font-family: var(--font-ui);
+  --title-stroke: 0;
+  font-size: 0.76rem;
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.05em;
+  color: var(--accent-ochre);
+  margin-bottom: 1.4rem;
+}
+
+.mag-article-title {
+  font-family: var(--font-display);
+  --title-stroke: 0.02em;
+  font-size: 2.6rem;
+  font-weight: var(--fw-bold);
+  line-height: 1.4;
+  color: var(--text-primary);
+  margin: 0 auto 1.4rem auto;
+  max-width: 22ch;
+  text-wrap: balance;
+}
+
+.mag-article-byline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.4rem 1.1rem;
+  font-family: var(--font-ui);
+  --title-stroke: 0;
+  font-size: 0.95rem;
+  color: var(--text-secondary);
+  margin-bottom: 0.9rem;
+}
+
+.mag-author {
+  font-size: 1.05rem;
+  font-weight: var(--fw-bold);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+a.mag-author:hover {
+  color: var(--accent-ochre);
+}
+
+.mag-role {
+  font-size: 0.88rem;
+}
+
+.mag-role a {
+  color: var(--accent-ochre);
+  text-decoration: none;
+}
+
+.mag-role a:hover {
+  color: var(--text-primary);
+}
+
+.mag-article-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-family: var(--font-ui);
+  --title-stroke: 0;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  opacity: 0.85;
+  margin-bottom: 1.9rem;
+}
+
+.mag-meta-dot {
+  opacity: 0.5;
+}
+
+.mag-article-head .horizon-rule {
+  max-width: 220px;
+}
+
+.mag-article-figure {
+  margin: 0 0 2.75rem 0;
+  padding: 0;
+}
+
+.mag-article-figure img {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: var(--radius-md);
+  margin: 0 0 0.9rem 0;
+}
+
+@media (max-width: 700px) {
+  .mag-article-head {
+    margin-bottom: 2rem;
+  }
+
+  .mag-article-title {
+    font-size: 1.75rem;
+    max-width: 100%;
+  }
+
+  .mag-author {
+    font-size: 0.98rem;
+  }
+
+  .mag-article-byline {
+    gap: 0.3rem 0.8rem;
+    margin-bottom: 0.7rem;
+  }
+
+  .mag-article-figure {
+    margin-bottom: 2rem;
+  }
+}
+
+/* ==========================================================================
+   Magazine Article — Editorial Refinements
+   ========================================================================== */
+.mag-article-deck {
+  font-family: var(--font-display);
+  --title-stroke: 0.02em;
+  font-size: 1.3rem;
+  font-weight: var(--fw-regular);
+  line-height: 1.85;
+  color: var(--text-secondary);
+  max-width: 34ch;
+  margin: 0 auto 1.6rem auto;
+  text-wrap: pretty;
+}
+
+/* Narrower measure — the single biggest readability lever */
+body.is-magazine .ereader-text-stream {
+  max-width: 620px;
+  margin-inline: auto;
+}
+
+body.is-magazine .mag-article-head,
+body.is-magazine .mag-article-figure {
+  max-width: 720px;
+  margin-inline: auto;
+}
+
+/* Pull quote */
+.pullquote {
+  font-family: var(--font-display);
+  --title-stroke: 0.02em;
+  font-size: 1.45rem;
+  font-weight: var(--fw-bold);
+  line-height: 1.8;
+  color: var(--text-primary);
+  text-align: center;
+  text-align-last: center !important;
+  text-indent: 0 !important;
+  max-width: 24ch;
+  margin: 3rem auto !important;
+  padding: 1.6rem 0;
+  position: relative;
+}
+
+.pullquote::before,
+.pullquote::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  height: 1px;
+  background: linear-gradient(90deg,
+      rgba(212, 154, 0, 0) 0%,
+      rgba(226, 176, 42, 0.55) 50%,
+      rgba(212, 154, 0, 0) 100%);
+}
+
+.pullquote::before {
+  top: 0;
+}
+
+.pullquote::after {
+  bottom: 0;
+}
+
+/* Tags at the foot of the article */
+body.is-magazine .story-tags-section {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.9rem;
+  margin-top: 3rem;
+  padding-top: 2rem;
+}
+
+/* Tags follow the body text, which starts at the start edge in both the
+   magazine and the stories. Centring them here made the two pages disagree. */
+body.is-magazine .tags-fa,
+body.is-magazine .tags-en {
+  justify-content: flex-start;
+}
+
+body.is-magazine .tag-link {
+  background: transparent;
+  border-radius: 999px;
+  font-family: var(--font-ui);
+  --title-stroke: 0;
+  font-size: 0.82rem;
+}
+
+@media (max-width: 700px) {
+  .mag-article-deck {
+    font-size: 1.08rem;
+    line-height: 1.85;
+    max-width: 100%;
+  }
+
+  .pullquote {
+    font-size: 1.15rem;
+    margin: 2.2rem auto !important;
+    padding: 1.2rem 0;
+  }
+}
+
+/* ==========================================================================
+   Figures & Captions
+   ========================================================================== */
+.story-body figure.figure {
+  margin: 2.5rem 0;
+  padding: 0;
+  text-indent: 0;
+}
+
+.story-body figure.figure img,
+.intro-html-wrapper figure.figure img {
+  margin: 0 auto 0.9rem auto;
+  border-radius: var(--radius-md);
+}
+
+.figure-caption {
+  display: block;
+  font-family: var(--font-ui);
+  --title-stroke: 0;
+  font-size: 0.82rem;
+  line-height: 1.9;
+  color: var(--text-secondary);
+  text-align: center;
+  text-indent: 0;
+  max-width: 90%;
+  margin: 0 auto;
+  padding-top: 0.7rem;
+  position: relative;
+}
+
+.figure-caption::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 42px;
+  height: 1px;
+  background: linear-gradient(90deg,
+      rgba(212, 154, 0, 0) 0%,
+      rgba(226, 176, 42, 0.65) 50%,
+      rgba(212, 154, 0, 0) 100%);
+}
+
+.figure-caption strong {
+  color: var(--text-primary);
+  font-weight: var(--fw-bold);
+}
+
+.figure-caption em {
+  font-style: italic;
+}
+
+body.reading-mode-active .figure-caption {
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+@media (max-width: 600px) {
+  .story-body figure.figure {
+    margin: 1.75rem 0;
+  }
+
+  .figure-caption {
+    font-size: 0.78rem;
+    max-width: 100%;
+  }
+}
+
+/* ==========================================================================
+   Paragraph Indentation After Block Elements
+   ========================================================================== */
+.story-body p.no-indent {
+  text-indent: 0;
+}
+
+.story-body figure+p,
+.ereader-text-stream figure+p {
+  text-indent: 2.5rem;
+}
+
+@media (max-width: 768px) {
+
+  .story-body figure+p,
+  .ereader-text-stream figure+p {
+    text-indent: 1.5rem;
+  }
+}
+
+/* The magazine head uses the same credit lines and fact strip as a story,
+   centred to match its own voice. */
+.mag-article-byline.identity-credits {
+  align-items: center;
+  margin: 1.1rem 0 0;
+}
+
+.mag-article-byline .credit-row {
+  justify-content: center;
+}
+
+.mag-article-byline .credit-row dt {
+  width: auto;
+}
+
+.mag-article-head .fact-strip {
+  justify-content: center;
+  margin-top: 1.3rem;
+  padding-top: 1.2rem;
+}
+
+.mag-do {
+  margin-top: 3rem;
+}
+
+/* The magazine sets its credits in the reading face, not the UI face, and the
+   author sits a step above the rest. That voice is the magazine's own. */
+.mag-article-byline .credit-row {
+  font-family: var(--font-primary);
+  --title-stroke: 0;
+  font-size: 1rem;
+}
+
+.mag-article-byline .credit-row dt {
+  font-family: var(--font-ui);
+  --title-stroke: 0;
+  font-size: 0.8rem;
+}
+
+.mag-article-byline .credit-row:first-child dd {
+  font-size: 1.08rem;
+  font-weight: var(--fw-bold);
+}
+
+

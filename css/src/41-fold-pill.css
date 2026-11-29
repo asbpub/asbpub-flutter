@@ -1,0 +1,189 @@
+/* One fold button for the whole site (2026-11-20)
+
+   Every «show more / show less» used to be its own design: different
+   padding, size, colour, border, some with a chevron and some without, one
+   whose focus ring animated because of `transition: all`. They are one
+   thing, so they now wear one look: a soft ochre pill -- no fill, a faint
+   ochre outline, ochre words -- that warms a little under the pointer, in
+   the same family as the role chips and the excerpt «ادامه» (2026-11-20). Each keeps its own words and its own place on the
+   page; only the button itself is shared.
+
+   This file loads last, and every selector repeats the specificity of the
+   rule it replaces, so it wins without !important. */
+
+.cp-more,
+.comments-load-more,
+.tx-toggle,
+.library-redesign .lib-gift-more-btn,
+.library-redesign .footprint-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  width: fit-content;
+  min-height: 44px;
+  margin-inline: auto;
+  padding: 0.5rem 1.2rem;
+  font-family: var(--font-ui);
+  --title-stroke: 0;
+  font-size: 0.85rem;
+  font-weight: var(--fw-semibold);
+  color: var(--fold-fg);
+  background-color: transparent;
+  border: 1px solid rgba(212, 154, 0, 0.28);
+  border-radius: 999px;
+  box-shadow: none;
+  cursor: pointer;
+  /* Named one by one: `all` also animated the focus outline. */
+  transition: color var(--transition-fast), border-color var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.cp-more[hidden],
+.comments-load-more[hidden],
+.tx-toggle[hidden],
+.library-redesign .lib-gift-more-btn[hidden],
+.library-redesign .footprint-more[hidden] {
+  display: none;
+}
+
+.cp-more:hover,
+.comments-load-more:hover,
+.tx-toggle:hover,
+.library-redesign .lib-gift-more-btn:hover,
+.library-redesign .footprint-more:hover {
+  color: var(--fold-fg);
+  border-color: rgba(212, 154, 0, 0.55);
+  background-color: rgba(212, 154, 0, 0.1);
+  box-shadow: none;
+}
+
+/* The site's own ring, shown at once and following the pill's round ends. */
+.cp-more:focus-visible,
+.comments-load-more:focus-visible,
+.tx-toggle:focus-visible,
+.library-redesign .lib-gift-more-btn:focus-visible,
+.library-redesign .footprint-more:focus-visible {
+  outline: 2px solid var(--accent-ochre);
+  outline-offset: 3px;
+}
+
+/* One chevron: down while closed, up while open. */
+.cp-more svg,
+.comments-load-more svg,
+.tx-toggle svg,
+.library-redesign .lib-gift-more-btn svg,
+.library-redesign .footprint-more svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  transition: transform var(--transition-fast);
+}
+
+.cp-more[aria-expanded="true"] svg,
+.comments-load-more[aria-expanded="true"] svg,
+.tx-toggle[aria-expanded="true"] svg,
+.library-redesign .lib-gift-more-btn[aria-expanded="true"] svg,
+.library-redesign .footprint-more[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-more,
+  .comments-load-more,
+  .tx-toggle,
+  .library-redesign .lib-gift-more-btn,
+  .library-redesign .footprint-more,
+  .cp-more svg,
+  .comments-load-more svg,
+  .tx-toggle svg,
+  .library-redesign .lib-gift-more-btn svg,
+  .library-redesign .footprint-more svg {
+    transition: none;
+  }
+}
+
+/* The phone biography fold wears the same pill and now says «ادامه» /
+   «بستن» in words, not with a lone chevron. Its display stays with
+   07-creators.css (hidden on a desk, shown on a phone only when the text
+   is cut), so nothing here sets it. */
+.profile-bio-toggle {
+  gap: 0.4rem;
+  min-height: 44px;
+  padding: 0.5rem 1.2rem;
+  font-family: var(--font-ui);
+  --title-stroke: 0;
+  font-size: 0.85rem;
+  font-weight: var(--fw-semibold);
+  color: var(--fold-fg);
+  background-color: transparent;
+  border: 1px solid rgba(212, 154, 0, 0.28);
+  border-radius: 999px;
+  transition: color var(--transition-fast), border-color var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.profile-bio-toggle:hover {
+  color: var(--fold-fg);
+  border-color: rgba(212, 154, 0, 0.55);
+  background-color: rgba(212, 154, 0, 0.1);
+}
+
+.profile-bio-toggle:focus-visible {
+  outline: 2px solid var(--accent-ochre);
+  outline-offset: 3px;
+  border-radius: 999px;
+}
+
+.profile-bio-toggle svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .profile-bio-toggle,
+  .profile-bio-toggle svg {
+    transition: none;
+  }
+}
+
+/* The notebook's book groups in the library are an accordion, not a list
+   fold, so they keep their full-width row -- but the chevron is the same
+   15px one, the ring is the site's, and the entries arrive with the same
+   short rise the works list uses instead of popping in. */
+.library-redesign .nb-group-chev {
+  width: 15px;
+  height: 15px;
+}
+
+.library-redesign .nb-group-head:focus-visible {
+  outline: 2px solid var(--accent-ochre);
+  outline-offset: 3px;
+}
+
+.library-redesign .nb-group-entries:not([hidden]) {
+  animation: foldRise 0.22s ease both;
+}
+
+@keyframes foldRise {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .library-redesign .nb-group-chev {
+    transition: none;
+  }
+
+  .library-redesign .nb-group-entries:not([hidden]) {
+    animation: none;
+  }
+}

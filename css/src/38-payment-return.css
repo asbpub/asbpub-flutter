@@ -1,0 +1,71 @@
+/* ==========================================================================
+   38. The payment-return page (payment-return.html)
+   A quiet, single-card screen in the site's own palette: pending spinner,
+   success, or the honest "not yet". The pr- prefix keeps it hermetic --
+   nothing here collides with the site's classes, and the dark-theme
+   override rides the same [data-theme] attribute every other page
+   switches on.
+   ========================================================================== */
+:root {
+    --pr-bg: #F7F4EC; --pr-card: #FFFFFF; --pr-text: #2B2B2B; --pr-mute: #7A7365;
+    --pr-line: rgba(0, 0, 0, 0.12); --pr-ochre: #B87D00; --pr-ok: #1E7A46; --pr-bad: #A33B2E;
+}
+
+[data-theme="dark"] {
+    --pr-bg: #141414; --pr-card: #2A2A2A; --pr-text: #F2EDE2; --pr-mute: #A39C8C;
+    --pr-line: rgba(255, 255, 255, 0.14); --pr-ochre: #D49A00; --pr-ok: #4CC38A; --pr-bad: #E06C5A;
+}
+
+body.pr-body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: var(--pr-bg);
+    color: var(--pr-text);
+    font-family: Vazirmatn, Tahoma, sans-serif;
+    --title-stroke: 0;
+}
+
+.pr-card {
+    width: min(460px, 100%);
+    background: var(--pr-card);
+    border: 1px solid var(--pr-line);
+    border-radius: 18px;
+    padding: 40px 32px;
+    text-align: center;
+}
+
+.pr-mark { font-size: 2.4rem; line-height: 1; color: var(--pr-ochre); opacity: .8; }
+.pr-title { font-size: 1.35rem; font-weight: var(--fw-bold); margin: 1.2rem 0 .6rem; }
+.pr-desc { font-size: .95rem; line-height: 2; color: var(--pr-mute); margin: 0 0 1.6rem; }
+
+.pr-spinner {
+    width: 34px; height: 34px; margin: 0 auto 1.4rem; border: 3px solid var(--pr-line);
+    border-top-color: var(--pr-ochre); border-radius: 50%; animation: pr-spin 1s linear infinite;
+}
+
+@keyframes pr-spin { to { transform: rotate(360deg); } }
+
+.pr-state-ok .pr-spinner, .pr-state-unknown .pr-spinner { display: none; }
+.pr-state-ok .pr-title { color: var(--pr-ok); }
+.pr-state-unknown .pr-title { color: var(--pr-bad); }
+
+.pr-actions { display: flex; flex-direction: column; gap: .6rem; margin-top: 1.4rem; }
+
+.pr-btn, .pr-link {
+    display: inline-block; padding: .7rem 1.2rem; border-radius: 12px; font-size: .92rem;
+    text-decoration: none; cursor: pointer; font-family: inherit;
+}
+
+.pr-btn { border: 1px solid var(--pr-ochre); background: transparent; color: var(--pr-ochre); }
+.pr-btn:hover { background: rgba(212, 154, 0, .12); }
+.pr-btn[disabled] { opacity: .5; cursor: default; }
+.pr-link { border: 1px solid var(--pr-line); color: var(--pr-text); }
+.pr-link:hover { border-color: var(--pr-ochre); color: var(--pr-ochre); }
+
+.pr-note { font-size: .8rem; color: var(--pr-mute); line-height: 1.9; margin: 1.4rem 0 0; }
+.pr-note a { color: var(--pr-ochre); }
+.pr-card [hidden] { display: none !important; }

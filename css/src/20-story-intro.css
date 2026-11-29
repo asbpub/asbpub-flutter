@@ -1,0 +1,176 @@
+/* Story intro and action row */
+
+/* ==========================================================================
+   Story Intro & Actions Redesign (Professional Landing Layout)
+   ========================================================================== */
+.story-intro-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 2rem;
+  margin-bottom: 3rem;
+  padding: 0 1rem;
+}
+
+.intro-html-wrapper {
+  max-width: 640px;
+  width: 100%;
+  color: var(--text-secondary);
+  font-size: 1.08rem;
+  line-height: 2.05;
+  text-align: justify;
+  text-align-last: right;
+  margin-bottom: 2rem;
+}
+
+.intro-html-wrapper p {
+  margin-bottom: 1.2rem;
+}
+
+.intro-html-wrapper p:last-child {
+  margin-bottom: 0;
+}
+
+.drop-cap {
+  float: right;
+  font-size: 3.5rem;
+  line-height: 0.8;
+  padding-left: 0.5rem;
+  padding-top: 0.2rem;
+  color: var(--clr-ochre);
+  font-weight: var(--fw-bold);
+}
+
+.story-actions-wrapper {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  margin-top: 1rem;
+}
+
+.premium-actions-group {
+  display: flex;
+  gap: 1rem;
+  width: 100%;
+  max-width: 400px;
+  justify-content: center;
+}
+
+.primary-reading-btn {
+  width: 100%;
+  max-width: 300px;
+  padding: 0.8rem 1.5rem;
+  border-radius: 12px;
+  font-size: 1.1rem;
+  font-weight: var(--fw-bold);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.primary-reading-btn {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  border: 2px solid var(--border-subtle);
+}
+
+.primary-reading-btn:hover {
+  border-color: var(--clr-ochre);
+  color: var(--clr-ochre);
+  transform: translateY(-2px);
+}
+
+.library-action-container {
+  text-align: center;
+  margin-top: 15px;
+}
+
+.article-library-action {
+  margin-top: 20px;
+  padding-bottom: 20px;
+  border-bottom: 1px dashed var(--border-subtle);
+}
+
+.btn-library-toggle {
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  padding: 8px 16px;
+  border-radius: 20px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: all 0.3s ease;
+}
+
+.btn-library-toggle:hover {
+  border-color: var(--accent-ochre);
+  color: var(--accent-ochre);
+}
+
+.btn-library-toggle.is-saved {
+  background-color: rgba(212, 154, 0, 0.1);
+  border-color: var(--accent-ochre);
+  color: var(--accent-ochre);
+}
+
+.btn-library-toggle.is-saved svg {
+  fill: var(--accent-ochre);
+}
+
+/* ==========================================================================
+   Work Action Bar
+   One row of equal-weight secondary actions under the primary read button.
+   ========================================================================== */
+/* The auth wrapper must not become a flex item of its own, or the two buttons
+   stop sharing one baseline. */
+.library-action-container {
+  display: contents;
+}
+
+.work-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+
+.work-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1.1rem;
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  font-family: var(--font-ui);
+  --title-stroke: 0;
+  font-size: 0.86rem;
+  font-weight: var(--fw-medium);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: color var(--transition-fast), border-color var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.work-action-btn:hover {
+  color: var(--accent-ochre);
+  border-color: var(--accent-ochre);
+  background-color: rgba(212, 154, 0, 0.06);
+}
+
+.work-action-btn:focus-visible {
+  outline: 2px solid var(--accent-ochre);
+  outline-offset: 2px;
+}
+
+.work-action-btn svg {
+  flex: none;
+}

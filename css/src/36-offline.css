@@ -1,0 +1,309 @@
+/* ==========================================================================
+   Offline library — the button in the reader bar, and the shelf on the
+   library page. See js/src/15a-offline-library.js.
+   ========================================================================== */
+
+/* The button is built by script and dropped into the reader bar, so it borrows
+   the bar's own button shape and only adds what is different: the saved state,
+   and the counter that replaces the icon while a work is coming down. */
+.asb-offline-btn.is-saved,
+.asb-offline-page-btn.is-saved {
+  color: var(--accent-ochre);
+}
+
+.asb-offline-btn.is-busy,
+.asb-offline-page-btn.is-busy {
+  pointer-events: none;
+  opacity: 0.85;
+}
+
+/* In the work page's icon row a saved icon is drawn filled (the shelf's
+   style). The download's saved mark is a ticked circle, outlined, exactly
+   as in the reader bar. */
+.icon-btn.asb-offline-page-btn.is-saved svg {
+  fill: none;
+}
+
+.asb-offline-count {
+  font-family: var(--font-ui, inherit);
+  --title-stroke: 0;
+  font-size: 0.9rem;
+  font-weight: var(--fw-semibold);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   The toast, while reading
+   ========================================================================== */
+
+/* The progress bar is fixed 24px from the bottom and sits at z-index 99999.
+   The toast is fixed 24px from the bottom too, and lower in the stack, so in
+   reading mode every message the site had to give was posted underneath it.
+   Here it steps over the bar rather than behind it -- and this holds for every
+   toast in the reader, not only the ones this feature sends. */
+body.reading-mode-active .asb-toast {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 78px);
+  z-index: 100000;
+}
+
+/* ==========================================================================
+   The downloads tab
+   --------------------------------------------------------------------------
+   This pane is the device library, not the shelf: every row here can be opened
+   with no network at all. The tab already carries the title, so the pane opens
+   on one quiet line of status and goes straight into the works.
+   ========================================================================== */
+
+.library-redesign .asb-offline-shelf {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lib-gap);
+}
+
+/* The count is the only number on the tab, so it wears the text colour and the
+   sentence around it steps back. */
+.library-redesign .asb-dl-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 11px 14px;
+  font-family: var(--font-ui);
+  --title-stroke: 0;
+  font-size: 0.84rem;
+  line-height: 1.7;
+  color: var(--lib-muted);
+  background: var(--lib-nested);
+  border: 1px solid var(--lib-line);
+  border-radius: var(--lib-radius-sm);
+}
+
+.library-redesign .asb-dl-status > svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  color: var(--lib-gold);
+}
+
+.library-redesign .asb-dl-status strong {
+  font-weight: var(--fw-bold);
+  color: var(--lib-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.library-redesign .asb-dl-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Cover, words, then the two doors out of the card. The cover is a link too,
+   because a thumbnail under a reader's thumb is a cover, not a picture. */
+.library-redesign .asb-dl-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  background: var(--lib-card);
+  border: 1px solid var(--lib-line);
+  border-radius: var(--lib-radius);
+  transition: border-color var(--transition-fast);
+}
+
+.library-redesign .asb-dl-card:hover {
+  border-color: color-mix(in srgb, var(--lib-gold) 45%, var(--lib-line));
+}
+
+.library-redesign .asb-dl-cover {
+  width: 52px;
+  aspect-ratio: 3 / 4;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 9px;
+  background: var(--lib-nested);
+  color: var(--lib-faint);
+  box-shadow: var(--shadow-sm);
+}
+
+.library-redesign .asb-dl-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.library-redesign .asb-dl-cover > svg {
+  width: 22px;
+  height: 22px;
+  opacity: 0.45;
+}
+
+.library-redesign .asb-dl-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.library-redesign .asb-dl-title {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-display);
+  --title-stroke: 0.02em;
+  font-size: 0.98rem;
+  font-weight: var(--fw-bold);
+  color: var(--lib-text);
+  text-decoration: none;
+}
+
+.library-redesign .asb-dl-title:hover,
+.library-redesign .asb-dl-title:focus-visible {
+  color: var(--lib-gold);
+}
+
+.library-redesign .asb-dl-author {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-ui);
+  --title-stroke: 0;
+  font-size: 0.78rem;
+  color: var(--lib-muted);
+}
+
+/* The promise the icon in the reader bar made, said in words on the shelf. */
+.library-redesign .asb-dl-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  font-family: var(--font-ui);
+  --title-stroke: 0;
+  font-size: 0.7rem;
+  font-weight: var(--fw-semibold);
+  line-height: 1.6;
+  color: var(--lib-gold);
+  background: var(--lib-gold-tint);
+  border: 1px solid color-mix(in srgb, var(--lib-gold) 35%, transparent);
+  border-radius: 999px;
+}
+
+.library-redesign .asb-dl-badge > svg {
+  width: 12px;
+  height: 12px;
+}
+
+.library-redesign .asb-dl-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.library-redesign .asb-dl-read,
+.library-redesign .asb-dl-remove {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 13px;
+  font-family: var(--font-ui);
+  --title-stroke: 0;
+  font-size: 0.8rem;
+  font-weight: var(--fw-semibold);
+  line-height: 1;
+  border-radius: 999px;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.library-redesign .asb-dl-read {
+  color: var(--lib-on-gold);
+  background: var(--lib-gold);
+  border: 1px solid var(--lib-gold);
+}
+
+.library-redesign .asb-dl-read:hover,
+.library-redesign .asb-dl-read:focus-visible {
+  background: var(--lib-gold-bright);
+  border-color: var(--lib-gold-bright);
+}
+
+.library-redesign .asb-dl-remove {
+  color: var(--lib-muted);
+  background: transparent;
+  border: 1px solid var(--lib-line);
+}
+
+.library-redesign .asb-dl-remove:hover,
+.library-redesign .asb-dl-remove:focus-visible {
+  color: var(--clr-red);
+  border-color: currentColor;
+  background: rgba(217, 72, 72, 0.1);
+}
+
+.library-redesign .asb-dl-read > svg,
+.library-redesign .asb-dl-remove > svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* The empty tab is a card of its own, so a reader meets a deliberate state
+   rather than a page that stopped loading. It borrows the centred icon and
+   word shape every other library tab uses. */
+.library-redesign .asb-dl-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 52px 22px;
+  text-align: center;
+  background: var(--lib-card);
+  border: 1px solid var(--lib-line);
+  border-radius: var(--lib-radius);
+}
+
+.library-redesign .asb-dl-empty-title {
+  margin: 4px 0 0;
+  font-family: var(--font-display);
+  --title-stroke: 0.02em;
+  font-size: 1rem;
+  font-weight: var(--fw-bold);
+  color: var(--lib-text);
+}
+
+.library-redesign .asb-dl-empty-text {
+  margin: 0;
+  max-width: 36ch;
+  font-family: var(--font-ui);
+  --title-stroke: 0;
+  font-size: 0.86rem;
+  line-height: 1.9;
+  text-wrap: pretty;
+  color: var(--lib-muted);
+}
+
+/* On a phone the two actions step onto their own line under the work and sit
+   at the card's left edge, so the title keeps the width it needs. */
+@media (max-width: 599px) {
+  .library-redesign .asb-dl-card {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .library-redesign .asb-dl-actions {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .library-redesign .asb-dl-empty {
+    padding: 44px 18px;
+  }
+}

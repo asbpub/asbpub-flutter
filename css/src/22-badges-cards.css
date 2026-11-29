@@ -1,0 +1,182 @@
+/* Global badges, palette dots, story and magazine cards, about page */
+
+/* ==========================================================================
+   Global Utilities & Badges
+   ========================================================================== */
+.paywall-hint-text {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+.modal-full-btn {
+  width: 100%;
+  margin-top: 15px;
+}
+
+.note-modal-title {
+  font-size: 1.1rem;
+  margin-bottom: 10px;
+}
+
+.note-textarea {
+  min-height: 120px;
+  font-size: 0.9rem;
+}
+
+.no-underline {
+  text-decoration: none !important;
+}
+
+.full-width-btn {
+  width: 100%;
+}
+
+.padded-empty-state {
+  padding: 1.5rem;
+}
+
+.delay-200 {
+  animation-delay: 0.2s;
+}
+
+.ltr-input {
+  direction: ltr;
+  text-align: left;
+}
+
+.form-helper-text {
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  display: block;
+  margin-top: 0.5rem;
+}
+
+/* Hidden until main.js puts .user-is-logged-in on <body>. Written as a
+   :not() on the body rather than display:none on the element itself, so a
+   revealed element keeps whatever display its own rules give it. */
+body:not(.user-is-logged-in) .auth-required-element {
+  display: none !important;
+}
+
+/* ==========================================================================
+   Color Palette Dots (Data Attribute)
+   ========================================================================== */
+.color-dot[data-color="ochre"] {
+  background-color: var(--accent-ochre);
+}
+
+.color-dot[data-color="red"] {
+  background-color: var(--clr-red);
+}
+
+.color-dot[data-color="blue"] {
+  background-color: var(--clr-blue);
+}
+
+/* ==========================================================================
+   Story & Magazine Cards
+   ========================================================================== */
+.article-hero-date {
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.loading-stat-msg {
+  padding: 1rem;
+  color: var(--text-muted-on-dark);
+}
+
+.grid-no-margin {
+  margin-top: 0 !important;
+}
+
+.creator-card-info {
+  align-items: center;
+}
+
+.creator-card-title {
+  text-align: center;
+}
+
+.creator-card-roles {
+  margin-top: 4px;
+}
+
+/* ==========================================================================
+   About Page
+   ========================================================================== */
+.about-signature-wrapper {
+  margin-top: 50px;
+  text-align: left;
+  direction: ltr;
+}
+
+.about-signature {
+  display: inline-block;
+  text-align: right;
+  direction: rtl;
+}
+
+.signature-name {
+  margin: 0;
+  font-weight: var(--fw-bold);
+  font-size: 1.1rem;
+  color: var(--text-primary);
+}
+
+.signature-date {
+  margin: 5px 0 0 0;
+  font-size: 0.95rem;
+  color: var(--clr-red);
+}
+
+/* ==========================================================================
+   External Form CTA Styles
+   ========================================================================== */
+.cta-icon {
+  margin-bottom: 1.5rem;
+  background: var(--bg-body);
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
+}
+
+.google-form-actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 2rem;
+  width: 100%;
+}
+
+.google-form-actions .btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  text-decoration: none;
+  padding: 0.8rem 2rem;
+  font-size: 1rem;
+}
+
+/* ==========================================================================
+   Library & Profile Pages
+   ========================================================================== */
+.library-status-msg {
+  grid-column: 1 / -1;
+  text-align: center;
+  color: var(--text-secondary);
+  padding: 40px 0;
+}
+
+.library-status-msg.error-msg {
+  color: var(--clr-red);
+}
+
+.empty-transactions-msg {
+  color: var(--text-secondary);
+}

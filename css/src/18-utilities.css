@@ -1,0 +1,304 @@
+/* Utilities, empty states, magazine card sizing */
+
+/* ==========================================================================
+   Utilities & Empty States
+   ========================================================================== */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 4rem 2rem;
+  color: var(--text-secondary);
+  font-size: 1.1rem;
+  font-weight: var(--fw-medium);
+  min-height: 40vh;
+}
+
+.comments-list .empty-state {
+  min-height: auto;
+  padding: 2rem 1rem;
+}
+
+/* ==========================================================================
+   Magazine Card Sizing (Grids & Carousels)
+   ========================================================================== */
+.content-grid.magazine-grid {
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}
+
+.content-grid .article-card {
+  max-width: 320px;
+}
+
+.carousel-container .article-card {
+  flex: 0 0 260px;
+}
+
+@media (max-width: 768px) {
+  .content-grid.magazine-grid {
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  }
+
+  .content-grid .article-card {
+    max-width: 100%;
+  }
+
+  .carousel-container .article-card {
+    flex: 0 0 200px;
+  }
+}
+
+/* ==========================================================================
+   The house RTL scrollbar
+   --------------------------------------------------------------------------
+   Every dialog on this site is a right-to-left paragraph, and a right-to-left
+   scroll container parks its native scrollbar on the LEFT edge — over the
+   text, and on the side a Persian reader never looks at. The fix is the one
+   the reader already uses (16-reader-core.css) and the footnotes use
+   (25-footnotes.css): run the scroller's own track left-to-right, which puts
+   the bar back on the right, and turn the content right-to-left again one
+   level down.
+
+   This is written once and shared rather than copied into each screen's file,
+   because a scrollbar that appears on two different sides of two different
+   dialogs is the same bug told twice. Add a screen to the list below; do not
+   repeat these declarations. Every vertical scroller on the site belongs
+   here; the page bar keeps the side each engine gives it (02-foundation.css) and horizontal
+   swipe rows keep their hidden bars.
+
+   Every selector is wrapped in :where() and carries no weight of its own, so
+   a screen that genuinely needs the opposite direction inside one of these
+   boxes -- the share card, whose exported picture is measured left-to-right on
+   purpose -- still answers to its own rule instead of to this one. The reader
+   sheets likewise keep their own idle-to-live thumb colours on top of this.
+
+   The gutter is reserved whether or not the content is long enough to need it,
+   so a dialog does not twitch sideways when a step is added to it.
+
+   scrollbar-width and scrollbar-color are inherited. Chromium switches to its
+   own standard-properties bar the moment it sees either one at a non-auto
+   value -- ten pixels for thin, fifteen for a colour -- and stops listening
+   to the ::-webkit-scrollbar rules underneath. So these boxes are reset to
+   auto, and the six pixels below are what actually gets drawn. Firefox has
+   no ::-webkit-scrollbar to style, so the thin ochre pair comes back there.
+
+   Most of these boxes have rounded corners, and a bar drawn flush against
+   the edge for the full height ran straight through them -- a gold rule
+   glued to the box. So the track stops 14px short of each end (clear of a
+   24px corner even at its edge), and the thumb is six pixels painted inside
+   a ten-pixel lane: a transparent two-pixel border, with the colour clipped
+   to the padding box, holds it off the edge. Screens that recolour the
+   thumb must set background-color, never the background shorthand, or the
+   clip is lost and the thumb fills the whole lane.
+   ========================================================================== */
+:where(.mobile-drawer,
+  .search-dropdown,
+  .share-card-box,
+  .note-view-text-container,
+  .ereader-note-card-text,
+  .lib-sheet,
+  .lib-sheet-panel,
+  .ereader-sheet,
+  .annotations-body,
+  .comments-sheet-messages,
+  .excerpt-modal-body,
+  .fn-card-body,
+  .tier-chooser-box,
+  #edit-profile-modal .auth-modal-body,
+  .gift-dialog-body,
+  .gift-edit-box .gift-dialog-body,
+  #payment-modal-overlay .auth-modal-box:has(.c2c-card),
+  #paypal-modal-overlay .auth-modal-box:has(.c2c-card),
+  #gift-card-overlay .auth-modal-box) {
+  direction: ltr;
+  scrollbar-gutter: stable;
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+
+:where(.mobile-drawer,
+  .search-dropdown,
+  .share-card-box,
+  .note-view-text-container,
+  .ereader-note-card-text,
+  .lib-sheet,
+  .lib-sheet-panel,
+  .ereader-sheet,
+  .annotations-body,
+  .comments-sheet-messages,
+  .excerpt-modal-body,
+  .fn-card-body,
+  .tier-chooser-box,
+  #edit-profile-modal .auth-modal-body,
+  .gift-dialog-body,
+  .gift-edit-box .gift-dialog-body,
+  #payment-modal-overlay .auth-modal-box:has(.c2c-card),
+  #paypal-modal-overlay .auth-modal-box:has(.c2c-card),
+  #gift-card-overlay .auth-modal-box)>* {
+  direction: rtl;
+}
+
+/* Six pixels and no track: the bar is a hint about the dialog, not a piece of
+   its furniture. */
+:where(.mobile-drawer,
+  .search-dropdown,
+  .share-card-box,
+  .note-view-text-container,
+  .ereader-note-card-text,
+  .lib-sheet,
+  .lib-sheet-panel,
+  .ereader-sheet,
+  .annotations-body,
+  .comments-sheet-messages,
+  .excerpt-modal-body,
+  .fn-card-body,
+  .tier-chooser-box,
+  #edit-profile-modal .auth-modal-body,
+  .gift-dialog-body,
+  .gift-edit-box .gift-dialog-body,
+  #payment-modal-overlay .auth-modal-box,
+  #paypal-modal-overlay .auth-modal-box,
+  #gift-card-overlay .auth-modal-box)::-webkit-scrollbar {
+  width: 10px;
+}
+
+:where(.mobile-drawer,
+  .search-dropdown,
+  .share-card-box,
+  .note-view-text-container,
+  .ereader-note-card-text,
+  .lib-sheet,
+  .lib-sheet-panel,
+  .ereader-sheet,
+  .annotations-body,
+  .comments-sheet-messages,
+  .excerpt-modal-body,
+  .fn-card-body,
+  .tier-chooser-box,
+  #edit-profile-modal .auth-modal-body,
+  .gift-dialog-body,
+  .gift-edit-box .gift-dialog-body,
+  #payment-modal-overlay .auth-modal-box,
+  #paypal-modal-overlay .auth-modal-box,
+  #gift-card-overlay .auth-modal-box)::-webkit-scrollbar-track {
+  background: transparent;
+  margin-block: 14px;
+}
+
+:where(.mobile-drawer,
+  .search-dropdown,
+  .share-card-box,
+  .note-view-text-container,
+  .ereader-note-card-text,
+  .lib-sheet,
+  .lib-sheet-panel,
+  .ereader-sheet,
+  .annotations-body,
+  .comments-sheet-messages,
+  .excerpt-modal-body,
+  .fn-card-body,
+  .tier-chooser-box,
+  #edit-profile-modal .auth-modal-body,
+  .gift-dialog-body,
+  .gift-edit-box .gift-dialog-body,
+  #payment-modal-overlay .auth-modal-box,
+  #paypal-modal-overlay .auth-modal-box,
+  #gift-card-overlay .auth-modal-box)::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  background-clip: padding-box;
+  border: 2px solid transparent;
+  border-radius: 999px;
+}
+
+:where(.mobile-drawer,
+  .search-dropdown,
+  .share-card-box,
+  .note-view-text-container,
+  .ereader-note-card-text,
+  .lib-sheet,
+  .lib-sheet-panel,
+  .ereader-sheet,
+  .annotations-body,
+  .comments-sheet-messages,
+  .excerpt-modal-body,
+  .fn-card-body,
+  .tier-chooser-box,
+  #edit-profile-modal .auth-modal-body,
+  .gift-dialog-body,
+  .gift-edit-box .gift-dialog-body,
+  #payment-modal-overlay .auth-modal-box,
+  #paypal-modal-overlay .auth-modal-box,
+  #gift-card-overlay .auth-modal-box)::-webkit-scrollbar-thumb:hover {
+  /* The page-wide hover rule (02-foundation.css) uses the background
+     shorthand and outranks the plain thumb rule above, so the clip is
+     restated here or the hovered thumb would fill the lane. */
+  background-color: var(--scrollbar-thumb-hover);
+  background-clip: padding-box;
+}
+
+/* Firefox has no ::-webkit-scrollbar to style, so the thin ochre bar has to
+   come back through the standard properties there -- and only there, because
+   the same pair is what silences the six pixels above in Chromium. */
+@supports (-moz-appearance: none) {
+  :where(.mobile-drawer,
+    .search-dropdown,
+    .share-card-box,
+    .note-view-text-container,
+    .ereader-note-card-text,
+    .lib-sheet,
+    .lib-sheet-panel,
+    .ereader-sheet,
+    .annotations-body,
+    .comments-sheet-messages,
+    .excerpt-modal-body,
+    .fn-card-body,
+    .tier-chooser-box,
+    #edit-profile-modal .auth-modal-body,
+    .gift-dialog-body,
+    .gift-edit-box .gift-dialog-body,
+    #payment-modal-overlay .auth-modal-box:has(.c2c-card),
+    #paypal-modal-overlay .auth-modal-box:has(.c2c-card),
+    #gift-card-overlay .auth-modal-box) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+}
+
+/* Screen-reader-only content: present for assistive tech and crawlers,
+   never painted. Used by the home page site-name h1. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* In the installed app and the web app there is no scrollbar, as in reading
+   apps: the finger scrolls. A browser tab keeps its bar. */
+html.is-asb-app,
+html.is-asb-app * {
+  scrollbar-width: none;
+}
+
+html.is-asb-app ::-webkit-scrollbar {
+  display: none;
+}
+
+@media (display-mode: standalone) {
+  html,
+  html * {
+    scrollbar-width: none;
+  }
+
+  ::-webkit-scrollbar {
+    display: none;
+  }
+}

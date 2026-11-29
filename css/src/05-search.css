@@ -1,0 +1,75 @@
+/* Inline search field and results dropdown */
+
+/* ==========================================================================
+   Smart Search UI (Inline & Dropdown)
+   ========================================================================== */
+.inline-search-container {
+  width: 100%;
+  max-width: 450px;
+  margin: 2rem auto -2rem auto;
+  position: relative;
+  z-index: 50;
+  padding: 0 1rem;
+}
+
+.search-dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  max-height: 350px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  z-index: 101;
+  display: none;
+  box-shadow: var(--shadow-md);
+  text-align: right;
+}
+
+.search-dropdown.active {
+  display: block;
+  animation: fadeUp 0.2s ease forwards;
+}
+
+#search-results-list {
+  list-style: none;
+  margin: 0;
+  padding: 0.5rem 0;
+}
+
+#search-results-list li a {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 16px;
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--border-color);
+  font-size: 0.9rem;
+  transition: background-color var(--transition-fast);
+}
+
+#search-results-list li a:hover {
+  background-color: var(--bg-surface-hover);
+  color: var(--accent-ochre);
+  border-right: 3px solid var(--accent-ochre);
+}
+
+.sr-title {
+  font-weight: var(--fw-bold);
+  font-size: 0.95rem;
+  margin-bottom: 4px;
+}
+
+.sr-meta {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.sr-empty {
+  padding: 1rem;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}

@@ -1,0 +1,87 @@
+/* The Android app's exit card (js/src/46-app-exit-card.js): a quiet card that
+   rises from the bottom when back is pressed on the first page. It exists
+   only inside the app. */
+
+.app-exit {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background-color: rgba(0, 0, 0, 0);
+  transition: background-color 220ms ease-out;
+}
+
+.app-exit.is-open {
+  background-color: rgba(0, 0, 0, 0.32);
+}
+
+.app-exit-card {
+  width: 100%;
+  max-width: 520px;
+  margin: 0 12px 12px;
+  padding: 20px 20px 16px;
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  transform: translateY(calc(100% + 24px));
+  transition: transform 220ms cubic-bezier(.2, .8, .2, 1);
+}
+
+.app-exit.is-open .app-exit-card {
+  transform: none;
+}
+
+.app-exit-title {
+  margin: 0 0 16px;
+  font-family: var(--font-ui);
+  --title-stroke: 0;
+  font-size: 1rem;
+  font-weight: var(--fw-semibold);
+  text-align: center;
+}
+
+.app-exit-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.app-exit-actions button {
+  flex: 1;
+  min-height: 44px;
+  font-family: var(--font-ui);
+  --title-stroke: 0;
+  font-size: 0.95rem;
+  font-weight: var(--fw-semibold);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+/* Staying is the answer the card leans toward, so «خیر» wears the accent;
+   leaving is the quieter button. */
+.app-exit-no {
+  color: #FFFFFF;
+  background-color: var(--accent-ochre);
+  border: 1px solid var(--accent-ochre);
+}
+
+.app-exit-yes {
+  color: var(--text-secondary);
+  background-color: transparent;
+  border: 1px solid var(--border-color);
+}
+
+.app-exit-actions button:focus-visible {
+  outline: 2px solid var(--accent-ochre);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-exit,
+  .app-exit-card {
+    transition: none;
+  }
+}
