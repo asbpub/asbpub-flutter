@@ -1,0 +1,260 @@
+import 'package:flutter/material.dart';
+import 'asb_tokens.dart';
+
+/// Semantic colors carried across Light, Dark, and Reader Sepia surfaces.
+@immutable
+class AsbPalette extends ThemeExtension<AsbPalette> {
+  const AsbPalette({
+    required this.body,
+    required this.surface,
+    required this.surfaceHover,
+    required this.border,
+    required this.textPrimary,
+    required this.textSecondary,
+    required this.accent,
+    required this.accentHover,
+    required this.foldForeground,
+    required this.badgeFree,
+    required this.badgeFreeBg,
+    required this.badgeLogin,
+    required this.badgeLoginBg,
+    required this.badgePaid,
+    required this.badgePaidBg,
+  });
+
+  final Color body;
+  final Color surface;
+  final Color surfaceHover;
+  final Color border;
+  final Color textPrimary;
+  final Color textSecondary;
+  final Color accent;
+  final Color accentHover;
+  final Color foldForeground;
+  final Color badgeFree;
+  final Color badgeFreeBg;
+  final Color badgeLogin;
+  final Color badgeLoginBg;
+  final Color badgePaid;
+  final Color badgePaidBg;
+
+  static const AsbPalette light = AsbPalette(
+    body: AsbColors.lightBody,
+    surface: AsbColors.lightSurface,
+    surfaceHover: AsbColors.lightSurfaceHover,
+    border: AsbColors.lightBorder,
+    textPrimary: AsbColors.lightTextPrimary,
+    textSecondary: AsbColors.lightTextSecondary,
+    accent: AsbColors.ochre,
+    accentHover: AsbColors.ochreHover,
+    foldForeground: AsbColors.foldLight,
+    badgeFree: AsbColors.badgeFreeLight,
+    badgeFreeBg: AsbColors.badgeFreeBgLight,
+    badgeLogin: AsbColors.badgeLoginLight,
+    badgeLoginBg: AsbColors.badgeLoginBgLight,
+    badgePaid: AsbColors.badgePaidLight,
+    badgePaidBg: AsbColors.badgePaidBgLight,
+  );
+
+  static const AsbPalette dark = AsbPalette(
+    body: AsbColors.darkBody,
+    surface: AsbColors.darkSurface,
+    surfaceHover: AsbColors.darkSurfaceHover,
+    border: AsbColors.darkBorder,
+    textPrimary: AsbColors.darkTextPrimary,
+    textSecondary: AsbColors.darkTextSecondary,
+    accent: AsbColors.ochre,
+    accentHover: AsbColors.ochreHover,
+    foldForeground: AsbColors.foldDark,
+    badgeFree: AsbColors.badgeFreeDark,
+    badgeFreeBg: AsbColors.badgeFreeBgDark,
+    badgeLogin: AsbColors.badgeLoginDark,
+    badgeLoginBg: AsbColors.badgeLoginBgDark,
+    badgePaid: AsbColors.badgePaidDark,
+    badgePaidBg: AsbColors.badgePaidBgDark,
+  );
+
+  static const AsbPalette sepia = AsbPalette(
+    body: AsbColors.sepiaBody,
+    surface: AsbColors.sepiaSurface,
+    surfaceHover: AsbColors.lightSurfaceHover,
+    border: AsbColors.sepiaBorder,
+    textPrimary: AsbColors.sepiaTextPrimary,
+    textSecondary: AsbColors.sepiaTextSecondary,
+    accent: AsbColors.ochre,
+    accentHover: AsbColors.ochreHover,
+    foldForeground: AsbColors.foldLight,
+    badgeFree: AsbColors.badgeFreeLight,
+    badgeFreeBg: AsbColors.badgeFreeBgLight,
+    badgeLogin: AsbColors.badgeLoginLight,
+    badgeLoginBg: AsbColors.badgeLoginBgLight,
+    badgePaid: AsbColors.badgePaidLight,
+    badgePaidBg: AsbColors.badgePaidBgLight,
+  );
+
+  @override
+  AsbPalette copyWith({
+    Color? body,
+    Color? surface,
+    Color? surfaceHover,
+    Color? border,
+    Color? textPrimary,
+    Color? textSecondary,
+    Color? accent,
+    Color? accentHover,
+    Color? foldForeground,
+    Color? badgeFree,
+    Color? badgeFreeBg,
+    Color? badgeLogin,
+    Color? badgeLoginBg,
+    Color? badgePaid,
+    Color? badgePaidBg,
+  }) {
+    return AsbPalette(
+      body: body ?? this.body,
+      surface: surface ?? this.surface,
+      surfaceHover: surfaceHover ?? this.surfaceHover,
+      border: border ?? this.border,
+      textPrimary: textPrimary ?? this.textPrimary,
+      textSecondary: textSecondary ?? this.textSecondary,
+      accent: accent ?? this.accent,
+      accentHover: accentHover ?? this.accentHover,
+      foldForeground: foldForeground ?? this.foldForeground,
+      badgeFree: badgeFree ?? this.badgeFree,
+      badgeFreeBg: badgeFreeBg ?? this.badgeFreeBg,
+      badgeLogin: badgeLogin ?? this.badgeLogin,
+      badgeLoginBg: badgeLoginBg ?? this.badgeLoginBg,
+      badgePaid: badgePaid ?? this.badgePaid,
+      badgePaidBg: badgePaidBg ?? this.badgePaidBg,
+    );
+  }
+
+  @override
+  AsbPalette lerp(ThemeExtension<AsbPalette>? other, double t) {
+    if (other is! AsbPalette) return this;
+    return AsbPalette(
+      body: Color.lerp(body, other.body, t)!,
+      surface: Color.lerp(surface, other.surface, t)!,
+      surfaceHover: Color.lerp(surfaceHover, other.surfaceHover, t)!,
+      border: Color.lerp(border, other.border, t)!,
+      textPrimary: Color.lerp(textPrimary, other.textPrimary, t)!,
+      textSecondary: Color.lerp(textSecondary, other.textSecondary, t)!,
+      accent: Color.lerp(accent, other.accent, t)!,
+      accentHover: Color.lerp(accentHover, other.accentHover, t)!,
+      foldForeground: Color.lerp(foldForeground, other.foldForeground, t)!,
+      badgeFree: Color.lerp(badgeFree, other.badgeFree, t)!,
+      badgeFreeBg: Color.lerp(badgeFreeBg, other.badgeFreeBg, t)!,
+      badgeLogin: Color.lerp(badgeLogin, other.badgeLogin, t)!,
+      badgeLoginBg: Color.lerp(badgeLoginBg, other.badgeLoginBg, t)!,
+      badgePaid: Color.lerp(badgePaid, other.badgePaid, t)!,
+      badgePaidBg: Color.lerp(badgePaidBg, other.badgePaidBg, t)!,
+    );
+  }
+}
+
+abstract final class AsbTheme {
+  static ThemeData light() => _build(Brightness.light, AsbPalette.light);
+  static ThemeData dark() => _build(Brightness.dark, AsbPalette.dark);
+
+  static ThemeData _build(Brightness brightness, AsbPalette palette) {
+    final isDark = brightness == Brightness.dark;
+    final colorScheme = ColorScheme(
+      brightness: brightness,
+      primary: palette.accent,
+      onPrimary: isDark ? AsbColors.charcoalDark : Colors.white,
+      secondary: palette.accentHover,
+      onSecondary: Colors.white,
+      error: AsbColors.highlightRed,
+      onError: Colors.white,
+      surface: palette.surface,
+      onSurface: palette.textPrimary,
+      outline: palette.border,
+    );
+
+    final textTheme = TextTheme(
+      displayLarge: TextStyle(
+        fontFamily: AsbFonts.display,
+        fontWeight: FontWeight.w400,
+        color: palette.textPrimary,
+      ),
+      headlineMedium: TextStyle(
+        fontFamily: AsbFonts.ui,
+        fontWeight: FontWeight.w600,
+        color: palette.textPrimary,
+      ),
+      titleLarge: TextStyle(
+        fontFamily: AsbFonts.ui,
+        fontWeight: FontWeight.w600,
+        color: palette.textPrimary,
+      ),
+      titleMedium: TextStyle(
+        fontFamily: AsbFonts.primary,
+        fontWeight: FontWeight.w600,
+        color: palette.textPrimary,
+      ),
+      bodyLarge: TextStyle(
+        fontFamily: AsbFonts.primary,
+        fontWeight: FontWeight.w400,
+        color: palette.textPrimary,
+        height: 1.9,
+      ),
+      bodyMedium: TextStyle(
+        fontFamily: AsbFonts.primary,
+        fontWeight: FontWeight.w400,
+        color: palette.textSecondary,
+        height: 1.75,
+      ),
+      labelLarge: TextStyle(
+        fontFamily: AsbFonts.ui,
+        fontWeight: FontWeight.w600,
+        color: palette.textPrimary,
+      ),
+      labelMedium: TextStyle(
+        fontFamily: AsbFonts.ui,
+        fontWeight: FontWeight.w500,
+        color: palette.textSecondary,
+      ),
+    );
+
+    return ThemeData(
+      useMaterial3: true,
+      brightness: brightness,
+      colorScheme: colorScheme,
+      scaffoldBackgroundColor: palette.body,
+      fontFamily: AsbFonts.primary,
+      textTheme: textTheme,
+      appBarTheme: AppBarTheme(
+        backgroundColor: palette.body,
+        foregroundColor: palette.textPrimary,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: true,
+        titleTextStyle: TextStyle(
+          fontFamily: AsbFonts.ui,
+          fontSize: 18,
+          fontWeight: FontWeight.w600,
+          color: palette.textPrimary,
+        ),
+      ),
+      cardTheme: CardThemeData(
+        color: palette.surface,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AsbSpacing.radiusLg),
+          side: BorderSide(color: palette.border),
+        ),
+      ),
+      dividerTheme: DividerThemeData(
+        color: palette.border,
+        thickness: 1,
+        space: 1,
+      ),
+      extensions: [palette],
+    );
+  }
+}
+
+extension AsbThemeContext on BuildContext {
+  AsbPalette get asb =>
+      Theme.of(this).extension<AsbPalette>() ?? AsbPalette.light;
+}

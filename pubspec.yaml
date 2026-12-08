@@ -1,0 +1,87 @@
+name: asbpub_app
+description: "نشر اسب — برنامه‌ی بومی مطالعه و کتاب‌خوان"
+publish_to: 'none'
+version: 1.0.0+12
+
+environment:
+  sdk: ^3.13.5
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  flutter_riverpod: ^2.6.1
+  go_router: ^15.1.2
+  dio: ^5.8.0+1
+  supabase_flutter: ^2.8.4
+  app_links: ^6.4.1
+  drift: ^2.26.1
+  drift_flutter: ^0.2.4
+  sqlite3_flutter_libs: ^0.5.32
+  cached_network_image: ^3.4.1
+  flutter_svg: ^2.1.0
+  shared_preferences: ^2.5.3
+  flutter_secure_storage: ^9.2.4
+  url_launcher: ^6.3.1
+  share_plus: ^11.0.0
+  path_provider: ^2.1.5
+  path: ^1.9.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  build_runner: ^2.4.15
+  drift_dev: ^2.26.1
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/images/
+
+  fonts:
+    - family: Vazirmatn
+      fonts:
+        - asset: assets/fonts/Vazirmatn-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Vazirmatn-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Vazirmatn-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Vazirmatn-Bold.ttf
+          weight: 700
+    - family: Arad
+      fonts:
+        - asset: assets/fonts/Arad-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Arad-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Arad-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Arad-Bold.ttf
+          weight: 700
+    - family: Gandom
+      fonts:
+        - asset: assets/fonts/Gandom.ttf
+          weight: 400
+    - family: Lotus
+      fonts:
+        - asset: assets/fonts/IRLotus.ttf
+          weight: 400
+        - asset: assets/fonts/IRLotusBold.ttf
+          weight: 700
+        - asset: assets/fonts/IRLotusIranic.ttf
+          weight: 400
+          style: italic
+    - family: Nazanin
+      fonts:
+        - asset: assets/fonts/IRNazanin.ttf
+          weight: 400
+        - asset: assets/fonts/IRNazaninBold.ttf
+          weight: 700
+        - asset: assets/fonts/IRNazaninIranic.ttf
+          weight: 400
+          style: italic
