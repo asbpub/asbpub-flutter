@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 
+export 'asb_theme.dart' show AsbPalette, AsbThemeContext;
+
 /// Design tokens mirrored 1:1 from `asbpub/css/src/01-tokens.css`.
 abstract final class AsbFonts {
   static const String primary = 'Vazirmatn';
   static const String ui = 'Arad';
+  static const String reading = 'Arad';
   static const String display = 'Gandom';
+  static const String brand = 'Gandom';
   static const String lotus = 'Lotus';
   static const String nazanin = 'Nazanin';
 }
@@ -19,6 +23,7 @@ abstract final class AsbColors {
   // Highlight & annotation semantic colors
   static const Color highlightBlue = Color(0xFF34AAE1);
   static const Color highlightRed = Color(0xFFD94848);
+  static const Color danger = Color(0xFFD94848);
   static const Color highlightPink = Color(0xFFE83E8C);
 
   // Light theme surfaces

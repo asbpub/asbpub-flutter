@@ -38,6 +38,10 @@ class AsbPalette extends ThemeExtension<AsbPalette> {
   final Color badgePaid;
   final Color badgePaidBg;
 
+  Color get surfaceAlt => surfaceHover;
+  Color get textMain => textPrimary;
+  Color get textMuted => textSecondary;
+
   static const AsbPalette light = AsbPalette(
     body: AsbColors.lightBody,
     surface: AsbColors.lightSurface,

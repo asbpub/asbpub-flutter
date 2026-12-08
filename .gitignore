@@ -52,3 +52,5 @@ android/keystore.properties
 android/key.properties
 **/*.jks
 **/*.keystore
+
+android/build/
