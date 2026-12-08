@@ -228,6 +228,27 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                 ],
               ),
             ),
+            if (_method == _PaymentMethod.bitpay) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: AsbColors.ochre.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: AsbColors.ochre.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: const Text(
+                  'لطفاً قبل از پرداخت فیلترشکن خود را خاموش کنید. 💛',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
             if (_method != _PaymentMethod.bitpay) ...[
               const SizedBox(height: 8),
               TextField(
