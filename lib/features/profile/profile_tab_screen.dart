@@ -226,6 +226,60 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
               ),
             ),
         ],
+        const SizedBox(height: 16),
+        Text(
+          'نشر اسب',
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontFamily: AsbFonts.reading,
+                fontWeight: FontWeight.w600,
+              ),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          decoration: BoxDecoration(
+            color: palette.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: palette.border),
+          ),
+          child: Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.info_outline_rounded, size: 20),
+                title: const Text('درباره‌ی اسب'),
+                trailing: const Icon(Icons.chevron_left_rounded),
+                onTap: () => context.push('/about'),
+              ),
+              Divider(height: 1, color: palette.border),
+              ListTile(
+                leading: const Icon(Icons.mail_outline_rounded, size: 20),
+                title: const Text('تماس با ما'),
+                trailing: const Icon(Icons.chevron_left_rounded),
+                onTap: () => context.push('/contact'),
+              ),
+              Divider(height: 1, color: palette.border),
+              ListTile(
+                leading: const Icon(Icons.handshake_outlined, size: 20),
+                title: const Text('دعوت به همکاری'),
+                trailing: const Icon(Icons.chevron_left_rounded),
+                onTap: () => context.push('/collab'),
+              ),
+              Divider(height: 1, color: palette.border),
+              ListTile(
+                leading: const Icon(Icons.favorite_outline_rounded, size: 20),
+                title: const Text('حمایت از نشر اسب'),
+                trailing: const Icon(Icons.chevron_left_rounded),
+                onTap: () => context.push('/support'),
+              ),
+              Divider(height: 1, color: palette.border),
+              ListTile(
+                leading: const Icon(Icons.shield_outlined, size: 20),
+                title: const Text('حفاظت از اطلاعات خوانندگان'),
+                trailing: const Icon(Icons.chevron_left_rounded),
+                onTap: () => context.push('/privacy'),
+              ),
+            ],
+          ),
+        ),
         const SizedBox(height: 20),
         OutlinedButton.icon(
           onPressed: auth.isLoading

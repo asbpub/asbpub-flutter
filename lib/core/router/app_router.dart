@@ -9,6 +9,7 @@ import '../../features/catalog/series_screen.dart';
 import '../../features/gift/gift_redeem_screen.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/library/library_tab_screen.dart';
+import '../../features/pages/info_pages_screen.dart';
 import '../../features/profile/profile_tab_screen.dart';
 import '../../features/reader/reader_screen.dart';
 import '../../features/search/search_screen.dart';
@@ -95,6 +96,34 @@ GoRouter createAsbRouter() {
         builder: (context, state) => CreatorProfileScreen(
           creatorSlug: state.pathParameters['slug'] ?? '',
         ),
+      ),
+      GoRoute(
+        path: '/about',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (_, _) => const AsbInfoPageScreen(kind: AsbInfoPageKind.about),
+      ),
+      GoRoute(
+        path: '/collab',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (_, _) =>
+            const AsbInfoPageScreen(kind: AsbInfoPageKind.collab),
+      ),
+      GoRoute(
+        path: '/support',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (_, _) =>
+            const AsbInfoPageScreen(kind: AsbInfoPageKind.support),
+      ),
+      GoRoute(
+        path: '/privacy',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (_, _) =>
+            const AsbInfoPageScreen(kind: AsbInfoPageKind.privacy),
+      ),
+      GoRoute(
+        path: '/contact',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (_, _) => const ContactPageScreen(),
       ),
       GoRoute(
         path: '/gift',
