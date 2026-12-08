@@ -452,13 +452,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
           // Primary CTA row
           if (canReadNow)
             FilledButton.icon(
-              onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('موتور کتاب‌خوان بومی در فاز ۳ به این دکمه متصل می‌شود.'),
-                  ),
-                );
-              },
+              onPressed: () =>
+                  context.push('/reader/${widget.slug}', extra: summary),
               icon: const Icon(Icons.menu_book_rounded),
               label: const Text('شروع مطالعه'),
               style: FilledButton.styleFrom(
@@ -659,19 +654,30 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                   onTap: () => _showExcerptModal(excerpt),
                   borderRadius: BorderRadius.circular(12),
                   child: Container(
-                    padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
                       color: palette.surface,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border(
-                        right: BorderSide(color: AsbColors.ochre, width: 3),
-                      ),
+                      border: Border.all(color: palette.border),
                     ),
-                    child: Text(
-                      excerpt,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(height: 1.75),
+                    clipBehavior: Clip.antiAlias,
+                    child: IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Container(width: 3.5, color: AsbColors.ochre),
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Text(
+                                excerpt,
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(height: 1.75),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

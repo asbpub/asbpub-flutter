@@ -10,6 +10,7 @@ import '../../features/gift/gift_redeem_screen.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/library/library_tab_screen.dart';
 import '../../features/profile/profile_tab_screen.dart';
+import '../../features/reader/reader_screen.dart';
 import '../../features/search/search_screen.dart';
 import '../../features/shell/main_shell.dart';
 import '../../features/work/work_detail_screen.dart';
@@ -105,6 +106,16 @@ GoRouter createAsbRouter() {
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) => GiftRedeemScreen(
           initialCode: state.pathParameters['code'],
+        ),
+      ),
+      GoRoute(
+        path: '/reader/:slug',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => ReaderScreen(
+          slug: state.pathParameters['slug'] ?? '',
+          initialWork: state.extra is WorkSummary
+              ? state.extra as WorkSummary
+              : null,
         ),
       ),
       GoRoute(
