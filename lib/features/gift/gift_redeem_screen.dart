@@ -1,0 +1,210 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/theme/asb_tokens.dart';
+import '../commerce/payment_service.dart';
+import 'gift_card_widget.dart';
+
+/// Normalizes a raw gift code into `GIFT-XXXX-XXXX`.
+String normalizeGiftCode(String raw) {
+  final cleaned = raw.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+  final body = cleaned.startsWith('GIFT') ? cleaned.substring(4) : cleaned;
+  if (body.length < 8) return raw.trim().toUpperCase();
+  return 'GIFT-${body.substring(0, 4)}-${body.substring(4, 8)}';
+}
+
+class GiftRedeemScreen extends ConsumerStatefulWidget {
+  const GiftRedeemScreen({super.key, this.initialCode});
+
+  final String? initialCode;
+
+  @override
+  ConsumerState<GiftRedeemScreen> createState() => _GiftRedeemScreenState();
+}
+
+class _GiftRedeemScreenState extends ConsumerState<GiftRedeemScreen> {
+  final _codeController = TextEditingController();
+  final _cardKey = GlobalKey();
+  GiftLookupResult? _lookup;
+  bool _busy = false;
+  String? _statusMessage;
+  bool _isError = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialCode != null && widget.initialCode!.isNotEmpty) {
+      _codeController.text = normalizeGiftCode(widget.initialCode!);
+      Future.microtask(_lookupCode);
+    }
+  }
+
+  @override
+  void dispose() {
+    _codeController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _lookupCode() async {
+    final code = normalizeGiftCode(_codeController.text);
+    if (code.isEmpty) return;
+    setState(() {
+      _busy = true;
+      _statusMessage = null;
+      _isError = false;
+    });
+    try {
+      final result = await ref.read(paymentServiceProvider).lookupGift(code);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _lookup = result.valid ? result : null;
+          if (!result.valid) {
+            _isError = true;
+            _statusMessage = result.error ?? 'کد هدیه معتبر نیست.';
+          }
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _isError = true;
+          _statusMessage = 'بررسی کد هدیه ناموفق بود.';
+        });
+      }
+    }
+  }
+
+  Future<void> _redeem() async {
+    final code = normalizeGiftCode(_codeController.text);
+    setState(() {
+      _busy = true;
+      _statusMessage = null;
+      _isError = false;
+    });
+    try {
+      final res = await ref.read(paymentServiceProvider).redeemGift(code);
+      if (res['ok'] == true) {
+        final slug = res['slug']?.toString() ?? _lookup?.slug ?? '';
+        if (mounted) {
+          setState(() {
+            _busy = false;
+            _statusMessage = 'هدیه با موفقیت به کتابخانه‌ی شما اضافه شد!';
+          });
+          if (slug.isNotEmpty) {
+            context.push('/work/$slug');
+          }
+        }
+      } else {
+        if (mounted) {
+          setState(() {
+            _busy = false;
+            _isError = true;
+            _statusMessage =
+                (res['error'] ?? 'ثبت کد هدیه ناموفق بود.').toString();
+          });
+        }
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _isError = true;
+          _statusMessage = 'برای دریافت هدیه ابتدا وارد حساب کاربری شوید.';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text(
+          'دریافت هدیه',
+          style: TextStyle(fontFamily: AsbFonts.reading),
+        ),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          TextField(
+            controller: _codeController,
+            textDirection: TextDirection.ltr,
+            textAlign: TextAlign.center,
+            decoration: const InputDecoration(
+              labelText: 'کد هدیه',
+              hintText: 'GIFT-XXXX-XXXX',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed: _busy ? null : _lookupCode,
+            style: FilledButton.styleFrom(
+              backgroundColor: AsbColors.ochre,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+            ),
+            child: const Text('بررسی کد هدیه'),
+          ),
+          if (_statusMessage != null) ...[
+            const SizedBox(height: 14),
+            Text(
+              _statusMessage!,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: _isError ? AsbColors.danger : const Color(0xFF2E7D32),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+          if (_lookup != null) ...[
+            const SizedBox(height: 20),
+            RepaintBoundary(
+              key: _cardKey,
+              child: AsbGiftCard(
+                bookTitle: _lookup!.title,
+                author: _lookup!.author,
+                translator: _lookup!.translator,
+                recipientName: _lookup!.recipientName,
+                senderName: _lookup!.senderName,
+                message: _lookup!.message,
+                giftCode: _lookup!.code,
+                themeId: _lookup!.cardTheme,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton(
+                    onPressed: _busy ? null : _redeem,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AsbColors.ochre,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                    child: const Text('افزودن به کتابخانه'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                OutlinedButton.icon(
+                  onPressed: () => shareBoundaryAsPng(
+                    boundaryKey: _cardKey,
+                    filename: 'asbpub-gift-${_lookup!.code}.png',
+                    shareText: 'هدیه‌ی نشر اسب: ${_lookup!.title}',
+                  ),
+                  icon: const Icon(Icons.share_rounded, size: 18),
+                  label: const Text('کارت'),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

@@ -6,12 +6,13 @@ import '../../features/catalog/categories_screen.dart';
 import '../../features/catalog/category_archive_screen.dart';
 import '../../features/catalog/creators_screen.dart';
 import '../../features/catalog/series_screen.dart';
+import '../../features/gift/gift_redeem_screen.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/library/library_tab_screen.dart';
 import '../../features/profile/profile_tab_screen.dart';
 import '../../features/search/search_screen.dart';
 import '../../features/shell/main_shell.dart';
-import '../../features/work/work_preview_screen.dart';
+import '../../features/work/work_detail_screen.dart';
 import '../models/work_summary.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
@@ -95,9 +96,21 @@ GoRouter createAsbRouter() {
         ),
       ),
       GoRoute(
+        path: '/gift',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (_, _) => const GiftRedeemScreen(),
+      ),
+      GoRoute(
+        path: '/gift/:code',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => GiftRedeemScreen(
+          initialCode: state.pathParameters['code'],
+        ),
+      ),
+      GoRoute(
         path: '/work/:slug',
         parentNavigatorKey: _rootNavigatorKey,
-        builder: (context, state) => WorkPreviewScreen(
+        builder: (context, state) => WorkDetailScreen(
           slug: state.pathParameters['slug'] ?? '',
           initialWork: state.extra is WorkSummary
               ? state.extra as WorkSummary
@@ -108,7 +121,7 @@ GoRouter createAsbRouter() {
       GoRoute(
         path: '/:section/:creator/:slug',
         parentNavigatorKey: _rootNavigatorKey,
-        builder: (context, state) => WorkPreviewScreen(
+        builder: (context, state) => WorkDetailScreen(
           slug: state.pathParameters['slug'] ?? '',
         ),
       ),
