@@ -124,15 +124,20 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     )
                   : LayoutBuilder(
                       builder: (context, constraints) {
-                        final cols = constraints.maxWidth >= 680 ? 3 : 2;
+                        final metrics = computeAsbBookGridMetrics(
+                          maxWidth: constraints.maxWidth,
+                          textScale: MediaQuery.textScalerOf(context).scale(1.0),
+                          hasExtraBadge: true,
+                          horizontalPadding: 32.0,
+                        );
                         return GridView.builder(
                           padding: const EdgeInsets.all(16),
                           gridDelegate:
                               SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: cols,
-                            mainAxisSpacing: 18,
-                            crossAxisSpacing: 14,
-                            childAspectRatio: 0.48,
+                            crossAxisCount: metrics.crossAxisCount,
+                            mainAxisSpacing: metrics.mainAxisSpacing,
+                            crossAxisSpacing: metrics.crossAxisSpacing,
+                            mainAxisExtent: metrics.mainAxisExtent,
                           ),
                           itemCount: results.length,
                           itemBuilder: (context, index) {
@@ -140,7 +145,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                             return WorkCard(
                               work: work,
                               width: null,
-                              compact: true,
+                              compact: metrics.compact,
+                              pinPillToBottom: true,
                               showCategoryBadge: true,
                               onTap: () => context.push(
                                 '/work/${work.slug}',

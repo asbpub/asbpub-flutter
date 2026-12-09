@@ -74,46 +74,57 @@ class SeriesScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
-                  sliver: SliverGrid(
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      mainAxisSpacing: 18,
-                      crossAxisSpacing: 14,
-                      childAspectRatio: 0.45,
-                    ),
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) {
-                        final item = series!.works[index];
-                        final summary = WorkSummary(
-                          bookId: item.bookId,
-                          slug: item.slug,
-                          title: item.title,
-                          author: item.author,
-                          translator: item.translator,
-                          url: item.url,
-                          key: item.key,
-                          cover: item.cover,
-                          category: item.category,
-                          isPremium: item.isPremium,
-                          price: item.price,
-                          isReaderEnabled: true,
-                        );
-                        return WorkCard(
-                          work: summary,
-                          width: null,
-                          orderBadge: item.order ?? (index + 1),
-                          onTap: () => context.push(
-                            '/work/${summary.slug}',
-                            extra: summary,
-                          ),
-                        );
-                      },
-                      childCount: series.works.length,
-                    ),
-                  ),
+                SliverLayoutBuilder(
+                  builder: (context, constraints) {
+                    final metrics = computeAsbBookGridMetrics(
+                      maxWidth: constraints.crossAxisExtent,
+                      textScale: MediaQuery.textScalerOf(context).scale(1.0),
+                      hasExtraBadge: true,
+                      horizontalPadding: 32.0,
+                    );
+                    return SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
+                      sliver: SliverGrid(
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: metrics.crossAxisCount,
+                          mainAxisSpacing: metrics.mainAxisSpacing,
+                          crossAxisSpacing: metrics.crossAxisSpacing,
+                          mainAxisExtent: metrics.mainAxisExtent,
+                        ),
+                        delegate: SliverChildBuilderDelegate(
+                          (context, index) {
+                            final item = series!.works[index];
+                            final summary = WorkSummary(
+                              bookId: item.bookId,
+                              slug: item.slug,
+                              title: item.title,
+                              author: item.author,
+                              translator: item.translator,
+                              url: item.url,
+                              key: item.key,
+                              cover: item.cover,
+                              category: item.category,
+                              isPremium: item.isPremium,
+                              price: item.price,
+                              isReaderEnabled: true,
+                            );
+                            return WorkCard(
+                              work: summary,
+                              width: null,
+                              compact: metrics.compact,
+                              pinPillToBottom: true,
+                              orderBadge: item.order ?? (index + 1),
+                              onTap: () => context.push(
+                                '/work/${summary.slug}',
+                                extra: summary,
+                              ),
+                            );
+                          },
+                          childCount: series!.works.length,
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ],
             ),

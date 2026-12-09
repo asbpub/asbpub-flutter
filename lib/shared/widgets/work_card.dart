@@ -6,7 +6,112 @@ import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import 'asb_editorial_widgets.dart';
 
-/// Pure editorial 3:4 book cover card matching `06-cards-carousels.css:108-279`.
+/// Responsive grid metrics mirroring `css/src/17-magazine-auth.css` & `18-utilities.css`.
+class AsbBookGridMetrics {
+  const AsbBookGridMetrics({
+    required this.crossAxisCount,
+    required this.crossAxisSpacing,
+    required this.mainAxisSpacing,
+    required this.mainAxisExtent,
+    required this.compact,
+  });
+
+  final int crossAxisCount;
+  final double crossAxisSpacing;
+  final double mainAxisSpacing;
+  final double mainAxisExtent;
+  final bool compact;
+}
+
+/// Computes exact responsive grid column count, gap, and vertical extent so
+/// rows stay tight with zero dead space beneath the bottom-pinned access pill.
+AsbBookGridMetrics computeAsbBookGridMetrics({
+  required double maxWidth,
+  double textScale = 1.0,
+  bool isMagazine = false,
+  bool hasExtraBadge = false,
+  double horizontalPadding = 32.0,
+}) {
+  final innerWidth = (maxWidth - horizontalPadding).clamp(200.0, 2400.0);
+  final scale = textScale.clamp(1.0, 1.35);
+
+  if (isMagazine) {
+    final isWide = maxWidth > 768;
+    final colGap = isWide ? 24.0 : 14.0;
+    final rowGap = isWide ? 24.0 : 20.0;
+    final minCardW = isWide ? 240.0 : 160.0;
+    final cols = ((innerWidth + colGap) ~/ (minCardW + colGap)).clamp(2, 4);
+    final colW = (innerWidth - colGap * (cols - 1)) / cols;
+    final coverH = colW * (3 / 4);
+    final compact = maxWidth < 600;
+    final titleSize = compact ? 13.5 : 14.5;
+    final authorSize = compact ? 11.2 : 12.0;
+    final infoH = (compact ? 8.0 : 10.0) +
+        (hasExtraBadge ? 18.0 * scale : 0.0) +
+        (2 * titleSize * 1.55 * scale) +
+        3.0 +
+        (authorSize * 1.55 * scale) +
+        7.0 +
+        (26.0 * scale);
+    return AsbBookGridMetrics(
+      crossAxisCount: cols,
+      crossAxisSpacing: colGap,
+      mainAxisSpacing: rowGap,
+      mainAxisExtent: (coverH + infoH).ceilToDouble(),
+      compact: compact,
+    );
+  }
+
+  final double colGap;
+  final double rowGap;
+  final double minCardW;
+  final int minCols;
+  final int maxCols;
+  if (maxWidth < 600) {
+    colGap = 12.0;
+    rowGap = 20.0;
+    minCardW = 98.0;
+    minCols = 2;
+    maxCols = 5;
+  } else if (maxWidth <= 768) {
+    colGap = 16.0;
+    rowGap = 16.0;
+    minCardW = 120.0;
+    minCols = 3;
+    maxCols = 6;
+  } else {
+    colGap = 24.0;
+    rowGap = 24.0;
+    minCardW = 160.0;
+    minCols = 4;
+    maxCols = 7;
+  }
+
+  final cols =
+      ((innerWidth + colGap) ~/ (minCardW + colGap)).clamp(minCols, maxCols);
+  final colW = (innerWidth - colGap * (cols - 1)) / cols;
+  final coverH = colW * (4 / 3);
+  final compact = maxWidth < 600;
+  final titleSize = compact ? 13.5 : 14.5;
+  final authorSize = compact ? 11.2 : 12.0;
+  final infoH = (compact ? 8.0 : 10.0) +
+      (hasExtraBadge ? 18.0 * scale : 0.0) +
+      (2 * titleSize * 1.55 * scale) +
+      3.0 +
+      (authorSize * 1.55 * scale) +
+      7.0 +
+      (26.0 * scale);
+
+  return AsbBookGridMetrics(
+    crossAxisCount: cols,
+    crossAxisSpacing: colGap,
+    mainAxisSpacing: rowGap,
+    mainAxisExtent: (coverH + infoH).ceilToDouble(),
+    compact: compact,
+  );
+}
+
+/// Pure editorial book cover card matching `06-cards-carousels.css:108-279`.
 ///
 /// Covers sit completely unobstructed (`aspectRatio: 3/4`, `borderRadius: 8`,
 /// 1px border, subtle shadow); title is set in regular `Vazirmatn` so diacritics
@@ -22,6 +127,7 @@ class WorkCard extends StatelessWidget {
     this.showCategoryBadge = false,
     this.orderBadge,
     this.pinPillToBottom = false,
+    this.coverAspectRatio = 3 / 4,
   });
 
   final WorkSummary work;
@@ -32,6 +138,7 @@ class WorkCard extends StatelessWidget {
   final bool showCategoryBadge;
   final int? orderBadge;
   final bool pinPillToBottom;
+  final double coverAspectRatio;
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +171,7 @@ class WorkCard extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
           fontFamily: AsbFonts.primary,
-          fontSize: compact ? 14 : 15,
+          fontSize: compact ? 13.5 : 15,
           fontWeight: FontWeight.w400,
           color: palette.textPrimary,
           height: 1.55,
@@ -78,16 +185,20 @@ class WorkCard extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontFamily: AsbFonts.ui,
-            fontSize: compact ? 11.5 : 12.2,
+            fontSize: compact ? 11.2 : 12.2,
+            height: 1.5,
             color: palette.textSecondary,
           ),
         ),
       ],
       if (pinPillToBottom) const Spacer() else const SizedBox(height: 7),
-      AsbAccessPill(
-        work: work,
-        isUnlocked: isUnlocked,
-        compact: compact,
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: AsbAccessPill(
+          work: work,
+          isUnlocked: isUnlocked,
+          compact: compact,
+        ),
       ),
     ];
 
@@ -112,7 +223,7 @@ class WorkCard extends StatelessWidget {
               ],
             ),
             child: AspectRatio(
-              aspectRatio: 3 / 4,
+              aspectRatio: coverAspectRatio,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(AsbSpacing.radiusMd - 1),
                 child: work.fullCoverUrl.isNotEmpty
@@ -153,7 +264,7 @@ class WorkCard extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: compact ? 8 : 10),
           if (pinPillToBottom)
             Expanded(
               child: Column(

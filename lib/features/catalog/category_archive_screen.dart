@@ -177,20 +177,22 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
           else
             SliverLayoutBuilder(
               builder: (context, constraints) {
-                final w = constraints.crossAxisExtent;
-                final cols = w >= 680
-                    ? 4
-                    : w >= 430
-                        ? 3
-                        : 2;
+                final isMagazine =
+                    widget.categorySlug.toLowerCase().startsWith('magazine');
+                final metrics = computeAsbBookGridMetrics(
+                  maxWidth: constraints.crossAxisExtent,
+                  textScale: MediaQuery.textScalerOf(context).scale(1.0),
+                  isMagazine: isMagazine,
+                  horizontalPadding: 32.0,
+                );
                 return SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 6, 16, 48),
                   sliver: SliverGrid(
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: cols,
-                      mainAxisSpacing: 18,
-                      crossAxisSpacing: 12,
-                      childAspectRatio: 0.45,
+                      crossAxisCount: metrics.crossAxisCount,
+                      mainAxisSpacing: metrics.mainAxisSpacing,
+                      crossAxisSpacing: metrics.crossAxisSpacing,
+                      mainAxisExtent: metrics.mainAxisExtent,
                     ),
                     delegate: SliverChildBuilderDelegate(
                       (context, index) {
@@ -198,7 +200,9 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
                         return WorkCard(
                           work: work,
                           width: null,
-                          compact: true,
+                          compact: metrics.compact,
+                          pinPillToBottom: true,
+                          coverAspectRatio: isMagazine ? 4 / 3 : 3 / 4,
                           isUnlocked: ownedSlugs.contains(work.slug),
                           onTap: () =>
                               context.push('/work/${work.slug}', extra: work),

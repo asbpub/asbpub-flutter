@@ -711,7 +711,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
       mainAxisSize: MainAxisSize.min,
       children: [
         _CircleActionIcon(
-          svgIcon: AsbIcons.shelfBooks,
+          svgIcon: AsbIcons.libraryBooks,
           tooltip: _isSavedInLibrary ? 'در کتابخانه' : 'افزودن به کتابخانه',
           savedActive: _isSavedInLibrary,
           onTap: _toggleSavedInLibrary,

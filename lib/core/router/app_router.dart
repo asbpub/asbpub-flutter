@@ -78,6 +78,19 @@ GoRouter createAsbRouter() {
           categorySlug: state.pathParameters['slug'] ?? '',
         ),
       ),
+      for (final sectionSlug in const [
+        'short-story',
+        'flash-fiction',
+        'novelette',
+        'novel',
+        'non-fiction',
+        'magazine',
+      ])
+        GoRoute(
+          path: '/$sectionSlug',
+          parentNavigatorKey: _rootNavigatorKey,
+          builder: (_, _) => CategoryArchiveScreen(categorySlug: sectionSlug),
+        ),
       GoRoute(
         path: '/series/:slug',
         parentNavigatorKey: _rootNavigatorKey,

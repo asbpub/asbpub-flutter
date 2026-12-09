@@ -263,7 +263,7 @@ class AsbAccessPill extends StatelessWidget {
       );
       fg = palette.badgeFree;
       border = const Color(0x332E7D32);
-      label = compact ? 'رایگان' : 'رایگان بخوانید';
+      label = 'رایگان بخوانید';
     } else if (isUnlocked) {
       gradient = const LinearGradient(
         begin: Alignment.topLeft,
@@ -294,7 +294,7 @@ class AsbAccessPill extends StatelessWidget {
 
     return Container(
       padding: EdgeInsets.symmetric(
-        horizontal: compact ? 8 : 10,
+        horizontal: compact ? 7 : 10,
         vertical: 3,
       ),
       decoration: BoxDecoration(
@@ -302,28 +302,30 @@ class AsbAccessPill extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: border),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (svgIcon != null) ...[
-            AsbSvgIcon(svgIcon, size: 11, color: fg),
-            const SizedBox(width: 4),
-          ],
-          Flexible(
-            child: Text(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (svgIcon != null) ...[
+              AsbSvgIcon(svgIcon, size: compact ? 10.5 : 11, color: fg),
+              SizedBox(width: compact ? 3 : 4),
+            ],
+            Text(
               label,
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              softWrap: false,
               style: TextStyle(
                 fontFamily: AsbFonts.ui,
-                fontSize: compact ? 10.5 : 11.5,
+                fontSize: compact ? 10.8 : 11.5,
                 fontWeight: FontWeight.w600,
                 color: fg,
                 height: 1.5,
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
