@@ -111,54 +111,65 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-              child: Row(
-                children: [
-                  _SortUnderlineTab(
-                    label: 'تازه‌ترین',
-                    selected: _sort == _ArchiveSort.newest,
-                    onTap: () => setState(() => _sort = _ArchiveSort.newest),
-                  ),
-                  const SizedBox(width: 14),
-                  _SortUnderlineTab(
-                    label: 'پُرخواننده‌ترین',
-                    selected: _sort == _ArchiveSort.popular,
-                    onTap: () => setState(() => _sort = _ArchiveSort.popular),
-                  ),
-                  const Spacer(),
-                  Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      color: palette.surfaceHover,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: palette.border.withValues(alpha: 0.7),
-                      ),
-                    ),
-                    child: Row(
+              child: SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 10,
+                  children: [
+                    Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        _SegmentPillItem(
-                          label: 'همه',
-                          selected: _filter == _AccessFilter.all,
-                          onTap: () =>
-                              setState(() => _filter = _AccessFilter.all),
+                        _SortUnderlineTab(
+                          label: 'تازه‌ترین',
+                          selected: _sort == _ArchiveSort.newest,
+                          onTap: () => setState(() => _sort = _ArchiveSort.newest),
                         ),
-                        _SegmentPillItem(
-                          label: 'رایگان',
-                          selected: _filter == _AccessFilter.free,
-                          onTap: () =>
-                              setState(() => _filter = _AccessFilter.free),
-                        ),
-                        _SegmentPillItem(
-                          label: 'فروشی',
-                          selected: _filter == _AccessFilter.paid,
-                          onTap: () =>
-                              setState(() => _filter = _AccessFilter.paid),
+                        const SizedBox(width: 14),
+                        _SortUnderlineTab(
+                          label: 'پُرخواننده‌ترین',
+                          selected: _sort == _ArchiveSort.popular,
+                          onTap: () => setState(() => _sort = _ArchiveSort.popular),
                         ),
                       ],
                     ),
-                  ),
-                ],
+                    Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: palette.surfaceHover,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: palette.border.withValues(alpha: 0.7),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _SegmentPillItem(
+                            label: 'همه',
+                            selected: _filter == _AccessFilter.all,
+                            onTap: () =>
+                                setState(() => _filter = _AccessFilter.all),
+                          ),
+                          _SegmentPillItem(
+                            label: 'رایگان',
+                            selected: _filter == _AccessFilter.free,
+                            onTap: () =>
+                                setState(() => _filter = _AccessFilter.free),
+                          ),
+                          _SegmentPillItem(
+                            label: 'فروشی',
+                            selected: _filter == _AccessFilter.paid,
+                            onTap: () =>
+                                setState(() => _filter = _AccessFilter.paid),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

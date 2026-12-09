@@ -60,6 +60,7 @@ Future<void> showAsbCategoriesDrawer(BuildContext context) {
   final rootRouter = GoRouter.of(context);
   return showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     barrierColor: Colors.black.withValues(alpha: 0.6),

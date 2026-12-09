@@ -8,6 +8,7 @@ import '../../core/theme/asb_tokens.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/utils/persian_utils.dart';
 import 'asb_icons.dart';
+import 'asb_support_animations.dart';
 
 /// Top header mirrored 1:1 from `asbpub.ir` mobile header:
 /// height 64px, centered calligraphic `typo_part1.svg` (72x20, without horse),
@@ -292,38 +293,48 @@ class AsbAccessPill extends StatelessWidget {
       svgIcon = AsbIcons.lock;
     }
 
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: compact ? 7 : 10,
-        vertical: 3,
-      ),
-      decoration: BoxDecoration(
-        gradient: gradient,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: border),
-      ),
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: AlignmentDirectional.centerStart,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: gradient,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: border),
+        ),
+        child: Stack(
           children: [
-            if (svgIcon != null) ...[
-              AsbSvgIcon(svgIcon, size: compact ? 10.5 : 11, color: fg),
-              SizedBox(width: compact ? 3 : 4),
-            ],
-            Text(
-              label,
-              maxLines: 1,
-              softWrap: false,
-              style: TextStyle(
-                fontFamily: AsbFonts.ui,
-                fontSize: compact ? 10.8 : 11.5,
-                fontWeight: FontWeight.w600,
-                color: fg,
-                height: 1.5,
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: compact ? 7 : 10,
+                vertical: 3,
+              ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (svgIcon != null) ...[
+                      AsbSvgIcon(svgIcon, size: compact ? 10.5 : 11, color: fg),
+                      SizedBox(width: compact ? 3 : 4),
+                    ],
+                    Text(
+                      label,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: compact ? 10.8 : 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: fg,
+                        height: 1.5,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
+            const Positioned.fill(child: AsbPillSheenOverlay()),
           ],
         ),
       ),

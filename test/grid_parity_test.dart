@@ -1,10 +1,17 @@
 import 'package:asbpub_app/core/models/work_detail.dart';
 import 'package:asbpub_app/core/models/work_summary.dart';
 import 'package:asbpub_app/core/providers/catalog_providers.dart';
+import 'package:asbpub_app/core/router/app_router.dart';
 import 'package:asbpub_app/core/theme/asb_theme.dart';
+import 'package:asbpub_app/features/catalog/category_archive_screen.dart';
+import 'package:asbpub_app/features/reader/reader_screen.dart';
+import 'package:asbpub_app/features/shell/main_shell.dart';
 import 'package:asbpub_app/features/work/work_detail_screen.dart';
+import 'package:asbpub_app/main.dart';
 import 'package:asbpub_app/shared/widgets/asb_editorial_widgets.dart';
 import 'package:asbpub_app/shared/widgets/asb_icons.dart';
+import 'package:asbpub_app/shared/widgets/asb_site_footer.dart';
+import 'package:asbpub_app/shared/widgets/asb_support_animations.dart';
 import 'package:asbpub_app/shared/widgets/work_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,7 +20,24 @@ import 'package:flutter_test/flutter_test.dart';
 
 class _EmptyCatalogNotifier extends CatalogNotifier {
   @override
-  CatalogState build() => const CatalogState();
+  CatalogState build() => const CatalogState(
+        books: [
+          WorkSummary(
+            bookId: '1',
+            slug: 'dont-look-behind-you',
+            title: 'پشت‌سرت را نگاه نکن',
+            author: 'فردریک براون',
+            translator: 'امیرمحمد شیرازیان',
+            url: '/short-story/fredric-brown/dont-look-behind-you',
+            key: '/short-story/fredric-brown/dont-look-behind-you',
+            cover: '',
+            category: 'short-story/single',
+            isPremium: false,
+            price: 0,
+            isReaderEnabled: true,
+          ),
+        ],
+      );
 
   @override
   Future<void> refresh() async {}
@@ -164,5 +188,129 @@ void main() {
     );
     expect(shelfSvg.svg, AsbIcons.shelfBooks);
     expect(find.byType(SvgPicture), findsWidgets);
+  });
+
+  test('resolveAsbBottomNavTabIndex highlights tabs on shell/archive and clears on work pages', () {
+    expect(resolveAsbBottomNavTabIndex('/'), 0);
+    expect(resolveAsbBottomNavTabIndex('/short-story'), 1);
+    expect(resolveAsbBottomNavTabIndex('/magazine'), 1);
+    expect(resolveAsbBottomNavTabIndex('/creators'), 1);
+    expect(resolveAsbBottomNavTabIndex('/library'), 3);
+    expect(resolveAsbBottomNavTabIndex('/profile'), 4);
+    expect(resolveAsbBottomNavTabIndex('/work/exit-west'), -1);
+    expect(resolveAsbBottomNavTabIndex('/support'), -1);
+  });
+
+  testWidgets('AsbAccessPill includes AsbPillSheenOverlay and AsbSupportHeartIcon uses AsbIcons.heartFilled', (tester) async {
+    const work = WorkSummary(
+      bookId: '1',
+      slug: 'solipsist',
+      title: 'خودتنهاپندار',
+      author: 'فردریک براون',
+      translator: '',
+      url: '/flash-fiction/solipsist',
+      key: '/flash-fiction/solipsist',
+      cover: '',
+      category: 'flash-fiction',
+      isPremium: false,
+      price: 0,
+      isReaderEnabled: true,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AsbTheme.light(),
+        home: const Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: Column(
+              children: [
+                AsbAccessPill(work: work),
+                AsbSupportHeartIcon(size: 17, color: Colors.white),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+
+    expect(find.byType(AsbPillSheenOverlay), findsOneWidget);
+    final heartSvgs = tester
+        .widgetList<AsbSvgIcon>(
+          find.descendant(
+            of: find.byType(AsbSupportHeartIcon),
+            matching: find.byType(AsbSvgIcon),
+          ),
+        )
+        .map((w) => w.svg)
+        .toList();
+    expect(heartSvgs, contains(AsbIcons.heart));
+    expect(heartSvgs, contains(AsbIcons.heartFilled));
+  });
+
+  testWidgets('Persistent bottom nav bar stays visible on Story/Archive (without footer) and hides inside Reader', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          catalogProvider.overrideWith(_EmptyCatalogNotifier.new),
+          homeTopStatsProvider.overrideWith((_) async => const HomeTopStats()),
+          searchIndexTagsProvider.overrideWith((_) async => const <String>[]),
+          ownedSlugsProvider.overrideWith((_) async => const <String>{}),
+          continueReadingProvider.overrideWith((_) async => const []),
+        ],
+        child: const AsbpubApp(),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(AsbPersistentShell)),
+    );
+    final router = container.read(appRouterProvider);
+
+    router.push('/short-story');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byType(CategoryArchiveScreen), findsOneWidget);
+    expect(find.text('تازه‌ترین'), findsOneWidget);
+    expect(find.text('خانه'), findsOneWidget);
+    expect(find.text('دسته‌ها'), findsOneWidget);
+    expect(find.text('کتابخانه'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(CategoryArchiveScreen),
+        matching: find.byType(AsbSiteFooter),
+      ),
+      findsNothing,
+    );
+
+    router.push('/work/dont-look-behind-you');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('پشت‌سرت را نگاه نکن'), findsWidgets);
+    expect(find.text('خانه'), findsOneWidget);
+    expect(find.text('دسته‌ها'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(WorkDetailScreen),
+        matching: find.byType(AsbSiteFooter),
+      ),
+      findsNothing,
+    );
+
+    router.push('/reader/dont-look-behind-you');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(find.byType(ReaderScreen), findsOneWidget);
+    expect(find.text('دسته‌ها').hitTestable(), findsNothing);
   });
 }

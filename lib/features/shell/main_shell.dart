@@ -13,33 +13,60 @@ import '../auth/auth_provider.dart';
 import '../search/search_overlay.dart';
 import 'categories_drawer.dart';
 
-/// Main 5-tab navigation shell mirrored 1:1 from `asbpub.ir`
-/// (`templates/_header.html`, `templates/_footer.html`, `03-header-nav.css`):
-///
-/// Header: height 64px, centered `typo_part1.svg` (72x20), far-left moon/sun SVG.
-/// Bottom bar: height 64px, 1px top hairline (NO shadow), exact 24px SVGs,
-/// seamless raised 56x56 horse search button with top arc only.
-class MainShell extends ConsumerStatefulWidget {
-  const MainShell({
-    super.key,
-    required this.navigationShell,
-  });
-
-  final StatefulNavigationShell navigationShell;
-
-  @override
-  ConsumerState<MainShell> createState() => _MainShellState();
+/// Resolves the highlighted bottom-nav tab index for the active [location],
+/// returning `-1` on work/info pages where no single tab is active.
+int resolveAsbBottomNavTabIndex(String location) {
+  final path = location.isEmpty ? '/' : location;
+  if (path == '/') return 0;
+  if (path == '/categories' ||
+      path.startsWith('/category/') ||
+      path == '/short-story' ||
+      path == '/flash-fiction' ||
+      path == '/novelette' ||
+      path == '/novel' ||
+      path == '/non-fiction' ||
+      path == '/magazine' ||
+      path.startsWith('/series/') ||
+      path.startsWith('/creators')) {
+    return 1;
+  }
+  if (path == '/search') return 2;
+  if (path == '/library') return 3;
+  if (path == '/profile') return 4;
+  return -1;
 }
 
-class _MainShellState extends ConsumerState<MainShell> {
+/// Persistent site shell rendered around all non-reader pages so the bottom
+/// navigation bar and instant horse search remain accessible everywhere
+/// (`templates/_footer.html`, `03-header-nav.css`), hidden only inside the Reader.
+class AsbPersistentShell extends ConsumerStatefulWidget {
+  const AsbPersistentShell({
+    super.key,
+    required this.location,
+    required this.child,
+  });
+
+  final String location;
+  final Widget child;
+
+  @override
+  ConsumerState<AsbPersistentShell> createState() => _AsbPersistentShellState();
+}
+
+class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
   bool _searchOpen = false;
 
-  void _onTapTab(int index) {
+  @override
+  void didUpdateWidget(covariant AsbPersistentShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.location != oldWidget.location && _searchOpen) {
+      _searchOpen = false;
+    }
+  }
+
+  void _goRoute(String target) {
     if (_searchOpen) setState(() => _searchOpen = false);
-    widget.navigationShell.goBranch(
-      index,
-      initialLocation: index == widget.navigationShell.currentIndex,
-    );
+    context.go(target);
   }
 
   void _toggleSearch() {
@@ -55,18 +82,16 @@ class _MainShellState extends ConsumerState<MainShell> {
   Widget build(BuildContext context) {
     final palette = context.asb;
     final auth = ref.watch(authProvider);
-    final current = widget.navigationShell.currentIndex;
+    final current = resolveAsbBottomNavTabIndex(widget.location);
+    final headerBottom = MediaQuery.paddingOf(context).top + 64.0;
 
     return Scaffold(
-      appBar: AsbWordmarkHeader(
-        showBack: false,
-        onLogoTap: () => _onTapTab(0),
-      ),
       body: Stack(
         children: [
-          widget.navigationShell,
+          widget.child,
           AsbSlideDownSearch(
             visible: _searchOpen,
+            topOffset: headerBottom,
             onClose: () => setState(() => _searchOpen = false),
           ),
         ],
@@ -91,7 +116,7 @@ class _MainShellState extends ConsumerState<MainShell> {
                           ? AsbIcons.homeFilled
                           : AsbIcons.homeOutline,
                       selected: !_searchOpen && current == 0,
-                      onTap: () => _onTapTab(0),
+                      onTap: () => _goRoute('/'),
                     ),
                     _SvgNavTabItem(
                       label: 'دسته‌ها',
@@ -137,7 +162,7 @@ class _MainShellState extends ConsumerState<MainShell> {
                                 'برای استفاده از کتابخانه لطفاً وارد شوید یا ثبت‌نام کنید.',
                           );
                         } else {
-                          _onTapTab(3);
+                          _goRoute('/library');
                         }
                       },
                     ),
@@ -152,7 +177,7 @@ class _MainShellState extends ConsumerState<MainShell> {
                           if (_searchOpen) setState(() => _searchOpen = false);
                           showAsbAuthModal(context);
                         } else {
-                          _onTapTab(4);
+                          _goRoute('/profile');
                         }
                       },
                     ),
@@ -179,6 +204,26 @@ class _MainShellState extends ConsumerState<MainShell> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class MainShell extends StatelessWidget {
+  const MainShell({
+    super.key,
+    required this.navigationShell,
+  });
+
+  final StatefulNavigationShell navigationShell;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AsbWordmarkHeader(
+        showBack: false,
+        onLogoTap: () => navigationShell.goBranch(0, initialLocation: true),
+      ),
+      body: navigationShell,
     );
   }
 }

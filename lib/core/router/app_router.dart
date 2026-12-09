@@ -18,138 +18,168 @@ import '../../features/work/work_detail_screen.dart';
 import '../models/work_summary.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
+final _shellNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'shell');
 
 GoRouter createAsbRouter() {
   return GoRouter(
     navigatorKey: _rootNavigatorKey,
     initialLocation: '/',
     routes: [
-      StatefulShellRoute.indexedStack(
-        builder: (context, state, navigationShell) {
-          return MainShell(navigationShell: navigationShell);
-        },
-        branches: [
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/',
-                builder: (_, _) => const HomeScreen(),
+      ShellRoute(
+        navigatorKey: _shellNavigatorKey,
+        builder: (context, state, child) => AsbPersistentShell(
+          location: state.uri.path,
+          child: child,
+        ),
+        routes: [
+          StatefulShellRoute.indexedStack(
+            builder: (context, state, navigationShell) {
+              return MainShell(navigationShell: navigationShell);
+            },
+            branches: [
+              StatefulShellBranch(
+                routes: [
+                  GoRoute(
+                    path: '/',
+                    builder: (_, _) => const HomeScreen(),
+                  ),
+                ],
+              ),
+              StatefulShellBranch(
+                routes: [
+                  GoRoute(
+                    path: '/categories',
+                    builder: (_, _) => const CategoriesScreen(),
+                  ),
+                ],
+              ),
+              StatefulShellBranch(
+                routes: [
+                  GoRoute(
+                    path: '/search',
+                    builder: (_, _) => const SearchScreen(),
+                  ),
+                ],
+              ),
+              StatefulShellBranch(
+                routes: [
+                  GoRoute(
+                    path: '/library',
+                    builder: (_, _) => const LibraryTabScreen(),
+                  ),
+                ],
+              ),
+              StatefulShellBranch(
+                routes: [
+                  GoRoute(
+                    path: '/profile',
+                    builder: (_, _) => const ProfileTabScreen(),
+                  ),
+                ],
               ),
             ],
           ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/categories',
-                builder: (_, _) => const CategoriesScreen(),
-              ),
-            ],
+          GoRoute(
+            path: '/category/:slug',
+            parentNavigatorKey: _shellNavigatorKey,
+            builder: (context, state) => CategoryArchiveScreen(
+              categorySlug: state.pathParameters['slug'] ?? '',
+            ),
           ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/search',
-                builder: (_, _) => const SearchScreen(),
-              ),
-            ],
+          for (final sectionSlug in const [
+            'short-story',
+            'flash-fiction',
+            'novelette',
+            'novel',
+            'non-fiction',
+            'magazine',
+          ])
+            GoRoute(
+              path: '/$sectionSlug',
+              parentNavigatorKey: _shellNavigatorKey,
+              builder: (_, _) => CategoryArchiveScreen(categorySlug: sectionSlug),
+            ),
+          GoRoute(
+            path: '/series/:slug',
+            parentNavigatorKey: _shellNavigatorKey,
+            builder: (context, state) => SeriesScreen(
+              seriesSlug: state.pathParameters['slug'] ?? '',
+            ),
           ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/library',
-                builder: (_, _) => const LibraryTabScreen(),
-              ),
-            ],
+          GoRoute(
+            path: '/creators',
+            parentNavigatorKey: _shellNavigatorKey,
+            builder: (_, _) => const CreatorsDirectoryScreen(),
           ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/profile',
-                builder: (_, _) => const ProfileTabScreen(),
-              ),
-            ],
+          GoRoute(
+            path: '/creators/:slug',
+            parentNavigatorKey: _shellNavigatorKey,
+            builder: (context, state) => CreatorProfileScreen(
+              creatorSlug: state.pathParameters['slug'] ?? '',
+            ),
+          ),
+          GoRoute(
+            path: '/about',
+            parentNavigatorKey: _shellNavigatorKey,
+            builder: (_, _) =>
+                const AsbInfoPageScreen(kind: AsbInfoPageKind.about),
+          ),
+          GoRoute(
+            path: '/collab',
+            parentNavigatorKey: _shellNavigatorKey,
+            builder: (_, _) =>
+                const AsbInfoPageScreen(kind: AsbInfoPageKind.collab),
+          ),
+          GoRoute(
+            path: '/support',
+            parentNavigatorKey: _shellNavigatorKey,
+            builder: (_, _) =>
+                const AsbInfoPageScreen(kind: AsbInfoPageKind.support),
+          ),
+          GoRoute(
+            path: '/privacy',
+            parentNavigatorKey: _shellNavigatorKey,
+            builder: (_, _) =>
+                const AsbInfoPageScreen(kind: AsbInfoPageKind.privacy),
+          ),
+          GoRoute(
+            path: '/contact',
+            parentNavigatorKey: _shellNavigatorKey,
+            builder: (_, _) => const ContactPageScreen(),
+          ),
+          GoRoute(
+            path: '/gift',
+            parentNavigatorKey: _shellNavigatorKey,
+            builder: (_, _) => const GiftRedeemScreen(),
+          ),
+          GoRoute(
+            path: '/gift/:code',
+            parentNavigatorKey: _shellNavigatorKey,
+            builder: (context, state) => GiftRedeemScreen(
+              initialCode: state.pathParameters['code'],
+            ),
+          ),
+          GoRoute(
+            path: '/work/:slug',
+            parentNavigatorKey: _shellNavigatorKey,
+            builder: (context, state) => WorkDetailScreen(
+              slug: state.pathParameters['slug'] ?? '',
+              initialWork: state.extra is WorkSummary
+                  ? state.extra as WorkSummary
+                  : null,
+            ),
+          ),
+          // App Links compatibility for canonical site work URLs: /:section/:creator/:slug
+          GoRoute(
+            path: '/:section/:creator/:slug',
+            parentNavigatorKey: _shellNavigatorKey,
+            builder: (context, state) => WorkDetailScreen(
+              slug: state.pathParameters['slug'] ?? '',
+            ),
           ),
         ],
       ),
-      GoRoute(
-        path: '/category/:slug',
-        parentNavigatorKey: _rootNavigatorKey,
-        builder: (context, state) => CategoryArchiveScreen(
-          categorySlug: state.pathParameters['slug'] ?? '',
-        ),
-      ),
-      for (final sectionSlug in const [
-        'short-story',
-        'flash-fiction',
-        'novelette',
-        'novel',
-        'non-fiction',
-        'magazine',
-      ])
-        GoRoute(
-          path: '/$sectionSlug',
-          parentNavigatorKey: _rootNavigatorKey,
-          builder: (_, _) => CategoryArchiveScreen(categorySlug: sectionSlug),
-        ),
-      GoRoute(
-        path: '/series/:slug',
-        parentNavigatorKey: _rootNavigatorKey,
-        builder: (context, state) => SeriesScreen(
-          seriesSlug: state.pathParameters['slug'] ?? '',
-        ),
-      ),
-      GoRoute(
-        path: '/creators',
-        parentNavigatorKey: _rootNavigatorKey,
-        builder: (_, _) => const CreatorsDirectoryScreen(),
-      ),
-      GoRoute(
-        path: '/creators/:slug',
-        parentNavigatorKey: _rootNavigatorKey,
-        builder: (context, state) => CreatorProfileScreen(
-          creatorSlug: state.pathParameters['slug'] ?? '',
-        ),
-      ),
-      GoRoute(
-        path: '/about',
-        parentNavigatorKey: _rootNavigatorKey,
-        builder: (_, _) => const AsbInfoPageScreen(kind: AsbInfoPageKind.about),
-      ),
-      GoRoute(
-        path: '/collab',
-        parentNavigatorKey: _rootNavigatorKey,
-        builder: (_, _) =>
-            const AsbInfoPageScreen(kind: AsbInfoPageKind.collab),
-      ),
-      GoRoute(
-        path: '/support',
-        parentNavigatorKey: _rootNavigatorKey,
-        builder: (_, _) =>
-            const AsbInfoPageScreen(kind: AsbInfoPageKind.support),
-      ),
-      GoRoute(
-        path: '/privacy',
-        parentNavigatorKey: _rootNavigatorKey,
-        builder: (_, _) =>
-            const AsbInfoPageScreen(kind: AsbInfoPageKind.privacy),
-      ),
-      GoRoute(
-        path: '/contact',
-        parentNavigatorKey: _rootNavigatorKey,
-        builder: (_, _) => const ContactPageScreen(),
-      ),
-      GoRoute(
-        path: '/gift',
-        parentNavigatorKey: _rootNavigatorKey,
-        builder: (_, _) => const GiftRedeemScreen(),
-      ),
-      GoRoute(
-        path: '/gift/:code',
-        parentNavigatorKey: _rootNavigatorKey,
-        builder: (context, state) => GiftRedeemScreen(
-          initialCode: state.pathParameters['code'],
-        ),
-      ),
+      // Reader intentionally runs full-screen without the bottom navigation bar.
       GoRoute(
         path: '/reader/:slug',
         parentNavigatorKey: _rootNavigatorKey,
@@ -158,24 +188,6 @@ GoRouter createAsbRouter() {
           initialWork: state.extra is WorkSummary
               ? state.extra as WorkSummary
               : null,
-        ),
-      ),
-      GoRoute(
-        path: '/work/:slug',
-        parentNavigatorKey: _rootNavigatorKey,
-        builder: (context, state) => WorkDetailScreen(
-          slug: state.pathParameters['slug'] ?? '',
-          initialWork: state.extra is WorkSummary
-              ? state.extra as WorkSummary
-              : null,
-        ),
-      ),
-      // App Links compatibility for canonical site work URLs: /:section/:creator/:slug
-      GoRoute(
-        path: '/:section/:creator/:slug',
-        parentNavigatorKey: _rootNavigatorKey,
-        builder: (context, state) => WorkDetailScreen(
-          slug: state.pathParameters['slug'] ?? '',
         ),
       ),
     ],

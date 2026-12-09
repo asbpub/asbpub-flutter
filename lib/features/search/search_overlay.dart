@@ -17,10 +17,12 @@ class AsbSlideDownSearch extends ConsumerStatefulWidget {
     super.key,
     required this.visible,
     required this.onClose,
+    this.topOffset = 0.0,
   });
 
   final bool visible;
   final VoidCallback onClose;
+  final double topOffset;
 
   @override
   ConsumerState<AsbSlideDownSearch> createState() => _AsbSlideDownSearchState();
@@ -69,6 +71,7 @@ class _AsbSlideDownSearchState extends ConsumerState<AsbSlideDownSearch> {
     final creators = _filterCreators(catalog.creators, _query);
 
     return Positioned.fill(
+      top: widget.topOffset,
       child: Column(
         children: [
           Material(
