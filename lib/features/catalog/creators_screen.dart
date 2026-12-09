@@ -1,7 +1,9 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models/creator_model.dart';
 import '../../core/models/work_summary.dart';
@@ -9,75 +11,352 @@ import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
-import '../../shared/widgets/work_card.dart';
+import '../../shared/widgets/asb_icons.dart';
 
-class CreatorsDirectoryScreen extends ConsumerWidget {
+/// Craft order ranking mirrored from `asbpub/build.py:CREATOR_ROLES`.
+const kAsbCreatorRoleOrder = <String>[
+  'نویسنده',
+  'مترجم',
+  'ویراستار',
+  'طراح جلد',
+];
+
+class CreatorRoleCount {
+  const CreatorRoleCount({required this.role, required this.count});
+
+  final String role;
+  final int count;
+}
+
+class CreatorPortfolioEntry {
+  const CreatorPortfolioEntry({
+    required this.ref,
+    required this.roles,
+    required this.roleLabel,
+    required this.byline,
+  });
+
+  final CreatorWorkRef ref;
+  final List<String> roles;
+  final String roleLabel;
+  final String byline;
+}
+
+class CreatorPortfolioData {
+  const CreatorPortfolioData({
+    required this.entries,
+    required this.roleCounts,
+  });
+
+  final List<CreatorPortfolioEntry> entries;
+  final List<CreatorRoleCount> roleCounts;
+}
+
+/// Ports `asbpub/build.py:build_creator_portfolio` verbatim:
+/// merges a creator's four role lists by work URL/slug, drops the creator's
+/// own name from the co-author byline, preserves newest-first ordering, and
+/// sorts role counts busiest-craft first.
+CreatorPortfolioData buildCreatorPortfolio(
+  CreatorModel creator,
+  List<WorkSummary> catalogBooks,
+) {
+  final bySlugIndex = <String, int>{};
+  final bySlugBook = <String, WorkSummary>{};
+  for (var i = 0; i < catalogBooks.length; i++) {
+    final b = catalogBooks[i];
+    if (b.slug.isNotEmpty) {
+      bySlugIndex[b.slug] = i;
+      bySlugBook[b.slug] = b;
+    }
+  }
+
+  final roleLists = <(String, List<CreatorWorkRef>)>[
+    ('نویسنده', creator.authoredWorks),
+    ('مترجم', creator.translatedWorks),
+    ('ویراستار', creator.editedWorks),
+    ('طراح جلد', creator.designedWorks),
+  ];
+
+  final merged = <String, _MutablePortfolioRow>{};
+  var seq = 0;
+  for (final (role, list) in roleLists) {
+    for (final work in list) {
+      final key = work.url.isNotEmpty
+          ? work.url
+          : (work.slug.isNotEmpty ? work.slug : work.title);
+      final existing = merged[key];
+      if (existing != null) {
+        if (!existing.roles.contains(role)) {
+          existing.roles.add(role);
+        }
+        continue;
+      }
+
+      final book = bySlugBook[work.slug];
+      final rawAuthors = (book?.author ?? '').trim();
+      final parts = rawAuthors
+          .split(RegExp(r'[،,]'))
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty && e != creator.name.trim())
+          .toList(growable: false);
+      final resolvedRef = (work.cover.isEmpty && book != null && book.cover.isNotEmpty)
+          ? CreatorWorkRef(
+              slug: work.slug,
+              title: work.title,
+              url: work.url,
+              cover: book.cover,
+              category: work.category.isNotEmpty ? work.category : book.category,
+              isPremium: work.isPremium,
+              price: work.price,
+            )
+          : work;
+      merged[key] = _MutablePortfolioRow(
+        ref: resolvedRef,
+        roles: <String>[role],
+        byline: parts.join('، '),
+        catalogRank: bySlugIndex[work.slug] ?? 999999,
+        insertionRank: seq++,
+      );
+    }
+  }
+
+  final sortedRows = merged.values.toList()
+    ..sort((a, b) {
+      final cmp = a.catalogRank.compareTo(b.catalogRank);
+      return cmp != 0 ? cmp : a.insertionRank.compareTo(b.insertionRank);
+    });
+
+  final entries = sortedRows
+      .map(
+        (r) => CreatorPortfolioEntry(
+          ref: r.ref,
+          roles: List<String>.unmodifiable(r.roles),
+          roleLabel: r.roles.join(' · '),
+          byline: r.byline,
+        ),
+      )
+      .toList(growable: false);
+
+  final counts = <CreatorRoleCount>[
+    for (final (role, list) in roleLists)
+      if (list.isNotEmpty) CreatorRoleCount(role: role, count: list.length),
+  ]..sort((a, b) {
+      final byCount = b.count.compareTo(a.count);
+      if (byCount != 0) return byCount;
+      return kAsbCreatorRoleOrder
+          .indexOf(a.role)
+          .compareTo(kAsbCreatorRoleOrder.indexOf(b.role));
+    });
+
+  return CreatorPortfolioData(entries: entries, roleCounts: counts);
+}
+
+class _MutablePortfolioRow {
+  _MutablePortfolioRow({
+    required this.ref,
+    required this.roles,
+    required this.byline,
+    required this.catalogRank,
+    required this.insertionRank,
+  });
+
+  final CreatorWorkRef ref;
+  final List<String> roles;
+  final String byline;
+  final int catalogRank;
+  final int insertionRank;
+}
+
+/// Shared unified ochre-outline craft pill (`07-creators.css:218-241`).
+class _CreatorRoleBadge extends StatelessWidget {
+  const _CreatorRoleBadge({
+    required this.label,
+    this.large = false,
+  });
+
+  final String label;
+  final bool large;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fg = isDark ? const Color(0xFFF0C24A) : palette.foldForeground;
+
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: large ? 14 : 10,
+        vertical: large ? 5 : 2,
+      ),
+      decoration: BoxDecoration(
+        color: const Color(0x1AD49A00),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: const Color(0x42D49A00)),
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontFamily: AsbFonts.ui,
+          fontSize: large ? 13 : 11.2,
+          fontWeight: FontWeight.w600,
+          height: 1.5,
+          color: fg,
+        ),
+      ),
+    );
+  }
+}
+
+/// Creators Directory (`/creators`) mirrored 1:1 from
+/// `creators_index_template.html`, `07-creators.css:1-241`, and `43b-creators-filter.js`.
+class CreatorsDirectoryScreen extends ConsumerStatefulWidget {
   const CreatorsDirectoryScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<CreatorsDirectoryScreen> createState() =>
+      _CreatorsDirectoryScreenState();
+}
+
+class _CreatorsDirectoryScreenState
+    extends ConsumerState<CreatorsDirectoryScreen> {
+  String _selectedCraft = 'all'; // 'all' | 'نویسنده' | 'مترجم'
+
+  @override
+  Widget build(BuildContext context) {
     final catalog = ref.watch(catalogProvider);
     final palette = context.asb;
+    final creators = catalog.creators;
+
+    final team = creators
+        .where((c) => c.roles.any((r) => r != 'نویسنده'))
+        .toList(growable: false);
+    final writers = creators
+        .where((c) => c.roles.every((r) => r == 'نویسنده'))
+        .toList(growable: false);
+    final filtered = _selectedCraft == 'all'
+        ? const <CreatorModel>[]
+        : creators
+            .where((c) => c.roles.contains(_selectedCraft))
+            .toList(growable: false);
 
     return Scaffold(
       appBar: const AsbWordmarkHeader(showBack: true),
-      body: catalog.creators.isEmpty
+      body: creators.isEmpty
           ? Center(
               child: Text(
                 'فهرست پدیدآورندگان هنوز بارگذاری نشده است.',
-                style: TextStyle(color: palette.textMuted),
+                style: TextStyle(
+                  fontFamily: AsbFonts.primary,
+                  color: palette.textMuted,
+                ),
               ),
             )
-          : CustomScrollView(
-              slivers: [
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
-                  sliver: SliverList.separated(
-                    itemCount: catalog.creators.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (context, index) {
-                      final c = catalog.creators[index];
-                      return ListTile(
-                        tileColor: palette.surface,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          side: BorderSide(color: palette.border),
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 48),
+              children: [
+                // `.page-header`
+                Row(
+                  children: [
+                    const AsbSvgIcon(
+                      AsbIcons.creators,
+                      size: 25,
+                      color: AsbColors.ochre,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'پدیدآورندگان نشر اسب',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.display,
+                          fontSize: 25,
+                          fontWeight: FontWeight.w700,
+                          color: palette.textPrimary,
                         ),
-                        leading: CircleAvatar(
-                          radius: 24,
-                          backgroundColor: palette.surfaceAlt,
-                          backgroundImage: c.fullImageUrl.isNotEmpty
-                              ? CachedNetworkImageProvider(c.fullImageUrl)
-                              : null,
-                          child: c.fullImageUrl.isEmpty
-                              ? Icon(
-                                  Icons.person_rounded,
-                                  color: palette.textMuted,
-                                )
-                              : null,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Container(height: 2, color: AsbColors.ochre),
+                const SizedBox(height: 16),
+
+                // `.creators-filter` (`43b-creators-filter.js`)
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final (value, label) in const [
+                      ('all', 'همه'),
+                      ('نویسنده', 'نویسنده'),
+                      ('مترجم', 'مترجم'),
+                    ])
+                      _CreatorFilterChip(
+                        label: label,
+                        selected: _selectedCraft == value,
+                        onTap: () => setState(() => _selectedCraft = value),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final maxW = constraints.maxWidth;
+                    final cols = maxW >= 900
+                        ? 4
+                        : maxW >= 600
+                            ? 3
+                            : 2;
+                    final colGap = maxW >= 900 ? 24.0 : 16.0;
+                    final cardW =
+                        ((maxW - colGap * (cols - 1)) / cols).floorToDouble();
+                    final avatarSize = maxW >= 768 ? 140.0 : 110.0;
+
+                    Widget buildCenteredGrid(List<CreatorModel> group) {
+                      return SizedBox(
+                        width: double.infinity,
+                        child: Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: colGap,
+                          runSpacing: maxW >= 900 ? 40.0 : 32.0,
+                          children: [
+                            for (final c in group)
+                              SizedBox(
+                                width: cardW,
+                                child: _CreatorDirectoryCard(
+                                  creator: c,
+                                  avatarSize: avatarSize,
+                                  onTap: () => context.push('/creators/${c.slug}'),
+                                ),
+                              ),
+                          ],
                         ),
-                        title: Text(
-                          c.name,
-                          style: const TextStyle(
-                            fontFamily: AsbFonts.reading,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        subtitle: Text(
-                          [
-                            if (c.roles.isNotEmpty) c.roles.join('، '),
-                            '${PersianUtils.toPersianDigits(c.totalWorksCount)} اثر',
-                          ].join(' · '),
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: palette.textMuted,
-                          ),
-                        ),
-                        trailing: const Icon(Icons.chevron_left_rounded),
-                        onTap: () => context.push('/creators/${c.slug}'),
                       );
-                    },
-                  ),
+                    }
+
+                    if (_selectedCraft != 'all') {
+                      return buildCenteredGrid(filtered);
+                    }
+
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (team.isNotEmpty) ...[
+                          const _CreatorsGroupHeading(title: 'همکاران نشر'),
+                          const SizedBox(height: 18),
+                          buildCenteredGrid(team),
+                        ],
+                        if (writers.isNotEmpty) ...[
+                          if (team.isNotEmpty) const SizedBox(height: 28),
+                          const _CreatorsGroupHeading(title: 'نویسندگان'),
+                          const SizedBox(height: 18),
+                          buildCenteredGrid(writers),
+                        ],
+                      ],
+                    );
+                  },
                 ),
               ],
             ),
@@ -85,192 +364,1079 @@ class CreatorsDirectoryScreen extends ConsumerWidget {
   }
 }
 
-class CreatorProfileScreen extends ConsumerWidget {
+class _CreatorFilterChip extends StatelessWidget {
+  const _CreatorFilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? AsbColors.ochre : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: selected ? AsbColors.ochre : palette.border,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontFamily: AsbFonts.ui,
+            fontSize: 13.5,
+            fontWeight: FontWeight.w500,
+            color: selected ? const Color(0xFF1A1408) : palette.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CreatorsGroupHeading extends StatelessWidget {
+  const _CreatorsGroupHeading({required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return Row(
+      children: [
+        Text(
+          title,
+          style: TextStyle(
+            fontFamily: AsbFonts.ui,
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+            color: palette.textSecondary,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Container(
+            height: 1,
+            color: palette.border,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CreatorDirectoryCard extends StatelessWidget {
+  const _CreatorDirectoryCard({
+    required this.creator,
+    required this.avatarSize,
+    required this.onTap,
+  });
+
+  final CreatorModel creator;
+  final double avatarSize;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    final trimmed = creator.name.trim();
+    final initial = trimmed.isNotEmpty ? trimmed[0] : 'ا';
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Container(
+              width: avatarSize,
+              height: avatarSize,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: palette.surfaceHover,
+                border: Border.all(color: palette.surface, width: 3),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.12),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: ClipOval(
+                child: creator.fullImageUrl.isNotEmpty
+                    ? CachedNetworkImage(
+                        imageUrl: creator.fullImageUrl,
+                        fit: BoxFit.cover,
+                        placeholder: (_, _) => _AvatarInitialFallback(
+                          initial: initial,
+                          fontSize: avatarSize >= 130 ? 44 : 36,
+                        ),
+                        errorWidget: (_, _, _) => _AvatarInitialFallback(
+                          initial: initial,
+                          fontSize: avatarSize >= 130 ? 44 : 36,
+                        ),
+                      )
+                    : _AvatarInitialFallback(
+                        initial: initial,
+                        fontSize: avatarSize >= 130 ? 44 : 36,
+                      ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              creator.name,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: AsbFonts.display,
+                fontSize: 16.5,
+                fontWeight: FontWeight.w700,
+                color: palette.textPrimary,
+                height: 1.4,
+              ),
+            ),
+            if (creator.roles.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                alignment: WrapAlignment.center,
+                children: [
+                  for (final role in creator.roles)
+                    _CreatorRoleBadge(label: role),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AvatarInitialFallback extends StatelessWidget {
+  const _AvatarInitialFallback({
+    required this.initial,
+    required this.fontSize,
+  });
+
+  final String initial;
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return ColoredBox(
+      color: palette.surfaceHover,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 3),
+          child: Text(
+            initial,
+            style: TextStyle(
+              fontFamily: AsbFonts.primary,
+              fontSize: fontSize,
+              fontWeight: FontWeight.w700,
+              height: 1.0,
+              color: AsbColors.ochre,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Creator Profile (`/creators/:slug`) mirrored 1:1 from
+/// `creator_profile_template.html`, `07-creators.css:243-903`,
+/// `43-creator-portfolio.js`, and `43a-creator-bio.js`.
+class CreatorProfileScreen extends ConsumerStatefulWidget {
   const CreatorProfileScreen({super.key, required this.creatorSlug});
 
   final String creatorSlug;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<CreatorProfileScreen> createState() =>
+      _CreatorProfileScreenState();
+}
+
+class _CreatorProfileScreenState extends ConsumerState<CreatorProfileScreen> {
+  static const int _portfolioCap = 8;
+
+  String _activeRole = 'all';
+  bool _unfolded = false;
+  bool _bioExpanded = false;
+
+  @override
+  void didUpdateWidget(covariant CreatorProfileScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.creatorSlug != oldWidget.creatorSlug) {
+      _activeRole = 'all';
+      _unfolded = false;
+      _bioExpanded = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final catalog = ref.watch(catalogProvider);
     final palette = context.asb;
 
     CreatorModel? creator;
     for (final c in catalog.creators) {
-      if (c.slug == creatorSlug) {
+      if (c.slug == widget.creatorSlug) {
         creator = c;
         break;
       }
     }
 
+    if (creator == null) {
+      return Scaffold(
+        appBar: const AsbWordmarkHeader(showBack: true),
+        body: Center(
+          child: Text(
+            'پروفایل پدیدآورنده پیدا نشد.',
+            style: TextStyle(
+              fontFamily: AsbFonts.primary,
+              color: palette.textMuted,
+            ),
+          ),
+        ),
+      );
+    }
+
+    final currentCreator = creator;
+    final portfolioData =
+        buildCreatorPortfolio(currentCreator, catalog.books);
+    final bioPlain = _formatBioHtml(currentCreator.bioHtml);
+    final matching = _activeRole == 'all'
+        ? portfolioData.entries
+        : portfolioData.entries
+            .where((e) => e.roles.contains(_activeRole))
+            .toList(growable: false);
+    final limit = _unfolded
+        ? matching.length
+        : (_portfolioCap < matching.length ? _portfolioCap : matching.length);
+    final visibleEntries = matching.take(limit).toList(growable: false);
+    final remainingCount = matching.length - _portfolioCap;
+
     return Scaffold(
       appBar: const AsbWordmarkHeader(showBack: true),
-      body: creator == null
-          ? Center(
-              child: Text(
-                'پروفایل پدیدآورنده پیدا نشد.',
-                style: TextStyle(color: palette.textMuted),
+      body: LayoutBuilder(
+        builder: (context, outerConstraints) {
+          final isPhoneHero = outerConstraints.maxWidth <= 640;
+          final isTablet = outerConstraints.maxWidth <= 768;
+          final isPortfolioTwoCol = outerConstraints.maxWidth >= 700;
+
+          final horizontalPad = outerConstraints.maxWidth > 1040
+              ? (outerConstraints.maxWidth - 1000) / 2
+              : 18.0;
+
+          return ListView(
+            padding: EdgeInsets.fromLTRB(
+              horizontalPad,
+              isPhoneHero ? 18 : 32,
+              horizontalPad,
+              48,
+            ),
+            children: [
+              _CreatorHeroCard(
+                creator: currentCreator,
+                bioText: bioPlain,
+                isPhone: isPhoneHero,
+                bioExpanded: _bioExpanded,
+                onToggleBio: () => setState(() => _bioExpanded = !_bioExpanded),
               ),
-            )
-          : ListView(
-              padding: EdgeInsets.zero,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Center(
-                        child: CircleAvatar(
-                          radius: 48,
-                          backgroundColor: palette.surfaceAlt,
-                          backgroundImage: creator.fullImageUrl.isNotEmpty
-                              ? CachedNetworkImageProvider(
-                                  creator.fullImageUrl,
-                                )
-                              : null,
-                          child: creator.fullImageUrl.isEmpty
-                              ? Icon(
-                                  Icons.person_rounded,
-                                  size: 40,
-                                  color: palette.textMuted,
-                                )
-                              : null,
+              const SizedBox(height: 24),
+
+              // Role Tabs (`43-creator-portfolio.js`)
+              if (portfolioData.roleCounts.length > 1) ...[
+                Container(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(color: palette.border),
+                    ),
+                  ),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        _PortfolioRoleTab(
+                          label: 'همه‌ی آثار',
+                          count: portfolioData.entries.length,
+                          selected: _activeRole == 'all',
+                          onTap: () => setState(() {
+                            _activeRole = 'all';
+                            _unfolded = false;
+                          }),
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        creator.name,
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context)
-                            .textTheme
-                            .headlineSmall
-                            ?.copyWith(
-                              fontFamily: AsbFonts.display,
-                              fontWeight: FontWeight.w700,
+                        for (final rc in portfolioData.roleCounts) ...[
+                          const SizedBox(width: 6),
+                          _PortfolioRoleTab(
+                            label: rc.role,
+                            count: rc.count,
+                            selected: _activeRole == rc.role,
+                            onTap: () => setState(() {
+                              _activeRole = rc.role;
+                              _unfolded = false;
+                            }),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+              ],
+
+              // Unified Row-Card Grid (`.cp-grid` & `.cp-card`)
+              if (matching.isEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 34,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: palette.border),
+                  ),
+                  child: Text(
+                    'هنوز اثری در این بخش منتشر نشده‌است.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: AsbFonts.primary,
+                      fontSize: 14.5,
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                )
+              else
+                LayoutBuilder(
+                  builder: (context, gridConstraints) {
+                    const gap = 14.0;
+                    final cols = isPortfolioTwoCol ? 2 : 1;
+                    final cardW =
+                        (gridConstraints.maxWidth - gap * (cols - 1)) / cols;
+                    return Wrap(
+                      spacing: gap,
+                      runSpacing: gap,
+                      children: [
+                        for (final entry in visibleEntries)
+                          SizedBox(
+                            width: cols == 1 ? double.infinity : cardW,
+                            child: _CreatorPortfolioRowCard(
+                              entry: entry,
+                              compact: isTablet,
+                              showRolePill: _activeRole == 'all',
+                              onTap: () =>
+                                  context.push('/work/${entry.ref.slug}'),
                             ),
-                      ),
-                      if (creator.roles.isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          creator.roles.join(' · '),
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontFamily: AsbFonts.ui,
-                            fontSize: 13,
-                            color: AsbColors.ochre,
-                            fontWeight: FontWeight.w600,
                           ),
-                        ),
                       ],
-                      if (creator.bioHtml.isNotEmpty) ...[
-                        const SizedBox(height: 16),
-                        Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: palette.surface,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: palette.border),
-                          ),
-                          child: Text(
-                            _stripHtml(creator.bioHtml),
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodyMedium
-                                ?.copyWith(
-                                  fontFamily: AsbFonts.primary,
-                                  height: 1.85,
+                    );
+                  },
+                ),
+
+              // `.cp-more` fold pill when > 8 works
+              if (matching.length > _portfolioCap) ...[
+                const SizedBox(height: 24),
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 340),
+                    child: InkWell(
+                      onTap: () => setState(() => _unfolded = !_unfolded),
+                      borderRadius: BorderRadius.circular(999),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: palette.surface,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: palette.border),
+                        ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                _unfolded
+                                    ? 'نمایش کم‌تر'
+                                    : 'نمایش همه‌ی آثار (${PersianUtils.toPersianDigits(remainingCount)} اثر دیگر)',
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: palette.textPrimary,
                                 ),
+                              ),
+                              const SizedBox(width: 8),
+                              AnimatedRotation(
+                                turns: _unfolded ? 0.5 : 0.0,
+                                duration: const Duration(milliseconds: 200),
+                                child: AsbSvgIcon(
+                                  AsbIcons.chevronDown,
+                                  size: 15,
+                                  color: palette.textSecondary,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ],
-                      const SizedBox(height: 20),
-                      _CreatorWorksSection(
-                        title: 'آثار تألیفی',
-                        refs: creator.authoredWorks,
                       ),
-                      _CreatorWorksSection(
-                        title: 'ترجمه‌ها',
-                        refs: creator.translatedWorks,
-                      ),
-                      _CreatorWorksSection(
-                        title: 'ویراستاری‌ها',
-                        refs: creator.editedWorks,
-                      ),
-                      _CreatorWorksSection(
-                        title: 'طراحی جلدها',
-                        refs: creator.designedWorks,
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ],
-            ),
+            ],
+          );
+        },
+      ),
     );
   }
 
-  String _stripHtml(String html) {
+  static String _formatBioHtml(String html) {
+    if (html.trim().isEmpty) return '';
     return html
         .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
-        .replaceAll(RegExp(r'</p>', caseSensitive: false), '\n\n')
+        .replaceAll(RegExp(r'</p\s*>', caseSensitive: false), '\n\n')
         .replaceAll(RegExp(r'<[^>]+>'), '')
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll('&laquo;', '«')
+        .replaceAll('&raquo;', '»')
+        .replaceAll('&zwnj;', '\u200c')
+        .replaceAll('&amp;', '&')
+        .replaceAll(RegExp(r'\n{3,}'), '\n\n')
         .trim();
   }
 }
 
-class _CreatorWorksSection extends StatelessWidget {
-  const _CreatorWorksSection({required this.title, required this.refs});
+class _CreatorHeroCard extends StatelessWidget {
+  const _CreatorHeroCard({
+    required this.creator,
+    required this.bioText,
+    required this.isPhone,
+    required this.bioExpanded,
+    required this.onToggleBio,
+  });
 
-  final String title;
-  final List<CreatorWorkRef> refs;
+  final CreatorModel creator;
+  final String bioText;
+  final bool isPhone;
+  final bool bioExpanded;
+  final VoidCallback onToggleBio;
 
   @override
   Widget build(BuildContext context) {
-    if (refs.isEmpty) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontFamily: AsbFonts.reading,
-                fontWeight: FontWeight.w600,
-              ),
+    final palette = context.asb;
+    final trimmed = creator.name.trim();
+    final initial = trimmed.isNotEmpty ? trimmed[0] : 'ا';
+    final avatarOuter = isPhone ? 108.0 : 148.0;
+
+    final avatar = Container(
+      width: avatarOuter,
+      height: avatarOuter,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: SweepGradient(
+          startAngle: 200 * 3.14159 / 180,
+          colors: [
+            AsbColors.ochre,
+            palette.border,
+            AsbColors.ochre,
+          ],
         ),
-        const SizedBox(height: 10),
-        SizedBox(
-          height: 316,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: refs.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 12),
-            itemBuilder: (context, index) {
-              final r = refs[index];
-              final summary = WorkSummary(
-                bookId: r.slug,
-                slug: r.slug,
-                title: r.title,
-                author: '',
-                translator: '',
-                url: r.url,
-                key: r.url,
-                cover: r.cover,
-                category: r.category,
-                isPremium: r.isPremium,
-                price: r.price,
-                isReaderEnabled: true,
+      ),
+      child: ClipOval(
+        child: creator.fullImageUrl.isNotEmpty
+            ? CachedNetworkImage(
+                imageUrl: creator.fullImageUrl,
+                fit: BoxFit.cover,
+                placeholder: (_, _) => _AvatarInitialFallback(
+                  initial: initial,
+                  fontSize: isPhone ? 36 : 48,
+                ),
+                errorWidget: (_, _, _) => _AvatarInitialFallback(
+                  initial: initial,
+                  fontSize: isPhone ? 36 : 48,
+                ),
+              )
+            : _AvatarInitialFallback(
+                initial: initial,
+                fontSize: isPhone ? 36 : 48,
+              ),
+      ),
+    );
+
+    final socialLinks = _collectSocialButtons(creator.socials);
+
+    final bioSection = bioText.isEmpty
+        ? const SizedBox.shrink()
+        : LayoutBuilder(
+            builder: (context, bioConstraints) {
+              final bioStyle = TextStyle(
+                fontFamily: AsbFonts.primary,
+                fontSize: isPhone ? 15.0 : 16.0,
+                height: 1.9,
+                color: palette.textPrimary.withValues(alpha: 0.9),
               );
-              return WorkCard(
-                work: summary,
-                showCategoryBadge: true,
-                onTap: () =>
-                    context.push('/work/${summary.slug}', extra: summary),
+              final textAvailW = (bioConstraints.maxWidth - 16).clamp(80.0, 900.0);
+              final tp = TextPainter(
+                text: TextSpan(text: bioText, style: bioStyle),
+                textDirection: TextDirection.rtl,
+              )..layout(maxWidth: textAvailW);
+              final lineCount = tp.computeLineMetrics().length;
+              final needsFold = isPhone && lineCount > 6;
+
+              final bioBox = Container(
+                width: double.infinity,
+                padding: EdgeInsetsDirectional.only(start: isPhone ? 14 : 18),
+                decoration: BoxDecoration(
+                  border: BorderDirectional(
+                    start: BorderSide(
+                      color: AsbColors.ochre.withValues(alpha: 0.35),
+                      width: 2,
+                    ),
+                  ),
+                ),
+                child: Text(
+                  bioText,
+                  textAlign: TextAlign.start,
+                  maxLines: (needsFold && !bioExpanded) ? 6 : null,
+                  overflow: (needsFold && !bioExpanded)
+                      ? TextOverflow.clip
+                      : TextOverflow.visible,
+                  style: bioStyle,
+                ),
+              );
+
+              final foldedBio = AnimatedSize(
+                duration: const Duration(milliseconds: 240),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: (needsFold && !bioExpanded)
+                    ? ShaderMask(
+                        shaderCallback: (bounds) => const LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          stops: [0.0, 0.70, 1.0],
+                          colors: [
+                            Colors.white,
+                            Colors.white,
+                            Colors.transparent,
+                          ],
+                        ).createShader(bounds),
+                        blendMode: BlendMode.dstIn,
+                        child: bioBox,
+                      )
+                    : bioBox,
+              );
+
+              return Column(
+                crossAxisAlignment:
+                    isPhone ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    height: 1,
+                    width: double.infinity,
+                    margin: EdgeInsets.symmetric(vertical: isPhone ? 16 : 20),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: isPhone
+                            ? [
+                                Colors.transparent,
+                                palette.border,
+                                palette.border,
+                                Colors.transparent,
+                              ]
+                            : [
+                                Colors.transparent,
+                                palette.border,
+                              ],
+                      ),
+                    ),
+                  ),
+                  foldedBio,
+                  if (needsFold) ...[
+                    const SizedBox(height: 8),
+                    InkWell(
+                      onTap: onToggleBio,
+                      borderRadius: BorderRadius.circular(999),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              bioExpanded ? 'بستن' : 'ادامه',
+                              style: const TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: AsbColors.ochre,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            AnimatedRotation(
+                              turns: bioExpanded ? 0.5 : 0.0,
+                              duration: const Duration(milliseconds: 200),
+                              child: const AsbSvgIcon(
+                                AsbIcons.chevronDown,
+                                size: 19,
+                                color: AsbColors.ochre,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               );
             },
+          );
+
+    return Container(
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: palette.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: [
+          // Top fading ochre line (`profile-header::before`)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: Opacity(
+              opacity: 0.8,
+              child: Container(
+                height: 2,
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    stops: [0.0, 0.35, 0.65, 1.0],
+                    colors: [
+                      Colors.transparent,
+                      AsbColors.ochre,
+                      AsbColors.ochre,
+                      Colors.transparent,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          // Faint house horse watermark (`profile-header::after`)
+          PositionedDirectional(
+            bottom: isPhone ? -12 : -24,
+            end: isPhone ? -12 : 20,
+            child: IgnorePointer(
+              child: SvgPicture.asset(
+                'assets/images/favicon.svg',
+                width: isPhone ? 120 : 168,
+                height: isPhone ? 120 : 168,
+                colorFilter: ColorFilter.mode(
+                  AsbColors.ochre.withValues(alpha: isPhone ? 0.05 : 0.06),
+                  BlendMode.srcIn,
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: isPhone
+                ? const EdgeInsets.fromLTRB(20, 26, 20, 24)
+                : const EdgeInsets.fromLTRB(36, 32, 36, 32),
+            child: isPhone
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      avatar,
+                      const SizedBox(height: 16),
+                      Text(
+                        creator.name,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.display,
+                          fontSize: 25,
+                          fontWeight: FontWeight.w700,
+                          height: 1.3,
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                      if (creator.roles.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          alignment: WrapAlignment.center,
+                          children: [
+                            for (final r in creator.roles)
+                              _CreatorRoleBadge(label: r, large: true),
+                          ],
+                        ),
+                      ],
+                      if (socialLinks.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          alignment: WrapAlignment.center,
+                          children: socialLinks,
+                        ),
+                      ],
+                      bioSection,
+                    ],
+                  )
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          avatar,
+                          if (socialLinks.isNotEmpty) ...[
+                            const SizedBox(height: 16),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              alignment: WrapAlignment.center,
+                              children: socialLinks,
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(width: 32),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              creator.name,
+                              style: TextStyle(
+                                fontFamily: AsbFonts.display,
+                                fontSize: 32,
+                                fontWeight: FontWeight.w700,
+                                height: 1.3,
+                                color: palette.textPrimary,
+                              ),
+                            ),
+                            if (creator.roles.isNotEmpty) ...[
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  for (final r in creator.roles)
+                                    _CreatorRoleBadge(label: r, large: true),
+                                ],
+                              ),
+                            ],
+                            bioSection,
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _collectSocialButtons(Map<String, String> socials) {
+    final entries = <(String, String, String)>[
+      if ((socials['website'] ?? '').isNotEmpty)
+        (socials['website']!, AsbIcons.globe, 'وب‌سایت'),
+      if ((socials['x'] ?? socials['twitter'] ?? '').isNotEmpty)
+        ((socials['x'] ?? socials['twitter'])!, AsbIcons.xTwitter, 'ایکس'),
+      if ((socials['telegram'] ?? '').isNotEmpty)
+        (socials['telegram']!, AsbIcons.telegram, 'تلگرام'),
+      if ((socials['instagram'] ?? '').isNotEmpty)
+        (socials['instagram']!, AsbIcons.instagram, 'اینستاگرام'),
+      if ((socials['facebook'] ?? '').isNotEmpty)
+        (socials['facebook']!, AsbIcons.facebook, 'فیسبوک'),
+      if ((socials['goodreads'] ?? '').isNotEmpty)
+        (socials['goodreads']!, AsbIcons.goodreads, 'گودریدز'),
+      if ((socials['linkedin'] ?? '').isNotEmpty)
+        (socials['linkedin']!, AsbIcons.linkedin, 'لینکدین'),
+    ];
+    return [
+      for (final (url, iconSvg, tooltip) in entries)
+        _SocialCircleButton(url: url, svgIcon: iconSvg, tooltip: tooltip),
+    ];
+  }
+}
+
+class _SocialCircleButton extends StatelessWidget {
+  const _SocialCircleButton({
+    required this.url,
+    required this.svgIcon,
+    required this.tooltip,
+  });
+
+  final String url;
+  final String svgIcon;
+  final String tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: () {
+          final uri = Uri.tryParse(url);
+          if (uri != null) {
+            launchUrl(uri, mode: LaunchMode.externalApplication);
+          }
+        },
+        customBorder: const CircleBorder(),
+        child: Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: palette.surfaceHover,
+            shape: BoxShape.circle,
+            border: Border.all(color: palette.border),
+          ),
+          alignment: Alignment.center,
+          child: AsbSvgIcon(svgIcon, size: 17, color: palette.textSecondary),
+        ),
+      ),
+    );
+  }
+}
+
+class _PortfolioRoleTab extends StatelessWidget {
+  const _PortfolioRoleTab({
+    required this.label,
+    required this.count,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final int count;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? palette.surface : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: selected
+                ? AsbColors.ochre.withValues(alpha: 0.4)
+                : Colors.transparent,
           ),
         ),
-        const SizedBox(height: 18),
-      ],
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: selected ? AsbColors.ochre : palette.textSecondary,
+              ),
+            ),
+            const SizedBox(width: 7),
+            Container(
+              constraints: const BoxConstraints(minWidth: 22),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              decoration: BoxDecoration(
+                color: selected
+                    ? AsbColors.ochre.withValues(alpha: 0.12)
+                    : palette.body,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                PersianUtils.toPersianDigits(count),
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: selected ? AsbColors.ochre : palette.textSecondary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CreatorPortfolioRowCard extends StatelessWidget {
+  const _CreatorPortfolioRowCard({
+    required this.entry,
+    required this.compact,
+    required this.showRolePill,
+    required this.onTap,
+  });
+
+  final CreatorPortfolioEntry entry;
+  final bool compact;
+  final bool showRolePill;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    final work = entry.ref;
+    final coverW = compact ? 54.0 : 62.0;
+
+    return Material(
+      color: palette.surface,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: EdgeInsets.all(compact ? 12 : 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: palette.border),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: coverW,
+                decoration: BoxDecoration(
+                  color: palette.body,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: palette.border),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: AspectRatio(
+                  aspectRatio: 3 / 4,
+                  child: work.fullCoverUrl.isNotEmpty
+                      ? CachedNetworkImage(
+                          imageUrl: work.fullCoverUrl,
+                          fit: BoxFit.cover,
+                          placeholder: (_, _) => _BlankSpineCover(),
+                          errorWidget: (_, _, _) => _BlankSpineCover(),
+                        )
+                      : const _BlankSpineCover(),
+                ),
+              ),
+              SizedBox(width: compact ? 12 : 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      work.title,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.primary,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        height: 1.6,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                    if (entry.byline.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        'نوشته‌ی ${entry.byline}',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.primary,
+                          fontSize: 12,
+                          height: 1.6,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        if (work.category.isNotEmpty)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(color: palette.border),
+                            ),
+                            child: Text(
+                              PersianUtils.categoryLabel(work.category),
+                              style: TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: palette.textSecondary,
+                              ),
+                            ),
+                          ),
+                        if (showRolePill && entry.roleLabel.isNotEmpty)
+                          _CreatorRoleBadge(label: entry.roleLabel),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BlankSpineCover extends StatelessWidget {
+  const _BlankSpineCover();
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return ColoredBox(
+      color: palette.body,
+      child: Center(
+        child: AsbSvgIcon(
+          AsbIcons.novel,
+          size: 22,
+          color: palette.textSecondary.withValues(alpha: 0.45),
+        ),
+      ),
     );
   }
 }
