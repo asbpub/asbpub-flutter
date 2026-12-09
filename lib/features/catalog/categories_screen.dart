@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../shared/widgets/asb_icons.dart';
 import '../shell/categories_drawer.dart';
 
 class CategoriesScreen extends ConsumerWidget {
@@ -53,8 +54,8 @@ class CategoriesScreen extends ConsumerWidget {
                 ),
                 child: Row(
                   children: [
-                    Icon(
-                      kAsbCategoryDrawerEntries[i].icon,
+                    AsbSvgIcon(
+                      kAsbCategoryDrawerEntries[i].svgIcon,
                       color: AsbColors.ochre,
                       size: 22,
                     ),

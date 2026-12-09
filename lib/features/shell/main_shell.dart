@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -5,16 +7,17 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme/asb_tokens.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
+import '../../shared/widgets/asb_icons.dart';
 import '../auth/auth_provider.dart';
 import '../search/search_overlay.dart';
 import 'categories_drawer.dart';
 
-/// Main 5-tab navigation shell mirrored 1:1 from `asbpub.ir`:
+/// Main 5-tab navigation shell mirrored 1:1 from `asbpub.ir`
+/// (`templates/_header.html`, `templates/_footer.html`, `03-header-nav.css`):
 ///
-/// Header: centered `typo_part1.svg` wordmark, far-left moon/sun toggle.
-/// Bottom bar (RTL): `خانه`, `دسته‌ها` (bottom drawer), raised center horse
-/// `جست‌وجو` (slide-down search), `کتابخانه` (custom stacked books SVG),
-/// `حساب من` / `ورود | ثبت‌نام`.
+/// Header: height 64px, centered `typo_part1.svg` (72x20), far-left moon/sun SVG.
+/// Bottom bar: height 64px, 1px top hairline (NO shadow), exact 24px SVGs,
+/// seamless raised 56x56 horse search button with top arc only.
 class MainShell extends ConsumerStatefulWidget {
   const MainShell({
     super.key,
@@ -70,59 +73,83 @@ class _MainShellState extends ConsumerState<MainShell> {
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
           color: palette.surface,
-          border: Border(top: BorderSide(color: palette.border)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 12,
-              offset: const Offset(0, -4),
-            ),
-          ],
+          border: Border(top: BorderSide(color: palette.border, width: 1)),
         ),
         child: SafeArea(
           top: false,
           child: SizedBox(
-            height: 64,
+            height: AsbSpacing.bottomNavHeight,
             child: Stack(
               clipBehavior: Clip.none,
               children: [
                 Row(
                   children: [
-                    _NavTabItem(
+                    _SvgNavTabItem(
                       label: 'خانه',
-                      icon: Icons.home_outlined,
-                      activeIcon: Icons.home_rounded,
+                      svg: (!_searchOpen && current == 0)
+                          ? AsbIcons.homeFilled
+                          : AsbIcons.homeOutline,
                       selected: !_searchOpen && current == 0,
                       onTap: () => _onTapTab(0),
                     ),
-                    _NavTabItem(
+                    _SvgNavTabItem(
                       label: 'دسته‌ها',
-                      icon: Icons.grid_view_outlined,
-                      activeIcon: Icons.grid_view_rounded,
+                      svg: (!_searchOpen && current == 1)
+                          ? AsbIcons.categoriesFilled
+                          : AsbIcons.categoriesOutline,
                       selected: !_searchOpen && current == 1,
                       onTap: _openCategoriesDrawer,
                     ),
-                    const SizedBox(width: 76),
+                    Expanded(
+                      child: InkWell(
+                        onTap: _toggleSearch,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const SizedBox(width: 24, height: 24),
+                            const SizedBox(height: 4),
+                            Text(
+                              'جست‌وجو',
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                fontSize: 11.2,
+                                fontWeight: FontWeight.w600,
+                                color: _searchOpen
+                                    ? AsbColors.ochre
+                                    : palette.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                     _LibraryNavTabItem(
                       selected: !_searchOpen && current == 3,
                       onTap: () => _onTapTab(3),
                     ),
-                    _NavTabItem(
+                    _SvgNavTabItem(
                       label: auth.isLoggedIn ? 'حساب من' : 'ورود | ثبت‌نام',
-                      icon: Icons.person_outline_rounded,
-                      activeIcon: Icons.person_rounded,
+                      svg: (!_searchOpen && current == 4)
+                          ? AsbIcons.profileFilled
+                          : AsbIcons.profileOutline,
                       selected: !_searchOpen && current == 4,
                       onTap: () => _onTapTab(4),
                     ),
                   ],
                 ),
                 Positioned(
-                  top: -22,
+                  top: -24,
                   left: 0,
                   right: 0,
                   child: Center(
-                    child: _CenterRaisedHorseSearch(
+                    child: _RaisedHorseCircle(
                       active: _searchOpen || current == 2,
+                      surfaceColor: palette.surface,
+                      arcColor:
+                          _searchOpen ? AsbColors.ochre : palette.border,
+                      horseColor:
+                          _searchOpen ? AsbColors.ochre : palette.textSecondary,
                       onTap: _toggleSearch,
                     ),
                   ),
@@ -136,25 +163,23 @@ class _MainShellState extends ConsumerState<MainShell> {
   }
 }
 
-class _NavTabItem extends StatelessWidget {
-  const _NavTabItem({
+class _SvgNavTabItem extends StatelessWidget {
+  const _SvgNavTabItem({
     required this.label,
-    required this.icon,
-    required this.activeIcon,
+    required this.svg,
     required this.selected,
     required this.onTap,
   });
 
   final String label;
-  final IconData icon;
-  final IconData activeIcon;
+  final String svg;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    final color = selected ? AsbColors.ochre : palette.textMuted;
+    final color = selected ? AsbColors.ochre : palette.textSecondary;
 
     return Expanded(
       child: InkWell(
@@ -162,8 +187,8 @@ class _NavTabItem extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(selected ? activeIcon : icon, size: 22, color: color),
-            const SizedBox(height: 3),
+            AsbSvgIcon(svg, size: 24, color: color),
+            const SizedBox(height: 4),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 2),
               child: Text(
@@ -172,8 +197,8 @@ class _NavTabItem extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontFamily: AsbFonts.ui,
-                  fontSize: 10.5,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  fontSize: 11.2,
+                  fontWeight: FontWeight.w600,
                   color: color,
                 ),
               ),
@@ -197,7 +222,7 @@ class _LibraryNavTabItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    final color = selected ? AsbColors.ochre : palette.textMuted;
+    final color = selected ? AsbColors.ochre : palette.textSecondary;
 
     return Expanded(
       child: InkWell(
@@ -207,19 +232,19 @@ class _LibraryNavTabItem extends StatelessWidget {
           children: [
             SvgPicture.asset(
               'assets/images/icon_books_stack.svg',
-              width: 22,
-              height: 22,
+              width: 24,
+              height: 24,
               colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
             ),
-            const SizedBox(height: 3),
+            const SizedBox(height: 4),
             Text(
               'کتابخانه',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontFamily: AsbFonts.ui,
-                fontSize: 10.5,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                fontSize: 11.2,
+                fontWeight: FontWeight.w600,
                 color: color,
               ),
             ),
@@ -230,66 +255,66 @@ class _LibraryNavTabItem extends StatelessWidget {
   }
 }
 
-class _CenterRaisedHorseSearch extends StatelessWidget {
-  const _CenterRaisedHorseSearch({
+class _RaisedHorseCircle extends StatelessWidget {
+  const _RaisedHorseCircle({
     required this.active,
+    required this.surfaceColor,
+    required this.arcColor,
+    required this.horseColor,
     required this.onTap,
   });
 
   final bool active;
+  final Color surfaceColor;
+  final Color arcColor;
+  final Color horseColor;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.asb;
-    final fgColor = active ? AsbColors.ochre : palette.textMain;
-
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            width: 54,
-            height: 54,
-            decoration: BoxDecoration(
-              color: palette.surface,
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: active ? AsbColors.ochre : palette.border,
-                width: active ? 1.5 : 1,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: active
-                      ? AsbColors.ochre.withValues(alpha: 0.22)
-                      : Colors.black.withValues(alpha: 0.08),
-                  blurRadius: 10,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            padding: const EdgeInsets.all(11),
-            child: SvgPicture.asset(
-              'assets/images/favicon.svg',
-              colorFilter: ColorFilter.mode(fgColor, BlendMode.srcIn),
-            ),
+      child: CustomPaint(
+        painter: _RaisedTopArcPainter(color: arcColor),
+        child: Container(
+          width: 56,
+          height: 56,
+          decoration: BoxDecoration(
+            color: surfaceColor,
+            shape: BoxShape.circle,
           ),
-          const SizedBox(height: 3),
-          Text(
-            'جست‌وجو',
-            maxLines: 1,
-            style: TextStyle(
-              fontFamily: AsbFonts.ui,
-              fontSize: 10.5,
-              fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-              color: active ? AsbColors.ochre : palette.textMuted,
-            ),
+          alignment: Alignment.center,
+          child: SvgPicture.asset(
+            'assets/images/favicon.svg',
+            width: 32,
+            height: 32,
+            colorFilter: ColorFilter.mode(horseColor, BlendMode.srcIn),
           ),
-        ],
+        ),
       ),
     );
   }
+}
+
+/// Draws ONLY the upper 180-degree hairline arc (`box-shadow: 0 -1px 0 0`) so
+/// the raised circle merges cleanly into the bottom navigation bar.
+class _RaisedTopArcPainter extends CustomPainter {
+  const _RaisedTopArcPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0;
+    final rect = Rect.fromLTWH(0, 0, size.width, size.height);
+    canvas.drawArc(rect, math.pi, math.pi, false, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _RaisedTopArcPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

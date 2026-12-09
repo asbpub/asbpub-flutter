@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -6,10 +7,11 @@ import '../../core/models/work_summary.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/utils/persian_utils.dart';
+import 'asb_icons.dart';
 
 /// Top header mirrored 1:1 from `asbpub.ir` mobile header:
-/// centered calligraphic `typo_part1.svg` (without horse emblem),
-/// far-left moon/sun theme toggle, optional far-right back arrow.
+/// height 64px, centered calligraphic `typo_part1.svg` (72x20, without horse),
+/// far-left 22px moon/sun toggle, optional far-right back arrow.
 class AsbWordmarkHeader extends ConsumerWidget implements PreferredSizeWidget {
   const AsbWordmarkHeader({
     super.key,
@@ -23,7 +25,7 @@ class AsbWordmarkHeader extends ConsumerWidget implements PreferredSizeWidget {
   final VoidCallback? onBack;
 
   @override
-  Size get preferredSize => const Size.fromHeight(61);
+  Size get preferredSize => const Size.fromHeight(65);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -33,21 +35,34 @@ class AsbWordmarkHeader extends ConsumerWidget implements PreferredSizeWidget {
 
     return AppBar(
       automaticallyImplyLeading: false,
-      toolbarHeight: 60,
+      toolbarHeight: 64,
       backgroundColor: palette.body,
       foregroundColor: palette.textPrimary,
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: true,
+      systemOverlayStyle: isDark
+          ? SystemUiOverlayStyle.light.copyWith(
+              statusBarColor: Colors.transparent,
+              statusBarIconBrightness: Brightness.light,
+              systemNavigationBarColor: AsbColors.darkSurface,
+              systemNavigationBarIconBrightness: Brightness.light,
+            )
+          : SystemUiOverlayStyle.dark.copyWith(
+              statusBarColor: Colors.transparent,
+              statusBarIconBrightness: Brightness.dark,
+              systemNavigationBarColor: AsbColors.lightSurface,
+              systemNavigationBarIconBrightness: Brightness.dark,
+            ),
       leadingWidth: 56,
       leading: showBack
           ? IconButton(
               tooltip: 'بازگشت',
               onPressed: onBack ?? () => Navigator.of(context).maybePop(),
-              icon: Icon(
-                Icons.arrow_back_rounded,
-                color: palette.textPrimary,
+              icon: AsbSvgIcon(
+                AsbIcons.backArrow,
                 size: 22,
+                color: palette.textPrimary,
               ),
             )
           : const SizedBox(width: 56),
@@ -60,8 +75,8 @@ class AsbWordmarkHeader extends ConsumerWidget implements PreferredSizeWidget {
             label: 'نشر اسب',
             child: SvgPicture.asset(
               'assets/images/typo_part1.svg',
-              width: 74,
-              height: 21,
+              width: 72,
+              height: 20,
               colorFilter: ColorFilter.mode(
                 palette.textPrimary,
                 BlendMode.srcIn,
@@ -74,13 +89,13 @@ class AsbWordmarkHeader extends ConsumerWidget implements PreferredSizeWidget {
         IconButton(
           tooltip: isDark ? 'حالت روشن' : 'حالت تیره',
           onPressed: () => ref.read(themeModeProvider.notifier).toggle(),
-          icon: Icon(
-            isDark ? Icons.wb_sunny_outlined : Icons.dark_mode_outlined,
+          icon: AsbSvgIcon(
+            isDark ? AsbIcons.sun : AsbIcons.moon,
+            size: 22,
             color: palette.textPrimary,
-            size: 21,
           ),
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: 8),
       ],
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(1),
@@ -90,9 +105,9 @@ class AsbWordmarkHeader extends ConsumerWidget implements PreferredSizeWidget {
   }
 }
 
-/// Three gold dots flanked by fading hairline rules (`mag-rule` in `asbpub.ir`).
+/// Three gold dots flanked by fading hairline rules (`mag-rule` / `section-rule`).
 class AsbThreeDotRule extends StatelessWidget {
-  const AsbThreeDotRule({super.key, this.width = 240});
+  const AsbThreeDotRule({super.key, this.width = 220});
 
   final double width;
 
@@ -109,7 +124,7 @@ class AsbThreeDotRule extends StatelessWidget {
                 gradient: LinearGradient(
                   colors: [
                     AsbColors.ochre.withValues(alpha: 0.0),
-                    AsbColors.ochre.withValues(alpha: 0.65),
+                    AsbColors.ochre.withValues(alpha: 0.45),
                   ],
                 ),
               ),
@@ -120,11 +135,11 @@ class AsbThreeDotRule extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _dot(),
-                const SizedBox(width: 6),
-                _dot(),
-                const SizedBox(width: 6),
-                _dot(),
+                _dot(0.7),
+                const SizedBox(width: 9),
+                _dot(1.0),
+                const SizedBox(width: 9),
+                _dot(0.7),
               ],
             ),
           ),
@@ -134,7 +149,7 @@ class AsbThreeDotRule extends StatelessWidget {
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
-                    AsbColors.ochre.withValues(alpha: 0.65),
+                    AsbColors.ochre.withValues(alpha: 0.45),
                     AsbColors.ochre.withValues(alpha: 0.0),
                   ],
                 ),
@@ -146,11 +161,11 @@ class AsbThreeDotRule extends StatelessWidget {
     );
   }
 
-  Widget _dot() => Container(
+  Widget _dot(double opacity) => Container(
         width: 4,
         height: 4,
-        decoration: const BoxDecoration(
-          color: AsbColors.ochre,
+        decoration: BoxDecoration(
+          color: AsbColors.ochre.withValues(alpha: opacity),
           shape: BoxShape.circle,
         ),
       );
@@ -160,13 +175,13 @@ class AsbThreeDotRule extends StatelessWidget {
 class AsbSectionHeader extends StatelessWidget {
   const AsbSectionHeader({
     super.key,
-    required this.icon,
+    required this.svgIcon,
     required this.title,
     this.subtitle,
     this.showRule = true,
   });
 
-  final IconData icon;
+  final String svgIcon;
   final String title;
   final String? subtitle;
   final bool showRule;
@@ -182,16 +197,16 @@ class AsbSectionHeader extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 22, color: AsbColors.ochre),
-              const SizedBox(width: 8),
+              AsbSvgIcon(svgIcon, size: 24, color: AsbColors.ochre),
+              const SizedBox(width: 10),
               Flexible(
                 child: Text(
                   title,
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: AsbFonts.display,
-                    fontWeight: FontWeight.w400,
-                    fontSize: 24,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 23,
                     color: palette.textPrimary,
                   ),
                 ),
@@ -204,15 +219,15 @@ class AsbSectionHeader extends StatelessWidget {
               subtitle!,
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontFamily: AsbFonts.primary,
-                fontSize: 13,
+                fontFamily: AsbFonts.ui,
+                fontSize: 14,
                 color: palette.textSecondary,
                 height: 1.6,
               ),
             ),
           ],
           if (showRule) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             const AsbThreeDotRule(),
           ],
         ],
@@ -221,7 +236,7 @@ class AsbSectionHeader extends StatelessWidget {
   }
 }
 
-/// Soft pill chip displayed cleanly BELOW card text (never stamped on cover art).
+/// Soft gradient access pill mirrored 1:1 from `06-cards-carousels.css:372-484`.
 class AsbAccessPill extends StatelessWidget {
   const AsbAccessPill({
     super.key,
@@ -237,47 +252,69 @@ class AsbAccessPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    late final Color bg;
+    late final LinearGradient gradient;
     late final Color fg;
     late final Color border;
     late final String label;
-    IconData? icon;
+    String? svgIcon;
 
     if (!work.isPremium) {
-      bg = palette.badgeFreeBg;
+      gradient = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Color(0x242E7D32),
+          Color(0x0F2E7D32),
+        ],
+      );
       fg = palette.badgeFree;
-      border = palette.badgeFree.withValues(alpha: 0.28);
+      border = const Color(0x332E7D32);
       label = compact ? 'رایگان' : 'رایگان بخوانید';
     } else if (isUnlocked) {
-      bg = palette.badgePaidBg;
-      fg = palette.foldForeground;
-      border = AsbColors.ochre.withValues(alpha: 0.35);
+      gradient = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Color(0x2ED49A00),
+          Color(0x12D49A00),
+        ],
+      );
+      fg = isDark ? const Color(0xFFE2B02A) : const Color(0xFF8A6400);
+      border = const Color(0x42D49A00);
       label = 'دسترسی فعال';
-      icon = Icons.check_rounded;
+      svgIcon = AsbIcons.check;
     } else {
-      bg = palette.badgePaidBg;
-      fg = palette.foldForeground;
-      border = AsbColors.ochre.withValues(alpha: 0.35);
+      gradient = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Color(0x2ED49A00),
+          Color(0x12D49A00),
+        ],
+      );
+      fg = isDark ? const Color(0xFFE2B02A) : const Color(0xFF8A6400);
+      border = const Color(0x42D49A00);
       label = PersianUtils.formatToman(work.price);
-      icon = Icons.lock_outline_rounded;
+      svgIcon = AsbIcons.lock;
     }
 
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 8 : 10,
-        vertical: compact ? 3.5 : 4.5,
+        vertical: 3,
       ),
       decoration: BoxDecoration(
-        color: bg,
+        gradient: gradient,
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (icon != null) ...[
-            Icon(icon, size: 11.5, color: fg),
+          if (svgIcon != null) ...[
+            AsbSvgIcon(svgIcon, size: 11, color: fg),
             const SizedBox(width: 4),
           ],
           Flexible(
@@ -287,10 +324,10 @@ class AsbAccessPill extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontFamily: AsbFonts.ui,
-                fontSize: compact ? 10.5 : 11,
+                fontSize: compact ? 10.5 : 11.5,
                 fontWeight: FontWeight.w600,
                 color: fg,
-                height: 1.2,
+                height: 1.5,
               ),
             ),
           ),

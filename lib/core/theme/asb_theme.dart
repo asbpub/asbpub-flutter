@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'asb_tokens.dart';
 
 /// Semantic colors carried across Light, Dark, and Reader Sepia surfaces.
@@ -233,6 +234,19 @@ abstract final class AsbTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: true,
+        systemOverlayStyle: isDark
+            ? SystemUiOverlayStyle.light.copyWith(
+                statusBarColor: Colors.transparent,
+                statusBarIconBrightness: Brightness.light,
+                systemNavigationBarColor: AsbColors.darkSurface,
+                systemNavigationBarIconBrightness: Brightness.light,
+              )
+            : SystemUiOverlayStyle.dark.copyWith(
+                statusBarColor: Colors.transparent,
+                statusBarIconBrightness: Brightness.dark,
+                systemNavigationBarColor: AsbColors.lightSurface,
+                systemNavigationBarIconBrightness: Brightness.dark,
+              ),
         titleTextStyle: TextStyle(
           fontFamily: AsbFonts.ui,
           fontSize: 18,

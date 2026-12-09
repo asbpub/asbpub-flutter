@@ -11,7 +11,7 @@ import '../../core/utils/persian_utils.dart';
 import 'search_screen.dart';
 
 /// Slide-down instant search bar anchored directly under `AsbWordmarkHeader`,
-/// matching `asbpub.ir` mobile search (`step_24.png`).
+/// matching `23-mobile-header-pwa.css:55-84` (`step_24.png`).
 class AsbSlideDownSearch extends ConsumerStatefulWidget {
   const AsbSlideDownSearch({
     super.key,
@@ -72,11 +72,11 @@ class _AsbSlideDownSearchState extends ConsumerState<AsbSlideDownSearch> {
       child: Column(
         children: [
           Material(
-            color: palette.body.withValues(alpha: 0.96),
+            color: palette.body,
             child: Container(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
               decoration: BoxDecoration(
-                color: palette.surfaceHover.withValues(alpha: 0.92),
+                color: palette.body,
                 border: Border(bottom: BorderSide(color: palette.border)),
               ),
               child: TextField(
@@ -85,52 +85,50 @@ class _AsbSlideDownSearchState extends ConsumerState<AsbSlideDownSearch> {
                 onChanged: (v) => setState(() => _query = v),
                 textInputAction: TextInputAction.search,
                 style: TextStyle(
-                  fontFamily: AsbFonts.primary,
-                  fontSize: 14,
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 15,
                   color: palette.textPrimary,
                 ),
                 decoration: InputDecoration(
                   hintText: 'جست‌وجو در نشر اسب…',
                   hintStyle: TextStyle(
-                    fontFamily: AsbFonts.primary,
-                    fontSize: 13.5,
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 15,
                     color: palette.textMuted,
                   ),
                   filled: true,
-                  fillColor: palette.surface.withValues(alpha: 0.9),
+                  fillColor: palette.surfaceHover,
                   contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 11,
+                    horizontal: 16,
+                    vertical: 12,
                   ),
-                  suffixIcon: IconButton(
-                    tooltip: _query.isNotEmpty ? 'پاک کردن' : 'بستن',
-                    onPressed: () {
-                      if (_query.isNotEmpty) {
-                        _controller.clear();
-                        setState(() => _query = '');
-                      } else {
-                        widget.onClose();
-                      }
-                    },
-                    icon: Icon(
-                      Icons.close_rounded,
-                      size: 19,
-                      color: palette.textMuted,
-                    ),
-                  ),
+                  suffixIcon: _query.isNotEmpty
+                      ? IconButton(
+                          tooltip: 'پاک کردن',
+                          onPressed: () {
+                            _controller.clear();
+                            setState(() => _query = '');
+                          },
+                          icon: Icon(
+                            Icons.close_rounded,
+                            size: 19,
+                            color: palette.textMuted,
+                          ),
+                        )
+                      : null,
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(12),
                     borderSide: BorderSide(color: palette.border),
                   ),
                   enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(12),
                     borderSide: BorderSide(color: palette.border),
                   ),
                   focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(12),
                     borderSide: const BorderSide(
                       color: AsbColors.ochre,
-                      width: 1.5,
+                      width: 1.2,
                     ),
                   ),
                 ),
@@ -213,7 +211,7 @@ class _WorkResultTile extends StatelessWidget {
               borderRadius: BorderRadius.circular(5),
               child: SizedBox(
                 width: 36,
-                height: 52,
+                height: 48,
                 child: work.fullCoverUrl.isNotEmpty
                     ? CachedNetworkImage(
                         imageUrl: work.fullCoverUrl,

@@ -2,16 +2,19 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../features/auth/auth_provider.dart';
 import '../config/app_config.dart';
 import '../database/app_database.dart';
 import '../models/creator_model.dart';
 import '../models/series_model.dart';
-import '../models/work_detail.dart';
 import '../models/work_summary.dart';
 import '../network/api_client.dart';
 import '../providers/core_providers.dart';
+
+const _homeTopCacheKey = 'asb_home_top_cache_v1';
+const _workSnippetsCacheKey = 'asb_work_snippets_v1';
 
 /// Stale-While-Revalidate catalog state: renders cached SQLite data immediately
 /// (zero flicker/jump), then refreshes silently from `www.asbpub.ir`.
@@ -185,6 +188,14 @@ class TopRankedWork {
   final String slug;
 
   String get fullCoverUrl => AppConfig.resolveSiteUrl(cover);
+
+  Map<String, dynamic> toJson() => {
+        'title': title,
+        'author': author,
+        'cover': cover,
+        'url': url,
+        'slug': slug,
+      };
 }
 
 class HomeTopStats {
@@ -213,8 +224,9 @@ final homeTopStatsProvider = FutureProvider<HomeTopStats>((ref) async {
     final items = <TopRankedWork>[];
     for (final entry in raw.whereType<Map<String, dynamic>>().take(5)) {
       final rawUrl = (entry['url'] ?? '').toString();
-      final fallbackSlug =
-          rawUrl.split('/').where((s) => s.isNotEmpty).lastOrNull ?? '';
+      final fallbackSlug = (entry['slug'] ?? '').toString().isNotEmpty
+          ? entry['slug'].toString()
+          : (rawUrl.split('/').where((s) => s.isNotEmpty).lastOrNull ?? '');
       final book = byKey[rawUrl] ?? byKey[fallbackSlug];
       final title = (book?.title.isNotEmpty == true)
           ? book!.title
@@ -237,26 +249,123 @@ final homeTopStatsProvider = FutureProvider<HomeTopStats>((ref) async {
     return items;
   }
 
+  SharedPreferences? prefs;
+  HomeTopStats? cachedStats;
+  try {
+    prefs = await SharedPreferences.getInstance();
+    final cachedRaw = prefs.getString(_homeTopCacheKey);
+    if (cachedRaw != null && cachedRaw.isNotEmpty) {
+      final decoded = jsonDecode(cachedRaw);
+      if (decoded is Map<String, dynamic>) {
+        cachedStats = HomeTopStats(
+          topViews: parseList(decoded['topViews']),
+          topLikes: parseList(decoded['topLikes']),
+        );
+      }
+    }
+  } catch (_) {}
+
   try {
     final res = await api.getApi('/top');
-    return HomeTopStats(
+    final parsed = HomeTopStats(
       topViews: parseList(res['topViews']),
       topLikes: parseList(res['topLikes']),
     );
+    if (parsed.topViews.isNotEmpty || parsed.topLikes.isNotEmpty) {
+      try {
+        await prefs?.setString(
+          _homeTopCacheKey,
+          jsonEncode({
+            'topViews': [for (final i in parsed.topViews) i.toJson()],
+            'topLikes': [for (final i in parsed.topLikes) i.toJson()],
+          }),
+        );
+      } catch (_) {}
+      return parsed;
+    }
+    return cachedStats ?? parsed;
   } catch (_) {
-    return const HomeTopStats();
+    return cachedStats ?? const HomeTopStats();
   }
 });
 
-/// Fetches public work JSON (`data/works/<slug>.json`) on demand for rich
-/// summary/hook snippets on Home without changing `data/books.json`.
-final workSummarySnippetProvider =
-    FutureProvider.family<WorkDetail?, String>((ref, slug) async {
+/// Lightweight cached summary/hook/image metadata for Home cards & Magazine.
+class WorkSnippet {
+  const WorkSnippet({
+    this.summary = '',
+    this.hook = '',
+    this.section = '',
+    this.image = '',
+    this.tags = const [],
+  });
+
+  final String summary;
+  final String hook;
+  final String section;
+  final String image;
+  final List<String> tags;
+
+  String get fullImageUrl => AppConfig.resolveSiteUrl(image);
+
+  factory WorkSnippet.fromJson(Map<String, dynamic> json) => WorkSnippet(
+        summary: (json['summary'] ?? '').toString(),
+        hook: (json['hook'] ?? '').toString(),
+        section: (json['section'] ?? '').toString(),
+        image: (json['image'] ?? '').toString(),
+        tags: (json['tags'] as List<dynamic>? ?? const [])
+            .map((e) => e.toString())
+            .toList(growable: false),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'summary': summary,
+        'hook': hook,
+        'section': section,
+        'image': image,
+        'tags': tags,
+      };
+}
+
+/// Fetches & caches compact summary/hook metadata per work slug so Hero,
+/// Latest, and Magazine cards display complete summaries even offline/on retry.
+final workSnippetProvider =
+    FutureProvider.family<WorkSnippet?, String>((ref, slug) async {
   if (slug.isEmpty) return null;
+
+  SharedPreferences? prefs;
+  Map<String, dynamic> cacheMap = {};
+  WorkSnippet? cached;
   try {
-    return await ref.read(apiClientProvider).fetchWorkDetail(slug);
+    prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_workSnippetsCacheKey);
+    if (raw != null && raw.isNotEmpty) {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        cacheMap = Map<String, dynamic>.from(decoded);
+        final entry = cacheMap[slug];
+        if (entry is Map<String, dynamic>) {
+          cached = WorkSnippet.fromJson(entry);
+        }
+      }
+    }
+  } catch (_) {}
+
+  try {
+    final detail = await ref.read(apiClientProvider).fetchWorkDetail(slug);
+    final fresh = WorkSnippet(
+      summary: detail.summary,
+      hook: detail.hook,
+      section: detail.section,
+      image: detail.image.isNotEmpty ? detail.image : detail.cover,
+      tags: detail.tags,
+    );
+    try {
+      cacheMap[slug] = fresh.toJson();
+      await prefs?.setString(_workSnippetsCacheKey, jsonEncode(cacheMap));
+    } catch (_) {}
+    return fresh;
   } catch (_) {
-    return null;
+    return cached;
   }
 });
 

@@ -2,54 +2,55 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/asb_tokens.dart';
+import '../../shared/widgets/asb_icons.dart';
 
 class AsbCategoryDrawerEntry {
   const AsbCategoryDrawerEntry({
     required this.title,
     required this.route,
-    required this.icon,
+    required this.svgIcon,
   });
 
   final String title;
   final String route;
-  final IconData icon;
+  final String svgIcon;
 }
 
 const kAsbCategoryDrawerEntries = <AsbCategoryDrawerEntry>[
   AsbCategoryDrawerEntry(
     title: 'داستان برق‌آسا',
     route: '/category/flash-fiction',
-    icon: Icons.bolt_rounded,
+    svgIcon: AsbIcons.flashFiction,
   ),
   AsbCategoryDrawerEntry(
     title: 'داستان کوتاه',
     route: '/category/short-story',
-    icon: Icons.menu_book_outlined,
+    svgIcon: AsbIcons.shortStory,
   ),
   AsbCategoryDrawerEntry(
     title: 'داستان بلند',
     route: '/category/novelette',
-    icon: Icons.bookmark_border_rounded,
+    svgIcon: AsbIcons.novelette,
   ),
   AsbCategoryDrawerEntry(
     title: 'رمان',
     route: '/category/novel',
-    icon: Icons.auto_stories_outlined,
+    svgIcon: AsbIcons.novel,
   ),
   AsbCategoryDrawerEntry(
     title: 'ناداستان',
     route: '/category/non-fiction',
-    icon: Icons.history_edu_outlined,
+    svgIcon: AsbIcons.nonFiction,
   ),
   AsbCategoryDrawerEntry(
     title: 'مجله‌ی اسب',
     route: '/category/magazine',
-    icon: Icons.newspaper_outlined,
+    svgIcon: AsbIcons.magazine,
   ),
   AsbCategoryDrawerEntry(
     title: 'حمایت',
     route: '/support',
-    icon: Icons.favorite_border_rounded,
+    svgIcon: AsbIcons.heart,
   ),
 ];
 
@@ -60,7 +61,7 @@ Future<void> showAsbCategoriesDrawer(BuildContext context) {
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    barrierColor: Colors.black.withValues(alpha: 0.45),
+    barrierColor: Colors.black.withValues(alpha: 0.6),
     builder: (sheetCtx) {
       final palette = sheetCtx.asb;
       final bottomInset = MediaQuery.of(sheetCtx).padding.bottom;
@@ -68,22 +69,19 @@ Future<void> showAsbCategoriesDrawer(BuildContext context) {
         decoration: BoxDecoration(
           color: palette.surface,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          border: Border(top: BorderSide(color: palette.border)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.2),
+              blurRadius: 24,
+              offset: const Offset(0, -8),
+            ),
+          ],
         ),
-        padding: EdgeInsets.fromLTRB(16, 12, 16, 20 + bottomInset),
+        padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + bottomInset),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 38,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 16),
-                decoration: BoxDecoration(
-                  color: palette.border,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-              ),
               for (var i = 0; i < kAsbCategoryDrawerEntries.length; i++) ...[
                 _DrawerCategoryRow(
                   entry: kAsbCategoryDrawerEntries[i],
@@ -94,7 +92,7 @@ Future<void> showAsbCategoriesDrawer(BuildContext context) {
                   },
                 ),
                 if (i < kAsbCategoryDrawerEntries.length - 1)
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
               ],
             ],
           ),
@@ -119,24 +117,28 @@ class _DrawerCategoryRow extends StatelessWidget {
     return Material(
       color: palette.body,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
         side: BorderSide(color: palette.border),
       ),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(
             children: [
-              Icon(entry.icon, size: 22, color: AsbColors.ochre),
-              const SizedBox(width: 14),
+              AsbSvgIcon(
+                entry.svgIcon,
+                size: 20,
+                color: AsbColors.ochre,
+              ),
+              const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   entry.title,
                   style: TextStyle(
                     fontFamily: AsbFonts.ui,
-                    fontSize: 15,
+                    fontSize: 15.5,
                     fontWeight: FontWeight.w500,
                     color: palette.textPrimary,
                   ),
