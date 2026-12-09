@@ -169,7 +169,8 @@ void main() {
         child: const AsbpubApp(),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
 
     // Header wordmark & 5 bottom tabs
     expect(find.bySemanticsLabel('نشر اسب'), findsOneWidget);
@@ -190,22 +191,27 @@ void main() {
 
     // Tap Categories -> opens 7-row modal bottom sheet drawer
     await tester.tap(find.text('دسته‌ها'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     expect(find.text('داستان برق‌آسا'), findsWidgets);
     expect(find.text('حمایت'), findsOneWidget);
     await tester.tapAt(const Offset(10, 50));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
 
     // Tap center raised horse Search -> slide-down search + ZWNJ-tolerant lookup
     await tester.tap(find.text('جست‌وجو'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.enterText(find.byType(TextField), 'پشت سرت');
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     expect(find.text('پشت‌سرت را نگاه نکن'), findsWidgets);
 
     // Tap «ورود | ثبت‌نام» as guest -> opens centered 1:1 AsbAuthModalBox
     await tester.tap(find.text('ورود | ثبت‌نام'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     expect(find.byType(AsbAuthModalBox), findsOneWidget);
     expect(find.text('ایمیل'), findsOneWidget);
     expect(find.text('شماره‌ی همراه'), findsOneWidget);
@@ -231,7 +237,8 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
 
       expect(find.text('حمایت مالی'), findsOneWidget);
       expect(find.text('خبرنامه‌ی نشر اسب'), findsOneWidget);
@@ -359,4 +366,126 @@ void main() {
     expect(find.text('نامه به ققنوس'), findsOneWidget);
     expect(find.text(longText), findsAtLeastNWidgets(1));
   });
+
+  testWidgets(
+      'WorkDetailScreen renders 1:1 Story card, chronological Prev/Next cards, guest CTA, and comments',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final middleDetail = WorkDetail.fromJson({
+      'slug': 'hall-of-mirrors',
+      'title': 'تالار آینه',
+      'author': 'فردریک براون',
+      'translator': 'حسین شهرابی',
+      'category': 'short-story/single',
+      'is_premium': true,
+      'price': 50000,
+      'reading_time': 10,
+      'formatted_date': '۶ آذر ۱۴۰۵',
+      'summary': 'خلاصه‌ای از تالار آینه.',
+      'tags': ['علمی‌تخیلی', 'جاودانگی'],
+      'is_reader_enabled': true,
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          catalogProvider.overrideWith(_StoryChainCatalogNotifier.new),
+          ownedSlugsProvider.overrideWith((_) async => const <String>{}),
+        ],
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: WorkDetailScreen(
+              slug: 'hall-of-mirrors',
+              initialDetailOverride: middleDetail,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(find.text('تالار آینه'), findsOneWidget);
+    expect(find.text('درباره‌ی «تالار آینه»'), findsOneWidget);
+
+    await tester.drag(find.byType(ListView), const Offset(0, -520));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    expect(
+      find.text('برای مطالعه‌ی نمونه و خرید وارد شوید یا ثبت‌نام کنید'),
+      findsOneWidget,
+    );
+    expect(find.text('اثر قبلی'), findsOneWidget);
+    expect(find.text('پشت‌سرت را نگاه نکن'), findsOneWidget);
+    expect(find.text('اثر بعدی'), findsOneWidget);
+    expect(find.text('نامه به ققنوس'), findsOneWidget);
+
+    await tester.drag(find.byType(ListView), const Offset(0, -350));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('دیدگاه خوانندگان'), findsOneWidget);
+    expect(find.text('نوشتن دیدگاه'), findsOneWidget);
+  });
+}
+
+class _StoryChainCatalogNotifier extends CatalogNotifier {
+  @override
+  CatalogState build() {
+    return const CatalogState(
+      books: [
+        WorkSummary(
+          bookId: '3',
+          slug: 'letter-to-a-phoenix',
+          title: 'نامه به ققنوس',
+          author: 'فردریک براون',
+          translator: 'حسین شهرابی',
+          url: '/short-story/fredric-brown/letter-to-a-phoenix',
+          key: '/main/short-story/single/fredric-brown/letter-to-a-phoenix',
+          cover: '',
+          category: 'short-story/single',
+          isPremium: true,
+          price: 60000,
+          isReaderEnabled: true,
+        ),
+        WorkSummary(
+          bookId: '2',
+          slug: 'hall-of-mirrors',
+          title: 'تالار آینه',
+          author: 'فردریک براون',
+          translator: 'حسین شهرابی',
+          url: '/short-story/fredric-brown/hall-of-mirrors',
+          key: '/main/short-story/single/fredric-brown/hall-of-mirrors',
+          cover: '',
+          category: 'short-story/single',
+          isPremium: true,
+          price: 50000,
+          isReaderEnabled: true,
+        ),
+        WorkSummary(
+          bookId: '1',
+          slug: 'dont-look-behind-you',
+          title: 'پشت‌سرت را نگاه نکن',
+          author: 'فردریک براون',
+          translator: 'امیرمحمد شیرازیان',
+          url: '/short-story/fredric-brown/dont-look-behind-you',
+          key: '/main/short-story/single/fredric-brown/dont-look-behind-you',
+          cover: '',
+          category: 'short-story/single',
+          isPremium: true,
+          price: 60000,
+          isReaderEnabled: true,
+        ),
+      ],
+    );
+  }
+
+  @override
+  Future<void> refresh() async {}
 }

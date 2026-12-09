@@ -4,12 +4,12 @@
     <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">@drawable/launch_background</item>
         <item name="android:statusBarColor">#F3EFE3</item>
-        <item name="android:navigationBarColor">#F3EFE3</item>
+        <item name="android:navigationBarColor">#FBF8F0</item>
     </style>
     <!-- Theme applied to the Android Window as soon as the process has started. -->
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:statusBarColor">#F3EFE3</item>
-        <item name="android:navigationBarColor">#F3EFE3</item>
+        <item name="android:navigationBarColor">#FBF8F0</item>
     </style>
 </resources>

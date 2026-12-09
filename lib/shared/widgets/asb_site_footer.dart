@@ -9,6 +9,7 @@ import '../../core/config/app_config.dart';
 import '../../core/providers/core_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import 'asb_icons.dart';
+import 'asb_support_animations.dart';
 
 const String _kThreeMountainsSvg =
     '<svg viewBox="0 0 300 46" xmlns="http://www.w3.org/2000/svg">'
@@ -161,29 +162,25 @@ class _AsbSiteFooterState extends ConsumerState<AsbSiteFooter> {
                   final textBlock = Column(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      const Text(
-                        'با همراهی‌تان اسب چابک‌تر می‌تازد',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontFamily: AsbFonts.display,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                          height: 1.5,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Container(
-                        width: 228,
-                        height: 1,
-                        decoration: const BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              Color(0x47D49A00),
-                              Color(0xFFFADE8C),
-                              Color(0x47D49A00),
-                            ],
-                          ),
+                      IntrinsicWidth(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: const [
+                            Text(
+                              'با همراهی‌تان اسب چابک‌تر می‌تازد',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontFamily: AsbFonts.display,
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                                height: 1.5,
+                              ),
+                            ),
+                            SizedBox(height: 8),
+                            AsbSupportSweepLine(),
+                          ],
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -213,8 +210,7 @@ class _AsbSiteFooterState extends ConsumerState<AsbSiteFooter> {
                           borderRadius: BorderRadius.circular(8),
                         ),
                       ),
-                      icon: const AsbSvgIcon(
-                        AsbIcons.heart,
+                      icon: const AsbSupportHeartIcon(
                         size: 17,
                         color: Colors.white,
                       ),

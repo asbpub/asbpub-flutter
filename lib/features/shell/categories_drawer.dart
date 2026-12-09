@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme/asb_tokens.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_support_animations.dart';
 
 class AsbCategoryDrawerEntry {
   const AsbCategoryDrawerEntry({
@@ -127,11 +128,17 @@ class _DrawerCategoryRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(
             children: [
-              AsbSvgIcon(
-                entry.svgIcon,
-                size: 20,
-                color: AsbColors.ochre,
-              ),
+              if (entry.route == '/support')
+                const AsbSupportHeartIcon(
+                  size: 20,
+                  color: AsbColors.ochre,
+                )
+              else
+                AsbSvgIcon(
+                  entry.svgIcon,
+                  size: 20,
+                  color: AsbColors.ochre,
+                ),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(

@@ -41,9 +41,13 @@ class MainActivity : FlutterActivity() {
             "ir.asbpub.app/system_bars"
         ).setMethodCallHandler { call, result ->
             if (call.method == "setBars") {
-                val bgInt = (call.argument<Number>("bgColor")?.toInt()) ?: 0xFFF3EFE3.toInt()
-                val darkIcons = call.argument<Boolean>("darkIcons") ?: true
-                applySystemBars(bgInt, darkIcons)
+                val fallbackBg = (call.argument<Number>("bgColor")?.toInt()) ?: 0xFFF3EFE3.toInt()
+                val statusColor = (call.argument<Number>("statusBarColor")?.toInt()) ?: fallbackBg
+                val navColor = (call.argument<Number>("navBarColor")?.toInt()) ?: fallbackBg
+                val fallbackDark = call.argument<Boolean>("darkIcons") ?: true
+                val darkStatus = call.argument<Boolean>("darkStatusIcons") ?: fallbackDark
+                val darkNav = call.argument<Boolean>("darkNavIcons") ?: fallbackDark
+                applySystemBars(statusColor, navColor, darkStatus, darkNav)
                 result.success(null)
             } else {
                 result.notImplemented()
@@ -63,16 +67,24 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun applySystemBars(bgColor: Int, darkIcons: Boolean) {
+    private fun applySystemBars(
+        statusColor: Int,
+        navColor: Int,
+        darkStatusIcons: Boolean,
+        darkNavIcons: Boolean,
+    ) {
         window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
         @Suppress("DEPRECATION")
         window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION)
         @Suppress("DEPRECATION")
         window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS)
         @Suppress("DEPRECATION")
-        window.statusBarColor = bgColor
+        window.statusBarColor = statusColor
         @Suppress("DEPRECATION")
-        window.navigationBarColor = bgColor
+        window.navigationBarColor = navColor
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.navigationBarDividerColor = Color.TRANSPARENT
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
@@ -84,19 +96,31 @@ class MainActivity : FlutterActivity() {
             if (controller != null) {
                 val mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
                     WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-                val flags = if (darkIcons) mask else 0
+                var flags = 0
+                if (darkStatusIcons) {
+                    flags = flags or WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                }
+                if (darkNavIcons) {
+                    flags = flags or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                }
                 controller.setSystemBarsAppearance(flags, mask)
             }
         } else {
             @Suppress("DEPRECATION")
             var vis = window.decorView.systemUiVisibility
             @Suppress("DEPRECATION")
-            vis = if (darkIcons) {
-                vis or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0
+            vis = if (darkStatusIcons) {
+                vis or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
             } else {
-                vis and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv() and
-                    (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv() else -1)
+                vis and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                @Suppress("DEPRECATION")
+                vis = if (darkNavIcons) {
+                    vis or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                } else {
+                    vis and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
+                }
             }
             @Suppress("DEPRECATION")
             window.decorView.systemUiVisibility = vis

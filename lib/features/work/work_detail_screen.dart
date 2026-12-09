@@ -1,10 +1,11 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/models/work_detail.dart';
@@ -15,6 +16,7 @@ import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_support_animations.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
 import '../comments/comments_model.dart';
@@ -55,21 +57,44 @@ class WorkDetailScreen extends ConsumerStatefulWidget {
   ConsumerState<WorkDetailScreen> createState() => _WorkDetailScreenState();
 }
 
+const _savedWorksPrefsKey = 'asb_saved_works_v1';
+
 class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
   WorkDetail? _detail;
   OwnershipStatus _ownership = const OwnershipStatus();
   WorkEngagementStats _stats = const WorkEngagementStats();
   List<WorkComment> _comments = const [];
+  final Set<String> _likedCommentIds = <String>{};
   String? _readingStatus; // 'read' | 'want'
+  bool _isSavedInLibrary = false;
   String? _unlockedInlineHtml;
+  bool _commentFormOpen = false;
+  bool _commentNameUnlocked = false;
+  bool _commentSubmitting = false;
+  String? _commentStatusText;
+  bool _commentStatusError = false;
+  bool _showAllComments = false;
+  final TextEditingController _commentNameCtrl = TextEditingController();
+  final TextEditingController _commentTextCtrl = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _detail = widget.initialDetailOverride;
+    final auth = ref.read(authProvider);
+    if (auth.displayName.isNotEmpty) {
+      _commentNameCtrl.text = auth.displayName;
+    }
     if (widget.initialDetailOverride == null) {
       Future.microtask(_loadAll);
     }
+  }
+
+  @override
+  void dispose() {
+    _commentNameCtrl.dispose();
+    _commentTextCtrl.dispose();
+    super.dispose();
   }
 
   WorkSummary? _resolveSummary() {
@@ -88,8 +113,12 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
     try {
       final prefs = await SharedPreferences.getInstance();
       final savedStatus = prefs.getString('asb_reading_status_${widget.slug}');
-      if (mounted && savedStatus != null) {
-        setState(() => _readingStatus = savedStatus);
+      final savedWorks = prefs.getStringList(_savedWorksPrefsKey) ?? const [];
+      if (mounted) {
+        setState(() {
+          if (savedStatus != null) _readingStatus = savedStatus;
+          _isSavedInLibrary = savedWorks.contains(widget.slug);
+        });
       }
     } catch (_) {}
 
@@ -140,6 +169,11 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
   }
 
   Future<void> _setReadingStatus(String status) async {
+    if (!ref.read(authProvider).isLoggedIn) {
+      final ok = await showAsbAuthModal(context);
+      if (!ok || !mounted) return;
+      await _loadAll();
+    }
     final next = _readingStatus == status ? null : status;
     setState(() => _readingStatus = next);
     try {
@@ -151,6 +185,110 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
         await prefs.setString(key, next);
       }
     } catch (_) {}
+  }
+
+  Future<void> _toggleSavedInLibrary() async {
+    if (!ref.read(authProvider).isLoggedIn) {
+      final ok = await showAsbAuthModal(context);
+      if (!ok || !mounted) return;
+      await _loadAll();
+    }
+    final next = !_isSavedInLibrary;
+    setState(() => _isSavedInLibrary = next);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = List<String>.from(
+        prefs.getStringList(_savedWorksPrefsKey) ?? const [],
+      );
+      if (next && !list.contains(widget.slug)) {
+        list.add(widget.slug);
+      } else if (!next) {
+        list.remove(widget.slug);
+      }
+      await prefs.setStringList(_savedWorksPrefsKey, list);
+    } catch (_) {}
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          next ? 'به کتابخانه‌ی شما افزوده شد.' : 'از کتابخانه‌ی شما برداشته شد.',
+          style: const TextStyle(fontFamily: AsbFonts.ui),
+        ),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  Future<void> _toggleCommentLike(String workKey, WorkComment comment) async {
+    final already = _likedCommentIds.contains(comment.id);
+    setState(() {
+      if (already) {
+        _likedCommentIds.remove(comment.id);
+      } else {
+        _likedCommentIds.add(comment.id);
+      }
+    });
+    try {
+      final updatedLikes = await ref
+          .read(engagementServiceProvider)
+          .likeComment(
+            workKey: workKey,
+            commentId: comment.id,
+            unlike: already,
+          );
+      if (updatedLikes != null && mounted) {
+        setState(() {
+          _comments = [
+            for (final c in _comments)
+              if (c.id == comment.id) c.copyWith(likes: updatedLikes) else c,
+          ];
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _submitInlineComment(String workKey) async {
+    if (!ref.read(authProvider).isLoggedIn) {
+      final ok = await showAsbAuthModal(context);
+      if (!ok || !mounted) return;
+    }
+    final text = _commentTextCtrl.text.trim();
+    if (text.isEmpty) {
+      setState(() {
+        _commentStatusText = 'لطفاً دیدگاه خود را بنویسید.';
+        _commentStatusError = true;
+      });
+      return;
+    }
+    setState(() {
+      _commentSubmitting = true;
+      _commentStatusText = null;
+      _commentStatusError = false;
+    });
+    try {
+      await ref.read(engagementServiceProvider).addComment(
+            workKey: workKey,
+            text: text,
+            name: _commentNameCtrl.text.trim(),
+          );
+      if (!mounted) return;
+      _commentTextCtrl.clear();
+      setState(() {
+        _commentSubmitting = false;
+        _commentStatusText =
+            'دیدگاه شما ثبت شد و پس از بررسی نمایش داده می‌شود.';
+        _commentStatusError = false;
+      });
+      await _reloadComments(workKey);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _commentSubmitting = false;
+          _commentStatusText = 'ثبت دیدگاه ناموفق بود. دوباره تلاش کنید.';
+          _commentStatusError = true;
+        });
+      }
+    }
   }
 
   Future<void> _toggleLike(String workKey) async {
@@ -173,17 +311,32 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
     }
   }
 
-  Future<void> _openComments(String workKey, String title) async {
+  Future<void> _openComments(
+    String workKey,
+    String title, {
+    String? rootCommentId,
+    bool autoFocusReply = false,
+  }) async {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => CommentsSheet(workKey: workKey, workTitle: title),
+      builder: (_) => CommentsSheet(
+        workKey: workKey,
+        workTitle: title,
+        rootCommentId: rootCommentId,
+        autoFocusReply: autoFocusReply,
+      ),
     );
     await _reloadComments(workKey);
   }
 
   Future<void> _openShelfPicker() async {
+    if (!ref.read(authProvider).isLoggedIn) {
+      final ok = await showAsbAuthModal(context);
+      if (!ok || !mounted) return;
+      await _loadAll();
+    }
     final lib = ref.read(libraryServiceProvider);
     var shelves = await lib.loadShelves();
     if (!mounted) return;
@@ -326,6 +479,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
   Widget build(BuildContext context) {
     final palette = context.asb;
     final catalog = ref.watch(catalogProvider);
+    final auth = ref.watch(authProvider);
     final summary = _resolveSummary();
     final detail = _detail;
 
@@ -359,7 +513,6 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
     final shareUrl = detail?.canonicalUrl.isNotEmpty == true
         ? detail!.canonicalUrl
         : AppConfig.resolveSiteUrl(summary?.url ?? '/${widget.slug}');
-    final canReadNow = (!isPremium || _ownership.owned) && !isUpcoming;
     final isMagazine = category.toLowerCase().startsWith('magazine') ||
         category == 'article' ||
         category == 'مجله' ||
@@ -388,7 +541,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
       );
     }
 
-    // Compute Prev / Next neighbors within the same primary category
+    // Compute chronological Prev / Next neighbors (`catalog.books` is newest-first).
     final primaryPrefix = category.split('/').first;
     final peers = catalog.books
         .where((b) =>
@@ -396,9 +549,9 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
             b.category.startsWith('$primaryPrefix/'))
         .toList(growable: false);
     final myIdx = peers.indexWhere((b) => b.slug == widget.slug);
-    final prevWork = myIdx > 0 ? peers[myIdx - 1] : null;
-    final nextWork =
+    final prevWork =
         (myIdx >= 0 && myIdx + 1 < peers.length) ? peers[myIdx + 1] : null;
+    final nextWork = myIdx > 0 ? peers[myIdx - 1] : null;
 
     final List<WorkExcerpt> excerptItems;
     if (detail != null && detail.excerptItems.isNotEmpty) {
@@ -419,48 +572,75 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
         .where((c) => c.parentId == null || c.parentId!.isEmpty)
         .toList(growable: false);
 
+    final isWideIdentity = MediaQuery.sizeOf(context).width >= 560;
+    final coverArtWidget = GestureDetector(
+      onTap: coverUrl.isNotEmpty
+          ? () => _showCoverLightbox(context, coverUrl, title)
+          : null,
+      child: Container(
+        width: isWideIdentity ? 176 : 165,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: palette.border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: AspectRatio(
+          aspectRatio: 3 / 4,
+          child: coverUrl.isNotEmpty
+              ? CachedNetworkImage(
+                  imageUrl: coverUrl,
+                  fit: BoxFit.cover,
+                )
+              : ColoredBox(color: palette.surfaceAlt),
+        ),
+      ),
+    );
+    final actionCircleRow = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _CircleActionIcon(
+          svgIcon: AsbIcons.shelfBooks,
+          tooltip: _isSavedInLibrary ? 'در کتابخانه' : 'افزودن به کتابخانه',
+          savedActive: _isSavedInLibrary,
+          onTap: _toggleSavedInLibrary,
+        ),
+        const SizedBox(width: 8),
+        _CircleActionIcon(
+          svgIcon: AsbIcons.share,
+          tooltip: 'اشتراک‌گذاری',
+          onTap: () => _openShareModal(context, title, shareUrl),
+        ),
+        if (isPremium) ...[
+          const SizedBox(width: 8),
+          _CircleActionIcon(
+            customChild: const AsbWigglingGiftIcon(
+              size: 18,
+              color: AsbColors.ochre,
+            ),
+            tooltip: 'هدیه دادن این اثر',
+            ochreBorder: true,
+            onTap: () => _openGiftCheckout(
+              title: title,
+              price: price,
+              author: author,
+              translator: translator,
+            ),
+          ),
+        ],
+      ],
+    );
+
     return Scaffold(
       appBar: const AsbWordmarkHeader(showBack: true),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 64),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
         children: [
-                // Series badge if applicable
-                if (detail != null &&
-                    detail.series.isNotEmpty &&
-                    detail.seriesSlug.isNotEmpty) ...[
-                  Center(
-                    child: ActionChip(
-                      backgroundColor: palette.surface,
-                      side: BorderSide(color: palette.border),
-                      avatar: const AsbSvgIcon(
-                        AsbIcons.novelette,
-                        size: 15,
-                        color: AsbColors.ochre,
-                      ),
-                      label: Text(
-                        detail.seriesOrder != null
-                            ? '${detail.series} · شماره‌ی ${PersianUtils.toPersianDigits(detail.seriesOrder!)}'
-                            : detail.series,
-                        style: const TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 12,
-                          color: AsbColors.ochre,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      onPressed: () =>
-                          context.push('/series/${detail.seriesSlug}'),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-
                 if (isMagazine) ...[
                   // Magazine Article Header (`templates/magazine_template.html:144-266`)
                   Container(
                     decoration: BoxDecoration(
                       color: palette.surface,
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(18),
                       border: Border.all(color: palette.border),
                     ),
                     clipBehavior: Clip.antiAlias,
@@ -468,11 +648,18 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         if (heroImageUrl.isNotEmpty)
-                          AspectRatio(
-                            aspectRatio: 4 / 3,
-                            child: CachedNetworkImage(
-                              imageUrl: heroImageUrl,
-                              fit: BoxFit.cover,
+                          GestureDetector(
+                            onTap: () => _showCoverLightbox(
+                              context,
+                              heroImageUrl,
+                              title,
+                            ),
+                            child: AspectRatio(
+                              aspectRatio: 4 / 3,
+                              child: CachedNetworkImage(
+                                imageUrl: heroImageUrl,
+                                fit: BoxFit.cover,
+                              ),
                             ),
                           ),
                         Padding(
@@ -486,11 +673,11 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                                     (detail != null && detail.section.isNotEmpty)
                                         ? detail.section
                                         : 'مجله‌ی اسب',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontFamily: AsbFonts.ui,
-                                      fontSize: 12,
+                                      fontSize: 12.5,
                                       fontWeight: FontWeight.w600,
-                                      color: AsbColors.ochre,
+                                      color: palette.accentHover,
                                     ),
                                   ),
                                   if (detail != null && detail.issue.isNotEmpty) ...[
@@ -511,10 +698,10 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                                 title,
                                 style: TextStyle(
                                   fontFamily: AsbFonts.display,
-                                  fontSize: 23,
+                                  fontSize: 22,
                                   fontWeight: FontWeight.w700,
                                   color: palette.textPrimary,
-                                  height: 1.4,
+                                  height: 1.45,
                                 ),
                               ),
                               const SizedBox(height: 12),
@@ -548,55 +735,29 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                                           )
                                       : null,
                                 ),
-                              const SizedBox(height: 10),
-                              Divider(height: 1, color: palette.border),
                               const SizedBox(height: 12),
-                              Row(
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                alignment: WrapAlignment.center,
+                                crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
                                   if (detail != null &&
-                                      detail.formattedDate.isNotEmpty) ...[
+                                      detail.formattedDate.isNotEmpty)
                                     _MetaPill(
                                       svgIcon: AsbIcons.calendar,
                                       label: detail.formattedDate,
                                     ),
-                                    const SizedBox(width: 6),
-                                  ],
                                   if (detail != null && detail.readingTime > 0)
                                     _MetaPill(
                                       svgIcon: AsbIcons.clock,
                                       label:
                                           '${PersianUtils.toPersianDigits(detail.readingTime)} دقیقه',
                                     ),
-                                  const Spacer(),
-                                  _CircleActionIcon(
-                                    assetIcon: 'assets/images/icon_books_stack.svg',
-                                    tooltip: 'قفسه',
-                                    onTap: _openShelfPicker,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  _CircleActionIcon(
-                                    svgIcon: AsbIcons.share,
-                                    tooltip: 'اشتراک‌گذاری',
-                                    onTap: () => SharePlus.instance.share(
-                                      ShareParams(text: '$title\n$shareUrl'),
-                                    ),
-                                  ),
-                                  if (isPremium) ...[
-                                    const SizedBox(width: 6),
-                                    _CircleActionIcon(
-                                      svgIcon: AsbIcons.gift,
-                                      tooltip: 'هدیه',
-                                      ochreBorder: true,
-                                      onTap: () => _openGiftCheckout(
-                                        title: title,
-                                        price: price,
-                                        author: author,
-                                        translator: translator,
-                                      ),
-                                    ),
-                                  ],
                                 ],
                               ),
+                              const SizedBox(height: 12),
+                              Center(child: actionCircleRow),
                             ],
                           ),
                         ),
@@ -604,169 +765,254 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                     ),
                   ),
                 ] else ...[
-                  // Book / Story Identity Card (exact 3:4 portrait cover)
+                  // Story Identity Card (`.content-card`, `34-content-pages.css:30-173 & 686-700`, `step_2.png`)
                   Container(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
                       color: palette.surface,
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(20),
                       border: Border.all(color: palette.border),
                     ),
-                    child: Column(
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              width: 116,
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(8),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.14),
-                                    blurRadius: 10,
-                                    offset: const Offset(0, 4),
-                                  ),
-                                ],
-                              ),
-                              child: AspectRatio(
-                                aspectRatio: 3 / 4,
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: coverUrl.isNotEmpty
-                                      ? CachedNetworkImage(
-                                          imageUrl: coverUrl,
-                                          fit: BoxFit.cover,
-                                        )
-                                      : ColoredBox(color: palette.surfaceAlt),
+                    child: isWideIdentity
+                        ? Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              coverArtWidget,
+                              const SizedBox(width: 22),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      PersianUtils.categoryLabel(category),
+                                      style: TextStyle(
+                                        fontFamily: AsbFonts.ui,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: palette.accentHover,
+                                      ),
+                                    ),
+                                    if (detail != null &&
+                                        detail.series.isNotEmpty &&
+                                        detail.seriesSlug.isNotEmpty) ...[
+                                      const SizedBox(height: 4),
+                                      GestureDetector(
+                                        onTap: () => context.push(
+                                          '/series/${detail.seriesSlug}',
+                                        ),
+                                        child: Text(
+                                          detail.seriesOrder != null
+                                              ? '${detail.series} · شماره‌ی ${PersianUtils.toPersianDigits(detail.seriesOrder!)}'
+                                              : detail.series,
+                                          style: TextStyle(
+                                            fontFamily: AsbFonts.ui,
+                                            fontSize: 12,
+                                            color: palette.textSecondary,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      title,
+                                      style: TextStyle(
+                                        fontFamily: AsbFonts.display,
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.w700,
+                                        color: palette.textPrimary,
+                                        height: 1.5,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    if (author.isNotEmpty)
+                                      _CreditLine(
+                                        label: 'نویسنده',
+                                        value: author,
+                                        onTap:
+                                            detail?.authorSlug.isNotEmpty == true
+                                                ? () => context.push(
+                                                      '/creators/${detail!.authorSlug}',
+                                                    )
+                                                : null,
+                                      ),
+                                    if (translator.isNotEmpty)
+                                      _CreditLine(
+                                        label: 'مترجم',
+                                        value: translator,
+                                        onTap: detail?.translatorSlug
+                                                    .isNotEmpty ==
+                                                true
+                                            ? () => context.push(
+                                                  '/creators/${detail!.translatorSlug}',
+                                                )
+                                            : null,
+                                      ),
+                                    if (detail != null &&
+                                        detail.editor.isNotEmpty)
+                                      _CreditLine(
+                                        label: 'ویراستار',
+                                        value: detail.editor,
+                                        onTap: detail.editorSlug.isNotEmpty
+                                            ? () => context.push(
+                                                  '/creators/${detail.editorSlug}',
+                                                )
+                                            : null,
+                                      ),
+                                    if (detail != null &&
+                                        detail.designer.isNotEmpty)
+                                      _CreditLine(
+                                        label: 'طراح جلد',
+                                        value: detail.designer,
+                                        onTap: detail.designerSlug.isNotEmpty
+                                            ? () => context.push(
+                                                  '/creators/${detail.designerSlug}',
+                                                )
+                                            : null,
+                                      ),
+                                    const SizedBox(height: 14),
+                                    Row(
+                                      children: [
+                                        if (detail != null &&
+                                            detail.formattedDate.isNotEmpty) ...[
+                                          _MetaPill(
+                                            svgIcon: AsbIcons.calendar,
+                                            label: detail.formattedDate,
+                                          ),
+                                          const SizedBox(width: 8),
+                                        ],
+                                        if (detail != null &&
+                                            detail.readingTime > 0)
+                                          _MetaPill(
+                                            svgIcon: AsbIcons.clock,
+                                            label:
+                                                '${PersianUtils.toPersianDigits(detail.readingTime)} دقیقه',
+                                          ),
+                                        const Spacer(),
+                                        actionCircleRow,
+                                      ],
+                                    ),
+                                  ],
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    PersianUtils.categoryLabel(category),
-                                    style: const TextStyle(
+                            ],
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              coverArtWidget,
+                              const SizedBox(height: 20),
+                              Text(
+                                PersianUtils.categoryLabel(category),
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: palette.accentHover,
+                                ),
+                              ),
+                              if (detail != null &&
+                                  detail.series.isNotEmpty &&
+                                  detail.seriesSlug.isNotEmpty) ...[
+                                const SizedBox(height: 4),
+                                GestureDetector(
+                                  onTap: () => context.push(
+                                    '/series/${detail.seriesSlug}',
+                                  ),
+                                  child: Text(
+                                    detail.seriesOrder != null
+                                        ? '${detail.series} · شماره‌ی ${PersianUtils.toPersianDigits(detail.seriesOrder!)}'
+                                        : detail.series,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
                                       fontFamily: AsbFonts.ui,
                                       fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: AsbColors.ochre,
+                                      color: palette.textSecondary,
                                     ),
                                   ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    title,
-                                    style: TextStyle(
-                                      fontFamily: AsbFonts.display,
-                                      fontSize: 22,
-                                      fontWeight: FontWeight.w700,
-                                      color: palette.textPrimary,
-                                      height: 1.35,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  if (author.isNotEmpty)
-                                    _CreditLine(
-                                      label: 'نویسنده',
-                                      value: author,
-                                      onTap: detail?.authorSlug.isNotEmpty ==
-                                              true
-                                          ? () => context.push(
-                                                '/creators/${detail!.authorSlug}',
-                                              )
-                                          : null,
-                                    ),
-                                  if (translator.isNotEmpty)
-                                    _CreditLine(
-                                      label: 'مترجم',
-                                      value: translator,
-                                      onTap:
-                                          detail?.translatorSlug.isNotEmpty ==
-                                                  true
-                                              ? () => context.push(
-                                                    '/creators/${detail!.translatorSlug}',
-                                                  )
-                                              : null,
-                                    ),
+                                ),
+                              ],
+                              const SizedBox(height: 6),
+                              Text(
+                                title,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.display,
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w700,
+                                  color: palette.textPrimary,
+                                  height: 1.5,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              if (author.isNotEmpty)
+                                _CreditLine(
+                                  label: 'نویسنده',
+                                  value: author,
+                                  centered: true,
+                                  onTap: detail?.authorSlug.isNotEmpty == true
+                                      ? () => context.push(
+                                            '/creators/${detail!.authorSlug}',
+                                          )
+                                      : null,
+                                ),
+                              if (translator.isNotEmpty)
+                                _CreditLine(
+                                  label: 'مترجم',
+                                  value: translator,
+                                  centered: true,
+                                  onTap: detail?.translatorSlug.isNotEmpty == true
+                                      ? () => context.push(
+                                            '/creators/${detail!.translatorSlug}',
+                                          )
+                                      : null,
+                                ),
+                              if (detail != null && detail.editor.isNotEmpty)
+                                _CreditLine(
+                                  label: 'ویراستار',
+                                  value: detail.editor,
+                                  centered: true,
+                                  onTap: detail.editorSlug.isNotEmpty
+                                      ? () => context.push(
+                                            '/creators/${detail.editorSlug}',
+                                          )
+                                      : null,
+                                ),
+                              if (detail != null && detail.designer.isNotEmpty)
+                                _CreditLine(
+                                  label: 'طراح جلد',
+                                  value: detail.designer,
+                                  centered: true,
+                                  onTap: detail.designerSlug.isNotEmpty
+                                      ? () => context.push(
+                                            '/creators/${detail.designerSlug}',
+                                          )
+                                      : null,
+                                ),
+                              const SizedBox(height: 10),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                alignment: WrapAlignment.center,
+                                children: [
                                   if (detail != null &&
-                                      detail.editor.isNotEmpty)
-                                    _CreditLine(
-                                      label: 'ویراستار',
-                                      value: detail.editor,
-                                      onTap: detail.editorSlug.isNotEmpty
-                                          ? () => context.push(
-                                                '/creators/${detail.editorSlug}',
-                                              )
-                                          : null,
+                                      detail.formattedDate.isNotEmpty)
+                                    _MetaPill(
+                                      svgIcon: AsbIcons.calendar,
+                                      label: detail.formattedDate,
                                     ),
-                                  if (detail != null &&
-                                      detail.designer.isNotEmpty)
-                                    _CreditLine(
-                                      label: 'طراح جلد',
-                                      value: detail.designer,
-                                      onTap: detail.designerSlug.isNotEmpty
-                                          ? () => context.push(
-                                                '/creators/${detail.designerSlug}',
-                                              )
-                                          : null,
+                                  if (detail != null && detail.readingTime > 0)
+                                    _MetaPill(
+                                      svgIcon: AsbIcons.clock,
+                                      label:
+                                          '${PersianUtils.toPersianDigits(detail.readingTime)} دقیقه',
                                     ),
                                 ],
                               ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-                        Divider(height: 1, color: palette.border),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            if (detail != null &&
-                                detail.formattedDate.isNotEmpty) ...[
-                              _MetaPill(
-                                svgIcon: AsbIcons.calendar,
-                                label: detail.formattedDate,
-                              ),
-                              const SizedBox(width: 6),
+                              const SizedBox(height: 12),
+                              Center(child: actionCircleRow),
                             ],
-                            if (detail != null && detail.readingTime > 0)
-                              _MetaPill(
-                                svgIcon: AsbIcons.clock,
-                                label:
-                                    '${PersianUtils.toPersianDigits(detail.readingTime)} دقیقه',
-                              ),
-                            const Spacer(),
-                            _CircleActionIcon(
-                              assetIcon: 'assets/images/icon_books_stack.svg',
-                              tooltip: 'قفسه',
-                              onTap: _openShelfPicker,
-                            ),
-                            const SizedBox(width: 6),
-                            _CircleActionIcon(
-                              svgIcon: AsbIcons.share,
-                              tooltip: 'اشتراک‌گذاری',
-                              onTap: () => SharePlus.instance.share(
-                                ShareParams(text: '$title\n$shareUrl'),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            _CircleActionIcon(
-                              svgIcon: AsbIcons.gift,
-                              tooltip: 'هدیه',
-                              ochreBorder: true,
-                              onTap: () => _openGiftCheckout(
-                                title: title,
-                                price: price,
-                                author: author,
-                                translator: translator,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
+                          ),
                   ),
                 ],
 
@@ -812,8 +1058,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
-                      Icons.check_rounded,
+                    const AsbSvgIcon(
+                      AsbIcons.checkCircle,
                       size: 15,
                       color: AsbColors.ochre,
                     ),
@@ -883,8 +1129,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
             ),
           ],
 
-          // Card 4: Views / Likes + 3-column Reading Status Bar (step_44_shot_1.png)
-          const SizedBox(height: 16),
+          // Card 4: Engagement Card (`.engagement-card`, `34-content-pages.css:1389-1618`, `step_6_shot_3.png`)
+          const SizedBox(height: 18),
           Container(
             decoration: BoxDecoration(
               color: palette.surface,
@@ -894,57 +1140,60 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
             clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
+                SizedBox(
+                  height: 46,
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       AsbSvgIcon(
                         AsbIcons.eye,
-                        size: 18,
-                        color: palette.textMuted,
+                        size: 19,
+                        color: palette.textSecondary,
                       ),
                       const SizedBox(width: 6),
                       Text(
                         PersianUtils.toPersianDigits(_stats.views),
                         style: TextStyle(
                           fontFamily: AsbFonts.ui,
-                          fontSize: 14,
-                          color: palette.textPrimary,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: palette.textSecondary,
                         ),
                       ),
-                      Container(
-                        width: 1,
-                        height: 18,
-                        margin: const EdgeInsets.symmetric(horizontal: 18),
-                        color: palette.border,
-                      ),
+                      const SizedBox(width: 32),
                       InkWell(
                         onTap: () => _toggleLike(workKey),
                         borderRadius: BorderRadius.circular(8),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 8,
-                            vertical: 2,
+                            vertical: 4,
                           ),
                           child: Row(
                             children: [
-                              AsbSvgIcon(
-                                _stats.isLiked
-                                    ? AsbIcons.likeHeartFilled
-                                    : AsbIcons.likeHeart,
-                                size: 19,
-                                color: _stats.isLiked
-                                    ? AsbColors.highlightRed
-                                    : palette.textMuted,
+                              AnimatedScale(
+                                scale: _stats.isLiked ? 1.12 : 1.0,
+                                duration: const Duration(milliseconds: 180),
+                                child: AsbSvgIcon(
+                                  _stats.isLiked
+                                      ? AsbIcons.likeHeartFilled
+                                      : AsbIcons.likeHeart,
+                                  size: 19,
+                                  color: _stats.isLiked
+                                      ? palette.accentHover
+                                      : palette.textSecondary,
+                                ),
                               ),
                               const SizedBox(width: 6),
                               Text(
                                 PersianUtils.toPersianDigits(_stats.likes),
                                 style: TextStyle(
                                   fontFamily: AsbFonts.ui,
-                                  fontSize: 14,
-                                  color: palette.textPrimary,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  color: _stats.isLiked
+                                      ? palette.accentHover
+                                      : palette.textSecondary,
                                 ),
                               ),
                             ],
@@ -959,6 +1208,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                   child: Row(
                     children: [
                       _StatusBarCell(
+                        flex: 10,
                         svgIcon: AsbIcons.checkCircle,
                         label: _readingStatus == 'read'
                             ? 'مطالعه کرده‌ام'
@@ -968,6 +1218,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                       ),
                       VerticalDivider(width: 1, color: palette.border),
                       _StatusBarCell(
+                        flex: 13,
                         svgIcon: AsbIcons.bookmarkPlus,
                         label: 'می‌خواهم مطالعه کنم',
                         active: _readingStatus == 'want',
@@ -975,6 +1226,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                       ),
                       VerticalDivider(width: 1, color: palette.border),
                       _StatusBarCell(
+                        flex: 10,
                         svgIcon: AsbIcons.shelfBooks,
                         label: 'افزودن به قفسه',
                         active: false,
@@ -987,26 +1239,31 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
             ),
           ),
 
-          // Reader CTAs (ONLY for reader-enabled works) OR Inline Story/Article Stream (`NO_READER_CATEGORIES`)
-          const SizedBox(height: 16),
+          // Reader CTAs (`template.html:407-446`, `34-content-pages.css:1571-1618`)
+          const SizedBox(height: 14),
           if (effectiveReaderEnabled) ...[
-            if (canReadNow)
+            if (isUpcoming && isPremium)
               SizedBox(
                 width: double.infinity,
-                height: 52,
+                height: 50,
                 child: FilledButton.icon(
-                  onPressed: () =>
-                      context.push('/reader/${widget.slug}', extra: summary),
+                  onPressed: () => _openCheckout(
+                    title: title,
+                    price: price,
+                    specialPrice: specialPrice,
+                    hasPaypal: detail?.paypal ?? false,
+                    paypalPrice: detail?.paypalPrice,
+                  ),
                   icon: const AsbSvgIcon(
-                    AsbIcons.glasses,
-                    size: 20,
+                    AsbIcons.clock,
+                    size: 18,
                     color: Colors.white,
                   ),
-                  label: Text(
-                    isPremium ? 'مطالعه' : 'مطالعه‌ی رایگان',
-                    style: const TextStyle(
+                  label: const Text(
+                    'پیش‌خرید اثر',
+                    style: TextStyle(
                       fontFamily: AsbFonts.ui,
-                      fontSize: 15.5,
+                      fontSize: 15,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -1014,15 +1271,52 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                     backgroundColor: AsbColors.ochre,
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(14),
                     ),
                   ),
                 ),
               )
-            else if (isPremium) ...[
+            else if (!auth.isLoggedIn)
               SizedBox(
                 width: double.infinity,
-                height: 52,
+                height: 50,
+                child: FilledButton.icon(
+                  onPressed: () async {
+                    final ok = await showAsbAuthModal(context);
+                    if (ok && mounted) {
+                      await _loadAll();
+                    }
+                  },
+                  icon: const AsbSvgIcon(
+                    AsbIcons.glasses,
+                    size: 18,
+                    color: Colors.white,
+                  ),
+                  label: Text(
+                    isPremium
+                        ? 'برای مطالعه‌ی نمونه و خرید وارد شوید یا ثبت‌نام کنید'
+                        : 'برای مطالعه‌ی رایگان وارد شوید یا ثبت‌نام کنید',
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    style: const TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AsbColors.ochre,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+              )
+            else if (isPremium && !_ownership.owned) ...[
+              SizedBox(
+                width: double.infinity,
+                height: 50,
                 child: FilledButton.icon(
                   onPressed: () => _openCheckout(
                     title: title,
@@ -1033,16 +1327,14 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                   ),
                   icon: const AsbSvgIcon(
                     AsbIcons.unlock,
-                    size: 19,
+                    size: 18,
                     color: Colors.white,
                   ),
-                  label: Text(
-                    isUpcoming
-                        ? 'پیش‌خرید — ${PersianUtils.formatToman(price)}'
-                        : 'خرید و باز کردن قفل — ${PersianUtils.formatToman(price)}',
-                    style: const TextStyle(
+                  label: const Text(
+                    'خرید نسخه‌ی کامل',
+                    style: TextStyle(
                       fontFamily: AsbFonts.ui,
-                      fontSize: 14.5,
+                      fontSize: 15,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -1050,37 +1342,77 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                     backgroundColor: AsbColors.ochre,
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(14),
                     ),
                   ),
                 ),
               ),
-              if (detail?.hasSoftPaywall == true) ...[
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  height: 46,
-                  child: OutlinedButton(
-                    onPressed: () =>
-                        context.push('/reader/${widget.slug}', extra: summary),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AsbColors.ochre,
-                      side: const BorderSide(color: AsbColors.ochre),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                height: 46,
+                child: OutlinedButton.icon(
+                  onPressed: () =>
+                      context.push('/reader/${widget.slug}', extra: summary),
+                  icon: AsbSvgIcon(
+                    AsbIcons.glasses,
+                    size: 18,
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? AsbColors.badgePaidDark
+                        : palette.accentHover,
+                  ),
+                  label: const Text(
+                    'مطالعه‌ی نمونه',
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
                     ),
-                    child: const Text(
-                      'مطالعه‌ی نمونه',
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor:
+                        Theme.of(context).brightness == Brightness.dark
+                            ? AsbColors.badgePaidDark
+                            : palette.accentHover,
+                    side: const BorderSide(
+                      color: AsbColors.ochre,
+                      width: 1.5,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
                     ),
                   ),
                 ),
-              ],
-            ],
+              ),
+            ] else
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: FilledButton.icon(
+                  onPressed: () =>
+                      context.push('/reader/${widget.slug}', extra: summary),
+                  icon: const AsbSvgIcon(
+                    AsbIcons.glasses,
+                    size: 18,
+                    color: Colors.white,
+                  ),
+                  label: Text(
+                    isPremium ? 'مطالعه' : 'مطالعه‌ی رایگان',
+                    style: const TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AsbColors.ochre,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+              ),
           ] else ...[
             // Inline reading view for `flash-fiction/single` & `magazine` (`build.py:225`)
             if (parsedInlineDoc != null && parsedInlineDoc.blocks.isNotEmpty)
@@ -1223,30 +1555,35 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
             ),
           ],
 
-          // Tags
+          // Tags (tappable pill chips)
           if (detail != null && detail.tags.isNotEmpty) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 18),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
                 for (final tag in detail.tags)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: palette.surface,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: palette.border),
-                    ),
-                    child: Text(
-                      '#$tag',
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        fontSize: 12,
-                        color: palette.textSecondary,
+                  InkWell(
+                    onTap: () =>
+                        _showTagWorksSheet(context, ref, tag, catalog.books),
+                    borderRadius: BorderRadius.circular(999),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: palette.surface,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: palette.border),
+                      ),
+                      child: Text(
+                        '#$tag',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 12.5,
+                          color: palette.textSecondary,
+                        ),
                       ),
                     ),
                   ),
@@ -1254,139 +1591,395 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
             ),
           ],
 
-          // Prev / Next Work Cards (matches step_44.png)
+          // Prev / Next Work Navigation (`15-overlays.css:262-403`, `step_6_shot_3.png`, `step_18_shot_2.png`)
           if (prevWork != null || nextWork != null) ...[
             const SizedBox(height: 22),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (prevWork != null)
-                  Expanded(
-                    child: _NeighborWorkCard(
-                      label: 'اثر قبلی',
-                      isPrev: true,
-                      work: prevWork,
-                      onTap: () => context.push(
-                        '/work/${prevWork.slug}',
-                        extra: prevWork,
-                      ),
-                    ),
-                  ),
-                if (prevWork != null && nextWork != null)
-                  const SizedBox(width: 12),
-                if (nextWork != null)
-                  Expanded(
-                    child: _NeighborWorkCard(
-                      label: 'اثر بعدی',
-                      isPrev: false,
-                      work: nextWork,
-                      onTap: () => context.push(
-                        '/work/${nextWork.slug}',
-                        extra: nextWork,
-                      ),
-                    ),
-                  ),
+                Expanded(
+                  child: prevWork != null
+                      ? _NeighborWorkCard(
+                          label: isMagazine ? 'مطلب قبلی' : 'اثر قبلی',
+                          isPrev: true,
+                          work: prevWork,
+                          onTap: () => context.push(
+                            '/work/${prevWork.slug}',
+                            extra: prevWork,
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: nextWork != null
+                      ? _NeighborWorkCard(
+                          label: isMagazine ? 'مطلب بعدی' : 'اثر بعدی',
+                          isPrev: false,
+                          work: nextWork,
+                          onTap: () => context.push(
+                            '/work/${nextWork.slug}',
+                            extra: nextWork,
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
               ],
             ),
           ],
 
-          // Inline «دیدگاه خوانندگان» Card (matches step_44.png)
+          // Inline «دیدگاه خوانندگان» Card (`template.html:700-744`, `12-comments.css:1-437`, `step_6_shot_4.png`)
           const SizedBox(height: 22),
           Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
             decoration: BoxDecoration(
               color: palette.surface,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: palette.border),
             ),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
                   children: [
                     const AsbSvgIcon(
                       AsbIcons.commentBubble,
                       color: AsbColors.ochre,
-                      size: 20,
+                      size: 22,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: Row(
-                        children: [
-                          Text(
-                            'دیدگاه خوانندگان',
-                            style: TextStyle(
-                              fontFamily: AsbFonts.display,
-                              fontSize: 19,
-                              fontWeight: FontWeight.w700,
-                              color: palette.textPrimary,
-                            ),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'دیدگاه خوانندگان',
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.display,
+                                  fontSize: 17.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: palette.textPrimary,
+                                ),
+                              ),
+                              if (_comments.isNotEmpty) ...[
+                                const SizedBox(width: 6),
+                                Text(
+                                  '(${PersianUtils.toPersianDigits(_comments.length)})',
+                                  style: TextStyle(
+                                    fontFamily: AsbFonts.ui,
+                                    fontSize: 13.5,
+                                    color: palette.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
-                          const SizedBox(width: 6),
-                          Text(
-                            '(${PersianUtils.toPersianDigits(_comments.length)})',
-                            style: TextStyle(
-                              fontFamily: AsbFonts.ui,
-                              fontSize: 12.5,
-                              color: palette.textMuted,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
-                    TextButton(
-                      onPressed: () => _openComments(workKey, title),
-                      style: TextButton.styleFrom(
-                        foregroundColor: AsbColors.ochre,
-                      ),
-                      child: const Text(
-                        'نوشتن دیدگاه',
-                        style: TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
+                    InkWell(
+                      onTap: () async {
+                        if (!auth.isLoggedIn) {
+                          final ok = await showAsbAuthModal(context);
+                          if (!ok || !mounted) return;
+                        }
+                        if (mounted) {
+                          setState(() {
+                            _commentFormOpen = !_commentFormOpen;
+                            if (_commentNameCtrl.text.trim().isEmpty &&
+                                ref.read(authProvider).displayName.isNotEmpty) {
+                              _commentNameCtrl.text =
+                                  ref.read(authProvider).displayName;
+                            }
+                          });
+                        }
+                      },
+                      borderRadius: BorderRadius.circular(8),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 5,
+                        ),
+                        child: Text(
+                          _commentFormOpen ? 'بستن' : 'نوشتن دیدگاه',
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: palette.foldForeground,
+                          ),
                         ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                if (_commentFormOpen) ...[
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: palette.body,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: palette.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'نام شما',
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        TextField(
+                          controller: _commentNameCtrl,
+                          readOnly: !_commentNameUnlocked &&
+                              _commentNameCtrl.text.trim().isNotEmpty,
+                          maxLength: 50,
+                          style: TextStyle(
+                            fontFamily: AsbFonts.primary,
+                            fontSize: 14,
+                            color: palette.textPrimary,
+                          ),
+                          decoration: InputDecoration(
+                            counterText: '',
+                            filled: true,
+                            fillColor: palette.surface,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: palette.border),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: palette.border),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide:
+                                  const BorderSide(color: AsbColors.ochre),
+                            ),
+                            suffixIcon: IconButton(
+                              tooltip: 'تغییر نام',
+                              onPressed: () => setState(
+                                () => _commentNameUnlocked =
+                                    !_commentNameUnlocked,
+                              ),
+                              icon: AsbSvgIcon(
+                                AsbIcons.pencil,
+                                size: 16,
+                                color: palette.foldForeground,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'دیدگاه شما',
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        TextField(
+                          controller: _commentTextCtrl,
+                          maxLines: 4,
+                          minLines: 3,
+                          maxLength: 3000,
+                          style: TextStyle(
+                            fontFamily: AsbFonts.primary,
+                            fontSize: 14,
+                            color: palette.textPrimary,
+                            height: 1.75,
+                          ),
+                          decoration: InputDecoration(
+                            counterText: '',
+                            hintText: 'لطفاً دیدگاه خود را بنویسید…',
+                            hintStyle: TextStyle(
+                              fontFamily: AsbFonts.primary,
+                              fontSize: 13.5,
+                              color: palette.textMuted,
+                            ),
+                            filled: true,
+                            fillColor: palette.surface,
+                            contentPadding: const EdgeInsets.all(12),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: palette.border),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: palette.border),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide:
+                                  const BorderSide(color: AsbColors.ochre),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          height: 46,
+                          child: FilledButton(
+                            onPressed: _commentSubmitting
+                                ? null
+                                : () => _submitInlineComment(workKey),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AsbColors.ochre,
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            child: _commentSubmitting
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Text(
+                                    'ثبت دیدگاه',
+                                    style: TextStyle(
+                                      fontFamily: AsbFonts.ui,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                        if (_commentStatusText != null) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            _commentStatusText!,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: _commentStatusError
+                                  ? AsbColors.highlightRed
+                                  : AsbColors.badgeFreeLight,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
                 if (topLevelComments.isEmpty)
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    padding: const EdgeInsets.symmetric(vertical: 16),
                     child: Text(
                       'هنوز دیدگاهی ثبت نشده است. اولین دیدگاه را بنویسید!',
+                      textAlign: TextAlign.center,
                       style: TextStyle(
                         fontFamily: AsbFonts.primary,
-                        fontSize: 13,
-                        color: palette.textMuted,
+                        fontSize: 14,
+                        color: palette.textSecondary,
                       ),
                     ),
                   )
-                else
+                else ...[
                   for (var i = 0;
-                      i < topLevelComments.take(3).length;
+                      i <
+                          (_showAllComments
+                              ? topLevelComments.length
+                              : topLevelComments.take(3).length);
                       i++) ...[
                     _InlineCommentCard(
                       comment: topLevelComments[i],
+                      liked: _likedCommentIds.contains(topLevelComments[i].id),
                       replyCount: _comments
                           .where((c) => c.parentId == topLevelComments[i].id)
                           .length,
-                      hasCreatorReply: _comments.any(
-                        (c) =>
-                            c.parentId == topLevelComments[i].id &&
-                            c.isCreatorReply,
+                      onTapCard: () => _openComments(
+                        workKey,
+                        title,
+                        rootCommentId: topLevelComments[i].id,
                       ),
-                      onTap: () => _openComments(workKey, title),
+                      onLikeTap: () =>
+                          _toggleCommentLike(workKey, topLevelComments[i]),
+                      onReplyTap: () => _openComments(
+                        workKey,
+                        title,
+                        rootCommentId: topLevelComments[i].id,
+                        autoFocusReply: true,
+                      ),
                     ),
-                    if (i < topLevelComments.take(3).length - 1)
-                      const SizedBox(height: 10),
+                    if (i <
+                        (_showAllComments
+                                ? topLevelComments.length
+                                : topLevelComments.take(3).length) -
+                            1)
+                      const SizedBox(height: 12),
                   ],
-                if (topLevelComments.length > 3) ...[
-                  const SizedBox(height: 12),
-                  TextButton(
-                    onPressed: () => _openComments(workKey, title),
-                    child: const Text('مشاهده‌ی همه‌ی دیدگاه‌ها'),
-                  ),
+                  if (topLevelComments.length > 3) ...[
+                    const SizedBox(height: 14),
+                    Center(
+                      child: InkWell(
+                        onTap: () => setState(
+                          () => _showAllComments = !_showAllComments,
+                        ),
+                        borderRadius: BorderRadius.circular(999),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 9,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: AsbColors.ochre.withValues(alpha: 0.28),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                _showAllComments
+                                    ? 'نمایش دیدگاه‌های کمتر'
+                                    : 'مشاهده‌ی همه‌ی دیدگاه‌ها',
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: palette.foldForeground,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              AsbSvgIcon(
+                                _showAllComments
+                                    ? AsbIcons.chevronUp
+                                    : AsbIcons.chevronDown,
+                                size: 15,
+                                color: palette.foldForeground,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ],
             ),
@@ -1401,27 +1994,31 @@ class _CreditLine extends StatelessWidget {
   const _CreditLine({
     required this.label,
     required this.value,
+    this.centered = false,
     this.onTap,
   });
 
   final String label;
   final String value;
+  final bool centered;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.only(bottom: 5),
       child: InkWell(
         onTap: onTap,
+        borderRadius: BorderRadius.circular(6),
         child: Text.rich(
+          textAlign: centered ? TextAlign.center : TextAlign.start,
           TextSpan(
             children: [
               TextSpan(
                 text: '$label ',
                 style: TextStyle(
-                  fontFamily: AsbFonts.primary,
+                  fontFamily: AsbFonts.ui,
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
                   color: palette.textPrimary,
@@ -1430,7 +2027,7 @@ class _CreditLine extends StatelessWidget {
               TextSpan(
                 text: value,
                 style: TextStyle(
-                  fontFamily: AsbFonts.primary,
+                  fontFamily: AsbFonts.ui,
                   fontSize: 13,
                   color: palette.textSecondary,
                 ),
@@ -1453,7 +2050,8 @@ class _MetaPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.asb;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      height: 36,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
         color: palette.body,
         borderRadius: BorderRadius.circular(999),
@@ -1462,13 +2060,13 @@ class _MetaPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          AsbSvgIcon(svgIcon, size: 13, color: palette.textMuted),
-          const SizedBox(width: 4),
+          AsbSvgIcon(svgIcon, size: 14, color: palette.accentHover),
+          const SizedBox(width: 6),
           Text(
             label,
             style: TextStyle(
               fontFamily: AsbFonts.ui,
-              fontSize: 11,
+              fontSize: 12,
               color: palette.textSecondary,
             ),
           ),
@@ -1481,46 +2079,49 @@ class _MetaPill extends StatelessWidget {
 class _CircleActionIcon extends StatelessWidget {
   const _CircleActionIcon({
     this.svgIcon,
-    this.assetIcon,
+    this.customChild,
     required this.tooltip,
     required this.onTap,
     this.ochreBorder = false,
+    this.savedActive = false,
   });
 
   final String? svgIcon;
-  final String? assetIcon;
+  final Widget? customChild;
   final String tooltip;
   final VoidCallback onTap;
   final bool ochreBorder;
+  final bool savedActive;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    final fg = ochreBorder ? AsbColors.ochre : palette.textSecondary;
+    final fg = savedActive
+        ? palette.surface
+        : (ochreBorder ? AsbColors.ochre : palette.textSecondary);
+    final bg = savedActive ? AsbColors.ochre : Colors.transparent;
+    final borderColor = savedActive
+        ? AsbColors.ochre
+        : (ochreBorder
+            ? AsbColors.ochre.withValues(alpha: 0.34)
+            : palette.border);
+
     return Tooltip(
       message: tooltip,
       child: InkWell(
         onTap: onTap,
         customBorder: const CircleBorder(),
-        child: Container(
-          width: 34,
-          height: 34,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          width: 36,
+          height: 36,
           decoration: BoxDecoration(
-            color: palette.body,
+            color: bg,
             shape: BoxShape.circle,
-            border: Border.all(
-              color: ochreBorder ? AsbColors.ochre : palette.border,
-            ),
+            border: Border.all(color: borderColor),
           ),
           alignment: Alignment.center,
-          child: assetIcon != null
-              ? SvgPicture.asset(
-                  assetIcon!,
-                  width: 16,
-                  height: 16,
-                  colorFilter: ColorFilter.mode(fg, BlendMode.srcIn),
-                )
-              : AsbSvgIcon(svgIcon!, size: 16, color: fg),
+          child: customChild ?? AsbSvgIcon(svgIcon!, size: 18, color: fg),
         ),
       ),
     );
@@ -1533,29 +2134,35 @@ class _StatusBarCell extends StatelessWidget {
     required this.label,
     required this.active,
     required this.onTap,
+    this.flex = 1,
   });
 
   final String svgIcon;
   final String label;
   final bool active;
   final VoidCallback onTap;
+  final int flex;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    final fg = active ? palette.foldForeground : palette.textSecondary;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fg = active
+        ? (isDark ? AsbColors.badgePaidDark : palette.accentHover)
+        : palette.textSecondary;
     return Expanded(
+      flex: flex,
       child: InkWell(
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
           color: active ? palette.badgePaidBg : Colors.transparent,
           alignment: Alignment.center,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              AsbSvgIcon(svgIcon, size: 16, color: fg),
-              const SizedBox(height: 5),
+              AsbSvgIcon(svgIcon, size: 21, color: fg),
+              const SizedBox(height: 6),
               Text(
                 label,
                 textAlign: TextAlign.center,
@@ -1563,7 +2170,7 @@ class _StatusBarCell extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontFamily: AsbFonts.ui,
-                  fontSize: 11,
+                  fontSize: 12,
                   fontWeight: active ? FontWeight.w600 : FontWeight.w500,
                   color: fg,
                 ),
@@ -1592,59 +2199,60 @@ class _NeighborWorkCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: palette.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: palette.border),
+    final arrowBtn = Container(
+      width: 28,
+      height: 28,
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: AsbColors.ochre.withValues(alpha: 0.45),
         ),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                if (isPrev) ...[
-                  AsbArrowSquareButton(
-                    icon: Icons.chevron_right_rounded,
-                    onTap: onTap,
-                    size: 28,
-                  ),
-                  const Spacer(),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontFamily: AsbFonts.ui,
-                      fontSize: 11.5,
-                      color: palette.textMuted,
-                    ),
-                  ),
-                ] else ...[
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontFamily: AsbFonts.ui,
-                      fontSize: 11.5,
-                      color: palette.textMuted,
-                    ),
-                  ),
-                  const Spacer(),
-                  AsbArrowSquareButton(
-                    icon: Icons.chevron_left_rounded,
-                    onTap: onTap,
-                    size: 28,
-                  ),
-                ],
-              ],
-            ),
-            const SizedBox(height: 10),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: SizedBox(
-                width: 62,
-                height: 88,
+      ),
+      alignment: Alignment.center,
+      child: AsbSvgIcon(
+        isPrev ? AsbIcons.chevronRight : AsbIcons.chevronLeft,
+        size: 16,
+        color: palette.accentHover,
+      ),
+    );
+    final labelText = Text(
+      label,
+      style: TextStyle(
+        fontFamily: AsbFonts.ui,
+        fontSize: 12,
+        color: palette.textSecondary,
+      ),
+    );
+
+    return Material(
+      color: palette.surface,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(11, 11, 11, 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: palette.border),
+          ),
+          child: Column(
+            children: [
+              Row(
+                children: isPrev
+                    ? [arrowBtn, const Spacer(), labelText]
+                    : [labelText, const Spacer(), arrowBtn],
+              ),
+              const SizedBox(height: 11),
+              Container(
+                width: 72,
+                height: 96,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: palette.border),
+                ),
+                clipBehavior: Clip.antiAlias,
                 child: work.fullCoverUrl.isNotEmpty
                     ? CachedNetworkImage(
                         imageUrl: work.fullCoverUrl,
@@ -1652,35 +2260,35 @@ class _NeighborWorkCard extends StatelessWidget {
                       )
                     : ColoredBox(color: palette.surfaceAlt),
               ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              work.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: AsbFonts.primary,
-                fontSize: 13.5,
-                fontWeight: FontWeight.w700,
-                color: palette.textPrimary,
-              ),
-            ),
-            if (work.author.isNotEmpty) ...[
-              const SizedBox(height: 2),
+              const SizedBox(height: 11),
               Text(
-                work.author,
+                work.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontFamily: AsbFonts.primary,
-                  fontSize: 11.5,
-                  color: palette.textMuted,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: palette.textPrimary,
                 ),
               ),
+              if (work.author.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  work.author,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.primary,
+                    fontSize: 12,
+                    color: palette.textSecondary,
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -1690,39 +2298,382 @@ class _NeighborWorkCard extends StatelessWidget {
 class _InlineCommentCard extends StatelessWidget {
   const _InlineCommentCard({
     required this.comment,
+    required this.liked,
     required this.replyCount,
-    required this.hasCreatorReply,
-    required this.onTap,
+    required this.onTapCard,
+    required this.onLikeTap,
+    required this.onReplyTap,
   });
 
   final WorkComment comment;
+  final bool liked;
   final int replyCount;
-  final bool hasCreatorReply;
-  final VoidCallback onTap;
+  final VoidCallback onTapCard;
+  final VoidCallback onLikeTap;
+  final VoidCallback onReplyTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: palette.body.withValues(alpha: 0.45),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: palette.border),
+    return Material(
+      color: palette.surface,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTapCard,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: palette.border),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.05),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          comment.name,
+                          style: TextStyle(
+                            fontFamily: AsbFonts.primary,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: palette.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Container(
+                          width: 32,
+                          height: 2,
+                          decoration: BoxDecoration(
+                            color: AsbColors.ochre.withValues(alpha: 0.55),
+                            borderRadius: BorderRadius.circular(1),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    comment.date,
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 12,
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                comment.text,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: AsbFonts.primary,
+                  fontSize: 14.5,
+                  color: palette.textPrimary,
+                  height: 1.8,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  InkWell(
+                    onTap: onLikeTap,
+                    borderRadius: BorderRadius.circular(6),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 3,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AsbSvgIcon(
+                            liked
+                                ? AsbIcons.likeHeartFilled
+                                : AsbIcons.likeHeart,
+                            size: 16,
+                            color: liked
+                                ? AsbColors.highlightRed
+                                : palette.textSecondary,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            PersianUtils.toPersianDigits(comment.likes),
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: liked
+                                  ? AsbColors.highlightRed
+                                  : palette.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                  if (replyCount > 0)
+                    InkWell(
+                      onTap: onTapCard,
+                      borderRadius: BorderRadius.circular(999),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AsbColors.ochre.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '${PersianUtils.toPersianDigits(replyCount)} پاسخ',
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: palette.foldForeground,
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    InkWell(
+                      onTap: onReplyTap,
+                      borderRadius: BorderRadius.circular(6),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 4,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            AsbSvgIcon(
+                              AsbIcons.replyArrow,
+                              size: 15,
+                              color: palette.foldForeground,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              'پاسخ',
+                              style: TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: palette.foldForeground,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+      ),
+    );
+  }
+}
+
+void _showCoverLightbox(BuildContext context, String imageUrl, String title) {
+  showDialog<void>(
+    context: context,
+    barrierColor: Colors.black.withValues(alpha: 0.85),
+    builder: (dlgCtx) => Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(20),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          InteractiveViewer(
+            minScale: 1.0,
+            maxScale: 3.5,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: CachedNetworkImage(
+                imageUrl: imageUrl,
+                fit: BoxFit.contain,
+              ),
+            ),
+          ),
+          Positioned(
+            top: 0,
+            left: 0,
+            child: InkWell(
+              onTap: () => Navigator.of(dlgCtx).pop(),
+              borderRadius: BorderRadius.circular(999),
+              child: Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.6),
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: const AsbSvgIcon(
+                  AsbIcons.close,
+                  size: 18,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+Future<void> _openShareModal(
+  BuildContext context,
+  String title,
+  String url,
+) {
+  final encodedUrl = Uri.encodeComponent(url);
+  final encodedTitle = Uri.encodeComponent(title);
+  return showDialog<void>(
+    context: context,
+    barrierColor: const Color(0x9E18140E),
+    builder: (dlgCtx) {
+      final palette = dlgCtx.asb;
+      return Directionality(
+        textDirection: TextDirection.rtl,
+        child: Dialog(
+          backgroundColor: palette.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: BorderSide(color: palette.border),
+          ),
+          insetPadding: const EdgeInsets.symmetric(horizontal: 28),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                Row(
                   children: [
                     Text(
-                      comment.name,
+                      'اشتراک‌گذاری',
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w600,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                    const Spacer(),
+                    InkWell(
+                      onTap: () => Navigator.of(dlgCtx).pop(),
+                      borderRadius: BorderRadius.circular(999),
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: AsbSvgIcon(
+                          AsbIcons.close,
+                          size: 18,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _ShareSocialCircle(
+                      svgIcon: AsbIcons.xTwitter,
+                      tooltip: 'ارسال به ایکس',
+                      onTap: () => launchUrl(
+                        Uri.parse(
+                          'https://twitter.com/intent/tweet?text=$encodedTitle&url=$encodedUrl',
+                        ),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    _ShareSocialCircle(
+                      svgIcon: AsbIcons.telegram,
+                      tooltip: 'ارسال به تلگرام',
+                      onTap: () => launchUrl(
+                        Uri.parse(
+                          'https://t.me/share/url?url=$encodedUrl&text=$encodedTitle',
+                        ),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    _ShareSocialCircle(
+                      svgIcon: AsbIcons.instagram,
+                      tooltip: 'کپی پیوند برای اینستاگرام',
+                      onTap: () async {
+                        await Clipboard.setData(ClipboardData(text: url));
+                        if (!dlgCtx.mounted) return;
+                        Navigator.of(dlgCtx).pop();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'پیوند برای اینستاگرام کپی شد.',
+                              style: TextStyle(fontFamily: AsbFonts.ui),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(width: 12),
+                    _ShareSocialCircle(
+                      svgIcon: AsbIcons.linkedin,
+                      tooltip: 'ارسال به لینکدین',
+                      onTap: () => launchUrl(
+                        Uri.parse(
+                          'https://www.linkedin.com/sharing/share-offsite/?url=$encodedUrl',
+                        ),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                SizedBox(
+                  height: 44,
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: url));
+                      if (!dlgCtx.mounted) return;
+                      Navigator.of(dlgCtx).pop();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'پیوند کپی شد.',
+                            style: TextStyle(fontFamily: AsbFonts.ui),
+                          ),
+                        ),
+                      );
+                    },
+                    icon: AsbSvgIcon(
+                      AsbIcons.linkChain,
+                      size: 16,
+                      color: palette.textPrimary,
+                    ),
+                    label: Text(
+                      'کپی پیوند',
                       style: TextStyle(
                         fontFamily: AsbFonts.ui,
                         fontSize: 13.5,
@@ -1730,78 +2681,195 @@ class _InlineCommentCard extends StatelessWidget {
                         color: palette.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 3),
-                    Container(width: 24, height: 1.5, color: AsbColors.ochre),
-                  ],
-                ),
-                const Spacer(),
-                Text(
-                  comment.date,
-                  style: TextStyle(
-                    fontFamily: AsbFonts.ui,
-                    fontSize: 11.5,
-                    color: palette.textMuted,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Text(
-              comment.text,
-              style: TextStyle(
-                fontFamily: AsbFonts.primary,
-                fontSize: 13.5,
-                color: palette.textPrimary,
-                height: 1.8,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                if (replyCount > 0)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: palette.badgePaidBg,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      hasCreatorReply
-                          ? '${PersianUtils.toPersianDigits(replyCount)} پاسخ · مترجم پاسخ داده'
-                          : '${PersianUtils.toPersianDigits(replyCount)} پاسخ',
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: palette.foldForeground,
+                    style: OutlinedButton.styleFrom(
+                      side: BorderSide(color: palette.border),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
                       ),
                     ),
                   ),
-                const Spacer(),
-                AsbSvgIcon(
-                  AsbIcons.likeHeart,
-                  size: 15,
-                  color: palette.textMuted,
                 ),
-                const SizedBox(width: 4),
-                Text(
-                  PersianUtils.toPersianDigits(comment.likes),
-                  style: TextStyle(
-                    fontFamily: AsbFonts.ui,
-                    fontSize: 12,
-                    color: palette.textMuted,
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: () {
+                    Navigator.of(dlgCtx).pop();
+                    SharePlus.instance.share(ShareParams(text: '$title\n$url'));
+                  },
+                  child: Text(
+                    'اشتراک‌گذاری با برنامه‌های گوشی',
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 12.5,
+                      color: palette.foldForeground,
+                    ),
                   ),
                 ),
               ],
             ),
-          ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class _ShareSocialCircle extends StatelessWidget {
+  const _ShareSocialCircle({
+    required this.svgIcon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final String svgIcon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const CircleBorder(),
+        child: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: palette.body,
+            shape: BoxShape.circle,
+            border: Border.all(color: palette.border),
+          ),
+          alignment: Alignment.center,
+          child: AsbSvgIcon(svgIcon, size: 18, color: palette.textPrimary),
         ),
       ),
     );
   }
+}
+
+void _showTagWorksSheet(
+  BuildContext context,
+  WidgetRef ref,
+  String tag,
+  List<WorkSummary> allBooks,
+) {
+  final rootRouter = GoRouter.of(context);
+  final needle = tag.trim();
+  final matches = allBooks.where((b) {
+    final snippet = ref.read(workSnippetProvider(b.slug)).valueOrNull;
+    if (snippet == null) return false;
+    return snippet.tags.any((t) => t.trim() == needle);
+  }).toList(growable: false);
+
+  showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    builder: (sheetCtx) {
+      final palette = sheetCtx.asb;
+      final bottomPad = MediaQuery.paddingOf(sheetCtx).bottom;
+      return Directionality(
+        textDirection: TextDirection.rtl,
+        child: Container(
+          padding: EdgeInsets.fromLTRB(18, 16, 18, 18 + bottomPad),
+          decoration: BoxDecoration(
+            color: palette.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+            border: Border.all(color: palette.border),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    'آثار با برچسب #$tag',
+                    style: TextStyle(
+                      fontFamily: AsbFonts.display,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      color: palette.textPrimary,
+                    ),
+                  ),
+                  const Spacer(),
+                  InkWell(
+                    onTap: () => Navigator.of(sheetCtx).pop(),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: AsbSvgIcon(
+                        AsbIcons.close,
+                        size: 18,
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (matches.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 18),
+                  child: Text(
+                    'اثر دیگری با این برچسب یافت نشد.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: AsbFonts.primary,
+                      fontSize: 14,
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                )
+              else
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 340),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: matches.length,
+                    separatorBuilder: (_, _) =>
+                        Divider(height: 1, color: palette.border),
+                    itemBuilder: (_, idx) {
+                      final w = matches[idx];
+                      return ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          w.title,
+                          style: TextStyle(
+                            fontFamily: AsbFonts.primary,
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w600,
+                            color: palette.textPrimary,
+                          ),
+                        ),
+                        subtitle: w.author.isNotEmpty
+                            ? Text(
+                                w.author,
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  fontSize: 12.5,
+                                  color: palette.textSecondary,
+                                ),
+                              )
+                            : null,
+                        trailing: AsbSvgIcon(
+                          AsbIcons.chevronLeft,
+                          size: 16,
+                          color: palette.textMuted,
+                        ),
+                        onTap: () {
+                          Navigator.of(sheetCtx).pop();
+                          rootRouter.push('/work/${w.slug}', extra: w);
+                        },
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 }
 
 class _InlineWorkProseBody extends StatelessWidget {

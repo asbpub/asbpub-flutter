@@ -162,33 +162,54 @@ abstract final class AsbTheme {
       MethodChannel('ir.asbpub.app/system_bars');
 
   static SystemUiOverlayStyle overlayStyleFor(
-    Color bgColor, {
+    Color statusBarColor, {
+    Color? navBarColor,
     required bool darkIcons,
+    bool? darkNavIcons,
   }) {
-    final brightness = darkIcons ? Brightness.dark : Brightness.light;
+    final resolvedNavColor = navBarColor ?? statusBarColor;
+    final resolvedDarkNav = darkNavIcons ?? darkIcons;
+    final statusBrightness = darkIcons ? Brightness.dark : Brightness.light;
+    final navBrightness = resolvedDarkNav ? Brightness.dark : Brightness.light;
     final base = darkIcons
         ? SystemUiOverlayStyle.dark
         : SystemUiOverlayStyle.light;
     return base.copyWith(
-      statusBarColor: bgColor,
-      statusBarIconBrightness: brightness,
+      statusBarColor: statusBarColor,
+      statusBarIconBrightness: statusBrightness,
       statusBarBrightness: darkIcons ? Brightness.light : Brightness.dark,
-      systemNavigationBarColor: bgColor,
-      systemNavigationBarIconBrightness: brightness,
+      systemNavigationBarColor: resolvedNavColor,
+      systemNavigationBarIconBrightness: navBrightness,
       systemNavigationBarDividerColor: Colors.transparent,
       systemNavigationBarContrastEnforced: false,
       systemStatusBarContrastEnforced: false,
     );
   }
 
-  static void applySystemBars(Color bgColor, {required bool darkIcons}) {
+  static void applySystemBars(
+    Color statusBarColor, {
+    Color? navBarColor,
+    required bool darkIcons,
+    bool? darkNavIcons,
+  }) {
+    final resolvedNavColor = navBarColor ?? statusBarColor;
+    final resolvedDarkNav = darkNavIcons ?? darkIcons;
     SystemChrome.setSystemUIOverlayStyle(
-      overlayStyleFor(bgColor, darkIcons: darkIcons),
+      overlayStyleFor(
+        statusBarColor,
+        navBarColor: resolvedNavColor,
+        darkIcons: darkIcons,
+        darkNavIcons: resolvedDarkNav,
+      ),
     );
     _barsChannel
         .invokeMethod<void>('setBars', {
-          'bgColor': bgColor.toARGB32(),
-          'darkIcons': darkIcons,
+          'bgColor': resolvedNavColor.toARGB32(),
+          'statusBarColor': statusBarColor.toARGB32(),
+          'navBarColor': resolvedNavColor.toARGB32(),
+          'darkIcons': resolvedDarkNav,
+          'darkStatusIcons': darkIcons,
+          'darkNavIcons': resolvedDarkNav,
         })
         .catchError((_) {});
   }
@@ -270,8 +291,16 @@ abstract final class AsbTheme {
         scrolledUnderElevation: 0,
         centerTitle: true,
         systemOverlayStyle: isDark
-            ? overlayStyleFor(const Color(0xFF171717), darkIcons: false)
-            : overlayStyleFor(AsbColors.lightBody, darkIcons: true),
+            ? overlayStyleFor(
+                AsbColors.darkBody,
+                navBarColor: AsbColors.darkBody,
+                darkIcons: false,
+              )
+            : overlayStyleFor(
+                AsbColors.lightBody,
+                navBarColor: AsbColors.lightBody,
+                darkIcons: true,
+              ),
         titleTextStyle: TextStyle(
           fontFamily: AsbFonts.ui,
           fontSize: 18,

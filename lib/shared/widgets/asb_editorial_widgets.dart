@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/models/work_summary.dart';
+import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/utils/persian_utils.dart';
@@ -41,19 +41,11 @@ class AsbWordmarkHeader extends ConsumerWidget implements PreferredSizeWidget {
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: true,
-      systemOverlayStyle: isDark
-          ? SystemUiOverlayStyle.light.copyWith(
-              statusBarColor: Colors.transparent,
-              statusBarIconBrightness: Brightness.light,
-              systemNavigationBarColor: AsbColors.darkSurface,
-              systemNavigationBarIconBrightness: Brightness.light,
-            )
-          : SystemUiOverlayStyle.dark.copyWith(
-              statusBarColor: Colors.transparent,
-              statusBarIconBrightness: Brightness.dark,
-              systemNavigationBarColor: AsbColors.lightSurface,
-              systemNavigationBarIconBrightness: Brightness.dark,
-            ),
+      systemOverlayStyle: AsbTheme.overlayStyleFor(
+        Colors.transparent,
+        navBarColor: showBack ? palette.body : palette.surface,
+        darkIcons: !isDark,
+      ),
       leadingWidth: 56,
       leading: showBack
           ? IconButton(
