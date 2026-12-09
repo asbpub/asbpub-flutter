@@ -134,4 +134,34 @@ void main() {
       'https://www.asbpub.ir/images/creators/fredric-brown.jpg',
     );
   });
+
+  test('WorkDetail extracts clean excerpt/quote strings from Map entries', () {
+    final detail = WorkDetail.fromJson({
+      'slug': 'letter-to-a-phoenix',
+      'title': 'نامه به ققنوس',
+      'excerpts': [
+        {
+          'text': 'حرف‌های زیادی است که باید بگویم.{: #p-101 }\nشاید برای آخرین بار.[^fn1]',
+          'source': 'راوی',
+        },
+        {
+          'html': '<p>پاراگراف &laquo;اول&raquo;</p>',
+        },
+        'برش متنی ساده',
+      ],
+      'quotes': [
+        {'quote': 'نقل قول اول'},
+      ],
+    });
+
+    expect(detail.excerpts, hasLength(3));
+    expect(detail.excerpts[0], 'حرف‌های زیادی است که باید بگویم.\nشاید برای آخرین بار.');
+    expect(detail.excerpts[0], isNot(contains('{text:')));
+    expect(detail.excerpts[1], 'پاراگراف «اول»');
+    expect(detail.excerpts[2], 'برش متنی ساده');
+    expect(detail.quotes, ['نقل قول اول']);
+    expect(detail.excerptItems, hasLength(3));
+    expect(detail.excerptItems[0].source, 'راوی');
+    expect(detail.excerptItems[1].source, isEmpty);
+  });
 }

@@ -28,46 +28,58 @@ class CreatorsDirectoryScreen extends ConsumerWidget {
                 style: TextStyle(color: palette.textMuted),
               ),
             )
-          : ListView.separated(
-              padding: const EdgeInsets.all(16),
-              itemCount: catalog.creators.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
-              itemBuilder: (context, index) {
-                final c = catalog.creators[index];
-                return ListTile(
-                  tileColor: palette.surface,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    side: BorderSide(color: palette.border),
+          : CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
+                  sliver: SliverList.separated(
+                    itemCount: catalog.creators.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) {
+                      final c = catalog.creators[index];
+                      return ListTile(
+                        tileColor: palette.surface,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          side: BorderSide(color: palette.border),
+                        ),
+                        leading: CircleAvatar(
+                          radius: 24,
+                          backgroundColor: palette.surfaceAlt,
+                          backgroundImage: c.fullImageUrl.isNotEmpty
+                              ? CachedNetworkImageProvider(c.fullImageUrl)
+                              : null,
+                          child: c.fullImageUrl.isEmpty
+                              ? Icon(
+                                  Icons.person_rounded,
+                                  color: palette.textMuted,
+                                )
+                              : null,
+                        ),
+                        title: Text(
+                          c.name,
+                          style: const TextStyle(
+                            fontFamily: AsbFonts.reading,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: Text(
+                          [
+                            if (c.roles.isNotEmpty) c.roles.join('، '),
+                            '${PersianUtils.toPersianDigits(c.totalWorksCount)} اثر',
+                          ].join(' · '),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: palette.textMuted,
+                          ),
+                        ),
+                        trailing: const Icon(Icons.chevron_left_rounded),
+                        onTap: () => context.push('/creators/${c.slug}'),
+                      );
+                    },
                   ),
-                  leading: CircleAvatar(
-                    radius: 24,
-                    backgroundColor: palette.surfaceAlt,
-                    backgroundImage: c.fullImageUrl.isNotEmpty
-                        ? CachedNetworkImageProvider(c.fullImageUrl)
-                        : null,
-                    child: c.fullImageUrl.isEmpty
-                        ? Icon(Icons.person_rounded, color: palette.textMuted)
-                        : null,
-                  ),
-                  title: Text(
-                    c.name,
-                    style: const TextStyle(
-                      fontFamily: AsbFonts.reading,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  subtitle: Text(
-                    [
-                      if (c.roles.isNotEmpty) c.roles.join('، '),
-                      '${PersianUtils.toPersianDigits(c.totalWorksCount)} اثر',
-                    ].join(' · '),
-                    style: TextStyle(fontSize: 12, color: palette.textMuted),
-                  ),
-                  trailing: const Icon(Icons.chevron_left_rounded),
-                  onTap: () => context.push('/creators/${c.slug}'),
-                );
-              },
+                ),
+              ],
             ),
     );
   }
@@ -101,77 +113,96 @@ class CreatorProfileScreen extends ConsumerWidget {
               ),
             )
           : ListView(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.zero,
               children: [
-                Center(
-                  child: CircleAvatar(
-                    radius: 48,
-                    backgroundColor: palette.surfaceAlt,
-                    backgroundImage: creator.fullImageUrl.isNotEmpty
-                        ? CachedNetworkImageProvider(creator.fullImageUrl)
-                        : null,
-                    child: creator.fullImageUrl.isEmpty
-                        ? Icon(Icons.person_rounded,
-                            size: 40, color: palette.textMuted)
-                        : null,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  creator.name,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                        fontFamily: AsbFonts.reading,
-                        fontWeight: FontWeight.w600,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: CircleAvatar(
+                          radius: 48,
+                          backgroundColor: palette.surfaceAlt,
+                          backgroundImage: creator.fullImageUrl.isNotEmpty
+                              ? CachedNetworkImageProvider(
+                                  creator.fullImageUrl,
+                                )
+                              : null,
+                          child: creator.fullImageUrl.isEmpty
+                              ? Icon(
+                                  Icons.person_rounded,
+                                  size: 40,
+                                  color: palette.textMuted,
+                                )
+                              : null,
+                        ),
                       ),
-                ),
-                if (creator.roles.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    creator.roles.join(' · '),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontFamily: AsbFonts.ui,
-                      fontSize: 13,
-                      color: AsbColors.ochre,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-                if (creator.bioHtml.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: palette.surface,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: palette.border),
-                    ),
-                    child: Text(
-                      _stripHtml(creator.bioHtml),
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            fontFamily: AsbFonts.reading,
-                            height: 1.85,
+                      const SizedBox(height: 12),
+                      Text(
+                        creator.name,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context)
+                            .textTheme
+                            .headlineSmall
+                            ?.copyWith(
+                              fontFamily: AsbFonts.display,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                      if (creator.roles.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          creator.roles.join(' · '),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 13,
+                            color: AsbColors.ochre,
+                            fontWeight: FontWeight.w600,
                           ),
-                    ),
+                        ),
+                      ],
+                      if (creator.bioHtml.isNotEmpty) ...[
+                        const SizedBox(height: 16),
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: palette.surface,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: palette.border),
+                          ),
+                          child: Text(
+                            _stripHtml(creator.bioHtml),
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodyMedium
+                                ?.copyWith(
+                                  fontFamily: AsbFonts.primary,
+                                  height: 1.85,
+                                ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 20),
+                      _CreatorWorksSection(
+                        title: 'آثار تألیفی',
+                        refs: creator.authoredWorks,
+                      ),
+                      _CreatorWorksSection(
+                        title: 'ترجمه‌ها',
+                        refs: creator.translatedWorks,
+                      ),
+                      _CreatorWorksSection(
+                        title: 'ویراستاری‌ها',
+                        refs: creator.editedWorks,
+                      ),
+                      _CreatorWorksSection(
+                        title: 'طراحی جلدها',
+                        refs: creator.designedWorks,
+                      ),
+                    ],
                   ),
-                ],
-                const SizedBox(height: 20),
-                _CreatorWorksSection(
-                  title: 'آثار تألیفی',
-                  refs: creator.authoredWorks,
-                ),
-                _CreatorWorksSection(
-                  title: 'ترجمه‌ها',
-                  refs: creator.translatedWorks,
-                ),
-                _CreatorWorksSection(
-                  title: 'ویراستاری‌ها',
-                  refs: creator.editedWorks,
-                ),
-                _CreatorWorksSection(
-                  title: 'طراحی جلدها',
-                  refs: creator.designedWorks,
                 ),
               ],
             ),

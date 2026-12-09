@@ -7,6 +7,7 @@ import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
+import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/work_card.dart';
 
 enum _AccessFilter { all, free, paid }
@@ -27,15 +28,15 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
   _AccessFilter _filter = _AccessFilter.all;
   _ArchiveSort _sort = _ArchiveSort.newest;
 
-  IconData _categoryIcon(String slug) {
+  String _categorySvg(String slug) {
     final s = slug.toLowerCase();
-    if (s.startsWith('flash-fiction')) return Icons.bolt_rounded;
-    if (s.startsWith('short-story')) return Icons.menu_book_outlined;
-    if (s.startsWith('novelette')) return Icons.bookmark_border_rounded;
-    if (s.startsWith('novel')) return Icons.auto_stories_outlined;
-    if (s.startsWith('non-fiction')) return Icons.history_edu_outlined;
-    if (s.startsWith('magazine')) return Icons.newspaper_outlined;
-    return Icons.menu_book_outlined;
+    if (s.startsWith('flash-fiction')) return AsbIcons.flashFiction;
+    if (s.startsWith('short-story')) return AsbIcons.shortStory;
+    if (s.startsWith('novelette')) return AsbIcons.novelette;
+    if (s.startsWith('novel')) return AsbIcons.novel;
+    if (s.startsWith('non-fiction')) return AsbIcons.nonFiction;
+    if (s.startsWith('magazine')) return AsbIcons.magazine;
+    return AsbIcons.shortStory;
   }
 
   @override
@@ -72,135 +73,144 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
 
     return Scaffold(
       appBar: const AsbWordmarkHeader(showBack: true),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 18, 16, 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      _categoryIcon(widget.categorySlug),
-                      color: AsbColors.ochre,
-                      size: 25,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        PersianUtils.categoryLabel(widget.categorySlug),
-                        style: TextStyle(
-                          fontFamily: AsbFonts.display,
-                          fontSize: 26,
-                          fontWeight: FontWeight.w400,
-                          color: palette.textPrimary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Container(height: 2, color: AsbColors.ochre),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-            child: Row(
-              children: [
-                // Right side: underline sort tabs
-                _SortUnderlineTab(
-                  label: 'تازه‌ترین',
-                  selected: _sort == _ArchiveSort.newest,
-                  onTap: () => setState(() => _sort = _ArchiveSort.newest),
-                ),
-                const SizedBox(width: 14),
-                _SortUnderlineTab(
-                  label: 'پُرخواننده‌ترین',
-                  selected: _sort == _ArchiveSort.popular,
-                  onTap: () => setState(() => _sort = _ArchiveSort.popular),
-                ),
-                const Spacer(),
-                // Left side: 3-way segmented pill capsule
-                Container(
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    color: palette.surfaceHover,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: palette.border.withValues(alpha: 0.7),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+      body: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
                     children: [
-                      _SegmentPillItem(
-                        label: 'همه',
-                        selected: _filter == _AccessFilter.all,
-                        onTap: () =>
-                            setState(() => _filter = _AccessFilter.all),
+                      AsbSvgIcon(
+                        _categorySvg(widget.categorySlug),
+                        color: AsbColors.ochre,
+                        size: 25,
                       ),
-                      _SegmentPillItem(
-                        label: 'رایگان',
-                        selected: _filter == _AccessFilter.free,
-                        onTap: () =>
-                            setState(() => _filter = _AccessFilter.free),
-                      ),
-                      _SegmentPillItem(
-                        label: 'فروشی',
-                        selected: _filter == _AccessFilter.paid,
-                        onTap: () =>
-                            setState(() => _filter = _AccessFilter.paid),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          PersianUtils.categoryLabel(widget.categorySlug),
+                          style: TextStyle(
+                            fontFamily: AsbFonts.display,
+                            fontSize: 26,
+                            fontWeight: FontWeight.w700,
+                            color: palette.textPrimary,
+                          ),
+                        ),
                       ),
                     ],
                   ),
-                ),
-              ],
+                  const SizedBox(height: 12),
+                  Container(height: 2, color: AsbColors.ochre),
+                ],
+              ),
             ),
           ),
-          Expanded(
-            child: items.isEmpty
-                ? Center(
-                    child: Text(
-                      'اثری در این بخش پیدا نشد.',
-                      style: TextStyle(color: palette.textMuted),
-                    ),
-                  )
-                : LayoutBuilder(
-                    builder: (context, constraints) {
-                      final w = constraints.maxWidth;
-                      final cols = w >= 680
-                          ? 4
-                          : w >= 430
-                              ? 3
-                              : 2;
-                      return GridView.builder(
-                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 28),
-                        gridDelegate:
-                            SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: cols,
-                          mainAxisSpacing: 18,
-                          crossAxisSpacing: 12,
-                          childAspectRatio: 0.45,
-                        ),
-                        itemCount: items.length,
-                        itemBuilder: (context, index) {
-                          final WorkSummary work = items[index];
-                          return WorkCard(
-                            work: work,
-                            width: null,
-                            compact: true,
-                            isUnlocked: ownedSlugs.contains(work.slug),
-                            onTap: () =>
-                                context.push('/work/${work.slug}', extra: work),
-                          );
-                        },
-                      );
-                    },
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: Row(
+                children: [
+                  _SortUnderlineTab(
+                    label: 'تازه‌ترین',
+                    selected: _sort == _ArchiveSort.newest,
+                    onTap: () => setState(() => _sort = _ArchiveSort.newest),
                   ),
+                  const SizedBox(width: 14),
+                  _SortUnderlineTab(
+                    label: 'پُرخواننده‌ترین',
+                    selected: _sort == _ArchiveSort.popular,
+                    onTap: () => setState(() => _sort = _ArchiveSort.popular),
+                  ),
+                  const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      color: palette.surfaceHover,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: palette.border.withValues(alpha: 0.7),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _SegmentPillItem(
+                          label: 'همه',
+                          selected: _filter == _AccessFilter.all,
+                          onTap: () =>
+                              setState(() => _filter = _AccessFilter.all),
+                        ),
+                        _SegmentPillItem(
+                          label: 'رایگان',
+                          selected: _filter == _AccessFilter.free,
+                          onTap: () =>
+                              setState(() => _filter = _AccessFilter.free),
+                        ),
+                        _SegmentPillItem(
+                          label: 'فروشی',
+                          selected: _filter == _AccessFilter.paid,
+                          onTap: () =>
+                              setState(() => _filter = _AccessFilter.paid),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ],
+          if (items.isEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 64),
+                child: Center(
+                  child: Text(
+                    'اثری در این بخش پیدا نشد.',
+                    style: TextStyle(color: palette.textMuted),
+                  ),
+                ),
+              ),
+            )
+          else
+            SliverLayoutBuilder(
+              builder: (context, constraints) {
+                final w = constraints.crossAxisExtent;
+                final cols = w >= 680
+                    ? 4
+                    : w >= 430
+                        ? 3
+                        : 2;
+                return SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 48),
+                  sliver: SliverGrid(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: cols,
+                      mainAxisSpacing: 18,
+                      crossAxisSpacing: 12,
+                      childAspectRatio: 0.45,
+                    ),
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) {
+                        final WorkSummary work = items[index];
+                        return WorkCard(
+                          work: work,
+                          width: null,
+                          compact: true,
+                          isUnlocked: ownedSlugs.contains(work.slug),
+                          onTap: () =>
+                              context.push('/work/${work.slug}', extra: work),
+                        );
+                      },
+                      childCount: items.length,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
       ),
     );
   }

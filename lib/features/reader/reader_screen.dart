@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/models/work_summary.dart';
+import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
+import '../../core/theme/theme_controller.dart';
 import '../../core/utils/persian_utils.dart';
 import 'quote_card_sheet.dart';
 import 'reader_html_parser.dart';
@@ -42,6 +44,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   bool _chromeVisible = true;
   double _scrollPercent = 0.0;
   bool _isOfflineSaved = false;
+  ThemeMode _savedAppThemeMode = ThemeMode.system;
 
   List<ReaderHighlightItem> _highlights = const [];
   List<ReaderNoteItem> _notes = const [];
@@ -68,6 +71,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   void dispose() {
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
+    final isDark = _savedAppThemeMode == ThemeMode.dark;
+    AsbTheme.applySystemBars(
+      isDark ? const Color(0xFF171717) : AsbColors.lightBody,
+      darkIcons: !isDark,
+    );
     super.dispose();
   }
 
@@ -515,6 +523,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   @override
   Widget build(BuildContext context) {
+    _savedAppThemeMode = ref.watch(themeModeProvider);
     final settings = ref.watch(readerSettingsProvider);
     final t = settings.theme;
     final detail = _loaded?.detail;
@@ -523,10 +532,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final author = detail?.author ?? summary?.author ?? '';
     final translator = detail?.translator ?? summary?.translator ?? '';
 
+    final readerBarColor = t == ReaderThemeKind.dark
+        ? const Color(0xFF171717)
+        : (t == ReaderThemeKind.sepia ? t.background : AsbColors.lightBody);
+    final darkIcons = t != ReaderThemeKind.dark;
+    AsbTheme.applySystemBars(readerBarColor, darkIcons: darkIcons);
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: t == ReaderThemeKind.dark
-          ? SystemUiOverlayStyle.light
-          : SystemUiOverlayStyle.dark,
+      value: AsbTheme.overlayStyleFor(readerBarColor, darkIcons: darkIcons),
       child: Scaffold(
         backgroundColor: t.background,
         body: Stack(

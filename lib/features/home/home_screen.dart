@@ -13,6 +13,7 @@ import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_site_footer.dart';
 import '../../shared/widgets/work_card.dart';
 
 /// Exact shelf specs mirrored from `asbpub/build.py:101-111`.
@@ -59,15 +60,13 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
+  static const int _kHeroVirtualBase = 6000;
+
   final _scrollController = ScrollController();
-  final _heroController = PageController();
-  late final PageController _creatorsController;
+  late final PageController _heroController;
   Timer? _heroTimer;
-  Timer? _creatorsTimer;
-  int _heroPage = 0;
+  int _heroPage = _kHeroVirtualBase;
   int _heroCount = 0;
-  int _creatorPage = 1;
-  int _creatorCount = 0;
   int _magActiveIndex = 0;
   bool _showBackToTop = false;
   _TopRankTab _topTab = _TopRankTab.views;
@@ -75,13 +74,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _creatorsController = PageController(
-      initialPage: 1,
-      viewportFraction: 0.36,
-    );
+    _heroController = PageController(initialPage: _kHeroVirtualBase);
     _scrollController.addListener(_onScroll);
     _startHeroTimer();
-    _startCreatorsTimer();
   }
 
   void _onScroll() {
@@ -91,40 +86,40 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
   }
 
+  int _heroLogicalIndex(int virtualPage) {
+    if (_heroCount <= 0) return 0;
+    return ((virtualPage - _kHeroVirtualBase) % _heroCount + _heroCount) %
+        _heroCount;
+  }
+
   void _startHeroTimer() {
     _heroTimer?.cancel();
-    _heroTimer = Timer.periodic(const Duration(seconds: 6), (_) {
+    _heroTimer = Timer.periodic(const Duration(seconds: 7), (_) {
       if (!mounted || !_heroController.hasClients || _heroCount <= 1) return;
-      final nextPage = (_heroPage + 1) % _heroCount;
-      _heroController.animateToPage(
-        nextPage,
+      _heroController.nextPage(
         duration: const Duration(milliseconds: 420),
         curve: Curves.easeInOut,
       );
     });
   }
 
-  void _startCreatorsTimer() {
-    _creatorsTimer?.cancel();
-    _creatorsTimer = Timer.periodic(const Duration(seconds: 4), (_) {
-      if (!mounted || !_creatorsController.hasClients || _creatorCount <= 1) {
-        return;
-      }
-      final nextPage = (_creatorPage + 1) % _creatorCount;
-      _creatorsController.animateToPage(
-        nextPage,
-        duration: const Duration(milliseconds: 520),
-        curve: Curves.easeInOutCubic,
-      );
-    });
+  void _jumpHeroToDot(int targetDot) {
+    if (!_heroController.hasClients || _heroCount <= 1) return;
+    final currentDot = _heroLogicalIndex(_heroPage);
+    final diff = targetDot - currentDot;
+    if (diff == 0) return;
+    _heroController.animateToPage(
+      _heroPage + diff,
+      duration: const Duration(milliseconds: 420),
+      curve: Curves.easeInOut,
+    );
+    _startHeroTimer();
   }
 
   @override
   void dispose() {
     _heroTimer?.cancel();
-    _creatorsTimer?.cancel();
     _heroController.dispose();
-    _creatorsController.dispose();
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     super.dispose();
@@ -191,9 +186,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         catalog.books.where((b) => b.category == 'magazine').length;
     final featuredCreators = catalog.creators
         .where((c) => c.totalWorksCount > 0)
-        .take(12)
-        .toList(growable: false);
-    _creatorCount = featuredCreators.length;
+        .toList(growable: false)
+      ..sort((a, b) => b.totalWorksCount.compareTo(a.totalWorksCount));
     final bookBySlug = {for (final b in catalog.books) b.slug: b};
     final shelfCardW = (screenW * 0.36).clamp(132.0, 176.0);
 
@@ -229,18 +223,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         height: 448,
                         child: PageView.builder(
                           controller: _heroController,
-                          itemCount: heroWorks.length,
+                          itemCount: heroWorks.length <= 1 ? 1 : null,
                           onPageChanged: (i) {
                             setState(() => _heroPage = i);
                             _startHeroTimer();
                           },
-                          itemBuilder: (context, index) => _HeroObsidianSlide(
-                            work: heroWorks[index],
-                            onReadTap: () => context.push(
-                              '/work/${heroWorks[index].slug}',
-                              extra: heroWorks[index],
-                            ),
-                          ),
+                          itemBuilder: (context, index) {
+                            final work = heroWorks[_heroLogicalIndex(index)];
+                            return _HeroObsidianSlide(
+                              work: work,
+                              onReadTap: () => context.push(
+                                '/work/${work.slug}',
+                                extra: work,
+                              ),
+                            );
+                          },
                         ),
                       ),
                       const SizedBox(height: 10),
@@ -268,37 +265,47 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 mainAxisSize: MainAxisSize.min,
                                 children:
                                     List.generate(heroWorks.length, (index) {
-                                  final active = index == _heroPage;
-                                  return AnimatedContainer(
-                                    duration: const Duration(milliseconds: 260),
-                                    margin: const EdgeInsets.symmetric(
-                                      horizontal: 3.5,
-                                    ),
-                                    width: active ? 28 : 12,
-                                    height: 3,
-                                    decoration: BoxDecoration(
-                                      gradient: active
-                                          ? const LinearGradient(
-                                              colors: [
-                                                Color(0x26D49A00),
-                                                Color(0xF2F4CC5C),
-                                                Color(0x26D49A00),
-                                              ],
-                                            )
-                                          : null,
-                                      color: active
-                                          ? null
-                                          : Colors.white
-                                              .withValues(alpha: 0.22),
-                                      borderRadius: BorderRadius.circular(999),
-                                      boxShadow: active
-                                          ? const [
-                                              BoxShadow(
-                                                color: Color(0x80E2B02A),
-                                                blurRadius: 6,
-                                              ),
-                                            ]
-                                          : null,
+                                  final active =
+                                      index == _heroLogicalIndex(_heroPage);
+                                  return GestureDetector(
+                                    onTap: () => _jumpHeroToDot(index),
+                                    behavior: HitTestBehavior.opaque,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 8,
+                                        horizontal: 3.5,
+                                      ),
+                                      child: AnimatedContainer(
+                                        duration:
+                                            const Duration(milliseconds: 260),
+                                        width: active ? 28 : 12,
+                                        height: 3,
+                                        decoration: BoxDecoration(
+                                          gradient: active
+                                              ? const LinearGradient(
+                                                  colors: [
+                                                    Color(0x26D49A00),
+                                                    Color(0xF2F4CC5C),
+                                                    Color(0x26D49A00),
+                                                  ],
+                                                )
+                                              : null,
+                                          color: active
+                                              ? null
+                                              : Colors.white
+                                                  .withValues(alpha: 0.22),
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                          boxShadow: active
+                                              ? const [
+                                                  BoxShadow(
+                                                    color: Color(0x80E2B02A),
+                                                    blurRadius: 6,
+                                                  ),
+                                                ]
+                                              : null,
+                                        ),
+                                      ),
                                     ),
                                   );
                                 }),
@@ -694,26 +701,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   showRule: false,
                 ),
                 const SizedBox(height: 22),
-                SizedBox(
-                  height: 146,
-                  child: PageView.builder(
-                    controller: _creatorsController,
-                    itemCount: featuredCreators.length,
-                    onPageChanged: (i) {
-                      setState(() => _creatorPage = i);
-                      _startCreatorsTimer();
-                    },
-                    itemBuilder: (context, index) {
-                      final active = index == _creatorPage;
-                      return _CreatorStageTile(
-                        creator: featuredCreators[index],
-                        active: active,
-                        onTap: () => context.push(
-                          '/creators/${featuredCreators[index].slug}',
-                        ),
-                      );
-                    },
-                  ),
+                _AsbCreatorsStage(
+                  creators: featuredCreators,
+                  onCreatorTap: (creator) =>
+                      context.push('/creators/${creator.slug}'),
                 ),
                 Center(
                   child: GestureDetector(
@@ -793,120 +784,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
               ),
 
-              // 10. Dark Horizon Support Band (`13-footer.css:16-180`, `step_16_shot_2.png`)
-              const SizedBox(height: 44),
-              Container(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color(0xFF080808),
-                      Color(0xFF0C0C0C),
-                      Color(0xFF121212),
-                      Color(0xFF1A1A1A),
-                    ],
-                  ),
-                ),
-                padding: const EdgeInsets.fromLTRB(20, 44, 20, 48),
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(22, 26, 22, 24),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color(0xFF181818), Color(0xFF101010)],
-                    ),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: AsbColors.ochre.withValues(alpha: 0.30),
-                    ),
-                  ),
-                  child: Column(
-                    children: [
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Text(
-                            'با همراه‌یتان اسب چابک‌تر می‌تازد',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontFamily: AsbFonts.display,
-                              fontSize: 20,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                              height: 1.5,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Container(
-                            width: 240,
-                            height: 1,
-                            decoration: const BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  Color(0x47D49A00),
-                                  Color(0xFFFADE8C),
-                                  Color(0x47D49A00),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      const Text(
-                        'حمایت شما امکان انتشار آثار مستقل و ارزشمند بیشتری را فراهم می‌کند.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontFamily: AsbFonts.primary,
-                          fontSize: 14,
-                          color: Color(0xFFB4B4B4),
-                          height: 1.85,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: FilledButton.icon(
-                          onPressed: () => context.push('/support'),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AsbColors.ochre,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 22,
-                              vertical: 12,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                          icon: const AsbSvgIcon(
-                            AsbIcons.heart,
-                            size: 18,
-                            color: Colors.white,
-                          ),
-                          label: const Text(
-                            'حمایت مالی',
-                            style: TextStyle(
-                              fontFamily: AsbFonts.ui,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+              // 10. Full Global Site Footer (`AsbSiteFooter`)
+              const AsbSiteFooter(topSpacing: 44),
             ],
           ),
         ),
         if (_showBackToTop)
           Positioned(
-            right: 16,
-            bottom: 18,
+            right: 22,
+            bottom: 20,
             child: Material(
               color: AsbColors.ochre,
               shape: const CircleBorder(),
@@ -918,13 +804,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   duration: const Duration(milliseconds: 420),
                   curve: Curves.easeOutCubic,
                 ),
-                child: const SizedBox(
-                  width: 42,
-                  height: 42,
+                child: SizedBox(
+                  width: screenW <= 767 ? 38 : 42,
+                  height: screenW <= 767 ? 38 : 42,
                   child: Center(
                     child: AsbSvgIcon(
                       AsbIcons.chevronUp,
-                      size: 20,
+                      size: screenW <= 767 ? 20 : 24,
                       color: Colors.white,
                     ),
                   ),
@@ -1634,65 +1520,223 @@ class _MagazineDarkFeatureBox extends ConsumerWidget {
   }
 }
 
-class _CreatorStageTile extends StatelessWidget {
-  const _CreatorStageTile({
-    required this.creator,
-    required this.active,
-    required this.onTap,
+class _AsbCreatorsStage extends StatefulWidget {
+  const _AsbCreatorsStage({
+    required this.creators,
+    required this.onCreatorTap,
   });
 
-  final CreatorModel creator;
-  final bool active;
-  final VoidCallback onTap;
+  final List<CreatorModel> creators;
+  final void Function(CreatorModel creator) onCreatorTap;
+
+  @override
+  State<_AsbCreatorsStage> createState() => _AsbCreatorsStageState();
+}
+
+class _AsbCreatorsStageState extends State<_AsbCreatorsStage> {
+  static const Duration _kInterval = Duration(milliseconds: 3500);
+  static const Duration _kAnim = Duration(milliseconds: 650);
+  static const Curve _kCurve = Cubic(0.4, 0, 0.2, 1);
+
+  int _idx = 0;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _startTimer();
+  }
+
+  @override
+  void didUpdateWidget(covariant _AsbCreatorsStage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.creators.isNotEmpty && _idx >= widget.creators.length) {
+      _idx = 0;
+    }
+    if (oldWidget.creators.length != widget.creators.length) {
+      _startTimer();
+    }
+  }
+
+  void _startTimer() {
+    _timer?.cancel();
+    if (widget.creators.length <= 1) return;
+    _timer = Timer.periodic(_kInterval, (_) {
+      if (!mounted || widget.creators.length <= 1) return;
+      setState(() => _idx = (_idx + 1) % widget.creators.length);
+    });
+  }
+
+  void _step(int delta) {
+    final n = widget.creators.length;
+    if (n <= 1) return;
+    setState(() => _idx = (_idx + delta % n + n) % n);
+    _startTimer();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final creators = widget.creators;
+    final n = creators.length;
+    if (n == 0) return const SizedBox.shrink();
+
     final palette = context.asb;
+    final screenW = MediaQuery.sizeOf(context).width;
+    final isPhone = screenW < 600;
+    final stageHeight = isPhone ? 150.0 : 165.0;
+    final avatarSize = isPhone ? 78.0 : 92.0;
+    final laneStep = isPhone ? 108.0 : 150.0;
+    final sideScale = isPhone ? 0.72 : 0.78;
+    const chipWidth = 120.0;
+
     return GestureDetector(
-      onTap: onTap,
       behavior: HitTestBehavior.opaque,
-      child: AnimatedOpacity(
-        duration: const Duration(milliseconds: 280),
-        opacity: active ? 1.0 : 0.42,
-        child: AnimatedScale(
-          duration: const Duration(milliseconds: 280),
-          scale: active ? 1.0 : 0.74,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                width: 78,
-                height: 78,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: palette.surface,
-                  border: Border.all(
-                    color: active ? AsbColors.ochre : palette.border,
-                    width: 2,
+      onHorizontalDragEnd: (details) {
+        final v = details.primaryVelocity ?? 0;
+        if (v.abs() < 80) return;
+        final delta = isPhone ? (v > 0 ? -1 : 1) : (v > 0 ? 1 : -1);
+        _step(delta);
+      },
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final centerLeft = (constraints.maxWidth - chipWidth) / 2;
+          final visibleEntries = <(int index, int lane, CreatorModel c)>[];
+          for (var i = 0; i < n; i++) {
+            var d = i - _idx;
+            if (d > n / 2) d -= n;
+            if (d < -n / 2) d += n;
+            if (d.abs() <= 2) {
+              visibleEntries.add((i, d, creators[i]));
+            }
+          }
+          // Paint outer lanes first, active center last (highest z-index).
+          visibleEntries.sort((a, b) => b.$2.abs().compareTo(a.$2.abs()));
+
+          return SizedBox(
+            height: stageHeight,
+            child: ClipRect(
+              child: Stack(
+                children: [
+                  for (final entry in visibleEntries)
+                    _buildChip(
+                      creator: entry.$3,
+                      lane: entry.$2,
+                      centerLeft: centerLeft,
+                      chipWidth: chipWidth,
+                      avatarSize: avatarSize,
+                      laneStep: laneStep,
+                      sideScale: sideScale,
+                      isPhone: isPhone,
+                      palette: palette,
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildChip({
+    required CreatorModel creator,
+    required int lane,
+    required double centerLeft,
+    required double chipWidth,
+    required double avatarSize,
+    required double laneStep,
+    required double sideScale,
+    required bool isPhone,
+    required AsbPalette palette,
+  }) {
+    final active = lane == 0;
+    final visible = lane.abs() <= 1;
+    final dx = isPhone ? (lane * laneStep) : (-lane * laneStep);
+    final targetScale = active ? 1.0 : sideScale;
+    final targetOpacity = active ? 1.0 : (visible ? 0.40 : 0.0);
+
+    return AnimatedPositioned(
+      key: ValueKey<String>(creator.slug),
+      duration: _kAnim,
+      curve: _kCurve,
+      top: 12,
+      left: centerLeft + dx,
+      width: chipWidth,
+      child: IgnorePointer(
+        ignoring: !visible,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            if (active) {
+              widget.onCreatorTap(creator);
+            } else {
+              _step(lane);
+            }
+          },
+          child: AnimatedOpacity(
+            duration: _kAnim,
+            curve: Curves.ease,
+            opacity: targetOpacity,
+            child: AnimatedScale(
+              duration: _kAnim,
+              curve: _kCurve,
+              scale: targetScale,
+              alignment: Alignment.center,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: avatarSize,
+                    height: avatarSize,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: palette.surface,
+                    ),
+                    foregroundDecoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: active ? AsbColors.ochre : palette.border,
+                        width: 2,
+                      ),
+                    ),
+                    child: ClipOval(
+                      child: creator.fullImageUrl.isNotEmpty
+                          ? CachedNetworkImage(
+                              imageUrl: creator.fullImageUrl,
+                              fit: BoxFit.cover,
+                            )
+                          : Center(
+                              child: AsbSvgIcon(
+                                AsbIcons.profileOutline,
+                                size: avatarSize * 0.44,
+                                color: palette.textMuted,
+                              ),
+                            ),
+                    ),
                   ),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: creator.fullImageUrl.isNotEmpty
-                    ? CachedNetworkImage(
-                        imageUrl: creator.fullImageUrl,
-                        fit: BoxFit.cover,
-                      )
-                    : Icon(Icons.person_rounded, color: palette.textMuted),
+                  const SizedBox(height: 11),
+                  Text(
+                    creator.name,
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 13.1,
+                      fontWeight: FontWeight.w600,
+                      color: palette.textPrimary,
+                      height: 1.5,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 10),
-              Text(
-                creator.name,
-                maxLines: 1,
-                textAlign: TextAlign.center,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: AsbFonts.ui,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: palette.textPrimary,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

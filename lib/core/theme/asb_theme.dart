@@ -158,6 +158,41 @@ class AsbPalette extends ThemeExtension<AsbPalette> {
 }
 
 abstract final class AsbTheme {
+  static const MethodChannel _barsChannel =
+      MethodChannel('ir.asbpub.app/system_bars');
+
+  static SystemUiOverlayStyle overlayStyleFor(
+    Color bgColor, {
+    required bool darkIcons,
+  }) {
+    final brightness = darkIcons ? Brightness.dark : Brightness.light;
+    final base = darkIcons
+        ? SystemUiOverlayStyle.dark
+        : SystemUiOverlayStyle.light;
+    return base.copyWith(
+      statusBarColor: bgColor,
+      statusBarIconBrightness: brightness,
+      statusBarBrightness: darkIcons ? Brightness.light : Brightness.dark,
+      systemNavigationBarColor: bgColor,
+      systemNavigationBarIconBrightness: brightness,
+      systemNavigationBarDividerColor: Colors.transparent,
+      systemNavigationBarContrastEnforced: false,
+      systemStatusBarContrastEnforced: false,
+    );
+  }
+
+  static void applySystemBars(Color bgColor, {required bool darkIcons}) {
+    SystemChrome.setSystemUIOverlayStyle(
+      overlayStyleFor(bgColor, darkIcons: darkIcons),
+    );
+    _barsChannel
+        .invokeMethod<void>('setBars', {
+          'bgColor': bgColor.toARGB32(),
+          'darkIcons': darkIcons,
+        })
+        .catchError((_) {});
+  }
+
   static ThemeData light() => _build(Brightness.light, AsbPalette.light);
   static ThemeData dark() => _build(Brightness.dark, AsbPalette.dark);
 
@@ -235,18 +270,8 @@ abstract final class AsbTheme {
         scrolledUnderElevation: 0,
         centerTitle: true,
         systemOverlayStyle: isDark
-            ? SystemUiOverlayStyle.light.copyWith(
-                statusBarColor: Colors.transparent,
-                statusBarIconBrightness: Brightness.light,
-                systemNavigationBarColor: AsbColors.darkSurface,
-                systemNavigationBarIconBrightness: Brightness.light,
-              )
-            : SystemUiOverlayStyle.dark.copyWith(
-                statusBarColor: Colors.transparent,
-                statusBarIconBrightness: Brightness.dark,
-                systemNavigationBarColor: AsbColors.lightSurface,
-                systemNavigationBarIconBrightness: Brightness.dark,
-              ),
+            ? overlayStyleFor(const Color(0xFF171717), darkIcons: false)
+            : overlayStyleFor(AsbColors.lightBody, darkIcons: true),
         titleTextStyle: TextStyle(
           fontFamily: AsbFonts.ui,
           fontSize: 18,

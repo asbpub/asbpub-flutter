@@ -8,6 +8,7 @@ import '../../core/models/work_summary.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
 import 'library_service.dart';
 
@@ -156,67 +157,75 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
     final palette = context.asb;
 
     if (!auth.isLoggedIn && _snapshot.offlineWorks.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SvgPicture.asset(
-                'assets/images/icon_books_stack.svg',
-                width: 48,
-                height: 48,
-                colorFilter: const ColorFilter.mode(
-                  AsbColors.ochre,
-                  BlendMode.srcIn,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'کتابخانه‌ی شخصی نشر اسب',
-                style: TextStyle(
-                  fontFamily: AsbFonts.display,
-                  fontSize: 23,
-                  fontWeight: FontWeight.w400,
-                  color: palette.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'برای هم‌گام‌سازی کتاب‌های خریداری‌شده، قفسه‌ها، دفترچه‌ی برجسته‌ها و کارنامه‌ی مطالعه وارد شوید.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: AsbFonts.primary,
-                  color: palette.textMuted,
-                  height: 1.7,
-                ),
-              ),
-              const SizedBox(height: 20),
-              FilledButton(
-                onPressed: () => context.go('/profile'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: AsbColors.ochre,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 28,
-                    vertical: 13,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
+      return ListView(
+        padding: EdgeInsets.zero,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 72, 24, 56),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SvgPicture.asset(
+                  'assets/images/icon_books_stack.svg',
+                  width: 48,
+                  height: 48,
+                  colorFilter: const ColorFilter.mode(
+                    AsbColors.ochre,
+                    BlendMode.srcIn,
                   ),
                 ),
-                child: const Text(
-                  'ورود | ثبت‌نام',
+                const SizedBox(height: 16),
+                Text(
+                  'کتابخانه‌ی شخصی نشر اسب',
                   style: TextStyle(
-                    fontFamily: AsbFonts.ui,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
+                    fontFamily: AsbFonts.display,
+                    fontSize: 23,
+                    fontWeight: FontWeight.w700,
+                    color: palette.textPrimary,
                   ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 8),
+                Text(
+                  'برای هم‌گام‌سازی کتاب‌های خریداری‌شده، قفسه‌ها، دفترچه‌ی برجسته‌ها و کارنامه‌ی مطالعه وارد شوید.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.primary,
+                    color: palette.textMuted,
+                    height: 1.7,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                FilledButton(
+                  onPressed: () => showAsbAuthModal(
+                    context,
+                    title: 'کتابخانه‌ی شخصی شما',
+                    description:
+                        'برای استفاده از کتابخانه لطفاً وارد شوید یا ثبت‌نام کنید.',
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AsbColors.ochre,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 28,
+                      vertical: 13,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  child: const Text(
+                    'ورود | ثبت‌نام',
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
+        ],
       );
     }
 
@@ -236,8 +245,13 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
       color: AsbColors.ochre,
       onRefresh: _load,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
+        padding: EdgeInsets.zero,
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
           // Editorial Page H1 Header + Full-Width 2px Ochre Divider (step_49.png)
           Row(
             children: [
@@ -650,6 +664,9 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
                   ),
                 ),
               ),
+              ],
+            ),
+          ),
         ],
       ),
     );

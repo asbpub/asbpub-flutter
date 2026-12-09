@@ -1,10 +1,15 @@
 import 'package:asbpub_app/core/models/series_model.dart';
+import 'package:asbpub_app/core/models/work_detail.dart';
 import 'package:asbpub_app/core/models/work_summary.dart';
 import 'package:asbpub_app/core/providers/catalog_providers.dart';
 import 'package:asbpub_app/core/theme/asb_theme.dart';
 import 'package:asbpub_app/core/theme/asb_tokens.dart';
+import 'package:asbpub_app/features/auth/auth_modal.dart';
+import 'package:asbpub_app/features/work/excerpt_deck.dart';
+import 'package:asbpub_app/features/work/work_detail_screen.dart';
 import 'package:asbpub_app/main.dart';
 import 'package:asbpub_app/shared/widgets/asb_editorial_widgets.dart';
+import 'package:asbpub_app/shared/widgets/asb_site_footer.dart';
 import 'package:asbpub_app/shared/widgets/work_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -198,11 +203,160 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('پشت‌سرت را نگاه نکن'), findsWidgets);
 
-    // Close search overlay & navigate to Auth tab
+    // Tap «ورود | ثبت‌نام» as guest -> opens centered 1:1 AsbAuthModalBox
     await tester.tap(find.text('ورود | ثبت‌نام'));
     await tester.pumpAndSettle();
-    expect(find.text('ورود به نشر اسب'), findsOneWidget);
-    expect(find.text('پیامک'), findsOneWidget);
+    expect(find.byType(AsbAuthModalBox), findsOneWidget);
     expect(find.text('ایمیل'), findsOneWidget);
+    expect(find.text('شماره‌ی همراه'), findsOneWidget);
+    expect(find.text('ارسال کد تأیید'), findsOneWidget);
+  });
+
+  testWidgets('AsbSiteFooter renders cleanly on phone and tablet widths',
+      (tester) async {
+    for (final width in [390.0, 760.0]) {
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1.0;
+
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: AsbTheme.light(),
+            home: const Directionality(
+              textDirection: TextDirection.rtl,
+              child: Scaffold(
+                body: SingleChildScrollView(child: AsbSiteFooter()),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('حمایت مالی'), findsOneWidget);
+      expect(find.text('خبرنامه‌ی نشر اسب'), findsOneWidget);
+      expect(find.text('© ۱۴۰۵ نشر اسب. تمامی حقوق محفوظ است.'), findsOneWidget);
+    }
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+  });
+
+  testWidgets(
+      'WorkDetailScreen renders flash-fiction/single & magazine inline without reader button',
+      (tester) async {
+    const flashSummary = WorkSummary(
+      bookId: 'f1',
+      slug: 'nightmare-in-gray',
+      title: 'کابوس خاکستری',
+      author: 'فردریک براون',
+      translator: 'امیرمحمد شیرازیان',
+      url: '/flash-fiction/nightmare-in-gray',
+      key: '/flash-fiction/nightmare-in-gray',
+      cover: '',
+      category: 'flash-fiction/single',
+      isPremium: false,
+      price: 0,
+      isReaderEnabled: false,
+    );
+    final flashDetail = WorkDetail.fromJson({
+      'slug': 'nightmare-in-gray',
+      'title': 'کابوس خاکستری',
+      'author': 'فردریک براون',
+      'translator': 'امیرمحمد شیرازیان',
+      'category': 'flash-fiction/single',
+      'is_reader_enabled': false,
+      'content_html': '<p>متن کامل داستان برق‌آسا در صفحه.</p>',
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          catalogProvider.overrideWith(_FakeCatalogNotifier.new),
+          ownedSlugsProvider.overrideWith((_) async => const <String>{}),
+        ],
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: WorkDetailScreen(
+              slug: 'nightmare-in-gray',
+              initialWork: flashSummary,
+              initialDetailOverride: flashDetail,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('متن کامل داستان برق‌آسا در صفحه.'), findsOneWidget);
+    expect(find.text('پایان'), findsOneWidget);
+    expect(find.text('مطالعه‌ی رایگان'), findsNothing);
+    expect(find.text('مطالعه'), findsNothing);
+  });
+
+  testWidgets(
+      'AsbExcerptDeck renders paper deck, loops cleanly, and opens preview bottom sheet',
+      (tester) async {
+    const longText =
+        'حرف‌های زیادی است که باید برایتان بزنم، آن‌قدر زیاد که واقعاً نمی‌دانم از کجا شروع کنم. '
+        'خوش‌بختانه، بیش‌تر اتفاقاتی را که بر من گذشته فراموش کرده‌ام. باز هم یادم هست که نخستین بار '
+        'در چه شبی صدای گام‌هایش را پشت دیوار اتاق شنیدم و چگونه چراغ را خاموش کردم تا سایه‌ها بلندتر شوند.';
+    final items = [
+      const WorkExcerpt(text: longText, source: 'راوی'),
+      const WorkExcerpt(text: 'برش دوم کوتاه و خواندنی'),
+      const WorkExcerpt(text: 'برش سوم برای چرخش بی‌پایان'),
+    ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AsbTheme.light(),
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: AsbExcerptDeck(
+                workTitle: 'نامه به ققنوس',
+                items: items,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('برش‌هایی از «نامه به ققنوس»'), findsOneWidget);
+    expect(find.text('۱ از ۳'), findsOneWidget);
+    expect(find.text('ادامه'), findsOneWidget);
+
+    // Next loops 1 -> 2 -> 3 -> 1
+    await tester.tap(find.byKey(const ValueKey<String>('excerpt_next_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('۲ از ۳'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey<String>('excerpt_next_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('۳ از ۳'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey<String>('excerpt_next_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('۱ از ۳'), findsOneWidget);
+
+    // Prev wraps around 1 -> 3
+    await tester.tap(find.byKey(const ValueKey<String>('excerpt_prev_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('۳ از ۳'), findsOneWidget);
+
+    // Jump back to 1 and open the full-text bottom sheet via «ادامه»
+    await tester.tap(find.byKey(const ValueKey<String>('excerpt_next_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('۱ از ۳'), findsOneWidget);
+
+    await tester.tap(find.text('ادامه'));
+    await tester.pumpAndSettle();
+    expect(find.text('نامه به ققنوس'), findsOneWidget);
+    expect(find.text(longText), findsAtLeastNWidgets(1));
   });
 }

@@ -43,47 +43,55 @@ class AsbInfoPageScreen extends StatelessWidget {
     return Scaffold(
       appBar: const AsbWordmarkHeader(showBack: true),
       body: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: EdgeInsets.zero,
         children: [
-          Text(
-            title,
-            style: TextStyle(
-              fontFamily: AsbFonts.display,
-              fontSize: 25,
-              fontWeight: FontWeight.w400,
-              color: palette.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Container(height: 2, color: AsbColors.ochre),
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: palette.border),
-            ),
-            child: Text(
-              body,
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    fontFamily: AsbFonts.reading,
-                    height: 1.95,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 48),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.display,
+                    fontSize: 25,
+                    fontWeight: FontWeight.w700,
+                    color: palette.textPrimary,
                   ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          OutlinedButton.icon(
-            onPressed: () {
-              final uri = Uri.parse(AppConfig.resolveSiteUrl(webPath));
-              launchUrl(uri, mode: LaunchMode.externalApplication);
-            },
-            icon: const Icon(Icons.open_in_new_rounded, size: 18),
-            label: const Text('مشاهده‌ی صفحه‌ی کامل در وبگاه'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AsbColors.ochre,
-              side: const BorderSide(color: AsbColors.ochre),
-              padding: const EdgeInsets.symmetric(vertical: 13),
+                ),
+                const SizedBox(height: 10),
+                Container(height: 2, color: AsbColors.ochre),
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: palette.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: palette.border),
+                  ),
+                  child: Text(
+                    body,
+                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                          fontFamily: AsbFonts.primary,
+                          height: 1.95,
+                        ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    final uri = Uri.parse(AppConfig.resolveSiteUrl(webPath));
+                    launchUrl(uri, mode: LaunchMode.externalApplication);
+                  },
+                  icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                  label: const Text('مشاهده‌ی صفحه‌ی کامل در وبگاه'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AsbColors.ochre,
+                    side: const BorderSide(color: AsbColors.ochre),
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -162,74 +170,83 @@ class _ContactPageScreenState extends ConsumerState<ContactPageScreen> {
     return Scaffold(
       appBar: const AsbWordmarkHeader(showBack: true),
       body: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: EdgeInsets.zero,
         children: [
-          Text(
-            'تماس با ما',
-            style: TextStyle(
-              fontFamily: AsbFonts.display,
-              fontSize: 25,
-              fontWeight: FontWeight.w400,
-              color: palette.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Container(height: 2, color: AsbColors.ochre),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _nameController,
-            decoration: const InputDecoration(
-              labelText: 'نام شما',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _emailController,
-            keyboardType: TextInputType.emailAddress,
-            textDirection: TextDirection.ltr,
-            decoration: const InputDecoration(
-              labelText: 'ایمیل',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _messageController,
-            maxLines: 5,
-            decoration: const InputDecoration(
-              labelText: 'پیام شما',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          if (_status != null) ...[
-            const SizedBox(height: 12),
-            Text(
-              _status!,
-              style: TextStyle(
-                color: _isError ? AsbColors.danger : const Color(0xFF2E7D32),
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: _busy ? null : _submit,
-            style: FilledButton.styleFrom(
-              backgroundColor: AsbColors.ochre,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-            ),
-            child: _busy
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 48),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'تماس با ما',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.display,
+                    fontSize: 25,
+                    fontWeight: FontWeight.w700,
+                    color: palette.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Container(height: 2, color: AsbColors.ochre),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _nameController,
+                  decoration: const InputDecoration(
+                    labelText: 'نام شما',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _emailController,
+                  keyboardType: TextInputType.emailAddress,
+                  textDirection: TextDirection.ltr,
+                  decoration: const InputDecoration(
+                    labelText: 'ایمیل',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _messageController,
+                  maxLines: 5,
+                  decoration: const InputDecoration(
+                    labelText: 'پیام شما',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                if (_status != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    _status!,
+                    style: TextStyle(
+                      color:
+                          _isError ? AsbColors.danger : const Color(0xFF2E7D32),
+                      fontWeight: FontWeight.w600,
                     ),
-                  )
-                : const Text('ارسال پیام'),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: _busy ? null : _submit,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AsbColors.ochre,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  child: _busy
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('ارسال پیام'),
+                ),
+              ],
+            ),
           ),
         ],
       ),

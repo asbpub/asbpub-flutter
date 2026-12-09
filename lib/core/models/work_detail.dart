@@ -1,5 +1,12 @@
 import '../config/app_config.dart';
 
+class WorkExcerpt {
+  const WorkExcerpt({required this.text, this.source = ''});
+
+  final String text;
+  final String source;
+}
+
 class LockedHeading {
   const LockedHeading({required this.level, required this.text});
 
@@ -61,6 +68,7 @@ class WorkDetail {
     required this.tagsEn,
     required this.excerpts,
     required this.quotes,
+    this.excerptItems = const [],
     required this.creatorNote,
     required this.series,
     required this.seriesSlug,
@@ -133,6 +141,7 @@ class WorkDetail {
   final List<String> tagsEn;
   final List<String> excerpts;
   final List<String> quotes;
+  final List<WorkExcerpt> excerptItems;
   final String creatorNote;
   final String series;
   final String seriesSlug;
@@ -168,6 +177,8 @@ class WorkDetail {
   String get fullCoverUrl => AppConfig.resolveSiteUrl(cover);
 
   factory WorkDetail.fromJson(Map<String, dynamic> json) {
+    final parsedExcerpts = _parseExcerptItems(json['excerpts']);
+    final parsedQuotes = _parseExcerptItems(json['quotes']);
     return WorkDetail(
       bookId: _str(json['book_id']),
       slug: _str(json['slug']),
@@ -206,8 +217,9 @@ class WorkDetail {
       tags: _strList(json['tags']),
       tagsFa: _strList(json['tags_fa']),
       tagsEn: _strList(json['tags_en']),
-      excerpts: _strList(json['excerpts']),
-      quotes: _strList(json['quotes']),
+      excerpts: parsedExcerpts.map((e) => e.text).toList(growable: false),
+      quotes: parsedQuotes.map((e) => e.text).toList(growable: false),
+      excerptItems: parsedExcerpts.isNotEmpty ? parsedExcerpts : parsedQuotes,
       creatorNote: _str(json['creator_note']),
       series: _str(json['series']),
       seriesSlug: _str(json['series_slug']),
@@ -253,6 +265,56 @@ List<String> _strList(Object? v) {
     return v.map((e) => e.toString()).toList(growable: false);
   }
   return const [];
+}
+
+final _attrBlockRe = RegExp(r'\{:\s*[^}]*\}');
+final _footnoteMarkerRe = RegExp(r'\[\^[^\]]+\]');
+final _htmlTagRe = RegExp(r'<[^>]+>');
+
+/// Normalizes excerpt/quote entries that may arrive as plain strings or maps
+/// (`{'text': ..., 'html': ..., 'quote': ..., 'source': ...}`) in works JSON.
+List<WorkExcerpt> _parseExcerptItems(Object? v) {
+  if (v is! List) return const [];
+  final out = <WorkExcerpt>[];
+  for (final item in v) {
+    var raw = '';
+    var source = '';
+    if (item is String) {
+      raw = item;
+    } else if (item is Map) {
+      final candidate = item['text'] ??
+          item['quote'] ??
+          item['body'] ??
+          item['content'] ??
+          item['html'];
+      if (candidate != null) {
+        raw = candidate.toString();
+      }
+      final rawSource = item['source'] ?? item['attribution'];
+      if (rawSource != null) {
+        source = rawSource.toString().trim();
+      }
+    }
+    var cleaned = raw
+        .replaceAll(_htmlTagRe, ' ')
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll('&zwnj;', '\u200C')
+        .replaceAll('&laquo;', '«')
+        .replaceAll('&raquo;', '»')
+        .replaceAll('&amp;', '&')
+        .replaceAll(_attrBlockRe, '')
+        .replaceAll(_footnoteMarkerRe, '');
+    final lines = cleaned
+        .split(RegExp(r'\r?\n'))
+        .map((l) => l.replaceAll(RegExp(r'[ \t]{2,}'), ' ').trim())
+        .where((l) => l.isNotEmpty)
+        .toList(growable: false);
+    cleaned = lines.join('\n').trim();
+    if (cleaned.isNotEmpty) {
+      out.add(WorkExcerpt(text: cleaned, source: source));
+    }
+  }
+  return out;
 }
 
 int _int(Object? v) => _nullableInt(v) ?? 0;

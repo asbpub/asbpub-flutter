@@ -142,6 +142,125 @@ abstract final class AsbIcons {
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
       '<polyline points="18 15 12 9 6 15"/>'
       '</svg>';
+
+  static const String close =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+      '<line x1="18" y1="6" x2="6" y2="18"/>'
+      '<line x1="6" y1="6" x2="18" y2="18"/>'
+      '</svg>';
+
+  static const String telegram =
+      '<svg viewBox="0 0 24 24" fill="currentColor">'
+      '<path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71l-4.14-3.05-2 1.92c-.23.23-.42.42-.83.42z"/>'
+      '</svg>';
+
+  static const String xTwitter =
+      '<svg viewBox="0 0 24 24" fill="currentColor">'
+      '<path d="M18.9 2H22l-7.6 8.7L23.3 22h-7l-5.5-7.2L4.5 22H1.4l8.1-9.3L1 2h7.2l5 6.6L18.9 2zm-1.2 18h1.7L7.4 3.9H5.6L17.7 20z"/>'
+      '</svg>';
+
+  static const String instagram =
+      '<svg viewBox="0 0 24 24" fill="currentColor">'
+      '<path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/>'
+      '</svg>';
+
+  static const String glasses =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+      '<circle cx="5.6" cy="14.6" r="3.2"/>'
+      '<circle cx="18.4" cy="14.6" r="3.2"/>'
+      '<path d="M8.8 14.6h6.4M2.4 14.6 1.4 10M21.6 14.6 22.6 10"/>'
+      '</svg>';
+
+  static const String unlock =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+      '<rect x="3" y="11" width="18" height="11" rx="2"/>'
+      '<path d="M7 11V7a5 5 0 0 1 9.9-1"/>'
+      '</svg>';
+
+  static const String bookmarkPlus =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M2 5h6a3 3 0 0 1 3 3v12a2.5 2.5 0 0 0-2.5-2.5H2z"/>'
+      '<path d="M13 8a3 3 0 0 1 3-3h1"/>'
+      '<path d="M13 20V8"/>'
+      '<path d="M19 5v6M16 8h6"/>'
+      '<path d="M22 13v4.5H15.5A2.5 2.5 0 0 0 13 20"/>'
+      '</svg>';
+
+  static const String shelfBooks =
+      '<svg viewBox="0 0 50 50" fill="currentColor">'
+      '<path d="M7.8125 3C7.335938 3.089844 6.992188 3.511719 7 4L7 31L3 31C2.96875 31 2.9375 31 2.90625 31C2.390625 31.046875 1.996094 31.480469 2 32L2 36C2 36.550781 2.449219 37 3 37L6 37L6 44.5C6 45.867188 7.132813 47 8.5 47C9.867188 47 11 45.867188 11 44.5L11 37L39 37L39 44.5C39 45.867188 40.132813 47 41.5 47C42.867188 47 44 45.867188 44 44.5L44 37L47 37C47.550781 37 48 36.550781 48 36L48 32C48 31.449219 47.550781 31 47 31L43.875 31C43.902344 30.867188 43.902344 30.726563 43.875 30.59375L38.8125 9.1875C38.703125 8.671875 38.210938 8.328125 37.6875 8.40625C37.667969 8.414063 37.644531 8.425781 37.625 8.4375L32.75 9.59375C32.378906 9.679688 32.085938 9.972656 32 10.34375L32 10C32 9.449219 31.550781 9 31 9L25 9L25 4C25 3.449219 24.550781 3 24 3L16.0625 3C16.042969 3 16.019531 3 16 3L8 3C7.96875 3 7.9375 3 7.90625 3C7.875 3 7.84375 3 7.8125 3 Z M 9 5L15 5L15 31L9 31 Z M 17 5L23 5L23 9.90625C23 9.9375 23 9.96875 23 10L23 31L17 31 Z M 4 33L46 33L46 35L4 35 Z"/>'
+      '</svg>';
+
+  static const String share =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+      '<circle cx="18" cy="5" r="3"/>'
+      '<circle cx="6" cy="12" r="3"/>'
+      '<circle cx="18" cy="19" r="3"/>'
+      '<line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/>'
+      '<line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>'
+      '</svg>';
+
+  static const String commentBubble =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'
+      '</svg>';
+
+  static const String calendar =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+      '<rect x="3" y="5" width="18" height="16" rx="2"/>'
+      '<path d="M3 10h18M8 3v4M16 3v4"/>'
+      '</svg>';
+
+  static const String clock =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+      '<circle cx="12" cy="12" r="9"/>'
+      '<path d="M12 7v5l3 3"/>'
+      '</svg>';
+
+  static const String eye =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/>'
+      '<circle cx="12" cy="12" r="3"/>'
+      '</svg>';
+
+  static const String likeHeart =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M12 21s-7-4.4-9.5-9C.6 8.1 3 4 7 4c2 0 3.6 1.1 5 3 1.4-1.9 3-3 5-3 4 0 6.4 4.1 4.5 8-2.5 4.6-9.5 9-9.5 9z"/>'
+      '</svg>';
+
+  static const String likeHeartFilled =
+      '<svg viewBox="0 0 24 24" fill="currentColor">'
+      '<path d="M12 21s-7-4.4-9.5-9C.6 8.1 3 4 7 4c2 0 3.6 1.1 5 3 1.4-1.9 3-3 5-3 4 0 6.4 4.1 4.5 8-2.5 4.6-9.5 9-9.5 9z"/>'
+      '</svg>';
+
+  static const String gift =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+      '<rect x="3" y="8" width="18" height="4" rx="1"/>'
+      '<path d="M12 8v13"/>'
+      '<path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/>'
+      '<path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/>'
+      '</svg>';
+
+  static const String checkCircle =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+      '<circle cx="12" cy="12" r="9"/>'
+      '<path d="M8 12.5l2.7 2.7L16 9.8"/>'
+      '</svg>';
+
+  static const String chevronRight =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M9 4 L17 12 L9 20"/>'
+      '</svg>';
+
+  static const String chevronLeft =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M15 4 L7 12 L15 20"/>'
+      '</svg>';
+
+  static const String chevronDown =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M6 9 L12 15 L18 9"/>'
+      '</svg>';
 }
 
 class AsbSvgIcon extends StatelessWidget {

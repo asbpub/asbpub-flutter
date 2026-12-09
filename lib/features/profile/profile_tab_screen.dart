@@ -8,8 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
-import '../auth/auth_screen.dart';
 import '../library/library_service.dart';
 import 'profile_service.dart';
 
@@ -209,7 +209,61 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
 
     if (!auth.isLoggedIn) {
       _loadedExtras = false;
-      return const AuthView();
+      return ListView(
+        padding: EdgeInsets.zero,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 72, 24, 56),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'حساب من در نشر اسب',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.display,
+                    fontSize: 23,
+                    fontWeight: FontWeight.w700,
+                    color: palette.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'برای مدیریت حساب، تراکنش‌ها و کتابخانه وارد شوید یا ثبت‌نام کنید.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.primary,
+                    color: palette.textMuted,
+                    height: 1.7,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                FilledButton(
+                  onPressed: () => showAsbAuthModal(context),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AsbColors.ochre,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 28,
+                      vertical: 13,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  child: const Text(
+                    'ورود | ثبت‌نام',
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
     }
 
     Future.microtask(_loadExtras);
@@ -222,8 +276,13 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
     final joinedRaw = user.createdAt.split('T').first;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
+      padding: EdgeInsets.zero,
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
         // 1. `.account-hero` Card (matches step_54_shot_1.png)
         Container(
           decoration: BoxDecoration(
@@ -565,6 +624,9 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
               onTap: () => context.push('/about'),
             ),
           ],
+        ),
+            ],
+          ),
         ),
       ],
     );

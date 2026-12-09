@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
 import '../search/search_overlay.dart';
 import 'categories_drawer.dart';
@@ -126,7 +127,19 @@ class _MainShellState extends ConsumerState<MainShell> {
                     ),
                     _LibraryNavTabItem(
                       selected: !_searchOpen && current == 3,
-                      onTap: () => _onTapTab(3),
+                      onTap: () {
+                        if (!auth.isLoggedIn) {
+                          if (_searchOpen) setState(() => _searchOpen = false);
+                          showAsbAuthModal(
+                            context,
+                            title: 'کتابخانه‌ی شخصی شما',
+                            description:
+                                'برای استفاده از کتابخانه لطفاً وارد شوید یا ثبت‌نام کنید.',
+                          );
+                        } else {
+                          _onTapTab(3);
+                        }
+                      },
                     ),
                     _SvgNavTabItem(
                       label: auth.isLoggedIn ? 'حساب من' : 'ورود | ثبت‌نام',
@@ -134,7 +147,14 @@ class _MainShellState extends ConsumerState<MainShell> {
                           ? AsbIcons.profileFilled
                           : AsbIcons.profileOutline,
                       selected: !_searchOpen && current == 4,
-                      onTap: () => _onTapTab(4),
+                      onTap: () {
+                        if (!auth.isLoggedIn) {
+                          if (_searchOpen) setState(() => _searchOpen = false);
+                          showAsbAuthModal(context);
+                        } else {
+                          _onTapTab(4);
+                        }
+                      },
                     ),
                   ],
                 ),

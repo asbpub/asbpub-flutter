@@ -189,11 +189,102 @@ class AuthNotifier extends Notifier<AsbAuthState> {
     }
   }
 
-  Future<String?> sendPhoneOtp(String rawPhone) async {
+  Future<bool> sendEmailOtp({
+    required String email,
+    required String captchaToken,
+  }) async {
+    final trimmed = email.trim();
+    final valid = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$').hasMatch(trimmed);
+    if (!valid) {
+      state = state.copyWith(
+        errorMessage: 'نشانی ایمیل معتبر نیست. لطفاً دوباره بررسی و وارد کنید.',
+      );
+      return false;
+    }
+    final client = _client;
+    if (client == null) {
+      state = state.copyWith(errorMessage: 'اتصال به سرور برقرار نیست.');
+      return false;
+    }
+    state = state.copyWith(isLoading: true, clearMessages: true);
+    try {
+      await client.auth.signInWithOtp(
+        email: trimmed,
+        captchaToken: captchaToken,
+      );
+      state = state.copyWith(
+        isLoading: false,
+        infoMessage: 'کد تأیید شش‌رقمی به ایمیلتان ارسال شد.',
+      );
+      return true;
+    } on AuthException catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: _translateAuthError(e.message),
+      );
+      return false;
+    } catch (_) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: 'ارتباط با سرور برقرار نشد. لطفاً اتصال اینترنت خود را بررسی کنید.',
+      );
+      return false;
+    }
+  }
+
+  Future<bool> verifyEmailOtp({
+    required String email,
+    required String code,
+  }) async {
+    final latinCode = PersianUtils.toLatinDigits(code).trim();
+    if (latinCode.length != 6) {
+      state = state.copyWith(
+        errorMessage: 'کد شش‌رقمی است. لطفاً تمام خانه‌ها را پُر کنید.',
+      );
+      return false;
+    }
+    final client = _client;
+    if (client == null) {
+      state = state.copyWith(errorMessage: 'اتصال به سرور برقرار نیست.');
+      return false;
+    }
+    state = state.copyWith(isLoading: true, clearMessages: true);
+    try {
+      final res = await client.auth.verifyOTP(
+        email: email.trim(),
+        token: latinCode,
+        type: OtpType.email,
+      );
+      state = state.copyWith(
+        user: res.user,
+        isLoading: false,
+        infoMessage: res.user != null ? 'با موفقیت وارد شدید.' : null,
+      );
+      return res.user != null;
+    } on AuthException catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: _translateOtpVerifyError(e.message),
+      );
+      return false;
+    } catch (_) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: 'بررسی کد با خطا مواجه شد. لطفاً دوباره تلاش کنید.',
+      );
+      return false;
+    }
+  }
+
+  Future<String?> sendPhoneOtp(
+    String rawPhone, {
+    String? captchaToken,
+  }) async {
     final normalized = PersianUtils.normalizeIranPhone(rawPhone);
     if (normalized == null) {
       state = state.copyWith(
-        errorMessage: 'شماره‌ی موبایل معتبر نیست (مثال: ۰۹۱۲۳۴۵۶۷۸۹).',
+        errorMessage:
+            'شماره‌ی همراه معتبر نیست. لطفاً دوباره بررسی و وارد کنید.',
       );
       return null;
     }
@@ -204,10 +295,13 @@ class AuthNotifier extends Notifier<AsbAuthState> {
     }
     state = state.copyWith(isLoading: true, clearMessages: true);
     try {
-      await client.auth.signInWithOtp(phone: normalized);
+      await client.auth.signInWithOtp(
+        phone: normalized,
+        captchaToken: captchaToken,
+      );
       state = state.copyWith(
         isLoading: false,
-        infoMessage: 'کد تأیید ۶رقمی پیامک شد.',
+        infoMessage: 'کد شش‌رقمی به ${PersianUtils.toPersianDigits(normalized)} پیامک شد. لطفاً آن را وارد کنید.',
       );
       return normalized;
     } on AuthException catch (e) {
@@ -219,7 +313,7 @@ class AuthNotifier extends Notifier<AsbAuthState> {
     } catch (_) {
       state = state.copyWith(
         isLoading: false,
-        errorMessage: 'ارسال پیامک ناموفق بود. چند لحظه بعد دوباره تلاش کنید.',
+        errorMessage: 'ارسال کد انجام نشد. لطفاً کمی بعد دوباره تلاش کنید.',
       );
       return null;
     }
@@ -251,13 +345,13 @@ class AuthNotifier extends Notifier<AsbAuthState> {
     } on AuthException catch (e) {
       state = state.copyWith(
         isLoading: false,
-        errorMessage: _translateAuthError(e.message),
+        errorMessage: _translateOtpVerifyError(e.message),
       );
       return false;
     } catch (_) {
       state = state.copyWith(
         isLoading: false,
-        errorMessage: 'کد واردشده نادرست یا منقضی شده است.',
+        errorMessage: 'بررسی کد با خطا مواجه شد. لطفاً دوباره تلاش کنید.',
       );
       return false;
     }
@@ -273,21 +367,45 @@ class AuthNotifier extends Notifier<AsbAuthState> {
     }
   }
 
+  String _translateOtpVerifyError(String msg) {
+    final m = msg.toLowerCase();
+    if (m.contains('rate limit') || m.contains('too many') || m.contains('429')) {
+      return 'تعداد درخواست‌ها بیش از حد مجاز است. لطفاً کمی بعد دوباره تلاش کنید.';
+    }
+    if (m.contains('expired') ||
+        m.contains('invalid') ||
+        m.contains('otp') ||
+        m.contains('token')) {
+      return 'کد واردشده نامعتبر یا منقضی شده‌است.';
+    }
+    if (m.contains('fetch') || m.contains('network') || m.contains('socket')) {
+      return 'ارتباط با سرور برقرار نشد. لطفاً اتصال اینترنت خود را بررسی کنید.';
+    }
+    return 'بررسی کد با خطا مواجه شد. لطفاً دوباره تلاش کنید.';
+  }
+
   String _translateAuthError(String msg) {
     final m = msg.toLowerCase();
-    if (m.contains('invalid login credentials')) {
-      return 'ایمیل یا رمز عبور نادرست است.';
+    if (m.contains('phone') && m.contains('disabled') ||
+        m.contains('sms') && m.contains('disabled')) {
+      return 'سامانه‌ی پیامک در دسترس نیست. لطفاً از طریق ایمیل وارد شوید.';
+    }
+    if (m.contains('captcha') || m.contains('turnstile')) {
+      return 'تأیید امنیتی ناموفق بود. لطفاً دوباره تلاش کنید.';
+    }
+    if (m.contains('rate limit') || m.contains('too many') || m.contains('429')) {
+      return 'تعداد درخواست‌ها بیش از حد مجاز است. لطفاً کمی بعد دوباره تلاش کنید.';
+    }
+    if (m.contains('expired') || (m.contains('invalid') && m.contains('otp'))) {
+      return 'کد واردشده نامعتبر یا منقضی شده‌است.';
     }
     if (m.contains('already registered') || m.contains('already exists')) {
-      return 'این ایمیل پیش‌تر ثبت شده است.';
+      return 'این نشانی پیش‌تر ثبت شده است.';
     }
-    if (m.contains('expired') || m.contains('invalid') && m.contains('otp')) {
-      return 'کد تأیید نادرست یا منقضی شده است.';
+    if (m.contains('fetch') || m.contains('network') || m.contains('socket')) {
+      return 'ارتباط با سرور برقرار نشد. لطفاً اتصال اینترنت خود را بررسی کنید.';
     }
-    if (m.contains('rate limit') || m.contains('too many')) {
-      return 'تعداد درخواست‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.';
-    }
-    return msg;
+    return 'ارسال کد انجام نشد. لطفاً کمی بعد دوباره تلاش کنید.';
   }
 }
 

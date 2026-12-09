@@ -124,93 +124,103 @@ class _GiftRedeemScreenState extends ConsumerState<GiftRedeemScreen> {
     return Scaffold(
       appBar: const AsbWordmarkHeader(showBack: true),
       body: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: EdgeInsets.zero,
         children: [
-          Text(
-            'دریافت هدیه',
-            style: TextStyle(
-              fontFamily: AsbFonts.display,
-              fontSize: 25,
-              fontWeight: FontWeight.w400,
-              color: context.asb.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Container(height: 2, color: AsbColors.ochre),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _codeController,
-            textDirection: TextDirection.ltr,
-            textAlign: TextAlign.center,
-            decoration: const InputDecoration(
-              labelText: 'کد هدیه',
-              hintText: 'GIFT-XXXX-XXXX',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 12),
-          FilledButton(
-            onPressed: _busy ? null : _lookupCode,
-            style: FilledButton.styleFrom(
-              backgroundColor: AsbColors.ochre,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-            ),
-            child: const Text('بررسی کد هدیه'),
-          ),
-          if (_statusMessage != null) ...[
-            const SizedBox(height: 14),
-            Text(
-              _statusMessage!,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: _isError ? AsbColors.danger : const Color(0xFF2E7D32),
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-          if (_lookup != null) ...[
-            const SizedBox(height: 20),
-            RepaintBoundary(
-              key: _cardKey,
-              child: AsbGiftCard(
-                bookTitle: _lookup!.title,
-                author: _lookup!.author,
-                translator: _lookup!.translator,
-                recipientName: _lookup!.recipientName,
-                senderName: _lookup!.senderName,
-                message: _lookup!.message,
-                giftCode: _lookup!.code,
-                themeId: _lookup!.cardTheme,
-              ),
-            ),
-            const SizedBox(height: 14),
-            Row(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 48),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: FilledButton(
-                    onPressed: _busy ? null : _redeem,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AsbColors.ochre,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
+                Text(
+                  'دریافت هدیه',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.display,
+                    fontSize: 25,
+                    fontWeight: FontWeight.w700,
+                    color: context.asb.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Container(height: 2, color: AsbColors.ochre),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _codeController,
+                  textDirection: TextDirection.ltr,
+                  textAlign: TextAlign.center,
+                  decoration: const InputDecoration(
+                    labelText: 'کد هدیه',
+                    hintText: 'GIFT-XXXX-XXXX',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: _busy ? null : _lookupCode,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AsbColors.ochre,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  child: const Text('بررسی کد هدیه'),
+                ),
+                if (_statusMessage != null) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    _statusMessage!,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: _isError
+                          ? AsbColors.danger
+                          : const Color(0xFF2E7D32),
+                      fontWeight: FontWeight.w600,
                     ),
-                    child: const Text('افزودن به کتابخانه'),
                   ),
-                ),
-                const SizedBox(width: 10),
-                OutlinedButton.icon(
-                  onPressed: () => shareBoundaryAsPng(
-                    boundaryKey: _cardKey,
-                    filename: 'asbpub-gift-${_lookup!.code}.png',
-                    shareText: 'هدیه‌ی نشر اسب: ${_lookup!.title}',
+                ],
+                if (_lookup != null) ...[
+                  const SizedBox(height: 20),
+                  RepaintBoundary(
+                    key: _cardKey,
+                    child: AsbGiftCard(
+                      bookTitle: _lookup!.title,
+                      author: _lookup!.author,
+                      translator: _lookup!.translator,
+                      recipientName: _lookup!.recipientName,
+                      senderName: _lookup!.senderName,
+                      message: _lookup!.message,
+                      giftCode: _lookup!.code,
+                      themeId: _lookup!.cardTheme,
+                    ),
                   ),
-                  icon: const Icon(Icons.share_rounded, size: 18),
-                  label: const Text('کارت'),
-                ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: _busy ? null : _redeem,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AsbColors.ochre,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                          ),
+                          child: const Text('افزودن به کتابخانه'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      OutlinedButton.icon(
+                        onPressed: () => shareBoundaryAsPng(
+                          boundaryKey: _cardKey,
+                          filename: 'asbpub-gift-${_lookup!.code}.png',
+                          shareText: 'هدیه‌ی نشر اسب: ${_lookup!.title}',
+                        ),
+                        icon: const Icon(Icons.share_rounded, size: 18),
+                        label: const Text('کارت'),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
-          ],
+          ),
         ],
       ),
     );
