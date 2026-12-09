@@ -36,7 +36,7 @@ void main() {
         ),
       ),
     );
-    expect(find.text('درباره‌ی نشر اسب'), findsOneWidget);
+    expect(find.text('من رؤیایی دارم'), findsOneWidget);
 
     await tester.pumpWidget(
       ProviderScope(
@@ -49,8 +49,15 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.text('ارسال پیام'));
-    await tester.pumpAndSettle();
-    expect(find.text('لطفاً همه‌ی فیلدها را پر کنید.'), findsOneWidget);
+    final sendBtn = find.widgetWithText(InkWell, 'ارسال ایمیل');
+    await tester.scrollUntilVisible(
+      sendBtn,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(sendBtn);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('لطفاً این بخش را پُر کنید.'), findsOneWidget);
   });
 }

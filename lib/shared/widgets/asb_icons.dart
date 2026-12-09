@@ -311,6 +311,137 @@ abstract final class AsbIcons {
       '<svg viewBox="0 0 24 24" fill="currentColor">'
       '<path d="M11.43 23.995c-3.608-.208-6.274-2.077-6.448-5.078.695.007 1.375-.013 2.07-.006.224 1.342 1.065 2.43 2.683 3.026 1.583.496 3.737.46 5.082-.174 1.351-.636 2.145-1.822 2.503-3.577.212-1.042.236-1.734.231-2.92l-.005-1.631h-.059c-1.245 2.564-3.315 3.53-5.59 3.475-5.74-.054-7.68-4.534-7.528-8.606.01-5.241 3.22-8.537 7.557-8.495 2.354-.14 4.605 1.362 5.554 3.37l.059.002.002-2.918 2.099.004-.002 15.717c-.193 7.04-4.376 7.89-8.209 7.811zm6.1-15.633c-.096-3.26-1.601-6.62-5.503-6.645-3.954-.017-5.625 3.592-5.604 6.85-.013 3.439 1.643 6.305 4.703 6.762 4.532.591 6.551-3.411 6.404-6.967z"/>'
       '</svg>';
+
+  static const String collabHandshake =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="m11 17 2 2a1 1 0 1 0 3-3"/>'
+      '<path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4"/>'
+      '<path d="m21 3 1 11h-2"/>'
+      '<path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3"/>'
+      '<path d="M3 4h8"/>'
+      '</svg>';
+
+  static const String collabDoc =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>'
+      '<polyline points="14 2 14 8 20 8"/>'
+      '<line x1="16" y1="13" x2="8" y2="13"/>'
+      '<line x1="16" y1="17" x2="8" y2="17"/>'
+      '<polyline points="10 9 9 9 8 9"/>'
+      '</svg>';
+
+  static const String externalLink =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>'
+      '<polyline points="15 3 21 3 21 9"/>'
+      '<line x1="10" y1="14" x2="21" y2="3"/>'
+      '</svg>';
+
+  static const String privacyShield =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M12 3l7 3v5c0 4.4-2.9 7.8-7 9.8C7.9 18.8 5 15.4 5 11V6z"/>'
+      '<circle cx="12" cy="11" r="2.1"/>'
+      '<path d="M12 13.1V16"/>'
+      '</svg>';
+
+  static const String privacyIdCard =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">'
+      '<rect x="3" y="5" width="18" height="14" rx="2"/>'
+      '<circle cx="8.5" cy="11" r="2"/>'
+      '<path d="M5.5 16c.5-1.5 1.6-2.2 3-2.2s2.5.7 3 2.2"/>'
+      '<path d="M14 10h4"/>'
+      '<path d="M14 13.5h3"/>'
+      '</svg>';
+
+  static const String privacyHelpCircle =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">'
+      '<circle cx="12" cy="12" r="9"/>'
+      '<path d="M9.4 9.2a2.7 2.7 0 1 1 3.9 2.4c-.8.4-1.1 1-1.1 1.8"/>'
+      '<path d="M12 16.6h.01"/>'
+      '</svg>';
+
+  static const String privacyUsersAccess =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">'
+      '<circle cx="9" cy="8" r="3.1"/>'
+      '<path d="M3.5 19c.5-3 2.5-4.5 5.5-4.5s5 1.5 5.5 4.5"/>'
+      '<path d="M15.7 5.6a3 3 0 0 1 0 5.6"/>'
+      '<path d="M17 14.8c2 .4 3.3 1.8 3.6 4.2"/>'
+      '</svg>';
+
+  static const String privacyClock =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">'
+      '<circle cx="12" cy="12" r="9"/>'
+      '<path d="M12 7v5l3 2"/>'
+      '</svg>';
+
+  static const String privacyCreditCard =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">'
+      '<rect x="3" y="5" width="18" height="14" rx="2"/>'
+      '<path d="M3 10h18"/>'
+      '<path d="M7 15h4"/>'
+      '</svg>';
+
+  static const String privacyCommentGift =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M21 15a2 2 0 0 1-2 2H9l-4 4V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z"/>'
+      '<rect x="13" y="8" width="5" height="5"/>'
+      '<path d="M13 10.5h5"/>'
+      '<path d="M15.5 8c-.9-1.4-2.6-1.1-2.6 0 0 .8 1 1.2 2.6 1.2"/>'
+      '<path d="M15.5 8c.9-1.4 2.6-1.1 2.6 0 0 .8-1 1.2-2.6 1.2"/>'
+      '</svg>';
+
+  static const String privacyTrash =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M4 7h16"/>'
+      '<path d="M6 7v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7"/>'
+      '<path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/>'
+      '<path d="M10 11v6"/>'
+      '<path d="M14 11v6"/>'
+      '</svg>';
+
+  static const String privacyPhoneDevice =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">'
+      '<rect x="7" y="2.5" width="10" height="19" rx="2"/>'
+      '<path d="M11 18.5h2"/>'
+      '</svg>';
+
+  static const String privacyEnvelope =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">'
+      '<rect x="3" y="5" width="18" height="14" rx="2"/>'
+      '<path d="M3.5 7l8.5 6 8.5-6"/>'
+      '</svg>';
+
+  static const String aboutCake =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8"/>'
+      '<path d="M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4-2 2 1 2 1"/>'
+      '<path d="M2 21h20"/>'
+      '<path d="M7 8v3"/>'
+      '<path d="M12 8v3"/>'
+      '<path d="M17 8v3"/>'
+      '<path d="M7 4h.01"/>'
+      '<path d="M12 4h.01"/>'
+      '<path d="M17 4h.01"/>'
+      '</svg>';
+
+  static const String contactHeadset =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M3 18v-6a9 9 0 0 1 18 0v6"/>'
+      '<path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z"/>'
+      '<path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/>'
+      '</svg>';
+
+  static const String contactTelegramSend =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/>'
+      '<path d="m21.854 2.147-10.94 10.939"/>'
+      '</svg>';
+
+  static const String contactMail =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7"/>'
+      '<rect x="2" y="4" width="20" height="16" rx="2"/>'
+      '</svg>';
 }
 
 class AsbSvgIcon extends StatelessWidget {
