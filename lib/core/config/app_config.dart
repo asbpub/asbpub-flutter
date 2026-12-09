@@ -12,6 +12,7 @@ abstract final class AppConfig {
   static const String booksJsonUrl = '$siteBaseUrl/data/books.json';
   static const String seriesJsonUrl = '$siteBaseUrl/data/series.json';
   static const String creatorsJsonUrl = '$siteBaseUrl/data/creators.json';
+  static const String preorderJsonUrl = '$siteBaseUrl/data/preorder.json';
   static const String searchJsonUrl = '$siteBaseUrl/search.json';
   static const String versionJsonUrl = '$siteBaseUrl/download/version.json';
 

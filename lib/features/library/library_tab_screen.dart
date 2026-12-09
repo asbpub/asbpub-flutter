@@ -10,6 +10,7 @@ import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
+import '../gift/gift_card_widget.dart';
 import 'library_service.dart';
 
 class LibraryTabScreen extends ConsumerStatefulWidget {
@@ -495,10 +496,134 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
                   bodyBuilder: (ctx) => Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
-                        'تعداد هدیه‌های ثبت‌شده: ${PersianUtils.toPersianDigits(_snapshot.myGifts.length)}',
-                      ),
-                      const SizedBox(height: 14),
+                      if (_snapshot.waitingGifts.isNotEmpty) ...[
+                        for (final g in _snapshot.waitingGifts) ...[
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            margin: const EdgeInsets.only(bottom: 10),
+                            decoration: BoxDecoration(
+                              color: AsbColors.ochre.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: AsbColors.ochre),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  'شما هدیه‌ای از طرف ${g.senderName.isNotEmpty ? g.senderName : 'یک دوست'} دارید',
+                                  style: TextStyle(
+                                    fontFamily: AsbFonts.ui,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: palette.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    OutlinedButton(
+                                      onPressed: () {
+                                        Navigator.of(ctx).pop();
+                                        showAsbGiftCardPreviewSheet(
+                                          context,
+                                          gift: g,
+                                          onRedeem: () => context.push(
+                                            '/gift/${g.code}',
+                                          ),
+                                        );
+                                      },
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: AsbColors.ochre,
+                                        side: const BorderSide(
+                                          color: AsbColors.ochre,
+                                        ),
+                                      ),
+                                      child: const Text('مشاهده‌ی کارت'),
+                                    ),
+                                    FilledButton(
+                                      onPressed: () {
+                                        Navigator.of(ctx).pop();
+                                        context.push('/gift/${g.code}');
+                                      },
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: AsbColors.ochre,
+                                        foregroundColor: Colors.white,
+                                      ),
+                                      child: const Text('دریافت'),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                      if (_snapshot.receivedGifts.isNotEmpty) ...[
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            'رسیده‌ها (${PersianUtils.toPersianDigits(_snapshot.receivedGifts.length)})',
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: palette.textSecondary,
+                            ),
+                          ),
+                        ),
+                        for (final g in _snapshot.receivedGifts)
+                          _LibraryGiftRowTile(
+                            gift: g,
+                            subtitle:
+                                'از طرف ${g.senderName.isNotEmpty ? g.senderName : 'یک دوست'} · دریافت‌شده',
+                            onViewCard: () {
+                              Navigator.of(ctx).pop();
+                              showAsbGiftCardPreviewSheet(context, gift: g);
+                            },
+                            onOpenWork: g.contentSlug.isNotEmpty
+                                ? () {
+                                    Navigator.of(ctx).pop();
+                                    context.push('/work/${g.contentSlug}');
+                                  }
+                                : null,
+                          ),
+                        const SizedBox(height: 8),
+                      ],
+                      if (_snapshot.sentGifts.isNotEmpty) ...[
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            'فرستاده‌ها (${PersianUtils.toPersianDigits(_snapshot.sentGifts.length)})',
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: palette.textSecondary,
+                            ),
+                          ),
+                        ),
+                        for (final g in _snapshot.sentGifts)
+                          _LibraryGiftRowTile(
+                            gift: g,
+                            subtitle:
+                                'به ${g.recipientName.isNotEmpty ? g.recipientName : 'گیرنده'}',
+                            onViewCard: () {
+                              Navigator.of(ctx).pop();
+                              showAsbGiftCardPreviewSheet(context, gift: g);
+                            },
+                          ),
+                        const SizedBox(height: 8),
+                      ],
+                      if (_snapshot.totalGiftCount == 0)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Text(
+                            'هنوز هدیه‌ای در کتابخانه‌ی شما ثبت نشده است.',
+                            style: TextStyle(color: palette.textMuted),
+                          ),
+                        ),
                       FilledButton.icon(
                         onPressed: () {
                           Navigator.of(ctx).pop();
@@ -839,6 +964,117 @@ class _ReportRow extends StatelessWidget {
               fontFamily: AsbFonts.display,
               fontSize: 18,
               color: AsbColors.ochre,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LibraryGiftRowTile extends StatelessWidget {
+  const _LibraryGiftRowTile({
+    required this.gift,
+    required this.subtitle,
+    required this.onViewCard,
+    this.onOpenWork,
+  });
+
+  final LibraryGiftItem gift;
+  final String subtitle;
+  final VoidCallback onViewCard;
+  final VoidCallback? onOpenWork;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: palette.body,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: palette.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            onTap: onOpenWork,
+            borderRadius: BorderRadius.circular(8),
+            child: Row(
+              children: [
+                if (gift.cover.isNotEmpty) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: CachedNetworkImage(
+                      imageUrl: gift.cover.startsWith('http')
+                          ? gift.cover
+                          : 'https://www.asbpub.ir${gift.cover.startsWith('/') ? gift.cover : '/${gift.cover}'}',
+                      width: 42,
+                      height: 56,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        gift.workTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.display,
+                          fontSize: 16,
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 12,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (onOpenWork != null)
+                  Icon(
+                    Icons.chevron_left_rounded,
+                    color: palette.textMuted,
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: OutlinedButton.icon(
+              onPressed: onViewCard,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AsbColors.ochre,
+                side: const BorderSide(color: AsbColors.ochre),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                visualDensity: VisualDensity.compact,
+              ),
+              icon: const Icon(Icons.card_giftcard_outlined, size: 16),
+              label: const Text(
+                'مشاهده‌ی کارت',
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
           ),
         ],

@@ -8,6 +8,7 @@ import '../../features/auth/auth_provider.dart';
 import '../config/app_config.dart';
 import '../database/app_database.dart';
 import '../models/creator_model.dart';
+import '../models/preorder_model.dart';
 import '../models/series_model.dart';
 import '../models/work_summary.dart';
 import '../network/api_client.dart';
@@ -15,6 +16,7 @@ import '../providers/core_providers.dart';
 
 const _homeTopCacheKey = 'asb_home_top_cache_v1';
 const _workSnippetsCacheKey = 'asb_work_snippets_v1';
+const _preorderCacheKey = 'asb_preorder_cache_v1';
 
 /// Stale-While-Revalidate catalog state: renders cached SQLite data immediately
 /// (zero flicker/jump), then refreshes silently from `www.asbpub.ir`.
@@ -416,6 +418,32 @@ final ownedSlugsProvider = FutureProvider<Set<String>>((ref) async {
         .toSet();
   } catch (_) {
     return const <String>{};
+  }
+});
+
+/// Preorder/upcoming books catalog from `data/preorder.json` with local cache.
+final preorderProvider = FutureProvider<PreorderData>((ref) async {
+  SharedPreferences? prefs;
+  PreorderData? cached;
+  try {
+    prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_preorderCacheKey);
+    if (raw != null && raw.isNotEmpty) {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        cached = PreorderData.fromJson(decoded);
+      }
+    }
+  } catch (_) {}
+
+  try {
+    final fresh = await ref.read(apiClientProvider).fetchPreorder();
+    try {
+      await prefs?.setString(_preorderCacheKey, jsonEncode(fresh.toJson()));
+    } catch (_) {}
+    return fresh;
+  } catch (_) {
+    return cached ?? PreorderData.empty;
   }
 });
 

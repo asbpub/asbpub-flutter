@@ -1,14 +1,25 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'asb_theme.dart';
+
 const _themePrefsKey = 'asb_theme_mode';
+
+/// Resolved once before `runApp` so the very first Flutter frame matches the
+/// native Android splash (system theme unless the user toggled manually).
+final initialThemeModeProvider = Provider<ThemeMode>((_) => ThemeMode.system);
 
 class ThemeModeNotifier extends Notifier<ThemeMode> {
   @override
   ThemeMode build() {
-    _restore();
-    return ThemeMode.light;
+    final initial = ref.watch(initialThemeModeProvider);
+    AsbTheme.syncNativeNightMode(initial);
+    if (initial == ThemeMode.system) {
+      _restore();
+    }
+    return initial;
   }
 
   Future<void> _restore() async {
@@ -17,17 +28,24 @@ class ThemeModeNotifier extends Notifier<ThemeMode> {
       final saved = prefs.getString(_themePrefsKey);
       if (saved == 'dark') {
         state = ThemeMode.dark;
+        await AsbTheme.syncNativeNightMode(ThemeMode.dark);
       } else if (saved == 'light') {
         state = ThemeMode.light;
+        await AsbTheme.syncNativeNightMode(ThemeMode.light);
       }
     } catch (_) {
-      // Keep default light theme in headless test environments.
+      // Keep default system theme in headless test environments.
     }
   }
 
   Future<void> toggle() async {
-    final next = state == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+    final platformDark =
+        PlatformDispatcher.instance.platformBrightness == Brightness.dark;
+    final currentlyDark =
+        state == ThemeMode.dark || (state == ThemeMode.system && platformDark);
+    final next = currentlyDark ? ThemeMode.light : ThemeMode.dark;
     state = next;
+    await AsbTheme.syncNativeNightMode(next);
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(
@@ -41,12 +59,17 @@ class ThemeModeNotifier extends Notifier<ThemeMode> {
 
   Future<void> setMode(ThemeMode mode) async {
     state = mode;
+    await AsbTheme.syncNativeNightMode(mode);
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        _themePrefsKey,
-        mode == ThemeMode.dark ? 'dark' : 'light',
-      );
+      if (mode == ThemeMode.system) {
+        await prefs.remove(_themePrefsKey);
+      } else {
+        await prefs.setString(
+          _themePrefsKey,
+          mode == ThemeMode.dark ? 'dark' : 'light',
+        );
+      }
     } catch (_) {}
   }
 }

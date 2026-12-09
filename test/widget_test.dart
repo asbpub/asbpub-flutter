@@ -1,3 +1,4 @@
+import 'package:asbpub_app/core/models/preorder_model.dart';
 import 'package:asbpub_app/core/models/series_model.dart';
 import 'package:asbpub_app/core/models/work_detail.dart';
 import 'package:asbpub_app/core/models/work_summary.dart';
@@ -161,6 +162,7 @@ void main() {
       ProviderScope(
         overrides: [
           catalogProvider.overrideWith(_FakeCatalogNotifier.new),
+          preorderProvider.overrideWith((_) async => PreorderData.empty),
           homeTopStatsProvider.overrideWith((_) async => const HomeTopStats()),
           searchIndexTagsProvider.overrideWith((_) async => const <String>[]),
           ownedSlugsProvider.overrideWith((_) async => const <String>{}),
@@ -332,7 +334,8 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
 
     expect(find.text('برش‌هایی از «نامه به ققنوس»'), findsOneWidget);
     expect(find.text('۱ از ۳'), findsOneWidget);
@@ -340,30 +343,44 @@ void main() {
 
     // Next loops 1 -> 2 -> 3 -> 1
     await tester.tap(find.byKey(const ValueKey<String>('excerpt_next_btn')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 260));
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('۲ از ۳'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey<String>('excerpt_next_btn')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 260));
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('۳ از ۳'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey<String>('excerpt_next_btn')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 260));
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('۱ از ۳'), findsOneWidget);
 
     // Prev wraps around 1 -> 3
     await tester.tap(find.byKey(const ValueKey<String>('excerpt_prev_btn')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 260));
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('۳ از ۳'), findsOneWidget);
 
     // Jump back to 1 and open the full-text bottom sheet via «ادامه»
     await tester.tap(find.byKey(const ValueKey<String>('excerpt_next_btn')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 260));
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('۱ از ۳'), findsOneWidget);
 
     await tester.tap(find.text('ادامه'));
-    await tester.pumpAndSettle();
-    expect(find.text('نامه به ققنوس'), findsOneWidget);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(
+      find.byKey(const ValueKey<String>('excerpt_sheet_close_btn')),
+      findsOneWidget,
+    );
     expect(find.text(longText), findsAtLeastNWidgets(1));
   });
 

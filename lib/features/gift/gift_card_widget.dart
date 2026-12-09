@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/theme/asb_tokens.dart';
+import '../library/library_service.dart';
 
 class GiftCardPalette {
   const GiftCardPalette({
@@ -62,11 +63,34 @@ class GiftCardPalette {
     border: Color(0xFF2D5947),
   );
 
-  static const all = [cream, ochre, ink, forest];
+  static const blue = GiftCardPalette(
+    id: 'blue',
+    label: 'آبی',
+    background: Color(0xFF162436),
+    foreground: Color(0xFFF3EFE3),
+    accent: Color(0xFFF0C24A),
+    border: Color(0xFF2A425E),
+  );
+
+  static const red = GiftCardPalette(
+    id: 'red',
+    label: 'سرخ',
+    background: Color(0xFF3E1418),
+    foreground: Color(0xFFF3EFE3),
+    accent: Color(0xFFF0C24A),
+    border: Color(0xFF66242B),
+  );
+
+  static const all = [cream, ochre, ink, forest, blue, red];
 
   static GiftCardPalette byId(String id) {
+    final normalized = switch (id.trim().toLowerCase()) {
+      'night' => 'ink',
+      'paper' => 'cream',
+      final other => other,
+    };
     for (final p in all) {
-      if (p.id == id) return p;
+      if (p.id == normalized) return p;
     }
     return cream;
   }
@@ -244,5 +268,124 @@ Future<void> shareBoundaryAsPng({
       files: [XFile(file.path)],
       text: shareText,
     ),
+  );
+}
+
+/// Shows a read-only preview modal of a gift card (usable before & after redemption).
+Future<void> showAsbGiftCardPreviewSheet(
+  BuildContext context, {
+  required LibraryGiftItem gift,
+  VoidCallback? onRedeem,
+}) {
+  final boundaryKey = GlobalKey();
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (ctx) {
+      final palette = ctx.asb;
+      return Directionality(
+        textDirection: TextDirection.rtl,
+        child: Container(
+          decoration: BoxDecoration(
+            color: palette.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+          ),
+          padding: EdgeInsets.fromLTRB(
+            18,
+            12,
+            18,
+            MediaQuery.viewPaddingOf(ctx).bottom + 18,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: palette.border,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'کارت هدیه‌ی شما',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.display,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      icon: const Icon(Icons.close_rounded),
+                      tooltip: 'بستن',
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                RepaintBoundary(
+                  key: boundaryKey,
+                  child: AsbGiftCard(
+                    bookTitle: gift.workTitle,
+                    author: gift.workCreator,
+                    translator: gift.workTranslator,
+                    recipientName: gift.recipientName,
+                    senderName: gift.senderName,
+                    message: gift.message,
+                    giftCode: gift.isSent && gift.status == 'pending'
+                        ? gift.code
+                        : '',
+                    themeId: gift.cardTheme,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                if (onRedeem != null) ...[
+                  FilledButton.icon(
+                    onPressed: () {
+                      Navigator.of(ctx).pop();
+                      onRedeem();
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AsbColors.ochre,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                    ),
+                    icon: const Icon(Icons.redeem_rounded),
+                    label: const Text('دریافت هدیه'),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                OutlinedButton.icon(
+                  onPressed: () => shareBoundaryAsPng(
+                    boundaryKey: boundaryKey,
+                    filename:
+                        'asbpub-gift-${gift.code.isNotEmpty ? gift.code : gift.contentSlug}.png',
+                    shareText: 'هدیه‌ی نشر اسب: ${gift.workTitle}',
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: palette.textPrimary,
+                    side: BorderSide(color: palette.border),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                  icon: const Icon(Icons.download_outlined),
+                  label: const Text('ذخیره یا اشتراک‌گذاری کارت'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
   );
 }

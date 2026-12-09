@@ -43,6 +43,63 @@ class ReadingShelf {
       };
 }
 
+class LibraryGiftItem {
+  const LibraryGiftItem({
+    required this.code,
+    required this.status,
+    required this.contentSlug,
+    required this.workTitle,
+    this.workCreator = '',
+    this.workTranslator = '',
+    this.cover = '',
+    this.senderName = '',
+    this.recipientName = '',
+    this.message = '',
+    this.cardTheme = 'night',
+    this.createdAt = '',
+    this.isWaiting = false,
+    this.isSent = false,
+  });
+
+  final String code;
+  final String status;
+  final String contentSlug;
+  final String workTitle;
+  final String workCreator;
+  final String workTranslator;
+  final String cover;
+  final String senderName;
+  final String recipientName;
+  final String message;
+  final String cardTheme;
+  final String createdAt;
+  final bool isWaiting;
+  final bool isSent;
+
+  factory LibraryGiftItem.fromJson(
+    Map<String, dynamic> json, {
+    bool isWaiting = false,
+    bool isSent = false,
+  }) {
+    return LibraryGiftItem(
+      code: (json['code'] ?? json['orderCode'] ?? '').toString(),
+      status: (json['status'] ?? 'pending').toString(),
+      contentSlug: (json['content_slug'] ?? '').toString(),
+      workTitle: (json['workTitle'] ?? json['content_slug'] ?? '').toString(),
+      workCreator: (json['workCreator'] ?? '').toString(),
+      workTranslator: (json['workTranslator'] ?? '').toString(),
+      cover: (json['cover'] ?? '').toString(),
+      senderName: (json['senderName'] ?? '').toString(),
+      recipientName: (json['recipientName'] ?? '').toString(),
+      message: (json['message'] ?? '').toString(),
+      cardTheme: (json['cardTheme'] ?? 'night').toString(),
+      createdAt: (json['created_at'] ?? '').toString(),
+      isWaiting: isWaiting,
+      isSent: isSent,
+    );
+  }
+}
+
 class LibrarySnapshot {
   const LibrarySnapshot({
     this.ownedSlugs = const [],
@@ -55,6 +112,9 @@ class LibrarySnapshot {
     this.totalReadingMinutes = 0,
     this.myComments = const [],
     this.myGifts = const [],
+    this.waitingGifts = const [],
+    this.receivedGifts = const [],
+    this.sentGifts = const [],
     this.shelves = const [],
   });
 
@@ -68,7 +128,13 @@ class LibrarySnapshot {
   final int totalReadingMinutes;
   final List<Map<String, dynamic>> myComments;
   final List<Map<String, dynamic>> myGifts;
+  final List<LibraryGiftItem> waitingGifts;
+  final List<LibraryGiftItem> receivedGifts;
+  final List<LibraryGiftItem> sentGifts;
   final List<ReadingShelf> shelves;
+
+  int get totalGiftCount =>
+      waitingGifts.length + receivedGifts.length + sentGifts.length;
 }
 
 class LibraryService {
@@ -100,6 +166,9 @@ class LibraryService {
     var readingDaysCount = 0;
     var myComments = <Map<String, dynamic>>[];
     var myGifts = <Map<String, dynamic>>[];
+    var waitingGifts = <LibraryGiftItem>[];
+    var receivedGifts = <LibraryGiftItem>[];
+    var sentGifts = <LibraryGiftItem>[];
 
     final user = supabase?.auth.currentUser;
     if (supabase != null && user != null) {
@@ -135,11 +204,35 @@ class LibraryService {
 
       try {
         final gRes = await api.getApi('/my/gifts');
-        if (gRes['data'] is List) {
-          myGifts = (gRes['data'] as List)
+        List<LibraryGiftItem> parseGifts(Object? raw,
+            {bool isWaiting = false, bool isSent = false}) {
+          if (raw is! List) return const [];
+          return raw
               .whereType<Map<String, dynamic>>()
+              .map(
+                (m) => LibraryGiftItem.fromJson(
+                  m,
+                  isWaiting: isWaiting,
+                  isSent: isSent,
+                ),
+              )
               .toList(growable: false);
         }
+
+        waitingGifts = parseGifts(gRes['waiting'], isWaiting: true);
+        receivedGifts = parseGifts(gRes['received']);
+        sentGifts = [
+          ...parseGifts(gRes['pending'], isSent: true),
+          ...parseGifts(gRes['sent'], isSent: true),
+        ];
+
+        final legacyRaw = <Map<String, dynamic>>[];
+        for (final key in ['waiting', 'received', 'sent', 'pending', 'data']) {
+          if (gRes[key] is List) {
+            legacyRaw.addAll((gRes[key] as List).whereType<Map<String, dynamic>>());
+          }
+        }
+        myGifts = legacyRaw;
       } catch (_) {}
     }
 
@@ -159,6 +252,9 @@ class LibraryService {
       totalReadingMinutes: (totalSeconds / 60).round(),
       myComments: myComments,
       myGifts: myGifts,
+      waitingGifts: waitingGifts,
+      receivedGifts: receivedGifts,
+      sentGifts: sentGifts,
       shelves: shelves,
     );
   }

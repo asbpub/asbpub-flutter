@@ -2,6 +2,8 @@ package ir.asbpub.asbpub_app
 
 import android.annotation.SuppressLint
 import android.app.Dialog
+import android.app.UiModeManager
+import android.content.Context
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -40,17 +42,23 @@ class MainActivity : FlutterActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             "ir.asbpub.app/system_bars"
         ).setMethodCallHandler { call, result ->
-            if (call.method == "setBars") {
-                val fallbackBg = (call.argument<Number>("bgColor")?.toInt()) ?: 0xFFF3EFE3.toInt()
-                val statusColor = (call.argument<Number>("statusBarColor")?.toInt()) ?: fallbackBg
-                val navColor = (call.argument<Number>("navBarColor")?.toInt()) ?: fallbackBg
-                val fallbackDark = call.argument<Boolean>("darkIcons") ?: true
-                val darkStatus = call.argument<Boolean>("darkStatusIcons") ?: fallbackDark
-                val darkNav = call.argument<Boolean>("darkNavIcons") ?: fallbackDark
-                applySystemBars(statusColor, navColor, darkStatus, darkNav)
-                result.success(null)
-            } else {
-                result.notImplemented()
+            when (call.method) {
+                "setBars" -> {
+                    val fallbackBg = (call.argument<Number>("bgColor")?.toInt()) ?: 0xFFF3EFE3.toInt()
+                    val statusColor = (call.argument<Number>("statusBarColor")?.toInt()) ?: fallbackBg
+                    val navColor = (call.argument<Number>("navBarColor")?.toInt()) ?: fallbackBg
+                    val fallbackDark = call.argument<Boolean>("darkIcons") ?: true
+                    val darkStatus = call.argument<Boolean>("darkStatusIcons") ?: fallbackDark
+                    val darkNav = call.argument<Boolean>("darkNavIcons") ?: fallbackDark
+                    applySystemBars(statusColor, navColor, darkStatus, darkNav)
+                    result.success(null)
+                }
+                "setAppNightMode" -> {
+                    val mode = call.argument<String>("mode") ?: "system"
+                    applyAppNightMode(mode)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
             }
         }
 
@@ -65,6 +73,20 @@ class MainActivity : FlutterActivity() {
                 result.notImplemented()
             }
         }
+    }
+
+    private fun applyAppNightMode(mode: String) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val target = when (mode) {
+            "dark" -> UiModeManager.MODE_NIGHT_YES
+            "light" -> UiModeManager.MODE_NIGHT_NO
+            else -> UiModeManager.MODE_NIGHT_AUTO
+        }
+        val prefs = getSharedPreferences("asb_native_theme", Context.MODE_PRIVATE)
+        if (prefs.getInt("applied_night_mode", -1) == target) return
+        val ui = getSystemService(UiModeManager::class.java) ?: return
+        ui.setApplicationNightMode(target)
+        prefs.edit().putInt("applied_night_mode", target).apply()
     }
 
     private fun applySystemBars(

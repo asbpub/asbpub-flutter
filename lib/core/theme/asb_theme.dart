@@ -186,6 +186,21 @@ abstract final class AsbTheme {
     );
   }
 
+  static Future<void> syncNativeNightMode(ThemeMode mode) async {
+    final modeStr = switch (mode) {
+      ThemeMode.dark => 'dark',
+      ThemeMode.light => 'light',
+      ThemeMode.system => 'system',
+    };
+    try {
+      await _barsChannel.invokeMethod<void>('setAppNightMode', {
+        'mode': modeStr,
+      });
+    } catch (_) {
+      // Ignore in widget tests / non-Android embedders.
+    }
+  }
+
   static void applySystemBars(
     Color statusBarColor, {
     Color? navBarColor,

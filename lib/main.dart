@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/config/app_config.dart';
@@ -12,11 +13,29 @@ import 'core/theme/theme_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  ThemeMode initialThemeMode = ThemeMode.system;
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString('asb_theme_mode');
+    if (saved == 'dark') {
+      initialThemeMode = ThemeMode.dark;
+    } else if (saved == 'light') {
+      initialThemeMode = ThemeMode.light;
+    }
+  } catch (_) {}
+
   await Supabase.initialize(
     url: AppConfig.supabaseUrl,
     publishableKey: AppConfig.supabaseAnonKey,
   );
-  runApp(const ProviderScope(child: AsbpubApp()));
+  runApp(
+    ProviderScope(
+      overrides: [
+        initialThemeModeProvider.overrideWithValue(initialThemeMode),
+      ],
+      child: const AsbpubApp(),
+    ),
+  );
 }
 
 class AsbpubApp extends ConsumerWidget {

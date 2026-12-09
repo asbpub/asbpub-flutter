@@ -1,0 +1,141 @@
+import 'package:asbpub_app/core/models/work_summary.dart';
+import 'package:asbpub_app/core/providers/catalog_providers.dart';
+import 'package:asbpub_app/core/theme/asb_theme.dart';
+import 'package:asbpub_app/core/utils/persian_utils.dart';
+import 'package:asbpub_app/features/catalog/category_archive_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+WorkSummary _book({
+  required String slug,
+  required String title,
+  required String author,
+  required String category,
+  bool isPremium = false,
+  int price = 0,
+}) =>
+    WorkSummary(
+      bookId: slug,
+      slug: slug,
+      title: title,
+      author: author,
+      translator: '',
+      url: '/$category/$slug',
+      key: '/$category/$slug',
+      cover: '',
+      category: category,
+      isPremium: isPremium,
+      price: price,
+      isReaderEnabled: true,
+    );
+
+class _StaticCatalogNotifier extends CatalogNotifier {
+  _StaticCatalogNotifier(this.initialBooks);
+  final List<WorkSummary> initialBooks;
+
+  @override
+  CatalogState build() => CatalogState(books: initialBooks);
+
+  @override
+  Future<void> refresh() async {}
+}
+
+Widget _wrapArchive(String slug, List<WorkSummary> books, [HomeTopStats? stats]) {
+  return ProviderScope(
+    overrides: [
+      catalogProvider.overrideWith(() => _StaticCatalogNotifier(books)),
+      ownedSlugsProvider.overrideWith((_) async => const <String>{}),
+      homeTopStatsProvider.overrideWith(
+        (_) async => stats ?? const HomeTopStats(),
+      ),
+    ],
+    child: MaterialApp(
+      theme: AsbTheme.light(),
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child: CategoryArchiveScreen(categorySlug: slug),
+      ),
+    ),
+  );
+}
+
+void main() {
+  test('PersianUtils.comparePersian orders Persian alphabet properly', () {
+    final words = ['گوزن', 'پروانه', 'باز', 'ژاله', 'چتر'];
+    words.sort(PersianUtils.comparePersian);
+    expect(words, ['باز', 'پروانه', 'چتر', 'ژاله', 'گوزن']);
+  });
+
+  testWidgets('hides sort and access controls when category has <= 2 works',
+      (tester) async {
+    await tester.pumpWidget(_wrapArchive('novel', [
+      _book(slug: 'exit-west', title: 'خروجی غربی', author: 'محسن حامد', category: 'novel'),
+      _book(slug: 'second-novel', title: 'دوم', author: 'نویسنده', category: 'novel', isPremium: true, price: 80000),
+    ]));
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey<String>('archive_sort_picker_btn')), findsNothing);
+    expect(find.text('همه'), findsNothing);
+  });
+
+  testWidgets('shows sort picker sheet with 4 options and omits access switch when uniform',
+      (tester) async {
+    final books = [
+      _book(slug: 'w1', title: 'گورکن', author: 'یاسمن', category: 'short-story/single'),
+      _book(slug: 'w2', title: 'آفتاب', author: 'بهرام', category: 'short-story/single'),
+      _book(slug: 'w3', title: 'پرواز', author: 'پویا', category: 'short-story/single'),
+    ];
+    await tester.pumpWidget(_wrapArchive('short-story', books));
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey<String>('archive_sort_picker_btn')), findsOneWidget);
+    expect(find.text('همه'), findsNothing);
+    expect(find.text('۳ اثر'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey<String>('archive_sort_picker_btn')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('مرتب‌سازی بر اساس'), findsOneWidget);
+    expect(find.text('پُرخواننده‌ترین'), findsOneWidget);
+    expect(find.text('الفبایی (عنوان)'), findsOneWidget);
+    expect(find.text('نویسنده'), findsOneWidget);
+
+    await tester.tap(find.text('الفبایی (عنوان)'));
+    await tester.pumpAndSettle();
+
+    // After alphabetical sort: آفتاب -> پرواز -> گورکن.
+    final dyAftab = tester.getTopLeft(find.text('آفتاب')).dy;
+    final dyParvaz = tester.getTopLeft(find.text('پرواز')).dy;
+    final dyGur = tester.getTopLeft(find.text('گورکن')).dy;
+    expect(dyAftab <= dyParvaz, isTrue);
+    expect(dyParvaz <= dyGur, isTrue);
+  });
+
+  testWidgets('/latest supports category picker + access filter switch together',
+      (tester) async {
+    final books = [
+      _book(slug: 'n1', title: 'خروجی غربی', author: 'محسن حامد', category: 'novel', isPremium: true, price: 150000),
+      _book(slug: 's1', title: 'نامه به ققنوس', author: 'فردریک براون', category: 'short-story/single', isPremium: false),
+      _book(slug: 'f1', title: 'کابوس خاکستری', author: 'فردریک براون', category: 'flash-fiction/single', isPremium: false),
+    ];
+    await tester.pumpWidget(_wrapArchive('latest', books));
+    await tester.pump();
+
+    expect(find.text('تازه‌های نشر'), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('archive_cat_picker_btn')), findsOneWidget);
+    expect(find.text('همه'), findsOneWidget);
+    expect(find.text('رایگان'), findsOneWidget);
+    expect(find.text('فروشی'), findsOneWidget);
+
+    // Filter to Novel via category picker.
+    await tester.tap(find.byKey(const ValueKey<String>('archive_cat_picker_btn')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('رمان'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('خروجی غربی'), findsOneWidget);
+    expect(find.text('نامه به ققنوس'), findsNothing);
+    expect(find.text('کابوس خاکستری'), findsNothing);
+  });
+}

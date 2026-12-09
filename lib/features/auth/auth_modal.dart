@@ -399,7 +399,7 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontFamily: AsbFonts.display,
-                        fontSize: 22,
+                        fontSize: 24,
                         fontWeight: FontWeight.w700,
                         color: palette.textPrimary,
                       ),
@@ -410,12 +410,12 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontFamily: AsbFonts.primary,
-                        fontSize: 14,
+                        fontSize: 15.2,
                         color: palette.textSecondary,
-                        height: 1.65,
+                        height: 1.6,
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 24),
 
                     // Underline tabs matching `34-phone-login.css`
                     Container(
@@ -500,9 +500,9 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
                           child: Text(
                             step1Label,
                             style: const TextStyle(
-                              fontFamily: AsbFonts.ui,
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w600,
+                              fontFamily: AsbFonts.primary,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
@@ -529,9 +529,9 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
                           child: Text(
                             _verifying ? 'در حال بررسی…' : 'تأیید و ورود',
                             style: const TextStyle(
-                              fontFamily: AsbFonts.ui,
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w600,
+                              fontFamily: AsbFonts.primary,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
@@ -606,15 +606,29 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
                 ),
               ),
               Positioned(
-                top: 12,
-                left: 12,
-                child: IconButton(
-                  onPressed: () => Navigator.of(context).pop(false),
-                  tooltip: 'بستن کادر',
-                  icon: AsbSvgIcon(
-                    AsbIcons.close,
-                    size: 20,
-                    color: palette.textSecondary,
+                top: 14,
+                left: 14,
+                child: Semantics(
+                  button: true,
+                  label: 'بستن کادر',
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      key: const ValueKey<String>('auth_close_btn'),
+                      onTap: () => Navigator.of(context).pop(false),
+                      borderRadius: BorderRadius.circular(999),
+                      child: SizedBox(
+                        width: 32,
+                        height: 32,
+                        child: Center(
+                          child: AsbSvgIcon(
+                            AsbIcons.close,
+                            size: 20,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -662,7 +676,7 @@ class _UnderlineAuthTab extends StatelessWidget {
               maxLines: 1,
               style: TextStyle(
                 fontFamily: AsbFonts.ui,
-                fontSize: 14.5,
+                fontSize: 15.2,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                 color: selected ? palette.textPrimary : palette.textSecondary,
               ),
@@ -673,7 +687,7 @@ class _UnderlineAuthTab extends StatelessWidget {
               maxLines: 1,
               style: TextStyle(
                 fontFamily: AsbFonts.ui,
-                fontSize: 11.5,
+                fontSize: 12,
                 fontWeight: FontWeight.w400,
                 color: palette.textSecondary,
               ),
@@ -714,21 +728,22 @@ class _AuthModalField extends StatelessWidget {
           textDirection == TextDirection.ltr ? TextAlign.left : TextAlign.right,
       onSubmitted: onSubmitted,
       style: TextStyle(
-        fontFamily: AsbFonts.ui,
-        fontSize: 15,
+        fontFamily: AsbFonts.primary,
+        fontSize: 15.2,
         color: palette.textPrimary,
       ),
       decoration: InputDecoration(
         hintText: hintText,
+        hintTextDirection: textDirection,
         hintStyle: TextStyle(
-          fontFamily: AsbFonts.ui,
-          fontSize: 14,
+          fontFamily: AsbFonts.primary,
+          fontSize: 15.2,
           color: palette.textSecondary,
         ),
         filled: true,
         fillColor: palette.body,
         contentPadding:
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            const EdgeInsets.symmetric(horizontal: 13.6, vertical: 12.5),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
           borderSide: BorderSide(color: palette.border),

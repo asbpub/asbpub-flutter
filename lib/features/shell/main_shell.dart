@@ -12,6 +12,7 @@ import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
 import '../search/search_overlay.dart';
 import 'categories_drawer.dart';
+import 'launch_horse_overlay.dart';
 
 /// Resolves the highlighted bottom-nav tab index for the active [location],
 /// returning `-1` on work/info pages where no single tab is active.
@@ -54,7 +55,9 @@ class AsbPersistentShell extends ConsumerStatefulWidget {
 }
 
 class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
+  final GlobalKey _searchHorseKey = GlobalKey();
   bool _searchOpen = false;
+  bool _hideSearchHorse = false;
 
   @override
   void didUpdateWidget(covariant AsbPersistentShell oldWidget) {
@@ -85,18 +88,20 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
     final current = resolveAsbBottomNavTabIndex(widget.location);
     final headerBottom = MediaQuery.paddingOf(context).top + 64.0;
 
-    return Scaffold(
-      body: Stack(
-        children: [
-          widget.child,
-          AsbSlideDownSearch(
-            visible: _searchOpen,
-            topOffset: headerBottom,
-            onClose: () => setState(() => _searchOpen = false),
+    return Stack(
+      children: [
+        Scaffold(
+          body: Stack(
+            children: [
+              widget.child,
+              AsbSlideDownSearch(
+                visible: _searchOpen,
+                topOffset: headerBottom,
+                onClose: () => setState(() => _searchOpen = false),
+              ),
+            ],
           ),
-        ],
-      ),
-      bottomNavigationBar: Container(
+          bottomNavigationBar: Container(
         decoration: BoxDecoration(
           color: palette.surface,
           border: Border(top: BorderSide(color: palette.border, width: 1)),
@@ -195,6 +200,8 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
                           _searchOpen ? AsbColors.ochre : palette.border,
                       horseColor:
                           _searchOpen ? AsbColors.ochre : palette.textSecondary,
+                      horseKey: _searchHorseKey,
+                      hideHorse: _hideSearchHorse,
                       onTap: _toggleSearch,
                     ),
                   ),
@@ -204,6 +211,16 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
           ),
         ),
       ),
+    ),
+        AsbLaunchHorseOverlay(
+          targetHorseKey: _searchHorseKey,
+          onFlightChanged: (hiding) {
+            if (mounted && _hideSearchHorse != hiding) {
+              setState(() => _hideSearchHorse = hiding);
+            }
+          },
+        ),
+      ],
     );
   }
 }
@@ -326,6 +343,8 @@ class _RaisedHorseCircle extends StatelessWidget {
     required this.surfaceColor,
     required this.arcColor,
     required this.horseColor,
+    required this.horseKey,
+    required this.hideHorse,
     required this.onTap,
   });
 
@@ -333,6 +352,8 @@ class _RaisedHorseCircle extends StatelessWidget {
   final Color surfaceColor;
   final Color arcColor;
   final Color horseColor;
+  final GlobalKey horseKey;
+  final bool hideHorse;
   final VoidCallback onTap;
 
   @override
@@ -350,11 +371,15 @@ class _RaisedHorseCircle extends StatelessWidget {
             shape: BoxShape.circle,
           ),
           alignment: Alignment.center,
-          child: SvgPicture.asset(
-            'assets/images/favicon.svg',
-            width: 32,
-            height: 32,
-            colorFilter: ColorFilter.mode(horseColor, BlendMode.srcIn),
+          child: Opacity(
+            opacity: hideHorse ? 0.0 : 1.0,
+            child: SvgPicture.asset(
+              'assets/images/favicon.svg',
+              key: horseKey,
+              width: 32,
+              height: 32,
+              colorFilter: ColorFilter.mode(horseColor, BlendMode.srcIn),
+            ),
           ),
         ),
       ),

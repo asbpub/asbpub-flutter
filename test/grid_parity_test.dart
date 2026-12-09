@@ -1,3 +1,4 @@
+import 'package:asbpub_app/core/models/preorder_model.dart';
 import 'package:asbpub_app/core/models/work_detail.dart';
 import 'package:asbpub_app/core/models/work_summary.dart';
 import 'package:asbpub_app/core/providers/catalog_providers.dart';
@@ -260,6 +261,7 @@ void main() {
       ProviderScope(
         overrides: [
           catalogProvider.overrideWith(_EmptyCatalogNotifier.new),
+          preorderProvider.overrideWith((_) async => PreorderData.empty),
           homeTopStatsProvider.overrideWith((_) async => const HomeTopStats()),
           searchIndexTagsProvider.overrideWith((_) async => const <String>[]),
           ownedSlugsProvider.overrideWith((_) async => const <String>{}),
@@ -280,7 +282,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.byType(CategoryArchiveScreen), findsOneWidget);
-    expect(find.text('تازه‌ترین'), findsOneWidget);
+    expect(find.text('پشت‌سرت را نگاه نکن'), findsWidgets);
+    expect(
+      find.byKey(const ValueKey<String>('archive_sort_picker_btn')),
+      findsNothing,
+    );
     expect(find.text('خانه'), findsOneWidget);
     expect(find.text('دسته‌ها'), findsOneWidget);
     expect(find.text('کتابخانه'), findsOneWidget);

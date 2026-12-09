@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 
@@ -11,9 +12,9 @@ import '../../shared/widgets/asb_icons.dart';
 /// `css/src/10-markdown.css:796-1400`, `js/src/29-pre-launch-countdown.js:139-404`).
 ///
 /// Renders up to three stacked leaves with subtle rotation (`-2deg` and `+1.8deg`),
-/// a wrist-turn slide-off animation on turn/swipe, an infinite wrap-around loop,
-/// an overflow fade mask on clamped prose, and the bottom-end `ادامه` pill opening
-/// a fixed-height preview bottom sheet.
+/// a two-stage wrist-turn slide-off + deck settle transition on turn/swipe, an
+/// infinite wrap-around loop, a 5-line overflow fade mask, the `ادامه` pill with
+/// nudging chevron, and the bottom-sheet excerpt viewer.
 class AsbExcerptDeck extends StatefulWidget {
   const AsbExcerptDeck({
     super.key,
@@ -28,24 +29,112 @@ class AsbExcerptDeck extends StatefulWidget {
   State<AsbExcerptDeck> createState() => _AsbExcerptDeckState();
 }
 
+enum _DeckPhase { idle, leaving, settling }
+
+class _DeckPose {
+  const _DeckPose({
+    required this.offset,
+    required this.angleDeg,
+    required this.opacity,
+    required this.shadowAlpha,
+    required this.shadowBlur,
+    required this.shadowY,
+  });
+
+  final Offset offset;
+  final double angleDeg;
+  final double opacity;
+  final double shadowAlpha;
+  final double shadowBlur;
+  final double shadowY;
+
+  static const pos0 = _DeckPose(
+    offset: Offset.zero,
+    angleDeg: 0.0,
+    opacity: 1.0,
+    shadowAlpha: 0.12,
+    shadowBlur: 20.0,
+    shadowY: 8.0,
+  );
+
+  static const pos1 = _DeckPose(
+    offset: Offset(-4.0, 5.0),
+    angleDeg: -2.0,
+    opacity: 0.90,
+    shadowAlpha: 0.06,
+    shadowBlur: 8.0,
+    shadowY: 2.0,
+  );
+
+  static const pos2 = _DeckPose(
+    offset: Offset(4.0, 8.0),
+    angleDeg: 1.8,
+    opacity: 0.75,
+    shadowAlpha: 0.06,
+    shadowBlur: 8.0,
+    shadowY: 2.0,
+  );
+
+  static const far = _DeckPose(
+    offset: Offset(4.0, 8.0),
+    angleDeg: 1.8,
+    opacity: 0.0,
+    shadowAlpha: 0.0,
+    shadowBlur: 4.0,
+    shadowY: 1.0,
+  );
+
+  static _DeckPose lerp(_DeckPose a, _DeckPose b, double t) {
+    return _DeckPose(
+      offset: Offset.lerp(a.offset, b.offset, t) ?? b.offset,
+      angleDeg: lerpDouble(a.angleDeg, b.angleDeg, t) ?? b.angleDeg,
+      opacity: (lerpDouble(a.opacity, b.opacity, t) ?? b.opacity).clamp(0.0, 1.0),
+      shadowAlpha: lerpDouble(a.shadowAlpha, b.shadowAlpha, t) ?? b.shadowAlpha,
+      shadowBlur: lerpDouble(a.shadowBlur, b.shadowBlur, t) ?? b.shadowBlur,
+      shadowY: lerpDouble(a.shadowY, b.shadowY, t) ?? b.shadowY,
+    );
+  }
+}
+
 class _AsbExcerptDeckState extends State<AsbExcerptDeck>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   static const double _kLeafHeight = 280.0;
+  static const Curve _kDeckCurve = Cubic(0.22, 0.8, 0.24, 1.0);
 
   late final AnimationController _leaveCtrl;
+  late final AnimationController _settleCtrl;
+
   int _front = 0;
-  int? _leavingIdx;
-  int _leavingStep = 1;
+  int _lastStep = 1;
+  _DeckPhase _phase = _DeckPhase.idle;
 
   @override
   void initState() {
     super.initState();
     _leaveCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 260),
+      duration: const Duration(milliseconds: 230),
     )..addStatusListener((status) {
         if (status == AnimationStatus.completed && mounted) {
-          setState(() => _leavingIdx = null);
+          final count = widget.items.length;
+          if (count < 2) {
+            setState(() => _phase = _DeckPhase.idle);
+            return;
+          }
+          setState(() {
+            _front = (_front + _lastStep % count + count) % count;
+            _phase = _DeckPhase.settling;
+          });
+          _settleCtrl.forward(from: 0.0);
+        }
+      });
+
+    _settleCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 350),
+    )..addStatusListener((status) {
+        if (status == AnimationStatus.completed && mounted) {
+          setState(() => _phase = _DeckPhase.idle);
         }
       });
   }
@@ -55,26 +144,79 @@ class _AsbExcerptDeckState extends State<AsbExcerptDeck>
     super.didUpdateWidget(oldWidget);
     if (widget.items.isNotEmpty && _front >= widget.items.length) {
       _front = 0;
-      _leavingIdx = null;
+      _phase = _DeckPhase.idle;
+      _leaveCtrl.stop();
+      _settleCtrl.stop();
     }
   }
 
   @override
   void dispose() {
     _leaveCtrl.dispose();
+    _settleCtrl.dispose();
     super.dispose();
   }
 
   void _turn(int step) {
     final count = widget.items.length;
-    if (count < 2 || _leaveCtrl.isAnimating) return;
-    final prevFront = _front;
+    if (count < 2 || _phase != _DeckPhase.idle) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      setState(() {
+        _lastStep = step;
+        _front = (_front + step % count + count) % count;
+      });
+      return;
+    }
     setState(() {
-      _leavingIdx = prevFront;
-      _leavingStep = step;
-      _front = (_front + step % count + count) % count;
+      _lastStep = step;
+      _phase = _DeckPhase.leaving;
     });
     _leaveCtrl.forward(from: 0.0);
+  }
+
+  _DeckPose _poseForTargetSlot(int pos, double settleT) {
+    if (_phase != _DeckPhase.settling) {
+      return switch (pos) {
+        0 => _DeckPose.pos0,
+        1 => _DeckPose.pos1,
+        2 => _DeckPose.pos2,
+        _ => _DeckPose.far,
+      };
+    }
+
+    final t = _kDeckCurve.transform(settleT);
+    final count = widget.items.length;
+    if (_lastStep > 0) {
+      // Forward turn: pos1 -> pos0, pos2 -> pos1, far -> pos2.
+      final fromPose = switch (pos) {
+        0 => _DeckPose.pos1,
+        1 => count >= 3 ? _DeckPose.pos2 : _DeckPose.pos1,
+        2 => _DeckPose.far,
+        _ => _DeckPose.far,
+      };
+      final toPose = switch (pos) {
+        0 => _DeckPose.pos0,
+        1 => _DeckPose.pos1,
+        2 => _DeckPose.pos2,
+        _ => _DeckPose.far,
+      };
+      return _DeckPose.lerp(fromPose, toPose, t);
+    } else {
+      // Backward turn: far (or pos1 when 2 items) -> pos0, pos0 -> pos1, pos1 -> pos2.
+      final fromPose = switch (pos) {
+        0 => count >= 3 ? _DeckPose.far : _DeckPose.pos1,
+        1 => _DeckPose.pos0,
+        2 => _DeckPose.pos1,
+        _ => _DeckPose.far,
+      };
+      final toPose = switch (pos) {
+        0 => _DeckPose.pos0,
+        1 => _DeckPose.pos1,
+        2 => _DeckPose.pos2,
+        _ => _DeckPose.far,
+      };
+      return _DeckPose.lerp(fromPose, toPose, t);
+    }
   }
 
   @override
@@ -84,10 +226,10 @@ class _AsbExcerptDeckState extends State<AsbExcerptDeck>
 
     final palette = context.asb;
     final count = items.length;
-    final activeItem = items[_front.clamp(0, count - 1)];
+    final frontItem = items[_front.clamp(0, count - 1)];
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 18),
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
       decoration: BoxDecoration(
         color: palette.surface,
         borderRadius: BorderRadius.circular(16),
@@ -101,11 +243,13 @@ class _AsbExcerptDeckState extends State<AsbExcerptDeck>
                 ? 'برش‌هایی از «${widget.workTitle}»'
                 : 'برشی از «${widget.workTitle}»',
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontFamily: AsbFonts.display,
-              fontSize: 16.5,
-              fontWeight: FontWeight.w700,
-              color: AsbColors.ochre,
+            style: TextStyle(
+              fontFamily: AsbFonts.ui,
+              fontSize: 12.8,
+              fontWeight: FontWeight.w600,
+              height: 1.8,
+              letterSpacing: 0.3,
+              color: palette.accentHover,
             ),
           ),
           const SizedBox(height: 14),
@@ -114,95 +258,83 @@ class _AsbExcerptDeckState extends State<AsbExcerptDeck>
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final cardWidth = constraints.maxWidth;
-                return GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onHorizontalDragEnd: count < 2
-                      ? null
-                      : (details) {
-                          final v = details.primaryVelocity ?? 0;
-                          if (v.abs() < 80) return;
-                          // In RTL Persian, swiping left advances next; right goes prev.
-                          _turn(v < 0 ? 1 : -1);
-                        },
-                  child: SizedBox(
-                    height: _kLeafHeight,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        if (count >= 3)
-                          Positioned.fill(
-                            child: Opacity(
-                              opacity: 0.75,
-                              child: Transform.translate(
-                                offset: const Offset(4, 8),
-                                child: Transform.rotate(
-                                  angle: 1.8 * math.pi / 180,
-                                  alignment: const Alignment(0, 0.8),
-                                  child: _DeckBackPaperCard(
+                return RepaintBoundary(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onHorizontalDragEnd: count < 2
+                        ? null
+                        : (details) {
+                            final v = details.primaryVelocity ?? 0;
+                            if (v.abs() < 80) return;
+                            // In RTL Persian, swiping left advances next; right goes prev.
+                            _turn(v < 0 ? 1 : -1);
+                          },
+                    child: SizedBox(
+                      height: _kLeafHeight,
+                      child: AnimatedBuilder(
+                        animation: Listenable.merge([_leaveCtrl, _settleCtrl]),
+                        builder: (context, _) {
+                          final settleT = _settleCtrl.value;
+                          final leaveT = _kDeckCurve.transform(_leaveCtrl.value);
+                          final dirSign = _lastStep > 0 ? -1.0 : 1.0;
+
+                          return Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              if (count >= 3)
+                                Positioned.fill(
+                                  child: _DeckAnimatedLeaf(
+                                    pose: _poseForTargetSlot(2, settleT),
                                     surface: palette.surface,
                                     border: palette.border,
                                   ),
                                 ),
-                              ),
-                            ),
-                          ),
-                        if (count >= 2)
-                          Positioned.fill(
-                            child: Opacity(
-                              opacity: 0.90,
-                              child: Transform.translate(
-                                offset: const Offset(-4, 5),
-                                child: Transform.rotate(
-                                  angle: -2.0 * math.pi / 180,
-                                  alignment: const Alignment(0, 0.8),
-                                  child: _DeckBackPaperCard(
+                              if (count >= 2)
+                                Positioned.fill(
+                                  child: _DeckAnimatedLeaf(
+                                    pose: _poseForTargetSlot(1, settleT),
                                     surface: palette.surface,
                                     border: palette.border,
                                   ),
                                 ),
-                              ),
-                            ),
-                          ),
-                        Positioned.fill(
-                          child: _ExcerptFrontCard(
-                            workTitle: widget.workTitle,
-                            item: activeItem,
-                          ),
-                        ),
-                        if (_leavingIdx != null &&
-                            _leavingIdx! >= 0 &&
-                            _leavingIdx! < count)
-                          Positioned.fill(
-                            child: AnimatedBuilder(
-                              animation: _leaveCtrl,
-                              builder: (context, child) {
-                                final t = const Cubic(0.22, 0.8, 0.24, 1)
-                                    .transform(_leaveCtrl.value);
-                                final dirSign = _leavingStep > 0 ? -1.0 : 1.0;
-                                return IgnorePointer(
-                                  child: Opacity(
-                                    opacity: (1.0 - t).clamp(0.0, 1.0),
-                                    child: Transform.translate(
-                                      offset: Offset(
-                                        dirSign * 1.1 * cardWidth * t,
-                                        0,
-                                      ),
-                                      child: Transform.rotate(
-                                        angle: dirSign * (8 * math.pi / 180) * t,
-                                        alignment: const Alignment(0, 0.8),
-                                        child: child,
+                              if (_phase == _DeckPhase.leaving)
+                                Positioned.fill(
+                                  child: IgnorePointer(
+                                    child: Opacity(
+                                      opacity:
+                                          (1.0 - leaveT).clamp(0.0, 1.0),
+                                      child: Transform.translate(
+                                        offset: Offset(
+                                          dirSign * 1.1 * cardWidth * leaveT,
+                                          0,
+                                        ),
+                                        child: Transform.rotate(
+                                          angle: dirSign *
+                                              (8.0 * math.pi / 180.0) *
+                                              leaveT,
+                                          alignment: const Alignment(0, 0.8),
+                                          child: _ExcerptFrontCard(
+                                            workTitle: widget.workTitle,
+                                            item: frontItem,
+                                            pose: _DeckPose.pos0,
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ),
-                                );
-                              },
-                              child: _ExcerptFrontCard(
-                                workTitle: widget.workTitle,
-                                item: items[_leavingIdx!],
-                              ),
-                            ),
-                          ),
-                      ],
+                                )
+                              else
+                                Positioned.fill(
+                                  child: _ExcerptFrontCard(
+                                    workTitle: widget.workTitle,
+                                    item: frontItem,
+                                    pose: _poseForTargetSlot(0, settleT),
+                                  ),
+                                ),
+                            ],
+                          );
+                        },
+                      ),
                     ),
                   ),
                 );
@@ -228,7 +360,7 @@ class _AsbExcerptDeckState extends State<AsbExcerptDeck>
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontFamily: AsbFonts.ui,
-                      fontSize: 13,
+                      fontSize: 12.8,
                       color: palette.textSecondary,
                     ),
                   ),
@@ -249,29 +381,43 @@ class _AsbExcerptDeckState extends State<AsbExcerptDeck>
   }
 }
 
-class _DeckBackPaperCard extends StatelessWidget {
-  const _DeckBackPaperCard({
+class _DeckAnimatedLeaf extends StatelessWidget {
+  const _DeckAnimatedLeaf({
+    required this.pose,
     required this.surface,
     required this.border,
   });
 
+  final _DeckPose pose;
   final Color surface;
   final Color border;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: border),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
+    return IgnorePointer(
+      child: Opacity(
+        opacity: pose.opacity,
+        child: Transform.translate(
+          offset: pose.offset,
+          child: Transform.rotate(
+            angle: pose.angleDeg * math.pi / 180.0,
+            alignment: const Alignment(0, 0.8),
+            child: Container(
+              decoration: BoxDecoration(
+                color: surface,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: border),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: pose.shadowAlpha),
+                    blurRadius: pose.shadowBlur,
+                    offset: Offset(0, pose.shadowY),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -281,170 +427,252 @@ class _ExcerptFrontCard extends StatelessWidget {
   const _ExcerptFrontCard({
     required this.workTitle,
     required this.item,
+    required this.pose,
   });
 
   final String workTitle;
   final WorkExcerpt item;
+  final _DeckPose pose;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
+    final isMobile = MediaQuery.sizeOf(context).width <= 768;
+    final bodyFontSize = isMobile ? 15.2 : 16.32;
+    final bodyHeight = isMobile ? 2.05 : 2.15;
+    final markFontSize = isMobile ? 35.2 : 41.6;
     final textStyle = TextStyle(
       fontFamily: AsbFonts.primary,
-      fontSize: 15,
-      height: 2.05,
+      fontSize: bodyFontSize,
+      height: bodyHeight,
       color: palette.textPrimary,
     );
 
-    return Container(
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: palette.border),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.12),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final innerWidth = math.max(40.0, constraints.maxWidth - 48.0);
-          final tp = TextPainter(
-            text: TextSpan(text: item.text, style: textStyle),
-            textDirection: TextDirection.rtl,
-            textAlign: TextAlign.justify,
-            maxLines: 5,
-          )..layout(maxWidth: innerWidth);
-          final hasMore = tp.didExceedMaxLines || tp.height > 158.0;
-
-          final bodyText = Text(
-            item.text,
-            textAlign: TextAlign.justify,
-            maxLines: 5,
-            overflow: TextOverflow.clip,
-            style: textStyle,
-          );
-
-          return Stack(
-            children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  24,
-                  22,
-                  24,
-                  hasMore ? 52 : 24,
+    return Opacity(
+      opacity: pose.opacity,
+      child: Transform.translate(
+        offset: pose.offset,
+        child: Transform.rotate(
+          angle: pose.angleDeg * math.pi / 180.0,
+          alignment: const Alignment(0, 0.8),
+          child: Container(
+            decoration: BoxDecoration(
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: palette.border),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: pose.shadowAlpha),
+                  blurRadius: pose.shadowBlur,
+                  offset: Offset(0, pose.shadowY),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisAlignment: MainAxisAlignment.start,
+              ],
+            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final innerWidth = math.max(40.0, constraints.maxWidth - 48.0);
+                final tp = TextPainter(
+                  text: TextSpan(text: item.text, style: textStyle),
+                  textDirection: TextDirection.rtl,
+                  textAlign: TextAlign.justify,
+                  maxLines: 5,
+                )..layout(maxWidth: innerWidth);
+                final hasMore = tp.didExceedMaxLines || tp.height > 160.0;
+
+                final bodyText = Text(
+                  item.text,
+                  textAlign: TextAlign.justify,
+                  maxLines: 5,
+                  overflow: TextOverflow.clip,
+                  style: textStyle,
+                );
+
+                return Stack(
                   children: [
-                    Align(
-                      alignment: AlignmentDirectional.topStart,
-                      child: Text(
-                        '،،',
-                        style: TextStyle(
-                          fontFamily: AsbFonts.display,
-                          fontSize: 34,
-                          height: 0.65,
-                          color: AsbColors.ochre.withValues(alpha: 0.50),
-                        ),
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        24,
+                        22,
+                        24,
+                        hasMore ? 52 : 24,
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    Flexible(
-                      child: hasMore
-                          ? ShaderMask(
-                              blendMode: BlendMode.dstIn,
-                              shaderCallback: (bounds) => const LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                stops: [0.0, 0.72, 1.0],
-                                colors: [
-                                  Colors.white,
-                                  Colors.white,
-                                  Colors.transparent,
-                                ],
-                              ).createShader(bounds),
-                              child: bodyText,
-                            )
-                          : bodyText,
-                    ),
-                    if (!hasMore && item.source.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Container(
-                        padding: const EdgeInsets.only(top: 10),
-                        decoration: BoxDecoration(
-                          border: Border(
-                            top: BorderSide(color: palette.border),
-                          ),
-                        ),
-                        child: Text(
-                          item.source,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: AsbFonts.ui,
-                            fontSize: 12.5,
-                            color: palette.textSecondary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              if (hasMore)
-                PositionedDirectional(
-                  end: 16,
-                  bottom: 12,
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: () => showAsbExcerptSheet(
-                        context,
-                        workTitle: workTitle,
-                        excerpt: item,
-                      ),
-                      borderRadius: BorderRadius.circular(999),
-                      child: Container(
-                        height: 32,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
-                            color: AsbColors.ochre.withValues(alpha: 0.28),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              'ادامه',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisAlignment: MainAxisAlignment.start,
+                        children: [
+                          Align(
+                            alignment: AlignmentDirectional.topStart,
+                            child: Text(
+                              '،،',
                               style: TextStyle(
-                                fontFamily: AsbFonts.ui,
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w500,
-                                color: palette.foldForeground,
+                                fontFamily: AsbFonts.display,
+                                fontSize: markFontSize,
+                                height: 0.6,
+                                color: AsbColors.ochre.withValues(alpha: 0.50),
                               ),
                             ),
-                            const SizedBox(width: 4),
-                            AsbSvgIcon(
-                              AsbIcons.chevronDown,
-                              size: 15,
-                              color: palette.foldForeground,
+                          ),
+                          const SizedBox(height: 9),
+                          Flexible(
+                            child: hasMore
+                                ? ShaderMask(
+                                    blendMode: BlendMode.dstIn,
+                                    shaderCallback: (bounds) =>
+                                        const LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      stops: [0.0, 0.82, 1.0],
+                                      colors: [
+                                        Colors.white,
+                                        Colors.white,
+                                        Colors.transparent,
+                                      ],
+                                    ).createShader(bounds),
+                                    child: bodyText,
+                                  )
+                                : bodyText,
+                          ),
+                          if (!hasMore && item.source.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            Container(
+                              padding: const EdgeInsets.only(top: 10),
+                              decoration: BoxDecoration(
+                                border: Border(
+                                  top: BorderSide(color: palette.border),
+                                ),
+                              ),
+                              child: Text(
+                                item.source,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  fontSize: 12.8,
+                                  color: palette.textSecondary,
+                                ),
+                              ),
                             ),
                           ],
-                        ),
+                        ],
                       ),
                     ),
-                  ),
-                ),
-            ],
+                    if (hasMore)
+                      PositionedDirectional(
+                        end: 16,
+                        bottom: 12,
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            onTap: () => showAsbExcerptSheet(
+                              context,
+                              workTitle: workTitle,
+                              excerpt: item,
+                            ),
+                            borderRadius: BorderRadius.circular(999),
+                            child: Container(
+                              height: 32,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 12),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color:
+                                      AsbColors.ochre.withValues(alpha: 0.28),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'ادامه',
+                                    style: TextStyle(
+                                      fontFamily: AsbFonts.ui,
+                                      fontSize: 12.8,
+                                      fontWeight: FontWeight.w500,
+                                      color: palette.foldForeground,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 3),
+                                  _NudgingChevron(
+                                    color: palette.foldForeground,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NudgingChevron extends StatefulWidget {
+  const _NudgingChevron({required this.color});
+
+  final Color color;
+
+  @override
+  State<_NudgingChevron> createState() => _NudgingChevronState();
+}
+
+class _NudgingChevronState extends State<_NudgingChevron>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  bool _started = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1700),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _ctrl.stop();
+      _started = false;
+    } else if (!_started) {
+      _started = true;
+      _ctrl.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = AsbSvgIcon(
+      AsbIcons.chevronDown,
+      size: 15,
+      color: widget.color,
+    );
+    if (MediaQuery.disableAnimationsOf(context)) return icon;
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _ctrl,
+        builder: (_, child) {
+          final dy = 4.0 * Curves.easeInOut.transform(_ctrl.value);
+          return Transform.translate(
+            offset: Offset(0, dy),
+            child: child,
           );
         },
+        child: icon,
       ),
     );
   }
@@ -544,43 +772,35 @@ Future<void> showAsbExcerptSheet(
                 ),
               ),
               Container(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
                 decoration: BoxDecoration(
                   border: Border(
                     bottom: BorderSide(color: palette.border),
                   ),
                 ),
                 child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    Expanded(
-                      child: Text(
-                        workTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: palette.textPrimary,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    InkWell(
-                      onTap: () => Navigator.of(sheetCtx).pop(),
-                      borderRadius: BorderRadius.circular(999),
-                      child: Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: palette.border),
-                        ),
-                        alignment: Alignment.center,
-                        child: AsbSvgIcon(
-                          AsbIcons.close,
-                          size: 15,
-                          color: palette.textSecondary,
+                    Semantics(
+                      button: true,
+                      label: 'بستن پیش‌نمایش متن',
+                      child: InkWell(
+                        key: const ValueKey<String>('excerpt_sheet_close_btn'),
+                        onTap: () => Navigator.of(sheetCtx).pop(),
+                        borderRadius: BorderRadius.circular(999),
+                        child: Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(color: palette.border),
+                          ),
+                          alignment: Alignment.center,
+                          child: AsbSvgIcon(
+                            AsbIcons.close,
+                            size: 15,
+                            color: palette.textSecondary,
+                          ),
                         ),
                       ),
                     ),
@@ -599,13 +819,13 @@ Future<void> showAsbExcerptSheet(
                           '،،',
                           style: TextStyle(
                             fontFamily: AsbFonts.display,
-                            fontSize: 34,
-                            height: 0.65,
+                            fontSize: 35.2,
+                            height: 0.6,
                             color: AsbColors.ochre.withValues(alpha: 0.45),
                           ),
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 11),
                       Text(
                         excerpt.text,
                         textAlign: TextAlign.justify,
@@ -629,7 +849,7 @@ Future<void> showAsbExcerptSheet(
                             excerpt.source,
                             style: TextStyle(
                               fontFamily: AsbFonts.ui,
-                              fontSize: 13,
+                              fontSize: 13.12,
                               color: palette.textSecondary,
                             ),
                           ),

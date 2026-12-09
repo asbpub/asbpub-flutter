@@ -93,6 +93,7 @@ abstract final class PersianUtils {
 
   static String categoryLabel(String category) {
     final c = category.trim().toLowerCase();
+    if (c == 'latest') return 'تازه‌های نشر';
     if (c.startsWith('flash-fiction')) return 'داستان برق‌آسا';
     if (c.startsWith('short-story')) return 'داستان کوتاه';
     if (c.startsWith('novelette')) return 'داستان بلند';
@@ -100,5 +101,44 @@ abstract final class PersianUtils {
     if (c.startsWith('non-fiction')) return 'ناداستان';
     if (c == 'magazine') return 'مجله‌ی اسب';
     return category;
+  }
+
+  static const _persianAlphabetOrder =
+      '0123456789abcdefghijklmnopqrstuvwxyzابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی';
+
+  static String _collationKey(String raw) {
+    final clean = toLatinDigits(raw)
+        .toLowerCase()
+        .replaceAll('آ', 'ا')
+        .replaceAll('أ', 'ا')
+        .replaceAll('إ', 'ا')
+        .replaceAll('ي', 'ی')
+        .replaceAll('ئ', 'ی')
+        .replaceAll('ك', 'ک')
+        .replaceAll('ة', 'ه')
+        .replaceAll('\u200c', '')
+        .replaceAll('\u0640', '')
+        .replaceAll(RegExp(r'[\u064B-\u065F\u0670]'), '')
+        .replaceAll(RegExp(r'[«»"\(\)\[\]،؛:.!؟\-]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    return clean;
+  }
+
+  /// Compares two Persian strings in dictionary order (putting پ چ ژ گ in place).
+  static int comparePersian(String a, String b) {
+    final ka = _collationKey(a);
+    final kb = _collationKey(b);
+    final minLen = ka.length < kb.length ? ka.length : kb.length;
+    for (var i = 0; i < minLen; i++) {
+      final ca = ka[i];
+      final cb = kb[i];
+      if (ca == cb) continue;
+      final ia = _persianAlphabetOrder.indexOf(ca);
+      final ib = _persianAlphabetOrder.indexOf(cb);
+      if (ia != -1 && ib != -1) return ia.compareTo(ib);
+      return ca.compareTo(cb);
+    }
+    return ka.length.compareTo(kb.length);
   }
 }

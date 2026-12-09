@@ -14,7 +14,9 @@ import '../../features/profile/profile_tab_screen.dart';
 import '../../features/reader/reader_screen.dart';
 import '../../features/search/search_screen.dart';
 import '../../features/shell/main_shell.dart';
+import '../../features/work/preorder_screen.dart';
 import '../../features/work/work_detail_screen.dart';
+import '../../core/models/preorder_model.dart';
 import '../models/work_summary.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
@@ -78,6 +80,11 @@ GoRouter createAsbRouter() {
                 ],
               ),
             ],
+          ),
+          GoRoute(
+            path: '/latest',
+            parentNavigatorKey: _shellNavigatorKey,
+            builder: (_, _) => const CategoryArchiveScreen(categorySlug: 'latest'),
           ),
           GoRoute(
             path: '/category/:slug',
@@ -157,6 +164,16 @@ GoRouter createAsbRouter() {
             parentNavigatorKey: _shellNavigatorKey,
             builder: (context, state) => GiftRedeemScreen(
               initialCode: state.pathParameters['code'],
+            ),
+          ),
+          GoRoute(
+            path: '/preorder/:slug',
+            parentNavigatorKey: _shellNavigatorKey,
+            builder: (context, state) => PreorderScreen(
+              slug: state.pathParameters['slug'] ?? '',
+              initialItem: state.extra is PreorderItem
+                  ? state.extra as PreorderItem
+                  : null,
             ),
           ),
           GoRoute(

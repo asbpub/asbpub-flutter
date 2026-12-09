@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 
 import '../config/app_config.dart';
 import '../models/creator_model.dart';
+import '../models/preorder_model.dart';
 import '../models/series_model.dart';
 import '../models/work_detail.dart';
 import '../models/work_summary.dart';
@@ -71,6 +72,18 @@ class AsbApiClient {
         .whereType<Map<String, dynamic>>()
         .map(CreatorModel.fromJson)
         .toList(growable: false);
+  }
+
+  Future<PreorderData> fetchPreorder() async {
+    try {
+      final raw = await _getDecoded(AppConfig.preorderJsonUrl);
+      if (raw is Map<String, dynamic>) {
+        return PreorderData.fromJson(raw);
+      }
+    } catch (_) {
+      // Missing or unavailable preorder.json gracefully means no active preorder.
+    }
+    return PreorderData.empty;
   }
 
   Future<WorkDetail> fetchWorkDetail(String slug) async {

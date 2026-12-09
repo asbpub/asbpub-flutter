@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -5,17 +6,63 @@ import 'package:flutter/material.dart';
 import '../../core/theme/asb_tokens.dart';
 import 'asb_icons.dart';
 
-void _startCycleFrom(
-  AnimationController ctrl, {
-  required double initialPhase,
-  required bool Function() isDisposed,
-}) {
-  ctrl.addStatusListener((status) {
-    if (status == AnimationStatus.completed && !isDisposed()) {
-      ctrl.repeat();
+/// Shared ticker/timer mix-in so ambient animations only run an active
+/// [AnimationController] during their brief visual motion window and sleep with
+/// zero per-frame ticks during the idle interval.
+mixin _IntervalPulseMixin<T extends StatefulWidget>
+    on SingleTickerProviderStateMixin<T> {
+  late final AnimationController _ctrl;
+  Timer? _timer;
+  bool _started = false;
+  bool _disposed = false;
+
+  Duration get activeDuration;
+  Duration get idleDuration;
+  Duration get initialDelay => Duration.zero;
+
+  void _initPulseController() {
+    _ctrl = AnimationController(vsync: this, duration: activeDuration)
+      ..addStatusListener((status) {
+        if (status == AnimationStatus.completed && !_disposed && mounted) {
+          _scheduleNext(idleDuration);
+        }
+      });
+  }
+
+  void _syncAnimationPreference() {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _timer?.cancel();
+      _timer = null;
+      _ctrl.stop();
+      _ctrl.value = 0.0;
+      _started = false;
+      return;
     }
-  });
-  ctrl.forward(from: initialPhase);
+    if (!_started) {
+      _started = true;
+      if (initialDelay == Duration.zero) {
+        _ctrl.forward(from: 0.0);
+      } else {
+        _scheduleNext(initialDelay);
+      }
+    }
+  }
+
+  void _scheduleNext(Duration delay) {
+    _timer?.cancel();
+    _timer = Timer(delay, () {
+      if (!_disposed && mounted) {
+        _ctrl.forward(from: 0.0);
+      }
+    });
+  }
+
+  void _disposePulse() {
+    _disposed = true;
+    _timer?.cancel();
+    _timer = null;
+    _ctrl.dispose();
+  }
 }
 
 /// Heart icon pulsing gently from outline to solid fill every 6 seconds
@@ -35,82 +82,73 @@ class AsbSupportHeartIcon extends StatefulWidget {
 }
 
 class _AsbSupportHeartIconState extends State<AsbSupportHeartIcon>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl;
-  bool _started = false;
-  bool _disposed = false;
+    with SingleTickerProviderStateMixin, _IntervalPulseMixin {
+  @override
+  Duration get activeDuration => const Duration(milliseconds: 2280);
+
+  @override
+  Duration get idleDuration => const Duration(milliseconds: 3720);
+
+  @override
+  Duration get initialDelay => const Duration(milliseconds: 600);
 
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 6000),
-    );
+    _initPulseController();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _ctrl.stop();
-      _started = false;
-    } else if (!_started) {
-      _started = true;
-      _startCycleFrom(
-        _ctrl,
-        initialPhase: 0.52,
-        isDisposed: () => _disposed || !mounted,
-      );
-    } else if (!_ctrl.isAnimating) {
-      _ctrl.repeat();
-    }
+    _syncAnimationPreference();
   }
 
   @override
   void dispose() {
-    _disposed = true;
-    _ctrl.dispose();
+    _disposePulse();
     super.dispose();
   }
 
   double _fillOpacityAt(double t) {
-    if (t <= 0.62) return 0.0;
-    if (t < 0.74) {
-      return Curves.easeInOut.transform((t - 0.62) / 0.12);
+    if (t <= 0.0 || t >= 1.0) return 0.0;
+    if (t < 0.316) {
+      return Curves.easeInOut.transform(t / 0.316);
     }
-    if (t <= 0.86) return 1.0;
-    return 1.0 - Curves.easeInOut.transform((t - 0.86) / 0.14);
+    if (t <= 0.632) return 1.0;
+    return 1.0 - Curves.easeInOut.transform((t - 0.632) / 0.368);
   }
 
   @override
   Widget build(BuildContext context) {
     final disabled = MediaQuery.disableAnimationsOf(context);
-    return SizedBox(
-      width: widget.size,
-      height: widget.size,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          AsbSvgIcon(
-            AsbIcons.heart,
-            size: widget.size,
-            color: widget.color,
-          ),
-          if (!disabled)
-            AnimatedBuilder(
-              animation: _ctrl,
-              builder: (_, child) => Opacity(
-                opacity: _fillOpacityAt(_ctrl.value),
-                child: child,
-              ),
-              child: AsbSvgIcon(
-                AsbIcons.heartFilled,
-                size: widget.size,
-                color: widget.color,
-              ),
+    return RepaintBoundary(
+      child: SizedBox(
+        width: widget.size,
+        height: widget.size,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            AsbSvgIcon(
+              AsbIcons.heart,
+              size: widget.size,
+              color: widget.color,
             ),
-        ],
+            if (!disabled)
+              AnimatedBuilder(
+                animation: _ctrl,
+                builder: (_, child) => Opacity(
+                  opacity: _fillOpacityAt(_ctrl.value),
+                  child: child,
+                ),
+                child: AsbSvgIcon(
+                  AsbIcons.heartFilled,
+                  size: widget.size,
+                  color: widget.color,
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -126,42 +164,31 @@ class AsbSupportSweepLine extends StatefulWidget {
 }
 
 class _AsbSupportSweepLineState extends State<AsbSupportSweepLine>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl;
-  bool _started = false;
-  bool _disposed = false;
+    with SingleTickerProviderStateMixin, _IntervalPulseMixin {
+  @override
+  Duration get activeDuration => const Duration(milliseconds: 1800);
+
+  @override
+  Duration get idleDuration => const Duration(milliseconds: 4200);
+
+  @override
+  Duration get initialDelay => const Duration(milliseconds: 500);
 
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 6000),
-    );
+    _initPulseController();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _ctrl.stop();
-      _started = false;
-    } else if (!_started) {
-      _started = true;
-      _startCycleFrom(
-        _ctrl,
-        initialPhase: 0.50,
-        isDisposed: () => _disposed || !mounted,
-      );
-    } else if (!_ctrl.isAnimating) {
-      _ctrl.repeat();
-    }
+    _syncAnimationPreference();
   }
 
   @override
   void dispose() {
-    _disposed = true;
-    _ctrl.dispose();
+    _disposePulse();
     super.dispose();
   }
 
@@ -171,34 +198,35 @@ class _AsbSupportSweepLineState extends State<AsbSupportSweepLine>
       return Container(height: 1.5, color: AsbColors.ochre);
     }
 
-    return AnimatedBuilder(
-      animation: _ctrl,
-      builder: (_, _) {
-        final t = _ctrl.value;
-        // 0..0.58 parked off-edge; 0.58..0.88 sweeps across; 0.88..1.0 parked.
-        var sweepProgress = 0.0;
-        if (t > 0.58 && t < 0.88) {
-          sweepProgress =
-              const Cubic(0.4, 0, 0.2, 1).transform((t - 0.58) / 0.30);
-        } else if (t >= 0.88) {
-          sweepProgress = 1.0;
-        }
-        final centerAlign = 1.45 - 2.90 * sweepProgress;
-        return Container(
-          height: 1.5,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment(centerAlign - 0.38, 0),
-              end: Alignment(centerAlign + 0.38, 0),
-              colors: const [
-                Color(0x59D49A00),
-                Color(0xFFFFF2B8),
-                Color(0x59D49A00),
-              ],
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _ctrl,
+        builder: (_, _) {
+          if (!_ctrl.isAnimating) {
+            return Container(
+              height: 1.5,
+              color: const Color(0x59D49A00),
+            );
+          }
+          final sweepProgress =
+              const Cubic(0.4, 0, 0.2, 1).transform(_ctrl.value);
+          final centerAlign = 1.45 - 2.90 * sweepProgress;
+          return Container(
+            height: 1.5,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment(centerAlign - 0.38, 0),
+                end: Alignment(centerAlign + 0.38, 0),
+                colors: const [
+                  Color(0x59D49A00),
+                  Color(0xFFFFF2B8),
+                  Color(0x59D49A00),
+                ],
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }
@@ -213,43 +241,31 @@ class AsbPillSheenOverlay extends StatefulWidget {
 }
 
 class _AsbPillSheenOverlayState extends State<AsbPillSheenOverlay>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl;
-  bool _started = false;
-  bool _disposed = false;
+    with SingleTickerProviderStateMixin, _IntervalPulseMixin {
+  @override
+  Duration get activeDuration => const Duration(milliseconds: 840);
+
+  @override
+  Duration get idleDuration => const Duration(milliseconds: 5160);
+
+  @override
+  Duration get initialDelay => const Duration(milliseconds: 1200);
 
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 6000),
-    );
+    _initPulseController();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _ctrl.stop();
-      _started = false;
-    } else if (!_started) {
-      _started = true;
-      // First sheen occurs ~1.2s after mount, matching `animation-delay: 1.2s`.
-      _startCycleFrom(
-        _ctrl,
-        initialPhase: 0.80,
-        isDisposed: () => _disposed || !mounted,
-      );
-    } else if (!_ctrl.isAnimating) {
-      _ctrl.repeat();
-    }
+    _syncAnimationPreference();
   }
 
   @override
   void dispose() {
-    _disposed = true;
-    _ctrl.dispose();
+    _disposePulse();
     super.dispose();
   }
 
@@ -258,33 +274,30 @@ class _AsbPillSheenOverlayState extends State<AsbPillSheenOverlay>
     if (MediaQuery.disableAnimationsOf(context)) {
       return const SizedBox.shrink();
     }
-    return IgnorePointer(
-      child: AnimatedBuilder(
-        animation: _ctrl,
-        builder: (_, _) {
-          final t = _ctrl.value;
-          final progress = t <= 0.14
-              ? Curves.easeInOut.transform(t / 0.14)
-              : 1.0;
-          return CustomPaint(
-            painter: _PillSheenPainter(progress: progress),
-          );
-        },
+    return RepaintBoundary(
+      child: IgnorePointer(
+        child: CustomPaint(
+          painter: _PillSheenPainter(controller: _ctrl),
+        ),
       ),
     );
   }
 }
 
 class _PillSheenPainter extends CustomPainter {
-  const _PillSheenPainter({required this.progress});
+  _PillSheenPainter({required Animation<double> controller})
+      : _controller = controller,
+        super(repaint: controller);
 
-  final double progress;
+  final Animation<double> _controller;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (progress <= 0.001 || progress >= 0.999) return;
+    final t = _controller.value;
+    if (t <= 0.001 || t >= 0.999) return;
     if (size.width <= 0 || size.height <= 0) return;
 
+    final progress = Curves.easeInOut.transform(t);
     final offsetX = (-1.4 + 2.8 * progress) * size.width;
     canvas.save();
     canvas.translate(offsetX, 0);
@@ -306,7 +319,7 @@ class _PillSheenPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _PillSheenPainter oldDelegate) =>
-      oldDelegate.progress != progress;
+      oldDelegate._controller != _controller;
 }
 
 /// Wiggling gift SVG icon on paid work pages (`@keyframes gift-wiggle` in
@@ -326,43 +339,38 @@ class AsbWigglingGiftIcon extends StatefulWidget {
 }
 
 class _AsbWigglingGiftIconState extends State<AsbWigglingGiftIcon>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl;
-  bool _disposed = false;
+    with SingleTickerProviderStateMixin, _IntervalPulseMixin {
+  @override
+  Duration get activeDuration => const Duration(milliseconds: 700);
+
+  @override
+  Duration get idleDuration => const Duration(milliseconds: 4300);
 
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 5000),
-    );
+    _initPulseController();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _ctrl.stop();
-    } else if (!_ctrl.isAnimating && !_disposed) {
-      _ctrl.repeat();
-    }
+    _syncAnimationPreference();
   }
 
   @override
   void dispose() {
-    _disposed = true;
-    _ctrl.dispose();
+    _disposePulse();
     super.dispose();
   }
 
   double _angleDegAt(double t) {
-    if (t >= 0.14) return 0.0;
-    if (t < 0.02) return -9.0 * (t / 0.02);
-    if (t < 0.05) return -9.0 + 16.0 * ((t - 0.02) / 0.03);
-    if (t < 0.08) return 7.0 - 11.0 * ((t - 0.05) / 0.03);
-    if (t < 0.11) return -4.0 + 6.0 * ((t - 0.08) / 0.03);
-    return 2.0 * (1.0 - (t - 0.11) / 0.03);
+    if (t <= 0.0 || t >= 1.0) return 0.0;
+    if (t < 0.143) return -9.0 * (t / 0.143);
+    if (t < 0.357) return -9.0 + 16.0 * ((t - 0.143) / 0.214);
+    if (t < 0.571) return 7.0 - 11.0 * ((t - 0.357) / 0.214);
+    if (t < 0.786) return -4.0 + 6.0 * ((t - 0.571) / 0.215);
+    return 2.0 * (1.0 - (t - 0.786) / 0.214);
   }
 
   @override
@@ -375,14 +383,16 @@ class _AsbWigglingGiftIconState extends State<AsbWigglingGiftIcon>
     );
     if (disabled) return icon;
 
-    return AnimatedBuilder(
-      animation: _ctrl,
-      builder: (_, child) => Transform.rotate(
-        angle: _angleDegAt(_ctrl.value) * math.pi / 180.0,
-        alignment: const Alignment(0, 0.56),
-        child: child,
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _ctrl,
+        builder: (_, child) => Transform.rotate(
+          angle: _angleDegAt(_ctrl.value) * math.pi / 180.0,
+          alignment: const Alignment(0, 0.56),
+          child: child,
+        ),
+        child: icon,
       ),
-      child: icon,
     );
   }
 }

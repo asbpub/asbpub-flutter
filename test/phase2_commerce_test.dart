@@ -3,6 +3,7 @@ import 'package:asbpub_app/features/comments/comments_model.dart';
 import 'package:asbpub_app/features/commerce/payment_service.dart';
 import 'package:asbpub_app/features/gift/gift_card_widget.dart';
 import 'package:asbpub_app/features/gift/gift_redeem_screen.dart';
+import 'package:asbpub_app/features/library/library_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -67,5 +68,74 @@ void main() {
       expect(find.text('GIFT-1234-ABCD'), findsOneWidget);
       expect(find.text('هدیه‌ی نشر اسب'), findsOneWidget);
     }
+  });
+
+  test('GiftCardPalette maps web theme names and LibraryGiftItem parses API rows', () {
+    expect(GiftCardPalette.byId('night').id, 'ink');
+    expect(GiftCardPalette.byId('paper').id, 'cream');
+    expect(GiftCardPalette.byId('blue').id, 'blue');
+    expect(GiftCardPalette.byId('red').id, 'red');
+
+    final item = LibraryGiftItem.fromJson({
+      'code': 'GIFT-9876-WXYZ',
+      'status': 'redeemed',
+      'content_slug': 'exit-west',
+      'workTitle': 'خروجی غربی',
+      'senderName': 'امیر',
+      'recipientName': 'نیلوفر',
+      'message': 'تقدیم به تو',
+      'cardTheme': 'blue',
+    });
+    expect(item.code, 'GIFT-9876-WXYZ');
+    expect(item.status, 'redeemed');
+    expect(item.workTitle, 'خروجی غربی');
+    expect(item.cardTheme, 'blue');
+  });
+
+  testWidgets('showAsbGiftCardPreviewSheet displays card before and after redeeming',
+      (tester) async {
+    const waitingGift = LibraryGiftItem(
+      code: 'GIFT-2345-ABCD',
+      status: 'pending',
+      contentSlug: 'exit-west',
+      workTitle: 'خروجی غربی',
+      senderName: 'امیر',
+      recipientName: 'دانا',
+      message: 'هدیه‌ی پیش از دریافت',
+      cardTheme: 'night',
+      isWaiting: true,
+    );
+
+    var redeemedTapped = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AsbTheme.light(),
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => Center(
+              child: ElevatedButton(
+                onPressed: () => showAsbGiftCardPreviewSheet(
+                  ctx,
+                  gift: waitingGift,
+                  onRedeem: () => redeemedTapped = true,
+                ),
+                child: const Text('مشاهده‌ی کارت'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('مشاهده‌ی کارت'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('کارت هدیه‌ی شما'), findsOneWidget);
+    expect(find.text('هدیه‌ی پیش از دریافت'), findsOneWidget);
+    expect(find.text('دریافت هدیه'), findsOneWidget);
+
+    await tester.tap(find.text('دریافت هدیه'));
+    await tester.pumpAndSettle();
+    expect(redeemedTapped, isTrue);
   });
 }

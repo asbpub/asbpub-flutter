@@ -1,4 +1,6 @@
 import 'dart:io' show Platform;
+import 'dart:math' as math;
+import 'dart:ui';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -819,7 +821,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                                         : 'مجله‌ی اسب',
                                     style: TextStyle(
                                       fontFamily: AsbFonts.ui,
-                                      fontSize: 12.5,
+                                      fontSize: 12,
                                       fontWeight: FontWeight.w600,
                                       color: palette.accentHover,
                                     ),
@@ -842,7 +844,9 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                                 title,
                                 style: TextStyle(
                                   fontFamily: AsbFonts.display,
-                                  fontSize: 22,
+                                  fontSize:
+                                      (MediaQuery.sizeOf(context).width * 0.042)
+                                          .clamp(20.0, 25.6),
                                   fontWeight: FontWeight.w700,
                                   color: palette.textPrimary,
                                   height: 1.45,
@@ -961,7 +965,10 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                                       title,
                                       style: TextStyle(
                                         fontFamily: AsbFonts.display,
-                                        fontSize: 22,
+                                        fontSize: (MediaQuery.sizeOf(context)
+                                                    .width *
+                                                0.043)
+                                            .clamp(19.2, 23.2),
                                         fontWeight: FontWeight.w700,
                                         color: palette.textPrimary,
                                         height: 1.5,
@@ -1050,7 +1057,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontFamily: AsbFonts.ui,
-                                  fontSize: 12.5,
+                                  fontSize: 12,
                                   fontWeight: FontWeight.w600,
                                   color: palette.accentHover,
                                 ),
@@ -1082,7 +1089,9 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontFamily: AsbFonts.display,
-                                  fontSize: 22,
+                                  fontSize: (MediaQuery.sizeOf(context).width *
+                                          0.043)
+                                      .clamp(19.2, 23.2),
                                   fontWeight: FontWeight.w700,
                                   color: palette.textPrimary,
                                   height: 1.5,
@@ -1241,22 +1250,25 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                   Text(
                     'درباره‌ی «$title»',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontFamily: AsbFonts.display,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: AsbColors.ochre,
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 12.8,
+                      fontWeight: FontWeight.w600,
+                      height: 1.8,
+                      letterSpacing: 0.3,
+                      color: palette.accentHover,
                     ),
                   ),
                   const SizedBox(height: 12),
                   Text(
                     detail.summary,
-                    textAlign: TextAlign.justify,
+                    textAlign: TextAlign.start,
                     style: TextStyle(
                       fontFamily: AsbFonts.primary,
-                      fontSize: 14,
-                      color: palette.textPrimary,
-                      height: 1.95,
+                      fontSize:
+                          MediaQuery.sizeOf(context).width <= 768 ? 14.08 : 15.2,
+                      color: palette.textSecondary,
+                      height: 2.0,
                     ),
                   ),
                 ],
@@ -2163,8 +2175,8 @@ class _CreditLine extends StatelessWidget {
                 text: '$label ',
                 style: TextStyle(
                   fontFamily: AsbFonts.ui,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 12.96,
+                  fontWeight: FontWeight.w600,
                   color: palette.textPrimary,
                 ),
               ),
@@ -2172,7 +2184,7 @@ class _CreditLine extends StatelessWidget {
                 text: value,
                 style: TextStyle(
                   fontFamily: AsbFonts.ui,
-                  fontSize: 13,
+                  fontSize: 12.96,
                   color: palette.textSecondary,
                 ),
               ),
@@ -2640,51 +2652,98 @@ class _InlineCommentCard extends StatelessWidget {
 }
 
 void _showCoverLightbox(BuildContext context, String imageUrl, String title) {
-  showDialog<void>(
+  showGeneralDialog<void>(
     context: context,
-    barrierColor: Colors.black.withValues(alpha: 0.85),
-    builder: (dlgCtx) => Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.all(20),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          InteractiveViewer(
-            minScale: 1.0,
-            maxScale: 3.5,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: CachedNetworkImage(
-                imageUrl: imageUrl,
-                fit: BoxFit.contain,
-              ),
+    useRootNavigator: true,
+    barrierDismissible: true,
+    barrierLabel: 'بستن',
+    barrierColor: const Color(0xD90F0F11),
+    transitionDuration: const Duration(milliseconds: 220),
+    pageBuilder: (dlgCtx, _, _) {
+      final size = MediaQuery.sizeOf(dlgCtx);
+      final mediaPad = MediaQuery.paddingOf(dlgCtx);
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => Navigator.of(dlgCtx).pop(),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+          child: Material(
+            type: MaterialType.transparency,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Center(
+                  child: GestureDetector(
+                    onTap: () {},
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: size.width * 0.90,
+                        maxHeight: size.height * 0.90,
+                      ),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x80000000),
+                              blurRadius: 40,
+                              offset: Offset(0, 10),
+                            ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: InteractiveViewer(
+                            minScale: 1.0,
+                            maxScale: 3.5,
+                            child: CachedNetworkImage(
+                              imageUrl: imageUrl,
+                              fit: BoxFit.contain,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: math.max(14.0, mediaPad.top + 8),
+                  left: math.max(14.0, mediaPad.left),
+                  child: Semantics(
+                    button: true,
+                    label: 'بستن بزرگ‌نمایی جلد',
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        key: const ValueKey<String>('lightbox_close_btn'),
+                        onTap: () => Navigator.of(dlgCtx).pop(),
+                        borderRadius: BorderRadius.circular(999),
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: const Color(0x59F5F5F5),
+                            ),
+                          ),
+                          alignment: Alignment.center,
+                          child: const AsbSvgIcon(
+                            AsbIcons.close,
+                            size: 16,
+                            color: Color(0xE6F5F5F5),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-          Positioned(
-            top: 0,
-            left: 0,
-            child: InkWell(
-              onTap: () => Navigator.of(dlgCtx).pop(),
-              borderRadius: BorderRadius.circular(999),
-              child: Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.6),
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: const AsbSvgIcon(
-                  AsbIcons.close,
-                  size: 18,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    ),
+        ),
+      );
+    },
   );
 }
 

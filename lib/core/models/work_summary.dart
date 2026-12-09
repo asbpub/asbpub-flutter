@@ -15,6 +15,15 @@ class WorkSummary {
     required this.isPremium,
     required this.price,
     required this.isReaderEnabled,
+    this.isUpcoming = false,
+    this.preorderPrice = 0,
+    this.releaseIso = '',
+    this.formattedRelease = '',
+    this.landing = false,
+    this.homeTitle = '',
+    this.teaser = '',
+    this.paypal = false,
+    this.paypalPrice,
   });
 
   final String bookId;
@@ -29,12 +38,25 @@ class WorkSummary {
   final bool isPremium;
   final int price;
   final bool isReaderEnabled;
+  final bool isUpcoming;
+  final int preorderPrice;
+  final String releaseIso;
+  final String formattedRelease;
+  final bool landing;
+  final String homeTitle;
+  final String teaser;
+  final bool paypal;
+  final double? paypalPrice;
 
   String get fullCoverUrl => AppConfig.resolveSiteUrl(cover);
   String get fullUrl => AppConfig.resolveSiteUrl(url);
 
   factory WorkSummary.fromJson(Map<String, dynamic> json) {
     final url = (json['url'] ?? '').toString();
+    final ppRaw = json['paypal_price'];
+    final paypalPrice = ppRaw is num
+        ? ppRaw.toDouble()
+        : double.tryParse(ppRaw?.toString() ?? '');
     return WorkSummary(
       bookId: (json['book_id'] ?? '').toString(),
       slug: (json['slug'] ?? '').toString(),
@@ -48,6 +70,15 @@ class WorkSummary {
       isPremium: json['is_premium'] == true,
       price: _asInt(json['price']),
       isReaderEnabled: json['is_reader_enabled'] == true,
+      isUpcoming: json['is_upcoming'] == true,
+      preorderPrice: _asInt(json['preorder_price']),
+      releaseIso: (json['release_iso'] ?? '').toString(),
+      formattedRelease: (json['formatted_release'] ?? '').toString(),
+      landing: json['landing'] == true,
+      homeTitle: (json['home_title'] ?? '').toString(),
+      teaser: (json['teaser'] ?? '').toString(),
+      paypal: json['paypal'] == true,
+      paypalPrice: paypalPrice,
     );
   }
 
@@ -64,6 +95,15 @@ class WorkSummary {
         'is_premium': isPremium,
         'price': price,
         'is_reader_enabled': isReaderEnabled,
+        if (isUpcoming) 'is_upcoming': true,
+        if (preorderPrice > 0) 'preorder_price': preorderPrice,
+        if (releaseIso.isNotEmpty) 'release_iso': releaseIso,
+        if (formattedRelease.isNotEmpty) 'formatted_release': formattedRelease,
+        if (landing) 'landing': true,
+        if (homeTitle.isNotEmpty) 'home_title': homeTitle,
+        if (teaser.isNotEmpty) 'teaser': teaser,
+        if (paypal) 'paypal': true,
+        if (paypalPrice != null) 'paypal_price': paypalPrice,
       };
 }
 
