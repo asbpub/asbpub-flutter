@@ -1,9 +1,11 @@
+import 'dart:io' show Platform;
+
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -31,6 +33,7 @@ import '../reader/reader_html_parser.dart';
 import '../reader/reader_models.dart';
 import '../reader/reader_sync_service.dart';
 import 'excerpt_deck.dart';
+import 'work_share_card.dart';
 
 bool isAsbNoReaderCategory(String category) {
   final c = category.trim().toLowerCase();
@@ -74,8 +77,102 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
   String? _commentStatusText;
   bool _commentStatusError = false;
   bool _showAllComments = false;
+  String? _shareCardCacheKey;
+  Future<Uint8List?>? _shareCardBytesFuture;
+  bool _shareBusy = false;
   final TextEditingController _commentNameCtrl = TextEditingController();
   final TextEditingController _commentTextCtrl = TextEditingController();
+
+  Future<Uint8List?> _ensureShareCardPrepared({
+    required String title,
+    required String author,
+    required String translator,
+    required bool isMagazine,
+    required String coverUrl,
+  }) {
+    final key = '$title|$author|$translator|$isMagazine|$coverUrl';
+    if (_shareCardCacheKey == key && _shareCardBytesFuture != null) {
+      return _shareCardBytesFuture!;
+    }
+    _shareCardCacheKey = key;
+    final future = WorkShareCardService.generateForWork(
+      title: title,
+      author: author,
+      translator: translator,
+      isMagazine: isMagazine,
+      coverUrl: coverUrl,
+    );
+    _shareCardBytesFuture = future;
+    return future;
+  }
+
+  Future<void> _handleShareTap({
+    required String title,
+    required String author,
+    required String translator,
+    required bool isMagazine,
+    required bool isPremium,
+    required String coverUrl,
+    required String shareUrl,
+  }) async {
+    final bytesFuture = _ensureShareCardPrepared(
+      title: title,
+      author: author,
+      translator: translator,
+      isMagazine: isMagazine,
+      coverUrl: coverUrl,
+    );
+    final isMobileNative = !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+    if (!isMobileNative) {
+      if (!mounted) return;
+      await _openShareModal(
+        context,
+        slug: widget.slug,
+        title: title,
+        url: shareUrl,
+        isPremium: isPremium,
+        bytesFuture: bytesFuture,
+      );
+      return;
+    }
+
+    if (_shareBusy) return;
+    setState(() => _shareBusy = true);
+    try {
+      final bytes = await bytesFuture;
+      if (!mounted) return;
+      if (bytes != null && bytes.isNotEmpty) {
+        final file = await WorkShareCardService.writeShareCardPng(
+          slug: widget.slug,
+          bytes: bytes,
+        );
+        final caption = buildWorkShareCaption(
+          title: title,
+          isPremium: isPremium,
+          canonicalUrl: shareUrl,
+        );
+        await WorkShareCardService.shareWorkCardNative(
+          pngFile: file,
+          caption: caption,
+        );
+        return;
+      }
+    } catch (_) {
+      // Fallback to share modal below when direct native share fails.
+    } finally {
+      if (mounted) setState(() => _shareBusy = false);
+    }
+
+    if (!mounted) return;
+    await _openShareModal(
+      context,
+      slug: widget.slug,
+      title: title,
+      url: shareUrl,
+      isPremium: isPremium,
+      bytesFuture: bytesFuture,
+    );
+  }
 
   @override
   void initState() {
@@ -519,6 +616,21 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
         category == 'مجله‌ی اسب';
     final effectiveReaderEnabled = !isAsbNoReaderCategory(category) &&
         (detail?.isReaderEnabled ?? summary?.isReaderEnabled ?? true);
+    final shareCoverUrl = isMagazine ? heroImageUrl : coverUrl;
+    final desiredShareKey =
+        '$title|$author|$translator|$isMagazine|$shareCoverUrl';
+    if (_shareCardCacheKey != desiredShareKey && title.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _ensureShareCardPrepared(
+          title: title,
+          author: author,
+          translator: translator,
+          isMagazine: isMagazine,
+          coverUrl: shareCoverUrl,
+        );
+      });
+    }
     final inlineHtmlSource = _unlockedInlineHtml ??
         ((detail?.contentHtml.isNotEmpty == true)
             ? detail!.contentHtml
@@ -607,8 +719,40 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
         const SizedBox(width: 8),
         _CircleActionIcon(
           svgIcon: AsbIcons.share,
+          customChild: _shareBusy
+              ? SizedBox(
+                  width: 15,
+                  height: 15,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: palette.textSecondary,
+                  ),
+                )
+              : null,
           tooltip: 'اشتراک‌گذاری',
-          onTap: () => _openShareModal(context, title, shareUrl),
+          onTap: () => _handleShareTap(
+            title: title,
+            author: author,
+            translator: translator,
+            isMagazine: isMagazine,
+            isPremium: isPremium,
+            coverUrl: shareCoverUrl,
+            shareUrl: shareUrl,
+          ),
+          onLongPress: () => _openShareModal(
+            context,
+            slug: widget.slug,
+            title: title,
+            url: shareUrl,
+            isPremium: isPremium,
+            bytesFuture: _ensureShareCardPrepared(
+              title: title,
+              author: author,
+              translator: translator,
+              isMagazine: isMagazine,
+              coverUrl: shareCoverUrl,
+            ),
+          ),
         ),
         if (isPremium) ...[
           const SizedBox(width: 8),
@@ -2082,6 +2226,7 @@ class _CircleActionIcon extends StatelessWidget {
     this.customChild,
     required this.tooltip,
     required this.onTap,
+    this.onLongPress,
     this.ochreBorder = false,
     this.savedActive = false,
   });
@@ -2090,6 +2235,7 @@ class _CircleActionIcon extends StatelessWidget {
   final Widget? customChild;
   final String tooltip;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
   final bool ochreBorder;
   final bool savedActive;
 
@@ -2110,6 +2256,7 @@ class _CircleActionIcon extends StatelessWidget {
       message: tooltip,
       child: InkWell(
         onTap: onTap,
+        onLongPress: onLongPress,
         customBorder: const CircleBorder(),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
@@ -2542,17 +2689,31 @@ void _showCoverLightbox(BuildContext context, String imageUrl, String title) {
 }
 
 Future<void> _openShareModal(
-  BuildContext context,
-  String title,
-  String url,
-) {
+  BuildContext context, {
+  required String slug,
+  required String title,
+  required String url,
+  required bool isPremium,
+  required Future<Uint8List?> bytesFuture,
+}) {
+  final sentenceText = buildWorkShareSentence(
+    title: title,
+    isPremium: isPremium,
+  );
+  final caption = buildWorkShareCaption(
+    title: title,
+    isPremium: isPremium,
+    canonicalUrl: url,
+  );
   final encodedUrl = Uri.encodeComponent(url);
-  final encodedTitle = Uri.encodeComponent(title);
+  final encodedSentence = Uri.encodeComponent(sentenceText);
   return showDialog<void>(
     context: context,
     barrierColor: const Color(0x9E18140E),
     builder: (dlgCtx) {
       final palette = dlgCtx.asb;
+      final previewMaxH =
+          (MediaQuery.sizeOf(dlgCtx).height * 0.42).clamp(180.0, 290.0);
       return Directionality(
         textDirection: TextDirection.rtl,
         child: Dialog(
@@ -2561,150 +2722,246 @@ Future<void> _openShareModal(
             borderRadius: BorderRadius.circular(18),
             side: BorderSide(color: palette.border),
           ),
-          insetPadding: const EdgeInsets.symmetric(horizontal: 28),
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      'اشتراک‌گذاری',
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w600,
-                        color: palette.textPrimary,
-                      ),
-                    ),
-                    const Spacer(),
-                    InkWell(
-                      onTap: () => Navigator.of(dlgCtx).pop(),
-                      borderRadius: BorderRadius.circular(999),
-                      child: Padding(
-                        padding: const EdgeInsets.all(4),
-                        child: AsbSvgIcon(
-                          AsbIcons.close,
-                          size: 18,
-                          color: palette.textSecondary,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        'اشتراک‌گذاری',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w600,
+                          color: palette.textPrimary,
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    _ShareSocialCircle(
-                      svgIcon: AsbIcons.xTwitter,
-                      tooltip: 'ارسال به ایکس',
-                      onTap: () => launchUrl(
-                        Uri.parse(
-                          'https://twitter.com/intent/tweet?text=$encodedTitle&url=$encodedUrl',
+                      const Spacer(),
+                      InkWell(
+                        onTap: () => Navigator.of(dlgCtx).pop(),
+                        borderRadius: BorderRadius.circular(999),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: AsbSvgIcon(
+                            AsbIcons.close,
+                            size: 18,
+                            color: palette.textSecondary,
+                          ),
                         ),
-                        mode: LaunchMode.externalApplication,
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    _ShareSocialCircle(
-                      svgIcon: AsbIcons.telegram,
-                      tooltip: 'ارسال به تلگرام',
-                      onTap: () => launchUrl(
-                        Uri.parse(
-                          'https://t.me/share/url?url=$encodedUrl&text=$encodedTitle',
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  FutureBuilder<Uint8List?>(
+                    future: bytesFuture,
+                    builder: (context, snapshot) {
+                      final cardBytes = snapshot.data;
+                      if (snapshot.connectionState != ConnectionState.done) {
+                        return Container(
+                          height: previewMaxH,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF151515),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: palette.border),
+                          ),
+                          alignment: Alignment.center,
+                          child: const SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AsbColors.ochre,
+                            ),
+                          ),
+                        );
+                      }
+                      if (cardBytes == null || cardBytes.isEmpty) {
+                        return const SizedBox.shrink();
+                      }
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Center(
+                            child: Container(
+                              constraints: BoxConstraints(
+                                maxHeight: previewMaxH,
+                                maxWidth: previewMaxH,
+                              ),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: palette.border),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: AspectRatio(
+                                aspectRatio: 1,
+                                child: Image.memory(
+                                  cardBytes,
+                                  fit: BoxFit.contain,
+                                  gaplessPlayback: true,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            height: 44,
+                            child: OutlinedButton.icon(
+                              onPressed: () async {
+                                try {
+                                  final file =
+                                      await WorkShareCardService.writeShareCardPng(
+                                    slug: slug,
+                                    bytes: cardBytes,
+                                  );
+                                  if (dlgCtx.mounted) {
+                                    Navigator.of(dlgCtx).pop();
+                                  }
+                                  await WorkShareCardService.shareWorkCardNative(
+                                    pngFile: file,
+                                    caption: caption,
+                                  );
+                                } catch (_) {
+                                  if (!dlgCtx.mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'اشتراک‌گذاری تصویر انجام نشد.',
+                                        style: TextStyle(fontFamily: AsbFonts.ui),
+                                      ),
+                                    ),
+                                  );
+                                }
+                              },
+                              icon: AsbSvgIcon(
+                                AsbIcons.share,
+                                size: 16,
+                                color: palette.textPrimary,
+                              ),
+                              label: Text(
+                                'اشتراک‌گذاری تصویر کارت',
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: palette.textPrimary,
+                                ),
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                side: BorderSide(color: palette.border),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                        ],
+                      );
+                    },
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      _ShareSocialCircle(
+                        svgIcon: AsbIcons.xTwitter,
+                        tooltip: 'ارسال به ایکس',
+                        onTap: () => launchUrl(
+                          Uri.parse(
+                            'https://twitter.com/intent/tweet?text=$encodedSentence&url=$encodedUrl',
+                          ),
+                          mode: LaunchMode.externalApplication,
                         ),
-                        mode: LaunchMode.externalApplication,
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    _ShareSocialCircle(
-                      svgIcon: AsbIcons.instagram,
-                      tooltip: 'کپی پیوند برای اینستاگرام',
-                      onTap: () async {
+                      const SizedBox(width: 12),
+                      _ShareSocialCircle(
+                        svgIcon: AsbIcons.telegram,
+                        tooltip: 'ارسال به تلگرام',
+                        onTap: () => launchUrl(
+                          Uri.parse(
+                            'https://t.me/share/url?url=$encodedUrl&text=$encodedSentence',
+                          ),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      _ShareSocialCircle(
+                        svgIcon: AsbIcons.instagram,
+                        tooltip: 'کپی پیوند برای اینستاگرام',
+                        onTap: () async {
+                          await Clipboard.setData(ClipboardData(text: url));
+                          if (!dlgCtx.mounted) return;
+                          Navigator.of(dlgCtx).pop();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'پیوند برای اینستاگرام کپی شد.',
+                                style: TextStyle(fontFamily: AsbFonts.ui),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                      const SizedBox(width: 12),
+                      _ShareSocialCircle(
+                        svgIcon: AsbIcons.linkedin,
+                        tooltip: 'ارسال به لینکدین',
+                        onTap: () => launchUrl(
+                          Uri.parse(
+                            'https://www.linkedin.com/sharing/share-offsite/?url=$encodedUrl',
+                          ),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    height: 44,
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
                         await Clipboard.setData(ClipboardData(text: url));
                         if (!dlgCtx.mounted) return;
                         Navigator.of(dlgCtx).pop();
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
                             content: Text(
-                              'پیوند برای اینستاگرام کپی شد.',
+                              'پیوند کپی شد.',
                               style: TextStyle(fontFamily: AsbFonts.ui),
                             ),
                           ),
                         );
                       },
-                    ),
-                    const SizedBox(width: 12),
-                    _ShareSocialCircle(
-                      svgIcon: AsbIcons.linkedin,
-                      tooltip: 'ارسال به لینکدین',
-                      onTap: () => launchUrl(
-                        Uri.parse(
-                          'https://www.linkedin.com/sharing/share-offsite/?url=$encodedUrl',
-                        ),
-                        mode: LaunchMode.externalApplication,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                SizedBox(
-                  height: 44,
-                  child: OutlinedButton.icon(
-                    onPressed: () async {
-                      await Clipboard.setData(ClipboardData(text: url));
-                      if (!dlgCtx.mounted) return;
-                      Navigator.of(dlgCtx).pop();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'پیوند کپی شد.',
-                            style: TextStyle(fontFamily: AsbFonts.ui),
-                          ),
-                        ),
-                      );
-                    },
-                    icon: AsbSvgIcon(
-                      AsbIcons.linkChain,
-                      size: 16,
-                      color: palette.textPrimary,
-                    ),
-                    label: Text(
-                      'کپی پیوند',
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
+                      icon: AsbSvgIcon(
+                        AsbIcons.linkChain,
+                        size: 16,
                         color: palette.textPrimary,
                       ),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      side: BorderSide(color: palette.border),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
+                      label: Text(
+                        'کپی پیوند',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        side: BorderSide(color: palette.border),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                TextButton(
-                  onPressed: () {
-                    Navigator.of(dlgCtx).pop();
-                    SharePlus.instance.share(ShareParams(text: '$title\n$url'));
-                  },
-                  child: Text(
-                    'اشتراک‌گذاری با برنامه‌های گوشی',
-                    style: TextStyle(
-                      fontFamily: AsbFonts.ui,
-                      fontSize: 12.5,
-                      color: palette.foldForeground,
-                    ),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
