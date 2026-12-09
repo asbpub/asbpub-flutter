@@ -1,12 +1,13 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/models/work_summary.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
-import '../../shared/widgets/work_card.dart';
 import '../auth/auth_provider.dart';
 import 'library_service.dart';
 
@@ -48,7 +49,7 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text(
           'قفسه‌ی جدید',
-          style: TextStyle(fontFamily: AsbFonts.reading),
+          style: TextStyle(fontFamily: AsbFonts.display, fontSize: 20),
         ),
         content: TextField(
           controller: controller,
@@ -80,6 +81,74 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
     await _load();
   }
 
+  void _openShortcutSheet({
+    required String title,
+    required WidgetBuilder bodyBuilder,
+  }) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        final palette = ctx.asb;
+        return Container(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(ctx).size.height * 0.78,
+          ),
+          decoration: BoxDecoration(
+            color: palette.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 10),
+                Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: palette.border,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: TextStyle(
+                            fontFamily: AsbFonts.display,
+                            fontSize: 22,
+                            color: palette.textPrimary,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
+                  ),
+                ),
+                Divider(height: 1, color: palette.border),
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(16),
+                    child: bodyBuilder(ctx),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
@@ -93,35 +162,57 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
-                Icons.auto_stories_outlined,
-                size: 52,
-                color: AsbColors.ochre,
+              SvgPicture.asset(
+                'assets/images/icon_books_stack.svg',
+                width: 48,
+                height: 48,
+                colorFilter: const ColorFilter.mode(
+                  AsbColors.ochre,
+                  BlendMode.srcIn,
+                ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               Text(
                 'کتابخانه‌ی شخصی نشر اسب',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontFamily: AsbFonts.reading,
-                      fontWeight: FontWeight.w600,
-                    ),
+                style: TextStyle(
+                  fontFamily: AsbFonts.display,
+                  fontSize: 23,
+                  fontWeight: FontWeight.w400,
+                  color: palette.textPrimary,
+                ),
               ),
               const SizedBox(height: 8),
               Text(
                 'برای هم‌گام‌سازی کتاب‌های خریداری‌شده، قفسه‌ها، دفترچه‌ی برجسته‌ها و کارنامه‌ی مطالعه وارد شوید.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: palette.textMuted, height: 1.6),
+                style: TextStyle(
+                  fontFamily: AsbFonts.primary,
+                  color: palette.textMuted,
+                  height: 1.7,
+                ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 20),
               FilledButton(
                 onPressed: () => context.go('/profile'),
                 style: FilledButton.styleFrom(
                   backgroundColor: AsbColors.ochre,
                   foregroundColor: Colors.white,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 28,
+                    vertical: 13,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                 ),
-                child: const Text('ورود | ثبت‌نام'),
+                child: const Text(
+                  'ورود | ثبت‌نام',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
             ],
           ),
@@ -134,72 +225,47 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
         .map((s) => bookBySlug[s])
         .whereType<WorkSummary>()
         .toList(growable: false);
+    final finishedProgress = _snapshot.progressRows
+        .where((r) => r.scrollPercent >= 95)
+        .toList(growable: false);
+    final inProgress = _snapshot.progressRows
+        .where((r) => r.scrollPercent > 0 && r.scrollPercent < 99.5)
+        .toList(growable: false);
 
     return RefreshIndicator(
       color: AsbColors.ochre,
       onRefresh: _load,
       child: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
         children: [
+          // Editorial Page H1 Header + Full-Width 2px Ochre Divider (step_49.png)
           Row(
             children: [
+              SvgPicture.asset(
+                'assets/images/icon_books_stack.svg',
+                width: 24,
+                height: 24,
+                colorFilter: const ColorFilter.mode(
+                  AsbColors.ochre,
+                  BlendMode.srcIn,
+                ),
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  auth.isLoggedIn
-                      ? 'کتابخانه‌ی ${auth.displayName}'
-                      : 'کتابخانه‌ی آفلاین',
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                        fontFamily: AsbFonts.reading,
-                        fontWeight: FontWeight.w600,
-                      ),
-                ),
-              ),
-              IconButton(
-                tooltip: 'دریافت هدیه با کد',
-                onPressed: () => context.push('/gift'),
-                icon: const Icon(
-                  Icons.card_giftcard_rounded,
-                  color: AsbColors.ochre,
+                  'کتابخانه‌ی شخصی',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.display,
+                    fontSize: 26,
+                    fontWeight: FontWeight.w400,
+                    color: palette.textPrimary,
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
-
-          // Stats / Report Card Summary
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: 2.0,
-            children: [
-              _StatTile(
-                icon: Icons.menu_book_rounded,
-                label: 'کتاب‌های من',
-                value: PersianUtils.toPersianDigits(ownedBooks.length),
-              ),
-              _StatTile(
-                icon: Icons.download_done_rounded,
-                label: 'آفلاین',
-                value:
-                    PersianUtils.toPersianDigits(_snapshot.offlineWorks.length),
-              ),
-              _StatTile(
-                icon: Icons.edit_note_rounded,
-                label: 'برجسته و یادداشت',
-                value: PersianUtils.toPersianDigits(
-                  _snapshot.highlightsCount + _snapshot.notesCount,
-                ),
-              ),
-              _StatTile(
-                icon: Icons.local_fire_department_outlined,
-                label: 'روزهای مطالعه',
-                value: PersianUtils.toPersianDigits(_snapshot.readingDaysCount),
-              ),
-            ],
-          ),
+          const SizedBox(height: 12),
+          Container(height: 2, color: AsbColors.ochre),
 
           if (_loading)
             const Padding(
@@ -209,152 +275,321 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
               ),
             ),
 
-          // Continue reading row
-          if (_snapshot.progressRows.isNotEmpty) ...[
-            const SizedBox(height: 22),
-            Text(
-              'در حال مطالعه',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontFamily: AsbFonts.reading,
-                    fontWeight: FontWeight.w600,
+          // «در حال مطالعه» horizontal pure 3:4 covers with thin progress bar below
+          if (inProgress.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Text(
+                  'در حال مطالعه',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.primary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: palette.textPrimary,
                   ),
+                ),
+                const Spacer(),
+                Text(
+                  'همه',
+                  style: const TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AsbColors.ochre,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 10),
-            for (final row in _snapshot.progressRows.take(5))
-              Builder(
-                builder: (context) {
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 184,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: inProgress.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 14),
+                itemBuilder: (context, index) {
+                  final row = inProgress[index];
                   final work = bookBySlug[row.contentSlug];
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: ListTile(
-                      tileColor: palette.surface,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        side: BorderSide(color: palette.border),
-                      ),
-                      leading: const Icon(
-                        Icons.play_circle_outline_rounded,
-                        color: AsbColors.ochre,
-                        size: 28,
-                      ),
-                      title: Text(
-                        work?.title ?? row.contentSlug,
-                        style: const TextStyle(
-                          fontFamily: AsbFonts.reading,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      subtitle: LinearProgressIndicator(
-                        value: (row.scrollPercent / 100.0).clamp(0.0, 1.0),
-                        color: AsbColors.ochre,
-                        backgroundColor: palette.border,
-                      ),
-                      trailing: Text(
-                        '${PersianUtils.toPersianDigits(row.scrollPercent.round())}٪',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: AsbColors.ochre,
-                        ),
-                      ),
-                      onTap: () => context.push(
-                        '/reader/${row.contentSlug}',
-                        extra: work,
+                  final pct = row.scrollPercent.clamp(0.0, 100.0);
+                  return GestureDetector(
+                    onTap: () => context.push(
+                      '/reader/${row.contentSlug}',
+                      extra: work,
+                    ),
+                    child: SizedBox(
+                      width: 102,
+                      child: Column(
+                        children: [
+                          Container(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.12),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 3),
+                                ),
+                              ],
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: SizedBox(
+                                width: 102,
+                                height: 146,
+                                child: work != null &&
+                                        work.fullCoverUrl.isNotEmpty
+                                    ? CachedNetworkImage(
+                                        imageUrl: work.fullCoverUrl,
+                                        fit: BoxFit.cover,
+                                      )
+                                    : ColoredBox(color: palette.surfaceAlt),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(999),
+                                  child: LinearProgressIndicator(
+                                    value: pct / 100.0,
+                                    minHeight: 4,
+                                    backgroundColor: palette.surfaceHover,
+                                    color: AsbColors.ochre,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                '${PersianUtils.toPersianDigits(pct.round())}٪',
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  fontSize: 11,
+                                  color: palette.textMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
                   );
                 },
               ),
-          ],
-
-          // Offline works section
-          if (_snapshot.offlineWorks.isNotEmpty) ...[
-            const SizedBox(height: 20),
-            Text(
-              'ذخیره‌شده برای مطالعه‌ی آفلاین',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontFamily: AsbFonts.reading,
-                    fontWeight: FontWeight.w600,
-                  ),
-            ),
-            const SizedBox(height: 10),
-            for (final off in _snapshot.offlineWorks)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  tileColor: palette.surface,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    side: BorderSide(color: palette.border),
-                  ),
-                  leading: const Icon(
-                    Icons.offline_pin_rounded,
-                    color: AsbColors.ochre,
-                  ),
-                  title: Text(
-                    off.title,
-                    style: const TextStyle(
-                      fontFamily: AsbFonts.reading,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  subtitle: off.author.isNotEmpty ? Text(off.author) : null,
-                  trailing: const Icon(Icons.chevron_left_rounded),
-                  onTap: () => context.push('/reader/${off.slug}'),
-                ),
-              ),
-          ],
-
-          // Owned books horizontal shelf
-          if (ownedBooks.isNotEmpty) ...[
-            const SizedBox(height: 20),
-            Text(
-              'کتاب‌های من',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontFamily: AsbFonts.reading,
-                    fontWeight: FontWeight.w600,
-                  ),
-            ),
-            const SizedBox(height: 10),
-            SizedBox(
-              height: 274,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: ownedBooks.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 12),
-                itemBuilder: (context, index) => WorkCard(
-                  work: ownedBooks[index],
-                  onTap: () => context.push(
-                    '/work/${ownedBooks[index].slug}',
-                    extra: ownedBooks[index],
-                  ),
-                ),
-              ),
             ),
           ],
 
-          // Custom Shelves
-          const SizedBox(height: 20),
-          Row(
+          // 2x3 Shortcut Grid (matches step_49.png)
+          const SizedBox(height: 22),
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            childAspectRatio: 1.48,
             children: [
-              Expanded(
-                child: Text(
-                  'قفسه‌های شخصی',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontFamily: AsbFonts.reading,
-                        fontWeight: FontWeight.w600,
-                      ),
+              _LibraryShortcutCard(
+                icon: Icons.library_books_outlined,
+                label: 'کتاب‌های من',
+                onTap: () => _openShortcutSheet(
+                  title: 'کتاب‌های من',
+                  bodyBuilder: (_) => ownedBooks.isEmpty
+                      ? const Text('هنوز کتاب خریداری‌شده‌ای در کتابخانه نیست.')
+                      : Column(
+                          children: [
+                            for (final w in ownedBooks)
+                              ListTile(
+                                title: Text(w.title),
+                                subtitle: Text(w.author),
+                                trailing: const Icon(Icons.chevron_left_rounded),
+                                onTap: () {
+                                  Navigator.of(context).pop();
+                                  context.push('/work/${w.slug}', extra: w);
+                                },
+                              ),
+                          ],
+                        ),
                 ),
               ),
-              TextButton.icon(
-                onPressed: _createShelfDialog,
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('قفسه‌ی جدید'),
+              _LibraryShortcutCard(
+                icon: Icons.sticky_note_2_outlined,
+                label: 'دفترچه',
+                onTap: () => _openShortcutSheet(
+                  title: 'دفترچه‌ی برجسته‌ها و یادداشت‌ها',
+                  bodyBuilder: (_) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _ReportRow(
+                        label: 'بخش‌های برجسته‌شده',
+                        value: PersianUtils.toPersianDigits(
+                          _snapshot.highlightsCount,
+                        ),
+                      ),
+                      _ReportRow(
+                        label: 'یادداشت‌های شخصی',
+                        value:
+                            PersianUtils.toPersianDigits(_snapshot.notesCount),
+                      ),
+                      _ReportRow(
+                        label: 'نشانک‌ها',
+                        value: PersianUtils.toPersianDigits(
+                          _snapshot.bookmarksCount,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              _LibraryShortcutCard(
+                icon: Icons.bar_chart_rounded,
+                label: 'کارنامه',
+                onTap: () => _openShortcutSheet(
+                  title: 'کارنامه‌ی مطالعه',
+                  bodyBuilder: (_) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _ReportRow(
+                        label: 'روزهای مطالعه',
+                        value: PersianUtils.toPersianDigits(
+                          _snapshot.readingDaysCount,
+                        ),
+                      ),
+                      _ReportRow(
+                        label: 'زمان ثبت‌شده (دقیقه)',
+                        value: PersianUtils.toPersianDigits(
+                          _snapshot.totalReadingMinutes,
+                        ),
+                      ),
+                      _ReportRow(
+                        label: 'دیدگاه‌های ثبت‌شده',
+                        value: PersianUtils.toPersianDigits(
+                          _snapshot.myComments.length,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              _LibraryShortcutCard(
+                icon: Icons.card_giftcard_outlined,
+                label: 'هدیه‌ها',
+                onTap: () => _openShortcutSheet(
+                  title: 'هدیه‌ها',
+                  bodyBuilder: (ctx) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'تعداد هدیه‌های ثبت‌شده: ${PersianUtils.toPersianDigits(_snapshot.myGifts.length)}',
+                      ),
+                      const SizedBox(height: 14),
+                      FilledButton.icon(
+                        onPressed: () {
+                          Navigator.of(ctx).pop();
+                          context.push('/gift');
+                        },
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AsbColors.ochre,
+                          foregroundColor: Colors.white,
+                        ),
+                        icon: const Icon(Icons.redeem_rounded),
+                        label: const Text('ثبت کد هدیه‌ی جدید'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              _LibraryShortcutCard(
+                icon: Icons.cloud_download_outlined,
+                label: 'آفلاین',
+                onTap: () => _openShortcutSheet(
+                  title: 'ذخیره‌شده برای مطالعه‌ی آفلاین',
+                  bodyBuilder: (ctx) => _snapshot.offlineWorks.isEmpty
+                      ? const Text('هنوز اثری برای مطالعه‌ی آفلاین ذخیره نکرده‌اید.')
+                      : Column(
+                          children: [
+                            for (final off in _snapshot.offlineWorks)
+                              ListTile(
+                                title: Text(off.title),
+                                subtitle: off.author.isNotEmpty
+                                    ? Text(off.author)
+                                    : null,
+                                trailing: const Icon(Icons.chevron_left_rounded),
+                                onTap: () {
+                                  Navigator.of(ctx).pop();
+                                  context.push('/reader/${off.slug}');
+                                },
+                              ),
+                          ],
+                        ),
+                ),
+              ),
+              _LibraryShortcutCard(
+                icon: Icons.check_circle_outline_rounded,
+                label: 'مطالعه‌شده',
+                onTap: () => _openShortcutSheet(
+                  title: 'آثار مطالعه‌شده',
+                  bodyBuilder: (ctx) => finishedProgress.isEmpty
+                      ? const Text('هنوز مطالعه‌ی اثری به پایان نرسیده است.')
+                      : Column(
+                          children: [
+                            for (final r in finishedProgress)
+                              ListTile(
+                                title: Text(
+                                  bookBySlug[r.contentSlug]?.title ??
+                                      r.contentSlug,
+                                ),
+                                trailing: const Icon(
+                                  Icons.check_circle_rounded,
+                                  color: AsbColors.ochre,
+                                ),
+                                onTap: () {
+                                  Navigator.of(ctx).pop();
+                                  context.push('/work/${r.contentSlug}');
+                                },
+                              ),
+                          ],
+                        ),
+                ),
               ),
             ],
           ),
+
+          // «قفسه‌های من» with overlapping mini stacked covers (matches step_49.png)
+          const SizedBox(height: 26),
+          Row(
+            children: [
+              Text(
+                'قفسه‌های من',
+                style: TextStyle(
+                  fontFamily: AsbFonts.primary,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: palette.textPrimary,
+                ),
+              ),
+              const Spacer(),
+              TextButton.icon(
+                onPressed: _createShelfDialog,
+                style: TextButton.styleFrom(foregroundColor: AsbColors.ochre),
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text(
+                  'قفسه‌ی جدید',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
           if (_snapshot.shelves.isEmpty)
             Container(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: palette.surface,
                 borderRadius: BorderRadius.circular(14),
@@ -368,29 +603,50 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
           else
             for (final shelf in _snapshot.shelves)
               Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  tileColor: palette.surface,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    side: BorderSide(color: palette.border),
-                  ),
-                  leading: const Icon(
-                    Icons.folder_outlined,
-                    color: AsbColors.ochre,
-                  ),
-                  title: Text(shelf.name),
-                  subtitle: Text(
-                    '${PersianUtils.toPersianDigits(shelf.bookSlugs.length)} اثر',
-                  ),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.delete_outline_rounded, size: 20),
-                    onPressed: () async {
-                      await ref
-                          .read(libraryServiceProvider)
-                          .deleteShelf(shelf.id);
-                      await _load();
-                    },
+                padding: const EdgeInsets.only(bottom: 12),
+                child: _ShelfCard(
+                  shelf: shelf,
+                  bookBySlug: bookBySlug,
+                  onTap: () => _openShortcutSheet(
+                    title: shelf.name,
+                    bodyBuilder: (ctx) => Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (shelf.bookSlugs.isEmpty)
+                          const Text('این قفسه هنوز خالی است.')
+                        else
+                          for (final slug in shelf.bookSlugs)
+                            ListTile(
+                              title: Text(bookBySlug[slug]?.title ?? slug),
+                              trailing: const Icon(Icons.chevron_left_rounded),
+                              onTap: () {
+                                Navigator.of(ctx).pop();
+                                context.push('/work/$slug');
+                              },
+                            ),
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            Navigator.of(ctx).pop();
+                            await ref
+                                .read(libraryServiceProvider)
+                                .deleteShelf(shelf.id);
+                            await _load();
+                          },
+                          icon: const Icon(
+                            Icons.delete_outline_rounded,
+                            color: AsbColors.danger,
+                          ),
+                          label: const Text(
+                            'حذف قفسه',
+                            style: TextStyle(color: AsbColors.danger),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: AsbColors.danger),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -400,51 +656,172 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
   }
 }
 
-class _StatTile extends StatelessWidget {
-  const _StatTile({
+class _LibraryShortcutCard extends StatelessWidget {
+  const _LibraryShortcutCard({
     required this.icon,
     required this.label,
-    required this.value,
+    required this.onTap,
   });
 
   final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return Material(
+      color: palette.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: palette.border),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: AsbColors.ochre, size: 28),
+            const SizedBox(height: 8),
+            Text(
+              label,
+              style: TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: palette.textPrimary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ShelfCard extends StatelessWidget {
+  const _ShelfCard({
+    required this.shelf,
+    required this.bookBySlug,
+    required this.onTap,
+  });
+
+  final ReadingShelf shelf;
+  final Map<String, WorkSummary> bookBySlug;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    final previewCovers = shelf.bookSlugs
+        .map((s) => bookBySlug[s]?.fullCoverUrl ?? '')
+        .where((u) => u.isNotEmpty)
+        .take(3)
+        .toList(growable: false);
+
+    return Material(
+      color: palette.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: palette.border),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      shelf.name,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.primary,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${PersianUtils.toPersianDigits(shelf.bookSlugs.length)} اثر',
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 12,
+                        color: palette.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (previewCovers.isNotEmpty)
+                SizedBox(
+                  width: 78,
+                  height: 52,
+                  child: Stack(
+                    children: [
+                      for (var i = 0; i < previewCovers.length; i++)
+                        Positioned(
+                          left: i * 18.0,
+                          top: 0,
+                          bottom: 0,
+                          child: Container(
+                            width: 36,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(5),
+                              border: Border.all(
+                                color: palette.surface,
+                                width: 1.5,
+                              ),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: CachedNetworkImage(
+                              imageUrl: previewCovers[i],
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                )
+              else
+                Icon(
+                  Icons.chevron_left_rounded,
+                  color: palette.textMuted,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReportRow extends StatelessWidget {
+  const _ReportRow({required this.label, required this.value});
+
   final String label;
   final String value;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: palette.border),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
         children: [
-          Icon(icon, color: AsbColors.ochre, size: 24),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  value,
-                  style: const TextStyle(
-                    fontFamily: AsbFonts.ui,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11.5, color: palette.textMuted),
-                ),
-              ],
+          Text(label, style: TextStyle(color: palette.textSecondary)),
+          const Spacer(),
+          Text(
+            value,
+            style: const TextStyle(
+              fontFamily: AsbFonts.display,
+              fontSize: 18,
+              color: AsbColors.ochre,
             ),
           ),
         ],

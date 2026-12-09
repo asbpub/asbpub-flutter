@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/models/work_detail.dart';
@@ -11,6 +12,7 @@ import '../../core/providers/catalog_providers.dart';
 import '../../core/providers/core_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../auth/auth_provider.dart';
 import '../comments/comments_model.dart';
 import '../comments/comments_service.dart';
@@ -19,6 +21,7 @@ import '../commerce/checkout_sheet.dart';
 import '../commerce/payment_service.dart';
 import '../commerce/tip_sheet.dart';
 import '../gift/gift_checkout_sheet.dart';
+import '../library/library_service.dart';
 
 class WorkDetailScreen extends ConsumerStatefulWidget {
   const WorkDetailScreen({
@@ -38,8 +41,10 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
   WorkDetail? _detail;
   OwnershipStatus _ownership = const OwnershipStatus();
   WorkEngagementStats _stats = const WorkEngagementStats();
-  int _commentCount = 0;
+  List<WorkComment> _comments = const [];
   String? _readingStatus; // 'read' | 'want'
+  int _excerptIndex = 0;
+  bool _excerptExpanded = false;
 
   @override
   void initState() {
@@ -60,19 +65,23 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
     final summary = _resolveSummary();
     final api = ref.read(apiClientProvider);
 
-    // 1. Fetch rich work JSON if deployed on Vercel (graceful fallback to summary)
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedStatus = prefs.getString('asb_reading_status_${widget.slug}');
+      if (mounted && savedStatus != null) {
+        setState(() => _readingStatus = savedStatus);
+      }
+    } catch (_) {}
+
     try {
       final detail = await api.fetchWorkDetail(widget.slug);
       if (mounted) setState(() => _detail = detail);
-    } catch (_) {
-      // Fallback to WorkSummary seamlessly while data/works/*.json is local.
-    }
+    } catch (_) {}
 
     final workKey = _detail?.key.isNotEmpty == true
         ? _detail!.key
         : (summary?.key ?? '/${widget.slug}');
 
-    // 2. Ownership check if signed in
     if (ref.read(authProvider).isLoggedIn) {
       try {
         final owned =
@@ -81,17 +90,34 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
       } catch (_) {}
     }
 
-    // 3. Record view & fetch comments count
     try {
       final stats =
           await ref.read(engagementServiceProvider).recordView(workKey);
       if (mounted) setState(() => _stats = stats);
     } catch (_) {}
 
+    await _reloadComments(workKey);
+  }
+
+  Future<void> _reloadComments(String workKey) async {
     try {
       final comments =
           await ref.read(engagementServiceProvider).fetchComments(workKey);
-      if (mounted) setState(() => _commentCount = comments.length);
+      if (mounted) setState(() => _comments = comments);
+    } catch (_) {}
+  }
+
+  Future<void> _setReadingStatus(String status) async {
+    final next = _readingStatus == status ? null : status;
+    setState(() => _readingStatus = next);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final key = 'asb_reading_status_${widget.slug}';
+      if (next == null) {
+        await prefs.remove(key);
+      } else {
+        await prefs.setString(key, next);
+      }
     } catch (_) {}
   }
 
@@ -100,7 +126,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
     setState(() {
       _stats = prev.copyWith(
         isLiked: !prev.isLiked,
-        likes: prev.isLiked ? (prev.likes - 1).clamp(0, 999999) : prev.likes + 1,
+        likes:
+            prev.isLiked ? (prev.likes - 1).clamp(0, 999999) : prev.likes + 1,
       );
     });
     try {
@@ -114,12 +141,83 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
     }
   }
 
-  void _openComments(String workKey, String title) {
-    showModalBottomSheet<void>(
+  Future<void> _openComments(String workKey, String title) async {
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => CommentsSheet(workKey: workKey, workTitle: title),
+    );
+    await _reloadComments(workKey);
+  }
+
+  Future<void> _openShelfPicker() async {
+    final lib = ref.read(libraryServiceProvider);
+    var shelves = await lib.loadShelves();
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) {
+        final palette = ctx.asb;
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'افزودن به قفسه‌ی شخصی',
+                      style: TextStyle(
+                        fontFamily: AsbFonts.display,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w400,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    if (shelves.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        child: Text(
+                          'هنوز قفسه‌ای نساخته‌اید. از بخش «کتابخانه» یک قفسه‌ی جدید بسازید.',
+                          style: TextStyle(color: palette.textMuted),
+                        ),
+                      )
+                    else
+                      for (final shelf in shelves)
+                        CheckboxListTile(
+                          activeColor: AsbColors.ochre,
+                          title: Text(shelf.name),
+                          value: shelf.bookSlugs.contains(widget.slug),
+                          onChanged: (checked) async {
+                            final nextSlugs = List<String>.from(shelf.bookSlugs);
+                            if (checked == true &&
+                                !nextSlugs.contains(widget.slug)) {
+                              nextSlugs.add(widget.slug);
+                            } else if (checked == false) {
+                              nextSlugs.remove(widget.slug);
+                            }
+                            shelves = [
+                              for (final s in shelves)
+                                if (s.id == shelf.id)
+                                  s.copyWith(bookSlugs: nextSlugs)
+                                else
+                                  s,
+                            ];
+                            await lib.saveShelves(shelves);
+                            setSheetState(() {});
+                          },
+                        ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 
@@ -145,6 +243,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
         hasPaypal: hasPaypal,
         paypalPrice: paypalPrice,
         onUnlocked: () {
+          ref.invalidate(ownedSlugsProvider);
           setState(() {
             _ownership = const OwnershipStatus(owned: true, accessType: 'paid');
           });
@@ -187,33 +286,10 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
     );
   }
 
-  void _showExcerptModal(String text) {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text(
-          'گزیده‌ای از اثر',
-          style: TextStyle(fontFamily: AsbFonts.reading),
-        ),
-        content: SingleChildScrollView(
-          child: Text(
-            text,
-            style: const TextStyle(height: 1.9, fontSize: 15),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('بستن'),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
+    final catalog = ref.watch(catalogProvider);
     final summary = _resolveSummary();
     final detail = _detail;
 
@@ -248,7 +324,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
 
     if (summary == null && detail == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('اثر')),
+        appBar: const AsbWordmarkHeader(showBack: true),
         body: Center(
           child: Text(
             'اثر مورد نظر پیدا نشد.',
@@ -258,149 +334,221 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
       );
     }
 
+    // Compute Prev / Next neighbors within the same primary category
+    final primaryPrefix = category.split('/').first;
+    final peers = catalog.books
+        .where((b) =>
+            b.category == primaryPrefix ||
+            b.category.startsWith('$primaryPrefix/'))
+        .toList(growable: false);
+    final myIdx = peers.indexWhere((b) => b.slug == widget.slug);
+    final prevWork = myIdx > 0 ? peers[myIdx - 1] : null;
+    final nextWork =
+        (myIdx >= 0 && myIdx + 1 < peers.length) ? peers[myIdx + 1] : null;
+
+    final quotesList = (detail?.excerpts.isNotEmpty == true)
+        ? detail!.excerpts
+        : (detail?.quotes ?? const <String>[]);
+    final safeIdx =
+        quotesList.isEmpty ? 0 : _excerptIndex.clamp(0, quotesList.length - 1);
+
+    final topLevelComments = _comments
+        .where((c) => c.parentId == null || c.parentId!.isEmpty)
+        .toList(growable: false);
+
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          PersianUtils.categoryLabel(category),
-          style: const TextStyle(fontFamily: AsbFonts.ui, fontSize: 15),
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'اشتراک‌گذاری',
-            onPressed: () => SharePlus.instance.share(
-              ShareParams(text: '$title\n$shareUrl'),
-            ),
-            icon: const Icon(Icons.share_outlined),
-          ),
-        ],
-      ),
+      appBar: const AsbWordmarkHeader(showBack: true),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
         children: [
-          // Series eyebrow link
+          // Series badge if applicable
           if (detail != null &&
               detail.series.isNotEmpty &&
-              detail.seriesSlug.isNotEmpty)
+              detail.seriesSlug.isNotEmpty) ...[
             Center(
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: ActionChip(
-                  avatar: const Icon(
-                    Icons.collections_bookmark_outlined,
-                    size: 16,
-                    color: AsbColors.ochre,
-                  ),
-                  label: Text(
-                    detail.seriesOrder != null
-                        ? '${detail.series} · شماره‌ی ${PersianUtils.toPersianDigits(detail.seriesOrder!)}'
-                        : detail.series,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AsbColors.ochre,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  onPressed: () => context.push('/series/${detail.seriesSlug}'),
+              child: ActionChip(
+                backgroundColor: palette.surface,
+                side: BorderSide(color: palette.border),
+                avatar: const Icon(
+                  Icons.collections_bookmark_outlined,
+                  size: 16,
+                  color: AsbColors.ochre,
                 ),
-              ),
-            ),
-
-          // Cover with soft ochre ambient glow
-          Center(
-            child: Container(
-              width: 196,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                boxShadow: [
-                  BoxShadow(
-                    color: AsbColors.ochre.withValues(alpha: 0.22),
-                    blurRadius: 28,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
-              ),
-              child: AspectRatio(
-                aspectRatio: 2 / 3,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: coverUrl.isNotEmpty
-                      ? CachedNetworkImage(imageUrl: coverUrl, fit: BoxFit.cover)
-                      : ColoredBox(color: palette.surfaceAlt),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 18),
-
-          // Title
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontFamily: AsbFonts.reading,
-                  fontSize: 23,
-                  fontWeight: FontWeight.w600,
-                ),
-          ),
-          const SizedBox(height: 8),
-
-          // Credits (tappable creator links when slugs exist)
-          if (author.isNotEmpty)
-            Center(
-              child: InkWell(
-                onTap: (detail?.authorSlug.isNotEmpty == true)
-                    ? () => context.push('/creators/${detail!.authorSlug}')
-                    : null,
-                child: Text(
-                  author,
+                label: Text(
+                  detail.seriesOrder != null
+                      ? '${detail.series} · شماره‌ی ${PersianUtils.toPersianDigits(detail.seriesOrder!)}'
+                      : detail.series,
                   style: const TextStyle(
                     fontFamily: AsbFonts.ui,
-                    fontSize: 15.5,
+                    fontSize: 12,
                     color: AsbColors.ochre,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
+                onPressed: () => context.push('/series/${detail.seriesSlug}'),
               ),
             ),
-          if (translator.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Center(
-              child: InkWell(
-                onTap: (detail?.translatorSlug.isNotEmpty == true)
-                    ? () => context.push('/creators/${detail!.translatorSlug}')
-                    : null,
-                child: Text(
-                  'ترجمه‌ی $translator',
-                  style: TextStyle(color: palette.textMuted, fontSize: 13.5),
+            const SizedBox(height: 12),
+          ],
+
+          // Card 1: Top Work Identity Card (matches step_40.png)
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: palette.border),
+            ),
+            child: Column(
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(8),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.14),
+                            blurRadius: 10,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: SizedBox(
+                          width: 116,
+                          height: 166,
+                          child: coverUrl.isNotEmpty
+                              ? CachedNetworkImage(
+                                  imageUrl: coverUrl,
+                                  fit: BoxFit.cover,
+                                )
+                              : ColoredBox(color: palette.surfaceAlt),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            PersianUtils.categoryLabel(category),
+                            style: const TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AsbColors.ochre,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            title,
+                            style: TextStyle(
+                              fontFamily: AsbFonts.display,
+                              fontSize: 22,
+                              fontWeight: FontWeight.w400,
+                              color: palette.textPrimary,
+                              height: 1.35,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          if (author.isNotEmpty)
+                            _CreditLine(
+                              label: 'نویسنده',
+                              value: author,
+                              onTap: detail?.authorSlug.isNotEmpty == true
+                                  ? () => context.push(
+                                        '/creators/${detail!.authorSlug}',
+                                      )
+                                  : null,
+                            ),
+                          if (translator.isNotEmpty)
+                            _CreditLine(
+                              label: 'مترجم',
+                              value: translator,
+                              onTap: detail?.translatorSlug.isNotEmpty == true
+                                  ? () => context.push(
+                                        '/creators/${detail!.translatorSlug}',
+                                      )
+                                  : null,
+                            ),
+                          if (detail != null && detail.editor.isNotEmpty)
+                            _CreditLine(
+                              label: 'ویراستار',
+                              value: detail.editor,
+                              onTap: detail.editorSlug.isNotEmpty
+                                  ? () => context.push(
+                                        '/creators/${detail.editorSlug}',
+                                      )
+                                  : null,
+                            ),
+                          if (detail != null && detail.designer.isNotEmpty)
+                            _CreditLine(
+                              label: 'طراح جلد',
+                              value: detail.designer,
+                              onTap: detail.designerSlug.isNotEmpty
+                                  ? () => context.push(
+                                        '/creators/${detail.designerSlug}',
+                                      )
+                                  : null,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ),
+                const SizedBox(height: 14),
+                Divider(height: 1, color: palette.border),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    if (detail != null && detail.formattedDate.isNotEmpty) ...[
+                      _MetaPill(
+                        icon: Icons.calendar_today_outlined,
+                        label: detail.formattedDate,
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    if (detail != null && detail.readingTime > 0)
+                      _MetaPill(
+                        icon: Icons.access_time_rounded,
+                        label:
+                            '${PersianUtils.toPersianDigits(detail.readingTime)} دقیقه',
+                      ),
+                    const Spacer(),
+                    _CircleActionIcon(
+                      icon: Icons.library_books_outlined,
+                      tooltip: 'قفسه',
+                      onTap: _openShelfPicker,
+                    ),
+                    const SizedBox(width: 6),
+                    _CircleActionIcon(
+                      icon: Icons.share_outlined,
+                      tooltip: 'اشتراک‌گذاری',
+                      onTap: () => SharePlus.instance.share(
+                        ShareParams(text: '$title\n$shareUrl'),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    _CircleActionIcon(
+                      icon: Icons.card_giftcard_outlined,
+                      tooltip: 'هدیه',
+                      ochreBorder: true,
+                      onTap: () => _openGiftCheckout(
+                        title: title,
+                        price: price,
+                        author: author,
+                        translator: translator,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-          ],
-          if (detail != null &&
-              (detail.editor.isNotEmpty || detail.designer.isNotEmpty)) ...[
-            const SizedBox(height: 4),
-            Text(
-              [
-                if (detail.editor.isNotEmpty) 'ویراسته‌ی ${detail.editor}',
-                if (detail.designer.isNotEmpty) 'طراحی ${detail.designer}',
-              ].join(' · '),
-              textAlign: TextAlign.center,
-              style: TextStyle(color: palette.textMuted, fontSize: 12.5),
-            ),
-          ],
-          if (detail != null &&
-              (detail.formattedDate.isNotEmpty || detail.readingTime > 0)) ...[
-            const SizedBox(height: 6),
-            Text(
-              [
-                if (detail.formattedDate.isNotEmpty) detail.formattedDate,
-                if (detail.readingTime > 0)
-                  'زمان مطالعه: ${PersianUtils.toPersianDigits(detail.readingTime)} دقیقه',
-              ].join(' · '),
-              textAlign: TextAlign.center,
-              style: TextStyle(color: palette.textMuted, fontSize: 12.5),
-            ),
-          ],
+          ),
 
           // Preorder banner
           if (isUpcoming) ...[
@@ -408,11 +556,10 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: AsbColors.ochre.withValues(alpha: 0.12),
+                color: palette.badgePaidBg,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: AsbColors.ochre.withValues(alpha: 0.45),
-                ),
+                border:
+                    Border.all(color: AsbColors.ochre.withValues(alpha: 0.4)),
               ),
               child: Text(
                 detail?.formattedRelease.isNotEmpty == true
@@ -420,305 +567,86 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                     : 'پیش‌فروش ویژه · به‌زودی منتشر می‌شود',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
+                  fontFamily: AsbFonts.ui,
                   color: AsbColors.ochre,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
           ],
 
-          // Ownership / gift badge
+          // Ownership status chip
           if (_ownership.owned) ...[
             const SizedBox(height: 12),
             Center(
-              child: Chip(
-                avatar: const Icon(
-                  Icons.verified_rounded,
-                  size: 18,
-                  color: Color(0xFF2E7D32),
-                ),
-                label: Text(
-                  _ownership.senderName != null &&
-                          _ownership.senderName!.isNotEmpty
-                      ? 'هدیه‌ی ${_ownership.senderName} به شما'
-                      : 'در کتابخانه‌ی شما باز است',
-                ),
-              ),
-            ),
-          ],
-
-          const SizedBox(height: 18),
-
-          // Primary CTA row
-          if (canReadNow)
-            FilledButton.icon(
-              onPressed: () =>
-                  context.push('/reader/${widget.slug}', extra: summary),
-              icon: const Icon(Icons.menu_book_rounded),
-              label: const Text('شروع مطالعه'),
-              style: FilledButton.styleFrom(
-                backgroundColor: AsbColors.ochre,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-              ),
-            )
-          else if (isPremium) ...[
-            FilledButton.icon(
-              onPressed: () => _openCheckout(
-                title: title,
-                price: price,
-                specialPrice: specialPrice,
-                hasPaypal: detail?.paypal ?? false,
-                paypalPrice: detail?.paypalPrice,
-              ),
-              icon: const Icon(Icons.shopping_bag_outlined),
-              label: Text(
-                isUpcoming
-                    ? 'پیش‌خرید (${PersianUtils.formatToman(price)})'
-                    : 'خرید و مطالعه (${PersianUtils.formatToman(price)})',
-              ),
-              style: FilledButton.styleFrom(
-                backgroundColor: AsbColors.ochre,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-              ),
-            ),
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: () => _openGiftCheckout(
-                title: title,
-                price: price,
-                author: author,
-                translator: translator,
-              ),
-              icon: const Icon(Icons.card_giftcard_rounded),
-              label: const Text('هدیه به دوست'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AsbColors.ochre,
-                side: const BorderSide(color: AsbColors.ochre),
-                padding: const EdgeInsets.symmetric(vertical: 12),
-              ),
-            ),
-          ],
-
-          const SizedBox(height: 14),
-
-          // Reading status buttons
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => setState(
-                    () => _readingStatus = _readingStatus == 'want' ? null : 'want',
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                decoration: BoxDecoration(
+                  color: palette.badgePaidBg,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: AsbColors.ochre.withValues(alpha: 0.4),
                   ),
-                  icon: Icon(
-                    _readingStatus == 'want'
-                        ? Icons.bookmark_rounded
-                        : Icons.bookmark_border_rounded,
-                    size: 18,
-                  ),
-                  label: const Text('می‌خواهم بخوانم'),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => setState(
-                    () => _readingStatus = _readingStatus == 'read' ? null : 'read',
-                  ),
-                  icon: Icon(
-                    _readingStatus == 'read'
-                        ? Icons.check_circle_rounded
-                        : Icons.check_circle_outline_rounded,
-                    size: 18,
-                  ),
-                  label: const Text('مطالعه کرده‌ام'),
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 16),
-
-          // Engagement bar: Views, Likes, Comments
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: palette.border),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                Row(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      Icons.visibility_outlined,
-                      size: 18,
-                      color: palette.textMuted,
+                    const Icon(
+                      Icons.check_rounded,
+                      size: 15,
+                      color: AsbColors.ochre,
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      PersianUtils.toPersianDigits(_stats.views),
-                      style: TextStyle(color: palette.textMuted),
+                      _ownership.senderName != null &&
+                              _ownership.senderName!.isNotEmpty
+                          ? 'هدیه‌ی ${_ownership.senderName} به شما'
+                          : 'دسترسی فعال در کتابخانه‌ی شما',
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: palette.foldForeground,
+                      ),
                     ),
                   ],
                 ),
-                InkWell(
-                  onTap: () => _toggleLike(workKey),
-                  borderRadius: BorderRadius.circular(8),
-                  child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    child: Row(
-                      children: [
-                        Icon(
-                          _stats.isLiked
-                              ? Icons.favorite_rounded
-                              : Icons.favorite_border_rounded,
-                          size: 19,
-                          color: _stats.isLiked
-                              ? AsbColors.highlightRed
-                              : palette.textMuted,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          PersianUtils.toPersianDigits(_stats.likes),
-                          style: TextStyle(color: palette.textMuted),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                InkWell(
-                  onTap: () => _openComments(workKey, title),
-                  borderRadius: BorderRadius.circular(8),
-                  child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.chat_bubble_outline_rounded,
-                          size: 18,
-                          color: palette.textMuted,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          'دیدگاه (${PersianUtils.toPersianDigits(_commentCount)})',
-                          style: TextStyle(color: palette.textMuted),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Summary
-          if (detail != null && detail.summary.isNotEmpty) ...[
-            const SizedBox(height: 20),
-            Text(
-              'درباره‌ی اثر',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontFamily: AsbFonts.reading,
-                    fontWeight: FontWeight.w600,
-                  ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              detail.summary,
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    height: 1.9,
-                  ),
-            ),
-          ],
-
-          // Excerpts
-          if (detail != null && detail.excerpts.isNotEmpty) ...[
-            const SizedBox(height: 20),
-            Text(
-              'گزیده‌ها',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontFamily: AsbFonts.reading,
-                    fontWeight: FontWeight.w600,
-                  ),
-            ),
-            const SizedBox(height: 8),
-            for (final excerpt in detail.excerpts)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: InkWell(
-                  onTap: () => _showExcerptModal(excerpt),
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: palette.surface,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: palette.border),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: IntrinsicHeight(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Container(width: 3.5, color: AsbColors.ochre),
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.all(14),
-                              child: Text(
-                                excerpt,
-                                maxLines: 3,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(height: 1.75),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
               ),
+            ),
           ],
 
-          // Free-work creator tip box
-          if (!isPremium && (translator.isNotEmpty || author.isNotEmpty)) ...[
-            const SizedBox(height: 20),
+          // Card 2: «درباره‌ی ...» Summary card
+          if (detail != null && detail.summary.isNotEmpty) ...[
+            const SizedBox(height: 16),
             Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
                 color: palette.surface,
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: palette.border),
               ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'حمایت از ${translator.isNotEmpty ? translator : author}',
+                    'درباره‌ی «$title»',
+                    textAlign: TextAlign.center,
                     style: const TextStyle(
-                      fontFamily: AsbFonts.reading,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 15.5,
+                      fontFamily: AsbFonts.display,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w400,
+                      color: AsbColors.ochre,
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'اگر از خواندن این اثر رایگان لذت بردید، می‌توانید از پدیدآورنده و ادامه‌ی کار نشر اسب حمایت کنید.',
-                    style: TextStyle(fontSize: 12.5, color: palette.textMuted),
-                  ),
                   const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    onPressed: () =>
-                        _openTip(translator.isNotEmpty ? translator : author),
-                    icon: const Icon(Icons.favorite_outline_rounded, size: 18),
-                    label: const Text('حمایت مالی'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AsbColors.ochre,
-                      side: const BorderSide(color: AsbColors.ochre),
+                  Text(
+                    detail.summary,
+                    textAlign: TextAlign.justify,
+                    style: TextStyle(
+                      fontFamily: AsbFonts.primary,
+                      fontSize: 14,
+                      color: palette.textPrimary,
+                      height: 1.95,
                     ),
                   ),
                 ],
@@ -726,22 +654,933 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
             ),
           ],
 
+          // Card 3: Stacked «برش‌هایی از ...» Card (matches step_40.png)
+          if (quotesList.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned(
+                  left: 12,
+                  right: 12,
+                  bottom: -8,
+                  height: 24,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: palette.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: palette.border),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 6,
+                  right: 6,
+                  bottom: -4,
+                  height: 24,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: palette.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: palette.border),
+                    ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: palette.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: palette.border),
+                  ),
+                  child: Column(
+                    children: [
+                      Text(
+                        'برش‌هایی از «$title»',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontFamily: AsbFonts.display,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w400,
+                          color: AsbColors.ochre,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      const Align(
+                        alignment: Alignment.centerRight,
+                        child: Icon(
+                          Icons.format_quote_rounded,
+                          color: AsbColors.ochre,
+                          size: 28,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        quotesList[safeIdx],
+                        maxLines: _excerptExpanded ? null : 5,
+                        overflow: _excerptExpanded
+                            ? TextOverflow.visible
+                            : TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.primary,
+                          fontSize: 14,
+                          color: palette.textPrimary,
+                          height: 1.9,
+                        ),
+                      ),
+                      if (quotesList[safeIdx].length > 160) ...[
+                        const SizedBox(height: 10),
+                        Center(
+                          child: InkWell(
+                            onTap: () => setState(
+                              () => _excerptExpanded = !_excerptExpanded,
+                            ),
+                            borderRadius: BorderRadius.circular(999),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: palette.body,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(color: palette.border),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    _excerptExpanded ? 'بستن' : 'ادامه',
+                                    style: TextStyle(
+                                      fontFamily: AsbFonts.ui,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: palette.foldForeground,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Icon(
+                                    _excerptExpanded
+                                        ? Icons.keyboard_arrow_up_rounded
+                                        : Icons.keyboard_arrow_down_rounded,
+                                    size: 16,
+                                    color: palette.foldForeground,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (quotesList.length > 1) ...[
+                        const SizedBox(height: 14),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            AsbArrowSquareButton(
+                              icon: Icons.chevron_right_rounded,
+                              enabled: safeIdx > 0,
+                              onTap: () => setState(() {
+                                _excerptIndex = safeIdx - 1;
+                                _excerptExpanded = false;
+                              }),
+                            ),
+                            const SizedBox(width: 14),
+                            Text(
+                              '${PersianUtils.toPersianDigits(safeIdx + 1)} از ${PersianUtils.toPersianDigits(quotesList.length)}',
+                              style: TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                fontSize: 12.5,
+                                color: palette.textMuted,
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            AsbArrowSquareButton(
+                              icon: Icons.chevron_left_rounded,
+                              enabled: safeIdx + 1 < quotesList.length,
+                              onTap: () => setState(() {
+                                _excerptIndex = safeIdx + 1;
+                                _excerptExpanded = false;
+                              }),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+          ],
+
+          // Card 4: Views / Likes + 3-column Reading Status Bar (step_44_shot_1.png)
+          const SizedBox(height: 16),
+          Container(
+            decoration: BoxDecoration(
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: palette.border),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.visibility_outlined,
+                        size: 18,
+                        color: palette.textMuted,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        PersianUtils.toPersianDigits(_stats.views),
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 14,
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                      Container(
+                        width: 1,
+                        height: 18,
+                        margin: const EdgeInsets.symmetric(horizontal: 18),
+                        color: palette.border,
+                      ),
+                      InkWell(
+                        onTap: () => _toggleLike(workKey),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                _stats.isLiked
+                                    ? Icons.favorite_rounded
+                                    : Icons.favorite_border_rounded,
+                                size: 19,
+                                color: _stats.isLiked
+                                    ? AsbColors.highlightRed
+                                    : palette.textMuted,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                PersianUtils.toPersianDigits(_stats.likes),
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  fontSize: 14,
+                                  color: palette.textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Divider(height: 1, color: palette.border),
+                IntrinsicHeight(
+                  child: Row(
+                    children: [
+                      _StatusBarCell(
+                        label: 'مطالعه کرده‌ام',
+                        active: _readingStatus == 'read',
+                        onTap: () => _setReadingStatus('read'),
+                      ),
+                      VerticalDivider(width: 1, color: palette.border),
+                      _StatusBarCell(
+                        label: 'می‌خواهم مطالعه کنم',
+                        active: _readingStatus == 'want',
+                        onTap: () => _setReadingStatus('want'),
+                      ),
+                      VerticalDivider(width: 1, color: palette.border),
+                      _StatusBarCell(
+                        label: 'افزودن به قفسه',
+                        active: false,
+                        onTap: _openShelfPicker,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Full-width Gold Primary CTA Button (matches step_44_shot_1.png)
+          const SizedBox(height: 14),
+          if (canReadNow)
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: FilledButton.icon(
+                onPressed: () =>
+                    context.push('/reader/${widget.slug}', extra: summary),
+                icon: const Icon(Icons.visibility_outlined, size: 20),
+                label: const Text(
+                  'مطالعه',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AsbColors.ochre,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            )
+          else if (isPremium) ...[
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: FilledButton.icon(
+                onPressed: () => _openCheckout(
+                  title: title,
+                  price: price,
+                  specialPrice: specialPrice,
+                  hasPaypal: detail?.paypal ?? false,
+                  paypalPrice: detail?.paypalPrice,
+                ),
+                icon: const Icon(Icons.lock_open_rounded, size: 19),
+                label: Text(
+                  isUpcoming
+                      ? 'پیش‌خرید — ${PersianUtils.formatToman(price)}'
+                      : 'خرید و باز کردن قفل — ${PersianUtils.formatToman(price)}',
+                  style: const TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AsbColors.ochre,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ),
+            if (detail?.hasSoftPaywall == true) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                height: 46,
+                child: OutlinedButton(
+                  onPressed: () =>
+                      context.push('/reader/${widget.slug}', extra: summary),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AsbColors.ochre,
+                    side: const BorderSide(color: AsbColors.ochre),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const Text(
+                    'مطالعه‌ی پیش‌نمایش رایگان',
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+
+          // Free-work creator tip link
+          if (!isPremium && (translator.isNotEmpty || author.isNotEmpty)) ...[
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () =>
+                    _openTip(translator.isNotEmpty ? translator : author),
+                icon: const Icon(Icons.favorite_outline_rounded, size: 17),
+                label: Text(
+                  'حمایت از ${translator.isNotEmpty ? translator : author}',
+                  style: const TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                style: TextButton.styleFrom(foregroundColor: AsbColors.ochre),
+              ),
+            ),
+          ],
+
           // Tags
           if (detail != null && detail.tags.isNotEmpty) ...[
-            const SizedBox(height: 18),
+            const SizedBox(height: 14),
             Wrap(
-              spacing: 6,
-              runSpacing: 6,
+              spacing: 8,
+              runSpacing: 8,
               children: [
                 for (final tag in detail.tags)
-                  Chip(
-                    label: Text('#$tag', style: const TextStyle(fontSize: 12)),
-                    visualDensity: VisualDensity.compact,
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: palette.surface,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: palette.border),
+                    ),
+                    child: Text(
+                      '#$tag',
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 12,
+                        color: palette.textSecondary,
+                      ),
+                    ),
                   ),
               ],
             ),
           ],
+
+          // Prev / Next Work Cards (matches step_44.png)
+          if (prevWork != null || nextWork != null) ...[
+            const SizedBox(height: 22),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (prevWork != null)
+                  Expanded(
+                    child: _NeighborWorkCard(
+                      label: 'اثر قبلی',
+                      isPrev: true,
+                      work: prevWork,
+                      onTap: () => context.push(
+                        '/work/${prevWork.slug}',
+                        extra: prevWork,
+                      ),
+                    ),
+                  ),
+                if (prevWork != null && nextWork != null)
+                  const SizedBox(width: 12),
+                if (nextWork != null)
+                  Expanded(
+                    child: _NeighborWorkCard(
+                      label: 'اثر بعدی',
+                      isPrev: false,
+                      work: nextWork,
+                      onTap: () => context.push(
+                        '/work/${nextWork.slug}',
+                        extra: nextWork,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+
+          // Inline «دیدگاه خوانندگان» Card (matches step_44.png)
+          const SizedBox(height: 22),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: palette.border),
+            ),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.chat_bubble_outline_rounded,
+                      color: AsbColors.ochre,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Text(
+                            'دیدگاه خوانندگان',
+                            style: TextStyle(
+                              fontFamily: AsbFonts.display,
+                              fontSize: 19,
+                              fontWeight: FontWeight.w400,
+                              color: palette.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            '(${PersianUtils.toPersianDigits(_comments.length)})',
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 12.5,
+                              color: palette.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => _openComments(workKey, title),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AsbColors.ochre,
+                      ),
+                      child: const Text(
+                        'نوشتن دیدگاه',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (topLevelComments.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    child: Text(
+                      'هنوز دیدگاهی ثبت نشده است. اولین دیدگاه را بنویسید!',
+                      style: TextStyle(
+                        fontFamily: AsbFonts.primary,
+                        fontSize: 13,
+                        color: palette.textMuted,
+                      ),
+                    ),
+                  )
+                else
+                  for (var i = 0;
+                      i < topLevelComments.take(3).length;
+                      i++) ...[
+                    _InlineCommentCard(
+                      comment: topLevelComments[i],
+                      replyCount: _comments
+                          .where((c) => c.parentId == topLevelComments[i].id)
+                          .length,
+                      hasCreatorReply: _comments.any(
+                        (c) =>
+                            c.parentId == topLevelComments[i].id &&
+                            c.isCreatorReply,
+                      ),
+                      onTap: () => _openComments(workKey, title),
+                    ),
+                    if (i < topLevelComments.take(3).length - 1)
+                      const SizedBox(height: 10),
+                  ],
+                if (topLevelComments.length > 3) ...[
+                  const SizedBox(height: 12),
+                  TextButton(
+                    onPressed: () => _openComments(workKey, title),
+                    child: const Text('مشاهده‌ی همه‌ی دیدگاه‌ها'),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ],
+      ),
+    );
+  }
+}
+
+class _CreditLine extends StatelessWidget {
+  const _CreditLine({
+    required this.label,
+    required this.value,
+    this.onTap,
+  });
+
+  final String label;
+  final String value;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: InkWell(
+        onTap: onTap,
+        child: Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(
+                text: '$label ',
+                style: TextStyle(
+                  fontFamily: AsbFonts.primary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: palette.textPrimary,
+                ),
+              ),
+              TextSpan(
+                text: value,
+                style: TextStyle(
+                  fontFamily: AsbFonts.primary,
+                  fontSize: 13,
+                  color: palette.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MetaPill extends StatelessWidget {
+  const _MetaPill({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(
+        color: palette.body,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: palette.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: palette.textMuted),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontFamily: AsbFonts.ui,
+              fontSize: 11,
+              color: palette.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CircleActionIcon extends StatelessWidget {
+  const _CircleActionIcon({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+    this.ochreBorder = false,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+  final bool ochreBorder;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const CircleBorder(),
+        child: Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: palette.body,
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: ochreBorder ? AsbColors.ochre : palette.border,
+            ),
+          ),
+          alignment: Alignment.center,
+          child: Icon(
+            icon,
+            size: 16,
+            color: ochreBorder ? AsbColors.ochre : palette.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusBarCell extends StatelessWidget {
+  const _StatusBarCell({
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 13),
+          color: active ? palette.badgePaidBg : Colors.transparent,
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: AsbFonts.ui,
+              fontSize: 11.5,
+              fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+              color: active ? palette.foldForeground : palette.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NeighborWorkCard extends StatelessWidget {
+  const _NeighborWorkCard({
+    required this.label,
+    required this.isPrev,
+    required this.work,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool isPrev;
+  final WorkSummary work;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: palette.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: palette.border),
+        ),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                if (isPrev) ...[
+                  AsbArrowSquareButton(
+                    icon: Icons.chevron_right_rounded,
+                    onTap: onTap,
+                    size: 28,
+                  ),
+                  const Spacer(),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 11.5,
+                      color: palette.textMuted,
+                    ),
+                  ),
+                ] else ...[
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 11.5,
+                      color: palette.textMuted,
+                    ),
+                  ),
+                  const Spacer(),
+                  AsbArrowSquareButton(
+                    icon: Icons.chevron_left_rounded,
+                    onTap: onTap,
+                    size: 28,
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: SizedBox(
+                width: 62,
+                height: 88,
+                child: work.fullCoverUrl.isNotEmpty
+                    ? CachedNetworkImage(
+                        imageUrl: work.fullCoverUrl,
+                        fit: BoxFit.cover,
+                      )
+                    : ColoredBox(color: palette.surfaceAlt),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              work.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: AsbFonts.primary,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: palette.textPrimary,
+              ),
+            ),
+            if (work.author.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(
+                work.author,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: AsbFonts.primary,
+                  fontSize: 11.5,
+                  color: palette.textMuted,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _InlineCommentCard extends StatelessWidget {
+  const _InlineCommentCard({
+    required this.comment,
+    required this.replyCount,
+    required this.hasCreatorReply,
+    required this.onTap,
+  });
+
+  final WorkComment comment;
+  final int replyCount;
+  final bool hasCreatorReply;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: palette.body.withValues(alpha: 0.45),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: palette.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      comment.name,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Container(width: 24, height: 1.5, color: AsbColors.ochre),
+                  ],
+                ),
+                const Spacer(),
+                Text(
+                  comment.date,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 11.5,
+                    color: palette.textMuted,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              comment.text,
+              style: TextStyle(
+                fontFamily: AsbFonts.primary,
+                fontSize: 13.5,
+                color: palette.textPrimary,
+                height: 1.8,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                if (replyCount > 0)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: palette.badgePaidBg,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      hasCreatorReply
+                          ? '${PersianUtils.toPersianDigits(replyCount)} پاسخ · مترجم پاسخ داده'
+                          : '${PersianUtils.toPersianDigits(replyCount)} پاسخ',
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: palette.foldForeground,
+                      ),
+                    ),
+                  ),
+                const Spacer(),
+                Icon(
+                  Icons.favorite_border_rounded,
+                  size: 16,
+                  color: palette.textMuted,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  PersianUtils.toPersianDigits(comment.likes),
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 12,
+                    color: palette.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

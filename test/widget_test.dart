@@ -4,8 +4,11 @@ import 'package:asbpub_app/core/providers/catalog_providers.dart';
 import 'package:asbpub_app/core/theme/asb_theme.dart';
 import 'package:asbpub_app/core/theme/asb_tokens.dart';
 import 'package:asbpub_app/main.dart';
+import 'package:asbpub_app/shared/widgets/asb_editorial_widgets.dart';
+import 'package:asbpub_app/shared/widgets/work_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakeCatalogNotifier extends CatalogNotifier {
@@ -41,6 +44,20 @@ class _FakeCatalogNotifier extends CatalogNotifier {
           price: 90000,
           isReaderEnabled: true,
         ),
+        WorkSummary(
+          bookId: '3',
+          slug: 'antilibrary',
+          title: 'پادکتابخانه',
+          author: 'امیرمحمد شیرازیان',
+          translator: '',
+          url: '/main/magazine/amirmohammad-shiraziyan/antilibrary',
+          key: '/main/magazine/amirmohammad-shiraziyan/antilibrary',
+          cover: '',
+          category: 'magazine',
+          isPremium: false,
+          price: 0,
+          isReaderEnabled: false,
+        ),
       ],
       series: [
         SeriesModel(
@@ -75,43 +92,114 @@ void main() {
     expect(AsbColors.ochre, const Color(0xFFD49A00));
   });
 
-  testWidgets('AsbpubApp renders 5-tab RTL shell and navigates across tabs',
+  testWidgets('WorkCard renders pure portrait cover and bottom AsbAccessPill',
       (tester) async {
+    const freeWork = WorkSummary(
+      bookId: '1',
+      slug: 'free-story',
+      title: 'داستان رایگان',
+      author: 'نویسنده',
+      translator: '',
+      url: '/short-story/free-story',
+      key: '/short-story/free-story',
+      cover: '',
+      category: 'short-story/single',
+      isPremium: false,
+      price: 0,
+      isReaderEnabled: true,
+    );
+    const paidWork = WorkSummary(
+      bookId: '2',
+      slug: 'paid-story',
+      title: 'داستان فروشی',
+      author: 'نویسنده',
+      translator: '',
+      url: '/short-story/paid-story',
+      key: '/short-story/paid-story',
+      cover: '',
+      category: 'short-story/single',
+      isPremium: true,
+      price: 60000,
+      isReaderEnabled: true,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AsbTheme.light(),
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: Row(
+              children: [
+                WorkCard(work: freeWork, onTap: () {}),
+                WorkCard(work: paidWork, onTap: () {}),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byType(AsbAccessPill), findsNWidgets(2));
+    expect(find.text('رایگان بخوانید'), findsOneWidget);
+    expect(find.text('۶۰٬۰۰۰ تومان'), findsOneWidget);
+  });
+
+  testWidgets('AsbpubApp renders 1:1 RTL shell, Home sections, Drawer & Search',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           catalogProvider.overrideWith(_FakeCatalogNotifier.new),
+          homeTopStatsProvider.overrideWith((_) async => const HomeTopStats()),
+          searchIndexTagsProvider.overrideWith((_) async => const <String>[]),
+          ownedSlugsProvider.overrideWith((_) async => const <String>{}),
+          continueReadingProvider.overrideWith((_) async => const []),
         ],
         child: const AsbpubApp(),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('نشر اسب'), findsOneWidget);
+    // Header wordmark & 5 bottom tabs
+    expect(find.bySemanticsLabel('نشر اسب'), findsOneWidget);
+    expect(find.byType(SvgPicture), findsWidgets);
     expect(find.text('خانه'), findsOneWidget);
     expect(find.text('دسته‌ها'), findsOneWidget);
     expect(find.text('جست‌وجو'), findsOneWidget);
     expect(find.text('کتابخانه'), findsOneWidget);
-    expect(find.text('ورود'), findsOneWidget);
+    expect(find.text('ورود | ثبت‌نام'), findsOneWidget);
     expect(
-      Directionality.of(tester.element(find.text('نشر اسب'))),
+      Directionality.of(tester.element(find.text('خانه'))),
       TextDirection.rtl,
     );
 
-    // Switch to Categories tab
+    // Home 1:1 editorial sections
+    expect(find.text('تازه‌های نشر اسب'), findsOneWidget);
+    expect(find.text('پشت‌سرت را نگاه نکن'), findsWidgets);
+
+    // Tap Categories -> opens 7-row modal bottom sheet drawer
     await tester.tap(find.text('دسته‌ها'));
     await tester.pumpAndSettle();
-    expect(find.text('دسته‌بندی آثار'), findsOneWidget);
+    expect(find.text('داستان برق‌آسا'), findsWidgets);
+    expect(find.text('حمایت'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 50));
+    await tester.pumpAndSettle();
 
-    // Switch to Search tab and test ZWNJ-tolerant search
+    // Tap center raised horse Search -> slide-down search + ZWNJ-tolerant lookup
     await tester.tap(find.text('جست‌وجو'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'پشت سرت');
     await tester.pumpAndSettle();
-    expect(find.text('پشت‌سرت را نگاه نکن'), findsOneWidget);
+    expect(find.text('پشت‌سرت را نگاه نکن'), findsWidgets);
 
-    // Switch to Profile tab and verify AuthView renders SMS & Email options
-    await tester.tap(find.text('ورود'));
+    // Close search overlay & navigate to Auth tab
+    await tester.tap(find.text('ورود | ثبت‌نام'));
     await tester.pumpAndSettle();
     expect(find.text('ورود به نشر اسب'), findsOneWidget);
     expect(find.text('پیامک'), findsOneWidget);

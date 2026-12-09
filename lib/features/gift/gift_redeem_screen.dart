@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/asb_tokens.dart';
+import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../commerce/payment_service.dart';
 import 'gift_card_widget.dart';
 
@@ -121,15 +122,22 @@ class _GiftRedeemScreenState extends ConsumerState<GiftRedeemScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'دریافت هدیه',
-          style: TextStyle(fontFamily: AsbFonts.reading),
-        ),
-      ),
+      appBar: const AsbWordmarkHeader(showBack: true),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
+          Text(
+            'دریافت هدیه',
+            style: TextStyle(
+              fontFamily: AsbFonts.display,
+              fontSize: 25,
+              fontWeight: FontWeight.w400,
+              color: context.asb.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Container(height: 2, color: AsbColors.ochre),
+          const SizedBox(height: 16),
           TextField(
             controller: _codeController,
             textDirection: TextDirection.ltr,

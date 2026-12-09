@@ -7,6 +7,7 @@ import '../../core/models/work_summary.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/work_card.dart';
 
 class SeriesScreen extends ConsumerWidget {
@@ -28,12 +29,7 @@ class SeriesScreen extends ConsumerWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          series?.name ?? 'مجموعه',
-          style: const TextStyle(fontFamily: AsbFonts.reading),
-        ),
-      ),
+      appBar: const AsbWordmarkHeader(showBack: true),
       body: series == null
           ? Center(
               child: Text(
@@ -84,9 +80,9 @@ class SeriesScreen extends ConsumerWidget {
                     gridDelegate:
                         const SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: 2,
-                      mainAxisSpacing: 16,
+                      mainAxisSpacing: 18,
                       crossAxisSpacing: 14,
-                      childAspectRatio: 0.52,
+                      childAspectRatio: 0.45,
                     ),
                     delegate: SliverChildBuilderDelegate(
                       (context, index) {

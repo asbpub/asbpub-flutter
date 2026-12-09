@@ -1,5 +1,8 @@
+import 'package:asbpub_app/core/theme/asb_theme.dart';
 import 'package:asbpub_app/features/library/library_service.dart';
 import 'package:asbpub_app/features/profile/profile_service.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -30,5 +33,25 @@ void main() {
     expect(order.slug, 'exit-west');
     expect(order.statusLabel, 'تأییدشده');
     expect(order.totalAmount, 90000);
+  });
+
+  testWidgets('profile_shelf.svg and brand SVGs render cleanly',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AsbTheme.light(),
+        home: Scaffold(
+          body: Column(
+            children: [
+              SvgPicture.asset('assets/images/typo_part1.svg', width: 74),
+              SvgPicture.asset('assets/images/icon_books_stack.svg', width: 24),
+              SvgPicture.asset('assets/images/profile_shelf.svg', width: 320),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(SvgPicture), findsNWidgets(3));
   });
 }

@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/config/app_config.dart';
 import '../../core/providers/core_providers.dart';
 import '../../core/theme/asb_tokens.dart';
+import '../../shared/widgets/asb_editorial_widgets.dart';
 
 enum AsbInfoPageKind { about, collab, support, privacy }
 
@@ -40,12 +41,22 @@ class AsbInfoPageScreen extends StatelessWidget {
     };
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(title, style: const TextStyle(fontFamily: AsbFonts.reading)),
-      ),
+      appBar: const AsbWordmarkHeader(showBack: true),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
+          Text(
+            title,
+            style: TextStyle(
+              fontFamily: AsbFonts.display,
+              fontSize: 25,
+              fontWeight: FontWeight.w400,
+              color: palette.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Container(height: 2, color: AsbColors.ochre),
+          const SizedBox(height: 16),
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
@@ -147,16 +158,24 @@ class _ContactPageScreenState extends ConsumerState<ContactPageScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.asb;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'تماس با ما',
-          style: TextStyle(fontFamily: AsbFonts.reading),
-        ),
-      ),
+      appBar: const AsbWordmarkHeader(showBack: true),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
+          Text(
+            'تماس با ما',
+            style: TextStyle(
+              fontFamily: AsbFonts.display,
+              fontSize: 25,
+              fontWeight: FontWeight.w400,
+              color: palette.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Container(height: 2, color: AsbColors.ochre),
+          const SizedBox(height: 16),
           TextField(
             controller: _nameController,
             decoration: const InputDecoration(

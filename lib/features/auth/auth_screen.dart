@@ -11,8 +11,8 @@ enum _AuthTab { phone, email }
 
 enum _EmailMode { login, signup, forgot }
 
-/// Native Persian authentication view supporting Iranian SMS OTP (6 digits)
-/// and Email/Password (login, signup, password reset), connected to Supabase.
+/// Native Persian authentication view styled after `asbpub.ir`'s editorial
+/// auth modal (parchment card, custom capsule tab bar, 10px fields & CTA).
 class AuthView extends ConsumerStatefulWidget {
   const AuthView({super.key, this.onAuthenticated});
 
@@ -122,6 +122,35 @@ class _AuthViewState extends ConsumerState<AuthView> {
     }
   }
 
+  InputDecoration _editorialDecoration({
+    required AsbPalette palette,
+    required String label,
+    String? hint,
+    Widget? prefixIcon,
+    Widget? suffixIcon,
+  }) {
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      prefixIcon: prefixIcon,
+      suffixIcon: suffixIcon,
+      filled: true,
+      fillColor: palette.body.withValues(alpha: 0.45),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: palette.border),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: palette.border),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: AsbColors.ochre, width: 1.5),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
@@ -133,7 +162,7 @@ class _AuthViewState extends ConsumerState<AuthView> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
           child: Container(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(22),
             decoration: BoxDecoration(
               color: palette.surface,
               borderRadius: BorderRadius.circular(18),
@@ -145,38 +174,57 @@ class _AuthViewState extends ConsumerState<AuthView> {
                 Text(
                   'ورود به نشر اسب',
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                        fontFamily: AsbFonts.brand,
-                        fontSize: 24,
-                      ),
+                  style: TextStyle(
+                    fontFamily: AsbFonts.display,
+                    fontWeight: FontWeight.w400,
+                    fontSize: 25,
+                    color: palette.textPrimary,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 Text(
                   'برای هم‌گام‌سازی کتابخانه، برجسته‌ها و خریدها وارد شوید.',
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: palette.textMuted,
-                      ),
+                  style: TextStyle(
+                    fontFamily: AsbFonts.primary,
+                    fontSize: 12.5,
+                    color: palette.textMuted,
+                    height: 1.6,
+                  ),
                 ),
                 const SizedBox(height: 18),
-                SegmentedButton<_AuthTab>(
-                  segments: const [
-                    ButtonSegment(
-                      value: _AuthTab.phone,
-                      label: Text('پیامک'),
-                      icon: Icon(Icons.sms_outlined, size: 18),
-                    ),
-                    ButtonSegment(
-                      value: _AuthTab.email,
-                      label: Text('ایمیل'),
-                      icon: Icon(Icons.email_outlined, size: 18),
-                    ),
-                  ],
-                  selected: {_tab},
-                  onSelectionChanged: (s) {
-                    ref.read(authProvider.notifier).clearMessages();
-                    setState(() => _tab = s.first);
-                  },
+
+                // Custom capsule tab switcher (replaces generic Material SegmentedButton)
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: palette.surfaceHover,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: palette.border),
+                  ),
+                  child: Row(
+                    children: [
+                      _AuthTabButton(
+                        label: 'پیامک',
+                        icon: Icons.sms_outlined,
+                        selected: _tab == _AuthTab.phone,
+                        onTap: () {
+                          ref.read(authProvider.notifier).clearMessages();
+                          setState(() => _tab = _AuthTab.phone);
+                        },
+                      ),
+                      const SizedBox(width: 4),
+                      _AuthTabButton(
+                        label: 'ایمیل',
+                        icon: Icons.email_outlined,
+                        selected: _tab == _AuthTab.email,
+                        onTap: () {
+                          ref.read(authProvider.notifier).clearMessages();
+                          setState(() => _tab = _AuthTab.email);
+                        },
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 18),
                 if (auth.errorMessage != null)
@@ -190,9 +238,9 @@ class _AuthViewState extends ConsumerState<AuthView> {
                     isError: false,
                   ),
                 if (_tab == _AuthTab.phone)
-                  _buildPhoneForm(auth)
+                  _buildPhoneForm(auth, palette)
                 else
-                  _buildEmailForm(auth),
+                  _buildEmailForm(auth, palette),
               ],
             ),
           ),
@@ -201,7 +249,7 @@ class _AuthViewState extends ConsumerState<AuthView> {
     );
   }
 
-  Widget _buildPhoneForm(AsbAuthState auth) {
+  Widget _buildPhoneForm(AsbAuthState auth, AsbPalette palette) {
     if (_pendingPhone == null) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -210,11 +258,11 @@ class _AuthViewState extends ConsumerState<AuthView> {
             controller: _phoneController,
             keyboardType: TextInputType.phone,
             textDirection: TextDirection.ltr,
-            decoration: const InputDecoration(
-              labelText: 'شماره‌ی موبایل',
-              hintText: '09123456789',
-              prefixIcon: Icon(Icons.phone_android_rounded),
-              border: OutlineInputBorder(),
+            decoration: _editorialDecoration(
+              palette: palette,
+              label: 'شماره‌ی موبایل',
+              hint: '09123456789',
+              prefixIcon: const Icon(Icons.phone_android_rounded),
             ),
           ),
           const SizedBox(height: 14),
@@ -224,6 +272,9 @@ class _AuthViewState extends ConsumerState<AuthView> {
               backgroundColor: AsbColors.ochre,
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
             child: auth.isLoading
                 ? const SizedBox(
@@ -234,7 +285,13 @@ class _AuthViewState extends ConsumerState<AuthView> {
                       color: Colors.white,
                     ),
                   )
-                : const Text('ارسال کد تأیید'),
+                : const Text(
+                    'ارسال کد تأیید',
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
           ),
         ],
       );
@@ -259,11 +316,11 @@ class _AuthViewState extends ConsumerState<AuthView> {
             letterSpacing: 8,
             fontWeight: FontWeight.w700,
           ),
-          decoration: const InputDecoration(
-            counterText: '',
-            hintText: '------',
-            border: OutlineInputBorder(),
-          ),
+          decoration: _editorialDecoration(
+            palette: palette,
+            label: 'کد تأیید',
+            hint: '------',
+          ).copyWith(counterText: ''),
         ),
         const SizedBox(height: 14),
         FilledButton(
@@ -272,6 +329,9 @@ class _AuthViewState extends ConsumerState<AuthView> {
             backgroundColor: AsbColors.ochre,
             foregroundColor: Colors.white,
             padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
           ),
           child: auth.isLoading
               ? const SizedBox(
@@ -282,7 +342,13 @@ class _AuthViewState extends ConsumerState<AuthView> {
                     color: Colors.white,
                   ),
                 )
-              : const Text('تأیید و ورود'),
+              : const Text(
+                  'تأیید و ورود',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
         ),
         const SizedBox(height: 10),
         Row(
@@ -312,17 +378,17 @@ class _AuthViewState extends ConsumerState<AuthView> {
     );
   }
 
-  Widget _buildEmailForm(AsbAuthState auth) {
+  Widget _buildEmailForm(AsbAuthState auth, AsbPalette palette) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_emailMode == _EmailMode.signup) ...[
           TextField(
             controller: _nameController,
-            decoration: const InputDecoration(
-              labelText: 'نام و نام خانوادگی',
-              prefixIcon: Icon(Icons.person_outline_rounded),
-              border: OutlineInputBorder(),
+            decoration: _editorialDecoration(
+              palette: palette,
+              label: 'نام و نام خانوادگی',
+              prefixIcon: const Icon(Icons.person_outline_rounded),
             ),
           ),
           const SizedBox(height: 12),
@@ -331,11 +397,11 @@ class _AuthViewState extends ConsumerState<AuthView> {
           controller: _emailController,
           keyboardType: TextInputType.emailAddress,
           textDirection: TextDirection.ltr,
-          decoration: const InputDecoration(
-            labelText: 'ایمیل',
-            hintText: 'name@example.com',
-            prefixIcon: Icon(Icons.email_outlined),
-            border: OutlineInputBorder(),
+          decoration: _editorialDecoration(
+            palette: palette,
+            label: 'ایمیل',
+            hint: 'name@example.com',
+            prefixIcon: const Icon(Icons.email_outlined),
           ),
         ),
         if (_emailMode != _EmailMode.forgot) ...[
@@ -344,8 +410,9 @@ class _AuthViewState extends ConsumerState<AuthView> {
             controller: _passwordController,
             obscureText: _obscurePassword,
             textDirection: TextDirection.ltr,
-            decoration: InputDecoration(
-              labelText: 'رمز عبور',
+            decoration: _editorialDecoration(
+              palette: palette,
+              label: 'رمز عبور',
               prefixIcon: const Icon(Icons.lock_outline_rounded),
               suffixIcon: IconButton(
                 onPressed: () =>
@@ -356,7 +423,6 @@ class _AuthViewState extends ConsumerState<AuthView> {
                       : Icons.visibility_off_outlined,
                 ),
               ),
-              border: const OutlineInputBorder(),
             ),
           ),
         ],
@@ -367,6 +433,9 @@ class _AuthViewState extends ConsumerState<AuthView> {
             backgroundColor: AsbColors.ochre,
             foregroundColor: Colors.white,
             padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
           ),
           child: auth.isLoading
               ? const SizedBox(
@@ -383,6 +452,10 @@ class _AuthViewState extends ConsumerState<AuthView> {
                     _EmailMode.signup => 'ساخت حساب کاربری',
                     _EmailMode.forgot => 'ارسال پیوند بازیابی',
                   },
+                  style: const TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
         ),
         const SizedBox(height: 8),
@@ -415,6 +488,58 @@ class _AuthViewState extends ConsumerState<AuthView> {
           ],
         ),
       ],
+    );
+  }
+}
+
+class _AuthTabButton extends StatelessWidget {
+  const _AuthTabButton({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: selected ? AsbColors.ochre : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 17,
+                color: selected ? Colors.white : palette.textSecondary,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: selected ? Colors.white : palette.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

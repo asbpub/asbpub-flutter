@@ -25,15 +25,24 @@ List<WorkSummary> filterWorksByQuery(List<WorkSummary> books, String query) {
 }
 
 class SearchScreen extends ConsumerStatefulWidget {
-  const SearchScreen({super.key});
+  const SearchScreen({super.key, this.initialQuery = ''});
+
+  final String initialQuery;
 
   @override
   ConsumerState<SearchScreen> createState() => _SearchScreenState();
 }
 
 class _SearchScreenState extends ConsumerState<SearchScreen> {
-  final _controller = TextEditingController();
-  String _query = '';
+  late final TextEditingController _controller;
+  late String _query;
+
+  @override
+  void initState() {
+    super.initState();
+    _query = widget.initialQuery;
+    _controller = TextEditingController(text: _query);
+  }
 
   @override
   void dispose() {
@@ -56,7 +65,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             onChanged: (v) => setState(() => _query = v),
             textInputAction: TextInputAction.search,
             decoration: InputDecoration(
-              hintText: 'جست‌وجوی عنوان، نویسنده، مترجم یا دسته…',
+              hintText: 'جست‌وجو در نشر اسب…',
               prefixIcon: const Icon(Icons.search_rounded),
               suffixIcon: _query.isNotEmpty
                   ? IconButton(
@@ -70,15 +79,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               filled: true,
               fillColor: palette.surface,
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(10),
                 borderSide: BorderSide(color: palette.border),
               ),
               enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(10),
                 borderSide: BorderSide(color: palette.border),
               ),
               focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(10),
                 borderSide: const BorderSide(color: AsbColors.ochre, width: 1.5),
               ),
             ),
@@ -113,24 +122,32 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         style: TextStyle(color: palette.textMuted),
                       ),
                     )
-                  : GridView.builder(
-                      padding: const EdgeInsets.all(16),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        mainAxisSpacing: 16,
-                        crossAxisSpacing: 14,
-                        childAspectRatio: 0.50,
-                      ),
-                      itemCount: results.length,
-                      itemBuilder: (context, index) {
-                        final work = results[index];
-                        return WorkCard(
-                          work: work,
-                          width: null,
-                          showCategoryBadge: true,
-                          onTap: () =>
-                              context.push('/work/${work.slug}', extra: work),
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        final cols = constraints.maxWidth >= 680 ? 3 : 2;
+                        return GridView.builder(
+                          padding: const EdgeInsets.all(16),
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: cols,
+                            mainAxisSpacing: 18,
+                            crossAxisSpacing: 14,
+                            childAspectRatio: 0.48,
+                          ),
+                          itemCount: results.length,
+                          itemBuilder: (context, index) {
+                            final work = results[index];
+                            return WorkCard(
+                              work: work,
+                              width: null,
+                              compact: true,
+                              showCategoryBadge: true,
+                              onTap: () => context.push(
+                                '/work/${work.slug}',
+                                extra: work,
+                              ),
+                            );
+                          },
                         );
                       },
                     ),

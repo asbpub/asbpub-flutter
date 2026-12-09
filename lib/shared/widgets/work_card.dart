@@ -4,14 +4,20 @@ import 'package:flutter/material.dart';
 import '../../core/models/work_summary.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import 'asb_editorial_widgets.dart';
 
-/// Reusable 2:3 book cover card matching `asbpub`'s home shelf and archive cards.
+/// Pure editorial 3:4 book cover card matching `asbpub.ir` shelves and archives.
+///
+/// Covers remain completely unobstructed (no stamped badges/prices over artwork);
+/// access/price pills sit cleanly beneath the title and author.
 class WorkCard extends StatelessWidget {
   const WorkCard({
     super.key,
     required this.work,
     required this.onTap,
-    this.width = 142,
+    this.width = 146,
+    this.compact = false,
+    this.isUnlocked = false,
     this.showCategoryBadge = false,
     this.orderBadge,
   });
@@ -19,129 +25,89 @@ class WorkCard extends StatelessWidget {
   final WorkSummary work;
   final VoidCallback onTap;
   final double? width;
+  final bool compact;
+  final bool isUnlocked;
   final bool showCategoryBadge;
   final int? orderBadge;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    final theme = Theme.of(context);
 
     final content = InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          AspectRatio(
-            aspectRatio: 2 / 3,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Container(
-                  decoration: BoxDecoration(
-                    color: palette.surfaceAlt,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: palette.border),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: work.fullCoverUrl.isNotEmpty
-                      ? CachedNetworkImage(
-                          imageUrl: work.fullCoverUrl,
-                          fit: BoxFit.cover,
-                          placeholder: (_, _) => ColoredBox(
-                            color: palette.surfaceAlt,
-                            child: Center(
-                              child: Icon(
-                                Icons.menu_book_rounded,
-                                color: palette.textMuted.withValues(alpha: 0.4),
-                                size: 28,
-                              ),
+          Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.13),
+                  blurRadius: 8,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+            child: AspectRatio(
+              aspectRatio: 0.70,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: work.fullCoverUrl.isNotEmpty
+                    ? CachedNetworkImage(
+                        imageUrl: work.fullCoverUrl,
+                        fit: BoxFit.cover,
+                        placeholder: (_, _) => ColoredBox(
+                          color: palette.surfaceAlt,
+                          child: Center(
+                            child: Icon(
+                              Icons.menu_book_rounded,
+                              color: palette.textMuted.withValues(alpha: 0.35),
+                              size: 28,
                             ),
                           ),
-                          errorWidget: (_, _, _) => ColoredBox(
-                            color: palette.surfaceAlt,
-                            child: Center(
-                              child: Icon(
-                                Icons.menu_book_rounded,
-                                color: palette.textMuted,
-                                size: 28,
-                              ),
+                        ),
+                        errorWidget: (_, _, _) => ColoredBox(
+                          color: palette.surfaceAlt,
+                          child: Center(
+                            child: Icon(
+                              Icons.menu_book_rounded,
+                              color: palette.textMuted,
+                              size: 28,
                             ),
                           ),
-                        )
-                      : Center(
+                        ),
+                      )
+                    : ColoredBox(
+                        color: palette.surfaceAlt,
+                        child: Center(
                           child: Icon(
                             Icons.menu_book_rounded,
                             color: palette.textMuted,
                             size: 28,
                           ),
                         ),
-                ),
-                if (orderBadge != null)
-                  Positioned(
-                    top: 8,
-                    right: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
                       ),
-                      decoration: BoxDecoration(
-                        color: AsbColors.ochre,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        PersianUtils.toPersianDigits(orderBadge!),
-                        style: const TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-                Positioned(
-                  bottom: 8,
-                  left: 8,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: work.isPremium
-                          ? const Color(0xD91A1A1A)
-                          : const Color(0xD91B5E20),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      work.isPremium
-                          ? PersianUtils.formatToman(work.price)
-                          : 'رایگان',
-                      style: const TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
-          const SizedBox(height: 8),
-          if (showCategoryBadge && work.category.isNotEmpty)
+          const SizedBox(height: 10),
+          if (orderBadge != null || (showCategoryBadge && work.category.isNotEmpty))
             Padding(
-              padding: const EdgeInsets.only(bottom: 2),
+              padding: const EdgeInsets.only(bottom: 3),
               child: Text(
-                PersianUtils.categoryLabel(work.category),
+                [
+                  if (orderBadge != null)
+                    'شماره‌ی ${PersianUtils.toPersianDigits(orderBadge!)}',
+                  if (showCategoryBadge && work.category.isNotEmpty)
+                    PersianUtils.categoryLabel(work.category),
+                ].join(' · '),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
+                style: const TextStyle(
                   fontFamily: AsbFonts.ui,
                   fontSize: 10.5,
                   fontWeight: FontWeight.w600,
@@ -153,25 +119,33 @@ class WorkCard extends StatelessWidget {
             work.title,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontFamily: AsbFonts.reading,
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              height: 1.35,
+            style: TextStyle(
+              fontFamily: AsbFonts.primary,
+              fontSize: compact ? 13 : 14,
+              fontWeight: FontWeight.w700,
+              color: palette.textPrimary,
+              height: 1.38,
             ),
           ),
           if (work.author.isNotEmpty) ...[
-            const SizedBox(height: 2),
+            const SizedBox(height: 3),
             Text(
               work.author,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontSize: 12,
+              style: TextStyle(
+                fontFamily: AsbFonts.primary,
+                fontSize: compact ? 11.5 : 12,
                 color: palette.textMuted,
               ),
             ),
           ],
+          const SizedBox(height: 8),
+          AsbAccessPill(
+            work: work,
+            isUnlocked: isUnlocked,
+            compact: compact,
+          ),
         ],
       ),
     );

@@ -8,6 +8,7 @@ import '../../core/models/work_summary.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/work_card.dart';
 
 class CreatorsDirectoryScreen extends ConsumerWidget {
@@ -19,12 +20,7 @@ class CreatorsDirectoryScreen extends ConsumerWidget {
     final palette = context.asb;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'پدیدآورندگان',
-          style: TextStyle(fontFamily: AsbFonts.reading),
-        ),
-      ),
+      appBar: const AsbWordmarkHeader(showBack: true),
       body: catalog.creators.isEmpty
           ? Center(
               child: Text(
@@ -96,12 +92,7 @@ class CreatorProfileScreen extends ConsumerWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          creator?.name ?? 'پدیدآورنده',
-          style: const TextStyle(fontFamily: AsbFonts.reading),
-        ),
-      ),
+      appBar: const AsbWordmarkHeader(showBack: true),
       body: creator == null
           ? Center(
               child: Text(
@@ -217,7 +208,7 @@ class _CreatorWorksSection extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         SizedBox(
-          height: 274,
+          height: 316,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: refs.length,
