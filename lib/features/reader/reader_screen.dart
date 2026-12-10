@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -26,6 +27,7 @@ import 'reader_models.dart';
 import 'reader_overlays.dart';
 import 'reader_settings_provider.dart';
 import 'reader_sync_service.dart';
+import 'reader_touch_selection.dart';
 
 class ReaderScreen extends ConsumerStatefulWidget {
   const ReaderScreen({
@@ -45,8 +47,14 @@ class ReaderScreen extends ConsumerStatefulWidget {
 
 class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   final _scrollController = ScrollController();
+  final _readerStackKey = GlobalKey();
   final _footnotePopover = AsbFootnotePopoverController();
   final Map<int, GlobalKey> _blockKeys = {};
+  final Map<int, GlobalKey> _proseRichTextKeys = {};
+
+  ReaderSelectionRange? _selection;
+  String? _draggingHandle;
+  DateTime? _selectionClearedAt;
 
   Timer? _progressDebounce;
   Timer? _flashTimer;
@@ -168,6 +176,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   }
 
   void _handleProseTap() {
+    if (_selection != null) {
+      _clearSelection();
+      return;
+    }
+    if (_selectionClearedAt != null &&
+        DateTime.now().difference(_selectionClearedAt!).inMilliseconds < 280) {
+      return;
+    }
     if (_footnotePopover.isOpen) {
       _footnotePopover.dismiss();
       return;
@@ -179,9 +195,233 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     setState(() => _chromeVisible = !_chromeVisible);
   }
 
+  void _clearSelection() {
+    setState(() {
+      _selection = null;
+      _draggingHandle = null;
+      _selectionClearedAt = DateTime.now();
+    });
+  }
+
+  GlobalKey _richTextKeyFor(int blockIdx) =>
+      _proseRichTextKeys.putIfAbsent(blockIdx, () => GlobalKey());
+
+  void _beginSelectionAt(int blockIdx, Offset globalPosition) {
+    final doc = _doc;
+    if (doc == null || blockIdx < 0 || blockIdx >= doc.blocks.length) return;
+    final rp = _proseRichTextKeys[blockIdx]?.currentContext?.findRenderObject();
+    if (rp is! RenderParagraph || !rp.hasSize) return;
+    final block = doc.blocks[blockIdx];
+    final local = rp.globalToLocal(globalPosition);
+    final pos = rp.getPositionForOffset(local);
+    final plainPos = spanOffsetToPlainOffset(block, pos.offset);
+    final word = findPersianWordRange(block.plainText, plainPos);
+    if (word == null) return;
+
+    HapticFeedback.selectionClick();
+    setState(() {
+      _selection = ReaderSelectionRange(
+        startBlockIndex: blockIdx,
+        startOffset: word.start,
+        endBlockIndex: blockIdx,
+        endOffset: word.end,
+      );
+      _draggingHandle = null;
+      _chromeVisible = false;
+      _activeNote = null;
+    });
+    _footnotePopover.dismiss();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  void _updateSelectionHandle(Offset globalPosition) {
+    final doc = _doc;
+    final sel = _selection;
+    final activeHandle = _draggingHandle;
+    if (doc == null || sel == null || activeHandle == null) return;
+
+    // Offset slightly upward (`HANDLE_REACH = 24px`) so the thumb never hides the
+    // line it is sizing (`14-e-reader-engine.js:3345`).
+    final target = globalPosition - const Offset(0, 24);
+    int? hitIdx;
+    RenderParagraph? hitRp;
+    var bestDist = double.infinity;
+
+    for (final entry in _proseRichTextKeys.entries) {
+      final ro = entry.value.currentContext?.findRenderObject();
+      if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) continue;
+      final topLeft = ro.localToGlobal(Offset.zero);
+      final bottom = topLeft.dy + ro.size.height;
+      final dist = target.dy < topLeft.dy
+          ? topLeft.dy - target.dy
+          : (target.dy > bottom ? target.dy - bottom : 0.0);
+      if (dist < bestDist) {
+        bestDist = dist;
+        hitIdx = entry.key;
+        hitRp = ro;
+        if (dist == 0.0) break;
+      }
+    }
+
+    if (hitIdx == null || hitRp == null || hitIdx >= doc.blocks.length) return;
+    final block = doc.blocks[hitIdx];
+    final local = hitRp.globalToLocal(target);
+    final pos = hitRp.getPositionForOffset(local);
+    final plainOff = spanOffsetToPlainOffset(block, pos.offset);
+
+    var sBlock = sel.startBlockIndex;
+    var sOff = sel.startOffset;
+    var eBlock = sel.endBlockIndex;
+    var eOff = sel.endOffset;
+    var nextDragging = activeHandle;
+
+    if (activeHandle == 'start') {
+      if (hitIdx > eBlock || (hitIdx == eBlock && plainOff > eOff)) {
+        sBlock = eBlock;
+        sOff = eOff;
+        eBlock = hitIdx;
+        eOff = plainOff;
+        nextDragging = 'end';
+      } else {
+        sBlock = hitIdx;
+        sOff = plainOff;
+      }
+    } else {
+      if (hitIdx < sBlock || (hitIdx == sBlock && plainOff < sOff)) {
+        eBlock = sBlock;
+        eOff = sOff;
+        sBlock = hitIdx;
+        sOff = plainOff;
+        nextDragging = 'start';
+      } else {
+        eBlock = hitIdx;
+        eOff = plainOff;
+      }
+    }
+
+    if (sBlock == eBlock && sOff == eOff) return;
+    setState(() {
+      _selection = ReaderSelectionRange(
+        startBlockIndex: sBlock,
+        startOffset: sOff,
+        endBlockIndex: eBlock,
+        endOffset: eOff,
+      );
+      _draggingHandle = nextDragging;
+    });
+  }
+
+  String _extractSelectionText(ReaderSelectionRange sel, ParsedReaderDocument doc) {
+    final parts = <String>[];
+    for (var i = sel.startBlockIndex; i <= sel.endBlockIndex; i++) {
+      if (i < 0 || i >= doc.blocks.length) continue;
+      final block = doc.blocks[i];
+      if (block.type != ReaderBlockType.paragraph &&
+          block.type != ReaderBlockType.blockquote) {
+        continue;
+      }
+      final slice = sel.sliceForBlock(i, block.plainText.length);
+      if (slice == null) continue;
+      final chunk = block.plainText.substring(slice.start, slice.end).trim();
+      if (chunk.isNotEmpty) parts.add(chunk);
+    }
+    return parts.join('\n').trim();
+  }
+
+  Future<void> _highlightCurrentSelection(String color) async {
+    final doc = _doc;
+    final sel = _selection;
+    if (doc == null || sel == null || sel.isEmpty) return;
+    final slices = <({ReaderBlock block, int start, int end, String text})>[];
+    for (var i = sel.startBlockIndex; i <= sel.endBlockIndex; i++) {
+      if (i < 0 || i >= doc.blocks.length) continue;
+      final block = doc.blocks[i];
+      if (block.type != ReaderBlockType.paragraph &&
+          block.type != ReaderBlockType.blockquote) {
+        continue;
+      }
+      final slice = sel.sliceForBlock(i, block.plainText.length);
+      if (slice == null) continue;
+      final picked = block.plainText.substring(slice.start, slice.end).trim();
+      if (picked.isNotEmpty) {
+        slices.add((block: block, start: slice.start, end: slice.end, text: picked));
+      }
+    }
+    _clearSelection();
+    for (final s in slices) {
+      await _applyHighlight(
+        paragraphId: s.block.id,
+        startOffset: s.start,
+        endOffset: s.end,
+        selectedText: s.text,
+        color: color,
+      );
+    }
+  }
+
+  Future<void> _noteCurrentSelection() async {
+    final doc = _doc;
+    final sel = _selection;
+    if (doc == null || sel == null || sel.isEmpty) return;
+    if (sel.startBlockIndex < 0 || sel.startBlockIndex >= doc.blocks.length) {
+      _clearSelection();
+      return;
+    }
+    final firstBlock = doc.blocks[sel.startBlockIndex];
+    final firstSlice = sel.sliceForBlock(
+      sel.startBlockIndex,
+      firstBlock.plainText.length,
+    );
+    final selectedText = _extractSelectionText(sel, doc);
+    _clearSelection();
+    if (firstSlice == null || selectedText.isEmpty) return;
+    await _openNoteEditor(
+      paragraphId: firstBlock.id,
+      startOffset: firstSlice.start,
+      endOffset: firstSlice.end,
+      selectedText: selectedText,
+    );
+  }
+
+  Future<void> _bookmarkCurrentSelection() async {
+    final doc = _doc;
+    final sel = _selection;
+    if (doc == null || sel == null || sel.isEmpty) return;
+    if (sel.startBlockIndex < 0 || sel.startBlockIndex >= doc.blocks.length) {
+      _clearSelection();
+      return;
+    }
+    final firstBlock = doc.blocks[sel.startBlockIndex];
+    final snippet = _extractSelectionText(sel, doc);
+    _clearSelection();
+    await _toggleBookmark(
+      paragraphId: firstBlock.id,
+      snippet: snippet.isNotEmpty ? snippet : firstBlock.plainText,
+    );
+  }
+
+  void _shareCurrentSelection(ReaderSettings settings) {
+    final doc = _doc;
+    final sel = _selection;
+    if (doc == null || sel == null || sel.isEmpty) return;
+    final quote = _extractSelectionText(sel, doc);
+    _clearSelection();
+    if (quote.isEmpty) return;
+    if (quote.length > 900) {
+      _showToast('لطفاً متن کوتاه‌تری انتخاب کنید.');
+      return;
+    }
+    _openQuoteCard(quote, settings);
+  }
+
   void _onScroll() {
     if (_footnotePopover.isOpen) {
       _footnotePopover.dismiss();
+    }
+    if (_selection != null && mounted) {
+      setState(() {});
     }
     if (!_scrollController.hasClients) return;
     final max = _scrollController.position.maxScrollExtent;
@@ -566,6 +806,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   void _openQuoteCard(String rawQuote, ReaderSettings settings) {
     final quote = rawQuote.trim();
     if (quote.isEmpty) return;
+    if (quote.length > 900) {
+      _showToast('لطفاً متن کوتاه‌تری انتخاب کنید.');
+      return;
+    }
     final title =
         _loaded?.detail?.title ?? widget.initialWork?.title ?? 'نشر اسب';
     final author = _loaded?.detail?.author ?? widget.initialWork?.author ?? '';
@@ -575,6 +819,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         bookTitle: title,
         author: author,
         fontFamily: settings.font.fontFamily,
+        initialThemeId: settings.theme.name,
       ),
     );
   }
@@ -741,6 +986,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         child: Scaffold(
           backgroundColor: t.background,
           body: Stack(
+            key: _readerStackKey,
             children: [
               // Centered Asb horse watermark (0.015 light / 0.03 dark)
               Positioned.fill(
@@ -821,6 +1067,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                             key: key,
                             child: _buildBlock(
                               block,
+                              blockIdx,
                               settings,
                               isMobile: isMobile,
                             ),
@@ -895,6 +1142,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                   ),
                 ),
 
+              // Custom 1:1 Asb touch-selection handles + floating toolbar
+              ..._buildSelectionOverlay(settings, topInset),
+
               // Floating Bottom Progress Pill (hidden on open, revealed on tap)
               AnimatedPositioned(
                 duration: const Duration(milliseconds: 220),
@@ -924,8 +1174,148 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     );
   }
 
+  List<Widget> _buildSelectionOverlay(
+    ReaderSettings settings,
+    double topInset,
+  ) {
+    final doc = _doc;
+    final sel = _selection;
+    if (doc == null || sel == null || sel.isEmpty || _sheetOpen) {
+      return const [];
+    }
+    final stackRo = _readerStackKey.currentContext?.findRenderObject();
+    if (stackRo is! RenderBox || !stackRo.attached || !stackRo.hasSize) {
+      return const [];
+    }
+    if (sel.startBlockIndex < 0 ||
+        sel.startBlockIndex >= doc.blocks.length ||
+        sel.endBlockIndex < 0 ||
+        sel.endBlockIndex >= doc.blocks.length) {
+      return const [];
+    }
+
+    final startBlock = doc.blocks[sel.startBlockIndex];
+    final endBlock = doc.blocks[sel.endBlockIndex];
+    final startSlice = sel.sliceForBlock(
+      sel.startBlockIndex,
+      startBlock.plainText.length,
+    );
+    final endSlice = sel.sliceForBlock(
+      sel.endBlockIndex,
+      endBlock.plainText.length,
+    );
+    if (startSlice == null || endSlice == null) return const [];
+
+    final startRo =
+        _proseRichTextKeys[sel.startBlockIndex]?.currentContext?.findRenderObject();
+    final endRo =
+        _proseRichTextKeys[sel.endBlockIndex]?.currentContext?.findRenderObject();
+    if (startRo is! RenderParagraph ||
+        !startRo.attached ||
+        !startRo.hasSize ||
+        endRo is! RenderParagraph ||
+        !endRo.attached ||
+        !endRo.hasSize) {
+      return const [];
+    }
+
+    final startBoxes = startRo.getBoxesForSelection(
+      TextSelection(
+        baseOffset: plainOffsetToSpanOffset(startBlock, startSlice.start),
+        extentOffset: plainOffsetToSpanOffset(startBlock, startSlice.end),
+      ),
+    );
+    final endBoxes = endRo.getBoxesForSelection(
+      TextSelection(
+        baseOffset: plainOffsetToSpanOffset(endBlock, endSlice.start),
+        extentOffset: plainOffsetToSpanOffset(endBlock, endSlice.end),
+      ),
+    );
+    if (startBoxes.isEmpty || endBoxes.isEmpty) return const [];
+
+    final first = startBoxes.first;
+    final last = endBoxes.last;
+
+    Offset toStack(RenderParagraph rp, Offset p) =>
+        stackRo.globalToLocal(rp.localToGlobal(p));
+
+    final firstTopLeft = toStack(startRo, Offset(first.left, first.top));
+    final firstBottomRight = toStack(startRo, Offset(first.right, first.bottom));
+    final lastTopLeft = toStack(endRo, Offset(last.left, last.top));
+    final lastBottomRight = toStack(endRo, Offset(last.right, last.bottom));
+
+    final stackW = stackRo.size.width;
+    final startLineH = (firstBottomRight.dy - firstTopLeft.dy).abs();
+    final endLineH = (lastBottomRight.dy - lastTopLeft.dy).abs();
+
+    final rawStartX = first.direction == TextDirection.rtl
+        ? firstBottomRight.dx
+        : firstTopLeft.dx;
+    final rawEndX = last.direction == TextDirection.rtl
+        ? lastTopLeft.dx
+        : lastBottomRight.dx;
+
+    final clampedStartX = rawStartX.clamp(10.0, stackW - 10.0);
+    final clampedEndX = rawEndX.clamp(10.0, stackW - 10.0);
+    final sameLine = sel.startBlockIndex == sel.endBlockIndex &&
+        (firstTopLeft.dy - lastTopLeft.dy).abs() < 4.0;
+    final tooClose = sameLine && (clampedStartX - clampedEndX).abs() < 34.0;
+
+    final startBookmarked =
+        _bookmarks.any((b) => b.paragraphId == startBlock.id);
+    final anchorX = sameLine
+        ? (firstTopLeft.dx + firstBottomRight.dx) / 2
+        : (clampedStartX + firstTopLeft.dx + firstBottomRight.dx) / 3;
+
+    return [
+      Positioned(
+        left: clampedStartX - AsbSelectionHandle.touchWidth / 2,
+        top: firstTopLeft.dy - 6.0,
+        child: AsbSelectionHandle(
+          lineHeight: startLineH,
+          liftBead: tooClose,
+          onDragStart: () => setState(() => _draggingHandle = 'start'),
+          onDragUpdate: _updateSelectionHandle,
+          onDragEnd: () => setState(() => _draggingHandle = null),
+        ),
+      ),
+      Positioned(
+        left: clampedEndX - AsbSelectionHandle.touchWidth / 2,
+        top: lastTopLeft.dy - 6.0,
+        child: AsbSelectionHandle(
+          lineHeight: endLineH,
+          liftBead: false,
+          onDragStart: () => setState(() => _draggingHandle = 'end'),
+          onDragUpdate: _updateSelectionHandle,
+          onDragEnd: () => setState(() => _draggingHandle = null),
+        ),
+      ),
+      if (_draggingHandle == null)
+        Positioned.fill(
+          child: CustomSingleChildLayout(
+            delegate: _FloatingSelectionPillDelegate(
+              anchorX: anchorX,
+              firstTop: firstTopLeft.dy,
+              lastBottom: lastBottomRight.dy,
+              safeTop: topInset,
+              screenSize: stackRo.size,
+            ),
+            child: ReaderSelectionPill(
+              theme: settings.theme,
+              isBookmarked: startBookmarked,
+              onHighlight: _highlightCurrentSelection,
+              onAddNote: _noteCurrentSelection,
+              onToggleBookmark: _bookmarkCurrentSelection,
+              onShareQuote: () => _shareCurrentSelection(settings),
+            ),
+          ),
+        ),
+    ];
+  }
+
   Widget _buildBlock(
     ReaderBlock block,
+    int blockIdx,
     ReaderSettings settings, {
     required bool isMobile,
   }) {
@@ -1104,6 +1494,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
     return _ReaderSelectableParagraph(
       block: block,
+      richTextKey: _richTextKeyFor(blockIdx),
+      selectionSlice: _selection?.sliceForBlock(blockIdx, block.plainText.length),
       baseStyle: baseStyle,
       theme: t,
       highlights: blockHighlights,
@@ -1111,6 +1503,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       hasBookmark: hasBookmark,
       flashed: flashed,
       onTapProse: _handleProseTap,
+      onLongPressAt: (globalPos) => _beginSelectionAt(blockIdx, globalPos),
       onTapHighlight: _removeHighlight,
       onTapNote: (note) => setState(() {
         _footnotePopover.dismiss();
@@ -1141,24 +1534,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           onOpenHref: _handleFootnoteLink,
         );
       },
-      onHighlightAction: (start, end, text, color) => _applyHighlight(
-        paragraphId: block.id,
-        startOffset: start,
-        endOffset: end,
-        selectedText: text,
-        color: color,
-      ),
-      onNoteAction: (start, end, text) => _openNoteEditor(
-        paragraphId: block.id,
-        startOffset: start,
-        endOffset: end,
-        selectedText: text,
-      ),
-      onBookmarkAction: (text) => _toggleBookmark(
-        paragraphId: block.id,
-        snippet: text.isNotEmpty ? text : block.plainText,
-      ),
-      onShareAction: (text) => _openQuoteCard(text, settings),
     );
   }
 }
@@ -1166,6 +1541,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 class _ReaderSelectableParagraph extends StatefulWidget {
   const _ReaderSelectableParagraph({
     required this.block,
+    required this.richTextKey,
+    required this.selectionSlice,
     required this.baseStyle,
     required this.theme,
     required this.highlights,
@@ -1173,17 +1550,16 @@ class _ReaderSelectableParagraph extends StatefulWidget {
     required this.hasBookmark,
     required this.flashed,
     required this.onTapProse,
+    required this.onLongPressAt,
     required this.onTapHighlight,
     required this.onTapNote,
     required this.onTapBookmarkRibbon,
     required this.onTapFootnoteRef,
-    required this.onHighlightAction,
-    required this.onNoteAction,
-    required this.onBookmarkAction,
-    required this.onShareAction,
   });
 
   final ReaderBlock block;
+  final GlobalKey richTextKey;
+  final ({int start, int end})? selectionSlice;
   final TextStyle baseStyle;
   final ReaderThemeKind theme;
   final List<ReaderHighlightItem> highlights;
@@ -1191,16 +1567,12 @@ class _ReaderSelectableParagraph extends StatefulWidget {
   final bool hasBookmark;
   final bool flashed;
   final VoidCallback onTapProse;
+  final ValueChanged<Offset> onLongPressAt;
   final ValueChanged<ReaderHighlightItem> onTapHighlight;
   final ValueChanged<ReaderNoteItem> onTapNote;
   final VoidCallback onTapBookmarkRibbon;
   final void Function(BuildContext anchorCtx, ReaderFootnoteRef refItem)
       onTapFootnoteRef;
-  final void Function(int start, int end, String text, String color)
-      onHighlightAction;
-  final void Function(int start, int end, String text) onNoteAction;
-  final ValueChanged<String> onBookmarkAction;
-  final ValueChanged<String> onShareAction;
 
   @override
   State<_ReaderSelectableParagraph> createState() =>
@@ -1396,80 +1768,51 @@ class _ReaderSelectableParagraphState
     );
   }
 
-  void _dismissSelection(EditableTextState editableTextState) {
-    editableTextState.hideToolbar();
-    editableTextState.userUpdateTextEditingValue(
-      TextEditingValue(
-        text: editableTextState.textEditingValue.text,
-        selection: const TextSelection.collapsed(offset: -1),
-      ),
-      SelectionChangedCause.toolbar,
-    );
-    FocusManager.instance.primaryFocus?.unfocus();
-  }
-
   @override
   Widget build(BuildContext context) {
     final block = widget.block;
-    final offsetShift = block.indentFirstLine ? 2 : 0;
     final align = block.textAlign ??
         (block.isColophon ? TextAlign.center : TextAlign.justify);
     final dir = block.isLtr ? TextDirection.ltr : TextDirection.rtl;
 
-    Widget prose = SelectableText.rich(
-      _buildParagraphSpan(),
-      textAlign: align,
-      textDirection: dir,
+    List<TextBox> selectionBoxes = const [];
+    final slice = widget.selectionSlice;
+    if (slice != null) {
+      final ro = widget.richTextKey.currentContext?.findRenderObject();
+      if (ro is RenderParagraph && ro.attached && ro.hasSize) {
+        selectionBoxes = ro.getBoxesForSelection(
+          TextSelection(
+            baseOffset: plainOffsetToSpanOffset(block, slice.start),
+            extentOffset: plainOffsetToSpanOffset(block, slice.end),
+          ),
+        );
+      }
+    }
+
+    final selColor = widget.theme == ReaderThemeKind.dark
+        ? const Color(0x57E2B02A) // rgba(226, 176, 42, 0.34)
+        : const Color(0x52D49A00); // rgba(212, 154, 0, 0.32)
+
+    Widget prose = GestureDetector(
+      behavior: HitTestBehavior.translucent,
       onTap: widget.onTapProse,
-      contextMenuBuilder: (menuCtx, editableTextState) {
-        final sel = editableTextState.textEditingValue.selection;
-        if (!sel.isValid || sel.isCollapsed) {
-          return const SizedBox.shrink();
-        }
-        final rawStart = (sel.start - offsetShift).clamp(
-          0,
-          block.plainText.length,
-        );
-        final rawEnd = (sel.end - offsetShift).clamp(
-          0,
-          block.plainText.length,
-        );
-        if (rawEnd <= rawStart) return const SizedBox.shrink();
-        final picked = block.plainText.substring(rawStart, rawEnd).trim();
-        if (picked.isEmpty) return const SizedBox.shrink();
-
-        final anchors = editableTextState.contextMenuAnchors;
-        final media = MediaQuery.of(menuCtx);
-
-        return CustomSingleChildLayout(
-          delegate: _SelectionPillPositionDelegate(
-            primaryAnchor: anchors.primaryAnchor,
-            secondaryAnchor: anchors.secondaryAnchor ?? anchors.primaryAnchor,
-            safeTop: media.padding.top,
-            screenSize: media.size,
-          ),
-          child: ReaderSelectionPill(
-            theme: widget.theme,
-            isBookmarked: widget.hasBookmark,
-            onHighlight: (color) {
-              _dismissSelection(editableTextState);
-              widget.onHighlightAction(rawStart, rawEnd, picked, color);
-            },
-            onAddNote: () {
-              _dismissSelection(editableTextState);
-              widget.onNoteAction(rawStart, rawEnd, picked);
-            },
-            onToggleBookmark: () {
-              _dismissSelection(editableTextState);
-              widget.onBookmarkAction(picked);
-            },
-            onShareQuote: () {
-              _dismissSelection(editableTextState);
-              widget.onShareAction(picked);
-            },
-          ),
-        );
-      },
+      onLongPressStart: (details) =>
+          widget.onLongPressAt(details.globalPosition),
+      child: CustomPaint(
+        painter: selectionBoxes.isEmpty
+            ? null
+            : ReaderSelectionHighlightPainter(
+                boxes: selectionBoxes,
+                color: selColor,
+              ),
+        child: RichText(
+          key: widget.richTextKey,
+          text: _buildParagraphSpan(),
+          textAlign: align,
+          textDirection: dir,
+          textScaler: MediaQuery.textScalerOf(context),
+        ),
+      ),
     );
 
     if (block.type == ReaderBlockType.blockquote) {
@@ -1526,16 +1869,18 @@ class _ReaderSelectableParagraphState
   }
 }
 
-class _SelectionPillPositionDelegate extends SingleChildLayoutDelegate {
-  const _SelectionPillPositionDelegate({
-    required this.primaryAnchor,
-    required this.secondaryAnchor,
+class _FloatingSelectionPillDelegate extends SingleChildLayoutDelegate {
+  const _FloatingSelectionPillDelegate({
+    required this.anchorX,
+    required this.firstTop,
+    required this.lastBottom,
     required this.safeTop,
     required this.screenSize,
   });
 
-  final Offset primaryAnchor;
-  final Offset secondaryAnchor;
+  final double anchorX;
+  final double firstTop;
+  final double lastBottom;
   final double safeTop;
   final Size screenSize;
 
@@ -1549,19 +1894,20 @@ class _SelectionPillPositionDelegate extends SingleChildLayoutDelegate {
   @override
   Offset getPositionForChild(Size size, Size childSize) {
     final maxX = math.max(12.0, size.width - childSize.width - 12.0);
-    final x = (primaryAnchor.dx - childSize.width / 2).clamp(12.0, maxX);
-    var y = primaryAnchor.dy - childSize.height - 24.0;
+    final x = (anchorX - childSize.width / 2).clamp(12.0, maxX);
+    var y = firstTop - childSize.height - 14.0;
     if (y < safeTop + 8.0) {
-      y = (secondaryAnchor.dy + 18.0)
-          .clamp(safeTop + 8.0, size.height - childSize.height - 24.0);
+      y = (lastBottom + 38.0)
+          .clamp(safeTop + 8.0, size.height - childSize.height - 16.0);
     }
     return Offset(x, y);
   }
 
   @override
-  bool shouldRelayout(_SelectionPillPositionDelegate oldDelegate) =>
-      oldDelegate.primaryAnchor != primaryAnchor ||
-      oldDelegate.secondaryAnchor != secondaryAnchor ||
+  bool shouldRelayout(covariant _FloatingSelectionPillDelegate oldDelegate) =>
+      oldDelegate.anchorX != anchorX ||
+      oldDelegate.firstTop != firstTop ||
+      oldDelegate.lastBottom != lastBottom ||
       oldDelegate.safeTop != safeTop ||
       oldDelegate.screenSize != screenSize;
 }

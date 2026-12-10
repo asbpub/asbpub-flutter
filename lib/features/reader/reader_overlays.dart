@@ -43,14 +43,15 @@ abstract final class ReaderOverlaySvgs {
 
   static const String offlineDownload =
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
-      '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>'
-      '<polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>'
+      '<line x1="12" y1="3" x2="12" y2="15"/>'
+      '<polyline points="8 11 12 15 16 11"/>'
+      '<path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>'
       '</svg>';
 
   static const String offlineSaved =
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
-      '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>'
-      '<polyline points="22 4 12 14.01 9 11.01"/>'
+      '<circle cx="12" cy="12" r="9"/>'
+      '<polyline points="8 12 11 15 16 9"/>'
       '</svg>';
 
   static const String bookmarkOutline =
@@ -65,9 +66,7 @@ abstract final class ReaderOverlaySvgs {
 
   static const String noteIcon =
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
-      '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>'
-      '<polyline points="14 2 14 8 20 8"/>'
-      '<line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>'
+      '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'
       '</svg>';
 
   static const String shareQuote =
@@ -464,48 +463,50 @@ class ReaderSelectionPill extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               _ColorDot(
-                color: AsbColors.ochre,
-                tooltip: 'برجسته زرد',
+                color: const Color(0xFFD49A00),
+                tooltip: 'برجسته‌سازی با رنگ اخرایی',
                 onTap: () => onHighlight('yellow'),
               ),
               _ColorDot(
-                color: AsbColors.highlightRed,
-                tooltip: 'برجسته قرمز',
+                color: const Color(0xFFD94848),
+                tooltip: 'برجسته‌سازی با رنگ قرمز',
                 onTap: () => onHighlight('red'),
               ),
               _ColorDot(
-                color: AsbColors.highlightBlue,
-                tooltip: 'برجسته آبی',
+                color: const Color(0xFF34AAE1),
+                tooltip: 'برجسته‌سازی با رنگ آبی',
                 onTap: () => onHighlight('blue'),
               ),
               Container(
                 width: 1,
                 height: 22,
                 margin: const EdgeInsets.symmetric(horizontal: 4),
-                color: Colors.white24,
+                color: Colors.white.withValues(alpha: 0.2),
               ),
               _PillSvgIcon(
                 svg: ReaderOverlaySvgs.noteIcon,
                 tooltip: 'افزودن یادداشت',
                 size: 36,
-                iconSize: 18,
+                iconSize: 20,
                 onTap: onAddNote,
               ),
+              const SizedBox(width: 2),
               _PillSvgIcon(
                 svg: isBookmarked
                     ? ReaderOverlaySvgs.bookmarkFilled
                     : ReaderOverlaySvgs.bookmarkOutline,
-                tooltip: isBookmarked ? 'حذف نشانک' : 'نشانک‌گذاری بند',
+                tooltip: isBookmarked ? 'حذف نشانک' : 'نشان کردن این بخش',
                 size: 36,
-                iconSize: 18,
+                iconSize: 20,
                 color: isBookmarked ? AsbColors.ochre : Colors.white,
                 onTap: onToggleBookmark,
               ),
+              const SizedBox(width: 2),
               _PillSvgIcon(
                 svg: ReaderOverlaySvgs.shareQuote,
                 tooltip: 'اشتراک‌گذاری نقل‌قول',
                 size: 36,
-                iconSize: 18,
+                iconSize: 20,
                 onTap: onShareQuote,
               ),
             ],

@@ -7,6 +7,7 @@ import 'package:asbpub_app/features/reader/reader_models.dart';
 import 'package:asbpub_app/features/reader/reader_overlays.dart';
 import 'package:asbpub_app/features/reader/reader_screen.dart';
 import 'package:asbpub_app/features/reader/reader_settings_provider.dart';
+import 'package:asbpub_app/features/reader/reader_touch_selection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -188,8 +189,81 @@ void main() {
       ),
       TextDirection.rtl,
     );
-    expect(find.text('کارت نقل‌قول'), findsOneWidget);
+    expect(find.text('اشتراک‌گذاری'), findsOneWidget);
+    expect(find.text('«پشت‌سرت را نگاه نکن»'), findsOneWidget);
+    expect(find.text('فردریک براون'), findsOneWidget);
     expect(QuoteCardThemeSpec.all, hasLength(6));
+    expect(
+      QuoteCardThemeSpec.byId('gold').background,
+      const Color(0xFFF8E09A),
+    );
+    expect(
+      QuoteCardThemeSpec.byId('gold').band,
+      const Color(0xFFF0CF6C),
+    );
+    expect(
+      QuoteCardThemeSpec.byId('dark').background,
+      const Color(0xFF0D0D0D),
+    );
+  });
+
+  test('Touch selection helpers handle Persian words, ZWNJ, indent, and footnotes',
+      () {
+    const line = 'حرف‌های زیادی است';
+    final word = findPersianWordRange(line, 2);
+    expect(word, isNotNull);
+    expect(line.substring(word!.start, word.end), 'حرف‌های');
+
+    final doc = ReaderHtmlParser.parse(_sampleStoryHtml);
+    final p1 = doc.blocks[1]; // has 1 footnote at end
+    final p2 = doc.blocks[2]; // indentFirstLine == true
+
+    final fnOffset = p1.footnoteRefs.first.offset;
+    expect(plainOffsetToSpanOffset(p1, fnOffset - 1), fnOffset - 1);
+    expect(plainOffsetToSpanOffset(p1, fnOffset), fnOffset + 1);
+    expect(spanOffsetToPlainOffset(p1, fnOffset + 1), fnOffset);
+
+    expect(plainOffsetToSpanOffset(p2, 4), 6);
+    expect(spanOffsetToPlainOffset(p2, 6), 4);
+
+    expect(ReaderOverlaySvgs.offlineDownload, contains('M4 17v2'));
+    expect(ReaderOverlaySvgs.offlineSaved, contains('r="9"'));
+    expect(ReaderOverlaySvgs.noteIcon, contains('M21 15a2'));
+  });
+
+  testWidgets(
+      'Long-pressing prose reveals AsbSelectionHandle + ReaderSelectionPill and opens 1:1 QuoteCardSheet',
+      (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: const Directionality(
+            textDirection: TextDirection.rtl,
+            child: ReaderScreen(
+              slug: 'dont-look-behind-you',
+              initialHtmlOverride: _sampleStoryHtml,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final proseFinder = find.textContaining('راحت بنشین', findRichText: true);
+    await tester.ensureVisible(proseFinder);
+    await tester.pumpAndSettle();
+    await tester.longPress(proseFinder);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ReaderSelectionPill), findsOneWidget);
+    expect(find.byType(AsbSelectionHandle), findsNWidgets(2));
+
+    await tester.tap(find.byTooltip('اشتراک‌گذاری نقل‌قول'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(QuoteCardSheet), findsOneWidget);
+    expect(find.text('اشتراک‌گذاری'), findsOneWidget);
   });
 
   testWidgets('Closing ReaderScreen resets readerImmersiveProvider safely without lifecycle assertions',
