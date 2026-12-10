@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
@@ -21,6 +24,18 @@ class OwnershipStatus {
       senderName: json['senderName']?.toString(),
     );
   }
+}
+
+class GiftEligibilityResult {
+  const GiftEligibilityResult({this.role = ''});
+
+  /// Empty for regular paid buyers; `'admin'` or `'creator'` when eligible to
+  /// issue a free instant gift card without checkout.
+  final String role;
+
+  bool get eligible => role == 'admin' || role == 'creator';
+  bool get isAdmin => role == 'admin';
+  bool get isCreator => role == 'creator';
 }
 
 class PaymentInitResult {
@@ -129,6 +144,7 @@ class PaymentService {
     required String type, // bitpay | telegram | paypal
     String? tier,
     String? buyerName,
+    String? returnTo,
     bool isGift = false,
     String? senderName,
     String? recipientName,
@@ -136,25 +152,82 @@ class PaymentService {
     String? giftMessage,
     String? cardTheme,
   }) async {
-    final res = await _api.postApi(
-      '/payment/init',
-      data: {
-        'slug': slug,
-        'type': type,
-        'tier': ?tier,
-        if (buyerName != null && buyerName.trim().isNotEmpty)
-          'buyerName': buyerName.trim(),
-        if (isGift) ...{
-          'isGift': true,
-          'senderName': senderName ?? '',
-          'recipientName': recipientName ?? '',
-          'recipientEmail': recipientEmail ?? '',
-          'giftMessage': giftMessage ?? '',
-          'cardTheme': cardTheme ?? 'cream',
+    try {
+      final res = await _api.postApi(
+        '/payment/init',
+        data: {
+          'slug': slug,
+          'type': type,
+          'tier': ?tier,
+          if (returnTo != null && returnTo.trim().isNotEmpty)
+            'returnTo': returnTo.trim(),
+          if (buyerName != null && buyerName.trim().isNotEmpty)
+            'buyerName': buyerName.trim(),
+          if (isGift) ...{
+            'isGift': true,
+            'senderName': senderName ?? '',
+            'recipientName': recipientName ?? '',
+            'recipientEmail': recipientEmail ?? '',
+            'giftMessage': giftMessage ?? '',
+            'cardTheme': cardTheme ?? 'cream',
+          },
         },
-      },
-    );
-    return PaymentInitResult.fromJson(res);
+      );
+      return PaymentInitResult.fromJson(res);
+    } on DioException catch (e) {
+      final decoded = _decodeErrorBody(e.response?.data);
+      return PaymentInitResult(
+        error: decoded?['error']?.toString() ??
+            'خطا در برقراری ارتباط با سرور.',
+      );
+    }
+  }
+
+  Future<GiftEligibilityResult> checkGiftEligibility(String slug) async {
+    try {
+      final res = await _api.getApi(
+        '/gift/eligibility',
+        queryParameters: {'slug': slug},
+      );
+      if (res['ok'] == true) {
+        return GiftEligibilityResult(role: (res['role'] ?? '').toString());
+      }
+      return const GiftEligibilityResult();
+    } catch (_) {
+      return const GiftEligibilityResult();
+    }
+  }
+
+  Future<Map<String, dynamic>> issueInstantGift({
+    required String slug,
+    String? senderName,
+    required String recipientName,
+    String? recipientEmail,
+    String? giftMessage,
+    String cardTheme = 'night',
+  }) async {
+    try {
+      return await _api.postApi(
+        '/gift/instant',
+        data: {
+          'slug': slug,
+          if (senderName != null && senderName.trim().isNotEmpty)
+            'senderName': senderName.trim(),
+          'recipientName': recipientName.trim(),
+          'recipientEmail': (recipientEmail ?? '').trim(),
+          'giftMessage': (giftMessage ?? '').trim(),
+          'cardTheme': cardTheme,
+        },
+      );
+    } on DioException catch (e) {
+      final decoded = _decodeErrorBody(e.response?.data) ?? {};
+      return {
+        'ok': false,
+        'status': e.response?.statusCode ?? 500,
+        if (decoded['error'] != null) 'error': decoded['error'],
+        if (decoded['message'] != null) 'message': decoded['message'],
+      };
+    }
   }
 
   Future<Map<String, dynamic>> verifyPayment(String trackingCode) {
@@ -174,11 +247,42 @@ class PaymentService {
   Future<Map<String, dynamic>> initTip({
     required String slug,
     required int amount,
-  }) {
-    return _api.postApi(
-      '/tip/init',
-      data: {'slug': slug, 'amount': amount},
-    );
+    String? name,
+    String? note,
+    String? returnTo,
+  }) async {
+    try {
+      return await _api.postApi(
+        '/tip/init',
+        data: {
+          'slug': slug,
+          'amount': amount,
+          if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
+          if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+          if (returnTo != null && returnTo.trim().isNotEmpty)
+            'returnTo': returnTo.trim(),
+        },
+      );
+    } on DioException catch (e) {
+      final decoded = _decodeErrorBody(e.response?.data) ?? {};
+      return {
+        'ok': false,
+        'status': e.response?.statusCode ?? 500,
+        ...decoded,
+      };
+    }
+  }
+
+  Map<String, dynamic>? _decodeErrorBody(dynamic data) {
+    if (data is Map<String, dynamic>) return data;
+    if (data is Map) return Map<String, dynamic>.from(data);
+    if (data is String && data.trim().startsWith('{')) {
+      try {
+        final parsed = jsonDecode(data);
+        if (parsed is Map<String, dynamic>) return parsed;
+      } catch (_) {}
+    }
+    return null;
   }
 
   Future<GiftLookupResult> lookupGift(String code) async {

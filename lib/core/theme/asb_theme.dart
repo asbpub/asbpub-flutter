@@ -247,6 +247,13 @@ abstract final class AsbTheme {
 
   static Future<void> setImmersive(bool on) async {
     try {
+      await SystemChrome.setEnabledSystemUIMode(
+        on ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+      );
+    } catch (_) {
+      // Ignore in widget tests / non-Android embedders.
+    }
+    try {
       await _barsChannel.invokeMethod<void>('setImmersive', {'on': on});
     } catch (_) {
       // Ignore in widget tests / non-Android embedders.
@@ -359,6 +366,21 @@ abstract final class AsbTheme {
         color: palette.border,
         thickness: 1,
         space: 1,
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        insetPadding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
+        backgroundColor:
+            isDark ? const Color(0xFF2B2823) : const Color(0xFF1F1C18),
+        contentTextStyle: const TextStyle(
+          fontFamily: AsbFonts.ui,
+          fontSize: 13.5,
+          color: Colors.white,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        elevation: 6,
       ),
       extensions: [palette],
     );

@@ -20,9 +20,20 @@ abstract final class ReaderHtmlParser {
     caseSensitive: false,
   );
   static final _blockRe = RegExp(
+    r'(<div\b[^>]*class="[^"]*\b(?:scene-break|page-break)\b[^"]*"[^>]*>[\s\S]*?</div>)|'
+    r'(<details\b([^>]*)>([\s\S]*?)</details>)|'
+    r'(<div\b([^>]*)class="[^"]*\badmonition\b([^"]*)"[^>]*>([\s\S]*?)</div>)|'
     r'(<figure\b([^>]*)>([\s\S]*?)</figure>)|'
-    r'(<(ol|ul)\b([^>]*)>([\s\S]*?)</\5>)|'
-    r'(<(h[234]|p|blockquote|hr)\b([^>]*)>(?:([\s\S]*?)</\9>)?)',
+    r'(<(ol|ul)\b([^>]*)>([\s\S]*?)</\13>)|'
+    r'(<(h[234]|p|blockquote|hr)\b([^>]*)>(?:([\s\S]*?)</\17>)?)',
+    caseSensitive: false,
+  );
+  static final _summaryRe = RegExp(
+    r'<summary\b[^>]*>([\s\S]*?)</summary>',
+    caseSensitive: false,
+  );
+  static final _admonitionTitleRe = RegExp(
+    r'<p\b[^>]*class="[^"]*\badmonition-title\b[^"]*"[^>]*>([\s\S]*?)</p>',
     caseSensitive: false,
   );
   static final _idAttrRe = RegExp(r'\bid="([^"]+)"', caseSensitive: false);
@@ -95,14 +106,111 @@ abstract final class ReaderHtmlParser {
     final blocks = <ReaderBlock>[];
     final toc = <ReaderTocEntry>[];
     var prevWasParagraph = false;
+    var prevWasColophon = false;
     var seenFirstProse = false;
     var autoIdx = 0;
 
+    String toneFromClass(String cls) {
+      final lower = cls.toLowerCase();
+      if (lower.contains('tip')) return 'blue';
+      if (lower.contains('warning') ||
+          lower.contains('attention') ||
+          lower.contains('caution') ||
+          lower.contains('danger') ||
+          lower.contains('error')) {
+        return 'red';
+      }
+      return 'ochre';
+    }
+
     for (final m in _blockRe.allMatches(working)) {
       if (m.group(1) != null) {
+        // <div class="scene-break"> / <div class="page-break">
+        blocks.add(
+          ReaderBlock(
+            id: 'sb-${autoIdx++}',
+            type: ReaderBlockType.divider,
+            plainText: '',
+          ),
+        );
+        prevWasParagraph = false;
+        prevWasColophon = false;
+        continue;
+      }
+
+      if (m.group(2) != null) {
+        // <details ...><summary>Title</summary>...</details>
+        final dAttrs = m.group(3) ?? '';
+        final dInner = m.group(4) ?? '';
+        final dCls = _classAttrRe.firstMatch(dAttrs)?.group(1) ?? '';
+        final dId = _idAttrRe.firstMatch(dAttrs)?.group(1) ?? 'details-${autoIdx++}';
+        final sumMatch = _summaryRe.firstMatch(dInner);
+        final titleParsed = _parseInline(sumMatch?.group(1) ?? 'توضیحات', footnotes);
+        final bodyRaw = sumMatch == null
+            ? dInner
+            : dInner.substring(0, sumMatch.start) + dInner.substring(sumMatch.end);
+        final normalizedBody = bodyRaw
+            .replaceAll(RegExp(r'</p>\s*<p[^>]*>', caseSensitive: false), '<br><br>');
+        final bodyParsed = _parseInline(normalizedBody, footnotes);
+        if (bodyParsed.plainText.isNotEmpty || titleParsed.plainText.isNotEmpty) {
+          blocks.add(
+            ReaderBlock(
+              id: dId,
+              type: ReaderBlockType.details,
+              plainText: bodyParsed.plainText,
+              inlineSpans: bodyParsed.spans,
+              footnoteRefs: bodyParsed.fnRefs,
+              boxTitle: titleParsed.plainText,
+              boxTone: toneFromClass(dCls),
+            ),
+          );
+          prevWasParagraph = false;
+          prevWasColophon = false;
+        }
+        continue;
+      }
+
+      if (m.group(5) != null) {
+        // <div class="admonition ...">...</div>
+        final aPreAttrs = m.group(6) ?? '';
+        final aCls = m.group(7) ?? '';
+        final aInner = m.group(8) ?? '';
+        final aId = _idAttrRe.firstMatch(aPreAttrs)?.group(1) ?? 'adm-${autoIdx++}';
+        final titleMatch = _admonitionTitleRe.firstMatch(aInner);
+        final titleParsed = titleMatch != null
+            ? _parseInline(titleMatch.group(1) ?? '', footnotes)
+            : null;
+        final bodyRaw = titleMatch == null
+            ? aInner
+            : aInner.substring(0, titleMatch.start) +
+                aInner.substring(titleMatch.end);
+        final normalizedBody = bodyRaw
+            .replaceAll(RegExp(r'</p>\s*<p[^>]*>', caseSensitive: false), '<br><br>');
+        final bodyParsed = _parseInline(normalizedBody, footnotes);
+        if (bodyParsed.plainText.isNotEmpty) {
+          blocks.add(
+            ReaderBlock(
+              id: aId,
+              type: ReaderBlockType.admonition,
+              plainText: bodyParsed.plainText,
+              inlineSpans: bodyParsed.spans,
+              footnoteRefs: bodyParsed.fnRefs,
+              boxTitle: (titleParsed != null && titleParsed.plainText.isNotEmpty)
+                  ? titleParsed.plainText
+                  : null,
+              boxTone: toneFromClass(aCls),
+            ),
+          );
+          prevWasParagraph = false;
+          prevWasColophon = false;
+        }
+        continue;
+      }
+
+      if (m.group(9) != null) {
         // <figure ...>...</figure>
-        final attrs = m.group(2) ?? '';
-        final inner = m.group(3) ?? '';
+        final attrs = m.group(10) ?? '';
+        final inner = m.group(11) ?? '';
         final imgMatch = _imgRe.firstMatch(inner);
         final imgAttrs = imgMatch?.group(1) ?? '';
         final rawSrc = _srcAttrRe.firstMatch(imgAttrs)?.group(1) ?? '';
@@ -127,15 +235,16 @@ abstract final class ReaderHtmlParser {
           );
           // Matches `.story-body figure+p` indent in `31-magazine-pages.css:483`
           prevWasParagraph = true;
+          prevWasColophon = false;
         }
         continue;
       }
 
-      if (m.group(4) != null) {
+      if (m.group(12) != null) {
         // <ol> or <ul> list
-        final listTag = (m.group(5) ?? 'ul').toLowerCase();
-        final listAttrs = m.group(6) ?? '';
-        final listInner = m.group(7) ?? '';
+        final listTag = (m.group(13) ?? 'ul').toLowerCase();
+        final listAttrs = m.group(14) ?? '';
+        final listInner = m.group(15) ?? '';
         final listDir =
             _dirAttrRe.firstMatch(listAttrs)?.group(1)?.toLowerCase();
         var itemIdx = 0;
@@ -166,23 +275,25 @@ abstract final class ReaderHtmlParser {
           );
         }
         prevWasParagraph = false;
+        prevWasColophon = false;
         continue;
       }
 
       // <(h2|h3|h4|p|blockquote|hr) ...>
-      final tag = (m.group(9) ?? '').toLowerCase();
-      final attrs = m.group(10) ?? '';
-      final inner = m.group(11) ?? '';
+      final tag = (m.group(17) ?? '').toLowerCase();
+      final attrs = m.group(18) ?? '';
+      final inner = m.group(19) ?? '';
 
       if (tag == 'hr') {
         blocks.add(
           ReaderBlock(
             id: 'hr-${autoIdx++}',
-            type: ReaderBlockType.divider,
+            type: ReaderBlockType.horizontalRule,
             plainText: '',
           ),
         );
         prevWasParagraph = false;
+        prevWasColophon = false;
         continue;
       }
 
@@ -216,6 +327,7 @@ abstract final class ReaderHtmlParser {
                 ),
               );
               prevWasParagraph = true;
+              prevWasColophon = false;
               continue;
             }
           }
@@ -224,7 +336,19 @@ abstract final class ReaderHtmlParser {
 
       final isPoem = tag == 'p' && cls.contains('poem');
       final isPullquote = tag == 'p' && cls.contains('pullquote');
-      final parsed = _parseInline(inner, footnotes, preserveNewlines: isPoem);
+      final isEditorialNote = tag == 'p' &&
+          (cls.contains('author-note') ||
+              cls.contains('translator-note') ||
+              cls.contains('editor-note') ||
+              cls.contains('note-line'));
+      final normalizedInner = tag == 'blockquote'
+          ? inner.replaceAll(RegExp(r'</p>\s*<p[^>]*>', caseSensitive: false), '<br><br>')
+          : inner;
+      final parsed = _parseInline(
+        normalizedInner,
+        footnotes,
+        preserveNewlines: isPoem,
+      );
       if (parsed.plainText.isEmpty) continue;
 
       final type = switch (tag) {
@@ -232,22 +356,25 @@ abstract final class ReaderHtmlParser {
         'h3' => ReaderBlockType.heading3,
         'h4' => ReaderBlockType.heading4,
         'blockquote' => ReaderBlockType.blockquote,
+        _ when isEditorialNote => ReaderBlockType.editorialNote,
         _ when isPullquote => ReaderBlockType.pullquote,
         _ when isPoem => ReaderBlockType.poem,
         _ => ReaderBlockType.paragraph,
       };
 
       final isColophon = cls.contains('colophon');
+      final isSmall = cls.contains('small');
       final hasNoIndentClass = cls.contains('no-indent') ||
           cls.contains('text-center') ||
           cls.contains('text-end') ||
           cls.contains('text-start') ||
-          isColophon;
+          isColophon ||
+          isEditorialNote;
       final TextAlign? blockAlign = cls.contains('text-center')
           ? TextAlign.center
           : (cls.contains('text-end') || isColophon)
               ? TextAlign.end
-              : cls.contains('text-start')
+              : (cls.contains('text-start') || isEditorialNote)
                   ? TextAlign.start
                   : null;
 
@@ -259,11 +386,13 @@ abstract final class ReaderHtmlParser {
       if (type == ReaderBlockType.paragraph &&
           !seenFirstProse &&
           !isColophon &&
+          !isEditorialNote &&
           !hasNoIndentClass) {
         isFirstProseParagraph = true;
         seenFirstProse = true;
       }
 
+      final tightTop = isColophon && prevWasColophon;
       final blockIndex = blocks.length;
       blocks.add(
         ReaderBlock(
@@ -276,10 +405,13 @@ abstract final class ReaderHtmlParser {
           isLtr: isLtr,
           isFirstProseParagraph: isFirstProseParagraph,
           isColophon: isColophon,
+          isSmall: isSmall,
+          tightTop: tightTop,
           textAlign: blockAlign,
         ),
       );
 
+      prevWasColophon = isColophon;
       if (type == ReaderBlockType.heading2 ||
           type == ReaderBlockType.heading3 ||
           type == ReaderBlockType.heading4) {
@@ -292,7 +424,7 @@ abstract final class ReaderHtmlParser {
           ),
         );
         prevWasParagraph = false;
-      } else if (type == ReaderBlockType.paragraph) {
+      } else if (type == ReaderBlockType.paragraph && !isColophon) {
         prevWasParagraph = true;
       } else {
         prevWasParagraph = false;
@@ -338,14 +470,29 @@ abstract final class ReaderHtmlParser {
       r'(<sup[^>]*id="fnref\d*([:-])([^"]+)"[^>]*>([\s\S]*?)</sup>)|'
       r'(<a\b[^>]*href="([^"]+)"[^>]*>)|'
       r'(</a>)|'
-      r'(</?(?:strong|b|em|i|br)\b[^>]*>)|'
+      r'(<span\b([^>]*)>)|'
+      r'(</span>)|'
+      r'(</?(?:strong|b|em|i|mark|del|sub|br)\b[^>]*>)|'
       r'(<[^>]+>)',
       caseSensitive: false,
     );
 
     var boldDepth = 0;
     var italicDepth = 0;
+    var markDepth = 0;
+    var strikeDepth = 0;
+    var subDepth = 0;
     String? currentHref;
+    final spanStack = <({String? colorClass, bool isSceneStart})>[];
+
+    String? currentColorClass() {
+      for (var i = spanStack.length - 1; i >= 0; i--) {
+        if (spanStack[i].colorClass != null) return spanStack[i].colorClass;
+      }
+      return null;
+    }
+
+    bool inSceneStartSpan() => spanStack.any((s) => s.isSceneStart);
 
     void appendText(String rawSegment) {
       if (rawSegment.isEmpty) return;
@@ -362,7 +509,16 @@ abstract final class ReaderHtmlParser {
       final start = buffer.length;
       buffer.write(decoded);
       final end = buffer.length;
-      if (boldDepth > 0 || italicDepth > 0 || currentHref != null) {
+      final colorCls = currentColorClass();
+      final sceneStart = inSceneStartSpan();
+      if (boldDepth > 0 ||
+          italicDepth > 0 ||
+          markDepth > 0 ||
+          strikeDepth > 0 ||
+          subDepth > 0 ||
+          currentHref != null ||
+          colorCls != null ||
+          sceneStart) {
         spans.add(
           ReaderInlineSpan(
             start: start,
@@ -370,6 +526,11 @@ abstract final class ReaderHtmlParser {
             bold: boldDepth > 0,
             italic: italicDepth > 0,
             href: currentHref,
+            colorClass: colorCls,
+            isSceneStart: sceneStart,
+            isMark: markDepth > 0,
+            isStrike: strikeDepth > 0,
+            isSub: subDepth > 0,
           ),
         );
       }
@@ -430,7 +591,27 @@ abstract final class ReaderHtmlParser {
       } else if (m.group(7) != null) {
         currentHref = null;
       } else if (m.group(8) != null) {
-        final tag = m.group(8)!.toLowerCase();
+        final sAttrs = m.group(9) ?? '';
+        final cls = _classAttrRe.firstMatch(sAttrs)?.group(1) ?? '';
+        String? color;
+        if (cls.contains('color-ochre')) {
+          color = 'ochre';
+        } else if (cls.contains('color-blue')) {
+          color = 'blue';
+        } else if (cls.contains('color-red')) {
+          color = 'red';
+        } else if (cls.contains('color-white')) {
+          color = 'white';
+        } else if (cls.contains('color-gray')) {
+          color = 'gray';
+        }
+        final isSceneStart =
+            cls.contains('scene-start') || cls.contains('drop-cap');
+        spanStack.add((colorClass: color, isSceneStart: isSceneStart));
+      } else if (m.group(10) != null) {
+        if (spanStack.isNotEmpty) spanStack.removeLast();
+      } else if (m.group(11) != null) {
+        final tag = m.group(11)!.toLowerCase();
         if (tag.startsWith('<br')) {
           buffer.write('\n');
         } else if (tag.startsWith('<strong') || tag.startsWith('<b')) {
@@ -441,6 +622,18 @@ abstract final class ReaderHtmlParser {
           italicDepth += 1;
         } else if (tag.startsWith('</em') || tag.startsWith('</i')) {
           if (italicDepth > 0) italicDepth -= 1;
+        } else if (tag.startsWith('<mark')) {
+          markDepth += 1;
+        } else if (tag.startsWith('</mark')) {
+          if (markDepth > 0) markDepth -= 1;
+        } else if (tag.startsWith('<del')) {
+          strikeDepth += 1;
+        } else if (tag.startsWith('</del')) {
+          if (strikeDepth > 0) strikeDepth -= 1;
+        } else if (tag.startsWith('<sub')) {
+          subDepth += 1;
+        } else if (tag.startsWith('</sub')) {
+          if (subDepth > 0) subDepth -= 1;
         }
       }
       cursor = m.end;
@@ -468,6 +661,11 @@ abstract final class ReaderHtmlParser {
             bold: s.bold,
             italic: s.italic,
             href: s.href,
+            colorClass: s.colorClass,
+            isSceneStart: s.isSceneStart,
+            isMark: s.isMark,
+            isStrike: s.isStrike,
+            isSub: s.isSub,
           ),
         );
       }

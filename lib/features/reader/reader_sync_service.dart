@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,10 +9,20 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/config/app_config.dart';
 import '../../core/database/app_database.dart';
 import '../../core/models/work_detail.dart';
+import '../../core/models/work_summary.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/asb_image_cache.dart';
+import '../../core/network/asb_work_detail_cache.dart';
 import '../../core/providers/core_providers.dart';
 import 'reader_models.dart';
+
+class OfflineWorkNotDownloadedException implements Exception {
+  const OfflineWorkNotDownloadedException(this.message);
+  final String message;
+
+  @override
+  String toString() => message;
+}
 
 class LoadedReaderContent {
   const LoadedReaderContent({
@@ -19,12 +30,48 @@ class LoadedReaderContent {
     required this.isOfflineSaved,
     this.detail,
     this.lockedHeadings = const [],
+    this.isPaywallLocked = false,
+    this.isIncomplete = false,
   });
 
   final String html;
   final bool isOfflineSaved;
   final WorkDetail? detail;
   final List<LockedHeading> lockedHeadings;
+  final bool isPaywallLocked;
+  final bool isIncomplete;
+}
+
+enum CrossDeviceRestoreAction { none, silentCloud, promptUser, pushLocal }
+
+class RemoteReadingProgress {
+  const RemoteReadingProgress({
+    required this.paragraphId,
+    required this.percentage,
+    this.chunkKey = 'full',
+    this.isCompleted = false,
+    this.updatedAt,
+  });
+
+  final String paragraphId;
+  final double percentage;
+  final String chunkKey;
+  final bool isCompleted;
+  final DateTime? updatedAt;
+}
+
+class CrossDeviceRestorePlan {
+  const CrossDeviceRestorePlan({
+    required this.action,
+    this.remote,
+    this.targetParagraphId,
+    this.targetPercentage,
+  });
+
+  final CrossDeviceRestoreAction action;
+  final RemoteReadingProgress? remote;
+  final String? targetParagraphId;
+  final double? targetPercentage;
 }
 
 class ReaderAnnotationsBundle {
@@ -34,6 +81,8 @@ class ReaderAnnotationsBundle {
     this.bookmarks = const [],
     this.lastParagraphId = '',
     this.scrollPercent = 0.0,
+    this.lastProgressUpdatedAt,
+    this.remoteProgress,
   });
 
   final List<ReaderHighlightItem> highlights;
@@ -41,6 +90,8 @@ class ReaderAnnotationsBundle {
   final List<ReaderBookmarkItem> bookmarks;
   final String lastParagraphId;
   final double scrollPercent;
+  final DateTime? lastProgressUpdatedAt;
+  final RemoteReadingProgress? remoteProgress;
 }
 
 class ReaderSyncService {
@@ -59,25 +110,71 @@ class ReaderSyncService {
   SupabaseClient? get _supabase => supabase;
 
   /// Loads work HTML offline-first: checks SQLite `OfflineWorks`, then fetches
-  /// `data/works/<slug>.json` + `/api/content/chunk` for owned premium works.
+  /// `data/works/<slug>.json` + `/api/content/chunk` for owned premium works,
+  /// falling back to `AsbWorkDetailCache` for previously viewed free works.
   Future<LoadedReaderContent> loadWorkHtml(String slug) async {
     final offline = await _db.getOfflineWork(slug);
-    if (offline != null && offline.contentHtml.isNotEmpty) {
-      WorkDetail? detail;
-      try {
-        final decoded = jsonDecode(offline.metadataJson);
-        if (decoded is Map<String, dynamic> && decoded.isNotEmpty) {
-          detail = WorkDetail.fromJson(decoded);
-        }
-      } catch (_) {}
-      return LoadedReaderContent(
-        html: offline.contentHtml,
-        isOfflineSaved: true,
-        detail: detail,
+    if (offline != null) {
+      if (offline.contentHtml.trim().isEmpty) {
+        await _db.deleteOfflineWork(slug);
+      } else {
+        WorkDetail? detail;
+        try {
+          final decoded = jsonDecode(offline.metadataJson);
+          if (decoded is Map<String, dynamic> && decoded.isNotEmpty) {
+            detail = WorkDetail.fromJson(decoded);
+          }
+        } catch (_) {}
+        detail ??= await AsbWorkDetailCache.get(slug);
+        detail ??= WorkDetail.fromSummaryFallback(
+          WorkSummary(
+            bookId: offline.bookId,
+            slug: offline.slug,
+            title: offline.title,
+            author: offline.author,
+            translator: offline.translator,
+            url: '/${offline.slug}',
+            key: '/${offline.slug}',
+            cover: offline.cover,
+            category: offline.category,
+            isPremium: offline.isPremium,
+            price: 0,
+            isReaderEnabled: true,
+          ),
+          contentHtml: offline.contentHtml,
+        );
+        return LoadedReaderContent(
+          html: offline.contentHtml,
+          isOfflineSaved: true,
+          detail: detail,
+        );
+      }
+    }
+
+    late final WorkDetail detail;
+    try {
+      detail = await _api.fetchWorkDetail(slug);
+      unawaited(AsbWorkDetailCache.put(slug, detail));
+      final coverUrl = AppConfig.resolveSiteUrl(detail.cover);
+      if (coverUrl.isNotEmpty) {
+        unawaited(AsbImageCacheManager.cacheSingleUrl(coverUrl));
+      }
+    } catch (_) {
+      final cachedDetail = await AsbWorkDetailCache.get(slug);
+      if (cachedDetail != null &&
+          !cachedDetail.isPremium &&
+          cachedDetail.contentHtml.trim().isNotEmpty) {
+        return LoadedReaderContent(
+          html: cachedDetail.contentHtml,
+          isOfflineSaved: false,
+          detail: cachedDetail,
+        );
+      }
+      throw const OfflineWorkNotDownloadedException(
+        'این اثر برای مطالعه‌ی آفلاین ذخیره نشده‌است. هنگام اتصال به اینترنت می‌توانید آن را از نوار بالای کتاب‌خوان بارگیری کنید.',
       );
     }
 
-    final detail = await _api.fetchWorkDetail(slug);
     if (!detail.isPremium) {
       return LoadedReaderContent(
         html: detail.contentHtml,
@@ -89,6 +186,8 @@ class ReaderSyncService {
     // Premium work: start with teaser and append owned chunks via /api/content/chunk
     final buffer = StringBuffer(detail.teaserHtml);
     var unlocked = false;
+    var reachedEnd = false;
+    var isIncomplete = false;
     try {
       var index = 0;
       while (true) {
@@ -96,19 +195,31 @@ class ReaderSyncService {
           '/content/chunk',
           queryParameters: {'slug': slug, 'index': index},
         );
-        if (res['end'] == true) break;
+        if (res['end'] == true) {
+          reachedEnd = true;
+          break;
+        }
         final chunk = res['chunk']?.toString() ?? '';
         if (chunk.isNotEmpty) {
           buffer.write('\n');
           buffer.write(chunk);
           unlocked = true;
         }
-        if (res['isLast'] == true || chunk.isEmpty) break;
+        if (res['isLast'] == true || chunk.isEmpty) {
+          reachedEnd = true;
+          break;
+        }
         index += 1;
-        if (index > 200) break; // safety guard
+        if (index > 200) {
+          reachedEnd = true;
+          break; // safety guard
+        }
       }
     } catch (_) {
-      // Not owned or offline: teaser-only with locked headings.
+      // Mid-download interruption after receiving at least one chunk marks incomplete.
+      if (unlocked && !reachedEnd) {
+        isIncomplete = true;
+      }
     }
 
     return LoadedReaderContent(
@@ -116,8 +227,15 @@ class ReaderSyncService {
       isOfflineSaved: false,
       detail: detail,
       lockedHeadings: unlocked ? const [] : detail.lockedHeadings,
+      isPaywallLocked: detail.isPremium && !unlocked,
+      isIncomplete: isIncomplete,
     );
   }
+
+  static final RegExp _imgSrcRe = RegExp(
+    r'''<img[^>]+src\s*=\s*["']([^"']+)["']''',
+    caseSensitive: false,
+  );
 
   Future<void> saveForOffline({
     required String slug,
@@ -129,13 +247,37 @@ class ReaderSyncService {
     String category = '',
     bool isPremium = false,
     WorkDetail? detail,
-  }) {
+  }) async {
+    if (html.trim().isEmpty) return;
+
+    final imageUrls = <String>{};
     final fullCover = AppConfig.resolveSiteUrl(cover);
-    if (fullCover.isNotEmpty) {
-      unawaited(AsbImageCacheManager.cacheSingleUrl(fullCover));
+    if (fullCover.isNotEmpty) imageUrls.add(fullCover);
+    if (detail != null && detail.cover.isNotEmpty) {
+      final resolvedDetailCover = AppConfig.resolveSiteUrl(detail.cover);
+      if (resolvedDetailCover.isNotEmpty) imageUrls.add(resolvedDetailCover);
     }
+    for (final m in _imgSrcRe.allMatches(html)) {
+      final src = m.group(1)?.trim() ?? '';
+      if (src.isEmpty || src.startsWith('data:')) continue;
+      final resolved = AppConfig.resolveSiteUrl(src);
+      if (resolved.isNotEmpty) imageUrls.add(resolved);
+    }
+
+    if (imageUrls.isNotEmpty) {
+      try {
+        await Future.wait(
+          imageUrls.map(AsbImageCacheManager.cacheSingleUrl),
+        ).timeout(const Duration(seconds: 8));
+      } catch (_) {}
+    }
+
+    if (detail != null) {
+      unawaited(AsbWorkDetailCache.put(slug, detail));
+    }
+
     final metadataJson = detail != null ? jsonEncode(detail.toJson()) : '{}';
-    return _db.saveOfflineWork(
+    await _db.saveOfflineWork(
       OfflineWorksCompanion.insert(
         slug: slug,
         bookId: Value(detail?.bookId ?? ''),
@@ -153,17 +295,153 @@ class ReaderSyncService {
 
   Future<void> removeOffline(String slug) => _db.deleteOfflineWork(slug);
 
-  /// Loads annotations instantly from Drift SQLite, then merges remote Supabase
-  /// rows in the background without resurrecting locally tombstoned items.
+  bool _preferHighlightRow(LocalHighlight candidate, LocalHighlight current) {
+    final candUuid = isValidUuid(candidate.id);
+    final currUuid = isValidUuid(current.id);
+    if (candUuid != currUuid) return candUuid;
+    final candRemote = candidate.remoteId != null;
+    final currRemote = current.remoteId != null;
+    if (candRemote != currRemote) return candRemote;
+    return candidate.updatedAt.isAfter(current.updatedAt);
+  }
+
+  bool _preferNoteRow(LocalNote candidate, LocalNote current) {
+    final candUuid = isValidUuid(candidate.id);
+    final currUuid = isValidUuid(current.id);
+    if (candUuid != currUuid) return candUuid;
+    final candRemote = candidate.remoteId != null;
+    final currRemote = current.remoteId != null;
+    if (candRemote != currRemote) return candRemote;
+    return candidate.updatedAt.isAfter(current.updatedAt);
+  }
+
+  Future<void> _softDeleteHighlightRow(LocalHighlight row) {
+    return _db.upsertHighlight(
+      LocalHighlightsCompanion.insert(
+        id: row.id,
+        remoteId: Value(row.remoteId),
+        contentSlug: row.contentSlug,
+        paragraphId: row.paragraphId,
+        startOffset: row.startOffset,
+        endOffset: row.endOffset,
+        selectedText: row.selectedText,
+        color: Value(row.color),
+        updatedAt: Value(row.updatedAt),
+        deletedAt: Value(DateTime.now()),
+        synced: const Value(true),
+      ),
+    );
+  }
+
+  Future<void> _softDeleteNoteRow(LocalNote row) {
+    return _db.upsertNote(
+      LocalNotesCompanion.insert(
+        id: row.id,
+        remoteId: Value(row.remoteId),
+        contentSlug: row.contentSlug,
+        paragraphId: row.paragraphId,
+        startOffset: Value(row.startOffset),
+        endOffset: Value(row.endOffset),
+        selectedText: Value(row.selectedText),
+        noteText: row.noteText,
+        updatedAt: Value(row.updatedAt),
+        deletedAt: Value(DateTime.now()),
+        synced: const Value(true),
+      ),
+    );
+  }
+
+  Future<void> _softDeleteBookmarkRow(LocalBookmark row) {
+    return _db.upsertBookmark(
+      LocalBookmarksCompanion.insert(
+        id: row.id,
+        remoteId: Value(row.remoteId),
+        contentSlug: row.contentSlug,
+        paragraphId: row.paragraphId,
+        snippet: Value(row.snippet),
+        deletedAt: Value(DateTime.now()),
+        synced: const Value(true),
+      ),
+    );
+  }
+
+  /// Loads annotations instantly from Drift SQLite, deduplicating any legacy
+  /// overlapping/note-backing rows so the reader always reflects 1:1 state.
   Future<ReaderAnnotationsBundle> loadLocalAnnotations(String slug) async {
-    final highlights = await _db.getActiveHighlights(slug);
-    final notes = await _db.getActiveNotes(slug);
-    final bookmarks = await _db.getActiveBookmarks(slug);
+    final rawHighlights = await _db.getActiveHighlights(slug);
+    final rawNotes = await _db.getActiveNotes(slug);
+    final rawBookmarks = await _db.getActiveBookmarks(slug);
     final progress = await _db.getProgress(slug);
+
+    final notesByKey = <String, LocalNote>{};
+    for (final n in rawNotes) {
+      final key = (n.startOffset != null && n.endOffset != null)
+          ? '${n.paragraphId}:${n.startOffset}:${n.endOffset}'
+          : n.id;
+      final existing = notesByKey[key];
+      if (existing == null) {
+        notesByKey[key] = n;
+      } else if (_preferNoteRow(n, existing)) {
+        await _softDeleteNoteRow(existing);
+        notesByKey[key] = n;
+      } else {
+        await _softDeleteNoteRow(n);
+      }
+    }
+    final dedupedNotes = notesByKey.values.toList();
+
+    final noteRefIds = <String>{
+      for (final n in dedupedNotes) ...[
+        n.id,
+        if (n.remoteId != null) n.remoteId!,
+      ],
+    };
+    final noteSpanKeys = <String>{
+      for (final n in dedupedNotes)
+        if (n.startOffset != null && n.endOffset != null)
+          '${n.paragraphId}:${n.startOffset}:${n.endOffset}',
+    };
+
+    final hlBySpan = <String, LocalHighlight>{};
+    for (final h in rawHighlights) {
+      final spanKey = '${h.paragraphId}:${h.startOffset}:${h.endOffset}';
+      final isNoteBacking = h.color == 'pink' ||
+          noteRefIds.contains(h.id) ||
+          (h.remoteId != null && noteRefIds.contains(h.remoteId)) ||
+          noteSpanKeys.contains(spanKey);
+      if (isNoteBacking) {
+        await _softDeleteHighlightRow(h);
+        continue;
+      }
+      final existing = hlBySpan[spanKey];
+      if (existing == null) {
+        hlBySpan[spanKey] = h;
+      } else if (_preferHighlightRow(h, existing)) {
+        await _softDeleteHighlightRow(existing);
+        hlBySpan[spanKey] = h;
+      } else {
+        await _softDeleteHighlightRow(h);
+      }
+    }
+    final dedupedHighlights = hlBySpan.values.toList();
+
+    final bmByPara = <String, LocalBookmark>{};
+    for (final b in rawBookmarks) {
+      final existing = bmByPara[b.paragraphId];
+      if (existing == null) {
+        bmByPara[b.paragraphId] = b;
+      } else if (b.remoteId != null && existing.remoteId == null) {
+        await _softDeleteBookmarkRow(existing);
+        bmByPara[b.paragraphId] = b;
+      } else {
+        await _softDeleteBookmarkRow(b);
+      }
+    }
+    final dedupedBookmarks = bmByPara.values.toList();
 
     return ReaderAnnotationsBundle(
       highlights: [
-        for (final h in highlights)
+        for (final h in dedupedHighlights)
           ReaderHighlightItem(
             id: h.id,
             remoteId: h.remoteId,
@@ -177,7 +455,7 @@ class ReaderSyncService {
           ),
       ],
       notes: [
-        for (final n in notes)
+        for (final n in dedupedNotes)
           ReaderNoteItem(
             id: n.id,
             remoteId: n.remoteId,
@@ -191,7 +469,7 @@ class ReaderSyncService {
           ),
       ],
       bookmarks: [
-        for (final b in bookmarks)
+        for (final b in dedupedBookmarks)
           ReaderBookmarkItem(
             id: b.id,
             remoteId: b.remoteId,
@@ -203,14 +481,483 @@ class ReaderSyncService {
       ],
       lastParagraphId: progress?.paragraphId ?? '',
       scrollPercent: progress?.scrollPercent ?? 0.0,
+      lastProgressUpdatedAt: progress?.updatedAt,
+    );
+  }
+
+  static final RegExp _uuidRe = RegExp(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    caseSensitive: false,
+  );
+  static final Random _rng = Random.secure();
+
+  /// Generates an RFC-4122 UUID v4 string compatible with Postgres `UUID` columns.
+  static String generateUuid() {
+    final b = List<int>.generate(16, (_) => _rng.nextInt(256));
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    String hex(int v) => v.toRadixString(16).padLeft(2, '0');
+    return '${hex(b[0])}${hex(b[1])}${hex(b[2])}${hex(b[3])}-'
+        '${hex(b[4])}${hex(b[5])}-'
+        '${hex(b[6])}${hex(b[7])}-'
+        '${hex(b[8])}${hex(b[9])}-'
+        '${hex(b[10])}${hex(b[11])}${hex(b[12])}${hex(b[13])}${hex(b[14])}${hex(b[15])}';
+  }
+
+  static bool isValidUuid(String? value) =>
+      value != null && _uuidRe.hasMatch(value.trim());
+
+  Future<void> flushPendingSyncQueue() async {
+    final client = _supabase;
+    final user = client?.auth.currentUser;
+    if (client == null || user == null) return;
+    final pending = await _db.getPendingSyncQueue();
+    if (pending.isEmpty) return;
+
+    for (final row in pending) {
+      try {
+        if (row.entityType == 'highlight' && row.operation == 'upsert') {
+          final payload = jsonDecode(row.payloadJson);
+          if (payload is Map<String, dynamic>) {
+            await client.from('highlights').upsert(
+              {
+                'id': row.entityId,
+                'user_id': user.id,
+                'content_slug': payload['content_slug'],
+                'chunk_key': 'full',
+                'paragraph_id': payload['paragraph_id'],
+                'start_offset': payload['start_offset'],
+                'end_offset': payload['end_offset'],
+                'color': payload['color'] ?? 'yellow',
+                'selected_text': payload['selected_text'] ?? '',
+              },
+              onConflict: 'id',
+            );
+            await _db.removeSyncQueueItem(row.id);
+          }
+        } else {
+          await _db.removeSyncQueueItem(row.id);
+        }
+      } catch (_) {
+        // Stop flushing further items on network failure; retry next sync.
+        break;
+      }
+    }
+  }
+
+  /// Pulls remote highlights, notes, bookmarks, and reading progress from
+  /// Supabase for [slug], merges them safely against local Drift tombstones
+  /// and remote tombstones (matching `19-cloud-sync-engine.js`), and returns the
+  /// unified bundle, or `null` when signed out / offline.
+  Future<ReaderAnnotationsBundle?> pullRemoteAnnotations(String slug) async {
+    final client = _supabase;
+    final user = client?.auth.currentUser;
+    if (client == null || user == null) return null;
+
+    await flushPendingSyncQueue();
+
+    try {
+      final results = await Future.wait<dynamic>([
+        client
+            .from('highlights')
+            .select('*')
+            .eq('user_id', user.id)
+            .eq('content_slug', slug),
+        client
+            .from('notes')
+            .select('*')
+            .eq('user_id', user.id)
+            .eq('content_slug', slug),
+        client
+            .from('bookmarks')
+            .select('*')
+            .eq('user_id', user.id)
+            .eq('content_slug', slug),
+        client
+            .from('annotation_tombstones')
+            .select('highlight_id')
+            .eq('user_id', user.id)
+            .eq('content_slug', slug),
+        client
+            .from('bookmark_tombstones')
+            .select('paragraph_id')
+            .eq('user_id', user.id)
+            .eq('content_slug', slug),
+        client
+            .from('reading_progress')
+            .select('paragraph_id, percentage, chunk_key, is_completed, updated_at')
+            .eq('user_id', user.id)
+            .eq('content_slug', slug)
+            .maybeSingle(),
+      ]);
+
+      final remoteHighlights =
+          (results[0] as List).whereType<Map<String, dynamic>>().toList();
+      final remoteNotes =
+          (results[1] as List).whereType<Map<String, dynamic>>().toList();
+      final remoteBookmarks =
+          (results[2] as List).whereType<Map<String, dynamic>>().toList();
+      final remoteHlTombstones = (results[3] as List)
+          .whereType<Map<String, dynamic>>()
+          .map((r) => r['highlight_id']?.toString() ?? '')
+          .where((id) => id.isNotEmpty)
+          .toSet();
+      final remoteBmTombstones = (results[4] as List)
+          .whereType<Map<String, dynamic>>()
+          .map((r) => r['paragraph_id']?.toString() ?? '')
+          .where((id) => id.isNotEmpty)
+          .toSet();
+      final remoteProgress = results[5] as Map<String, dynamic>?;
+
+      // Read all local rows (including soft-deleted tombstones) so local
+      // deletes are never resurrected.
+      final allLocalHl = await (_db.select(_db.localHighlights)
+            ..where((t) => t.contentSlug.equals(slug)))
+          .get();
+      final allLocalNotes = await (_db.select(_db.localNotes)
+            ..where((t) => t.contentSlug.equals(slug)))
+          .get();
+      final allLocalBm = await (_db.select(_db.localBookmarks)
+            ..where((t) => t.contentSlug.equals(slug)))
+          .get();
+
+      final deletedLocalHlIds = <String>{
+        for (final h in allLocalHl)
+          if (h.deletedAt != null) ...[h.id, if (h.remoteId != null) h.remoteId!],
+      };
+      final deletedLocalNoteIds = <String>{
+        for (final n in allLocalNotes)
+          if (n.deletedAt != null) ...[n.id, if (n.remoteId != null) n.remoteId!],
+      };
+      final deletedLocalBmParaIds = <String>{
+        for (final b in allLocalBm)
+          if (b.deletedAt != null) b.paragraphId,
+      };
+
+      // Map notes by highlight_id matching `annotationRemoteFormat` on web.
+      final noteByHighlightId = <String, Map<String, dynamic>>{};
+      for (final n in remoteNotes) {
+        final hid = n['highlight_id']?.toString() ?? '';
+        if (hid.isNotEmpty && !noteByHighlightId.containsKey(hid)) {
+          noteByHighlightId[hid] = n;
+        }
+      }
+      final highlightById = <String, Map<String, dynamic>>{
+        for (final h in remoteHighlights)
+          if (h['id'] != null) h['id'].toString(): h,
+      };
+
+      // Apply remote highlight tombstones onto active local items.
+      for (final h in allLocalHl) {
+        final rid = h.remoteId ?? h.id;
+        if (h.deletedAt == null && remoteHlTombstones.contains(rid)) {
+          await _db.upsertHighlight(
+            LocalHighlightsCompanion.insert(
+              id: h.id,
+              remoteId: Value(h.remoteId),
+              contentSlug: h.contentSlug,
+              paragraphId: h.paragraphId,
+              startOffset: h.startOffset,
+              endOffset: h.endOffset,
+              selectedText: h.selectedText,
+              color: Value(h.color),
+              updatedAt: Value(DateTime.now()),
+              deletedAt: Value(DateTime.now()),
+              synced: const Value(true),
+            ),
+          );
+        }
+      }
+
+      final activeLocalHlIds = {
+        for (final h in allLocalHl)
+          if (h.deletedAt == null) ...[h.id, if (h.remoteId != null) h.remoteId!],
+      };
+      final activeLocalHlBySpan = <String, LocalHighlight>{};
+      for (final h in allLocalHl) {
+        if (h.deletedAt == null) {
+          activeLocalHlBySpan['${h.paragraphId}:${h.startOffset}:${h.endOffset}'] = h;
+        }
+      }
+      final activeLocalNoteIds = {
+        for (final n in allLocalNotes)
+          if (n.deletedAt == null) ...[n.id, if (n.remoteId != null) n.remoteId!],
+      };
+      final activeLocalNoteBySpan = <String, LocalNote>{};
+      for (final n in allLocalNotes) {
+        if (n.deletedAt == null &&
+            n.startOffset != null &&
+            n.endOffset != null) {
+          activeLocalNoteBySpan['${n.paragraphId}:${n.startOffset}:${n.endOffset}'] = n;
+        }
+      }
+
+      final seenRemoteHlSpans = <String>{};
+      // Merge pure highlights only (notes carry their own `pink` backing row).
+      for (final rh in remoteHighlights) {
+        final rid = rh['id']?.toString() ?? '';
+        if (rid.isEmpty) continue;
+        if (remoteHlTombstones.contains(rid) || deletedLocalHlIds.contains(rid)) {
+          continue;
+        }
+        final rhColor = rh['color']?.toString() ?? 'yellow';
+        if (noteByHighlightId.containsKey(rid) || rhColor == 'pink') continue;
+        if (activeLocalHlIds.contains(rid)) continue;
+
+        final pId = rh['paragraph_id']?.toString() ?? '';
+        final start = (rh['start_offset'] as num?)?.toInt() ?? 0;
+        final end = (rh['end_offset'] as num?)?.toInt() ?? 0;
+        if (pId.isEmpty || end <= start) continue;
+
+        final spanKey = '$pId:$start:$end';
+        if (!seenRemoteHlSpans.add(spanKey)) continue;
+        final dupLocal = activeLocalHlBySpan[spanKey];
+        if (dupLocal != null) {
+          if (dupLocal.id != rid) {
+            await _softDeleteHighlightRow(dupLocal);
+          } else {
+            continue;
+          }
+        }
+
+        await _db.upsertHighlight(
+          LocalHighlightsCompanion.insert(
+            id: rid,
+            remoteId: Value(rid),
+            contentSlug: slug,
+            paragraphId: pId,
+            startOffset: start,
+            endOffset: end,
+            selectedText: rh['selected_text']?.toString() ?? '',
+            color: Value(rhColor),
+            updatedAt: Value(
+              DateTime.tryParse(rh['updated_at']?.toString() ?? '') ??
+                  DateTime.now(),
+            ),
+            synced: const Value(true),
+          ),
+        );
+      }
+
+      final seenRemoteNoteSpans = <String>{};
+      // Merge notes joined with parent highlight geometry.
+      for (final rn in remoteNotes) {
+        final noteRid = rn['id']?.toString() ?? '';
+        final hlRid = rn['highlight_id']?.toString() ?? '';
+        if (noteRid.isEmpty) continue;
+        if (remoteHlTombstones.contains(hlRid) ||
+            remoteHlTombstones.contains(noteRid) ||
+            deletedLocalNoteIds.contains(noteRid) ||
+            deletedLocalNoteIds.contains(hlRid)) {
+          continue;
+        }
+        if (activeLocalNoteIds.contains(noteRid)) continue;
+
+        final parentHl = highlightById[hlRid];
+        final pId = rn['paragraph_id']?.toString() ??
+            parentHl?['paragraph_id']?.toString() ??
+            '';
+        final noteText = rn['note_text']?.toString() ?? '';
+        if (pId.isEmpty || noteText.isEmpty) continue;
+
+        final nStart = (parentHl?['start_offset'] as num?)?.toInt();
+        final nEnd = (parentHl?['end_offset'] as num?)?.toInt();
+        if (nStart != null && nEnd != null) {
+          final spanKey = '$pId:$nStart:$nEnd';
+          if (!seenRemoteNoteSpans.add(spanKey)) continue;
+          final dupLocal = activeLocalNoteBySpan[spanKey];
+          if (dupLocal != null) {
+            if (dupLocal.id != noteRid) {
+              await _softDeleteNoteRow(dupLocal);
+            } else {
+              continue;
+            }
+          }
+        }
+
+        await _db.upsertNote(
+          LocalNotesCompanion.insert(
+            id: noteRid,
+            remoteId: Value(hlRid.isNotEmpty ? hlRid : noteRid),
+            contentSlug: slug,
+            paragraphId: pId,
+            startOffset: Value(nStart),
+            endOffset: Value(nEnd),
+            selectedText: Value(parentHl?['selected_text']?.toString() ?? ''),
+            noteText: noteText,
+            updatedAt: Value(
+              DateTime.tryParse(rn['updated_at']?.toString() ?? '') ??
+                  DateTime.now(),
+            ),
+            synced: const Value(true),
+          ),
+        );
+      }
+
+      // Apply bookmark tombstones and remote additions.
+      final activeLocalBmParas = {
+        for (final b in allLocalBm)
+          if (b.deletedAt == null) b.paragraphId,
+      };
+      for (final b in allLocalBm) {
+        if (b.deletedAt == null && remoteBmTombstones.contains(b.paragraphId)) {
+          await _db.upsertBookmark(
+            LocalBookmarksCompanion.insert(
+              id: b.id,
+              remoteId: Value(b.remoteId),
+              contentSlug: b.contentSlug,
+              paragraphId: b.paragraphId,
+              snippet: Value(b.snippet),
+              deletedAt: Value(DateTime.now()),
+              synced: const Value(true),
+            ),
+          );
+        }
+      }
+      for (final rb in remoteBookmarks) {
+        final pId = rb['paragraph_id']?.toString() ?? '';
+        if (pId.isEmpty ||
+            remoteBmTombstones.contains(pId) ||
+            deletedLocalBmParaIds.contains(pId) ||
+            activeLocalBmParas.contains(pId)) {
+          continue;
+        }
+        await _db.upsertBookmark(
+          LocalBookmarksCompanion.insert(
+            id: 'bm_${slug}_$pId',
+            remoteId: Value(rb['id']?.toString()),
+            contentSlug: slug,
+            paragraphId: pId,
+            snippet: const Value(''),
+            synced: const Value(true),
+          ),
+        );
+      }
+
+      final merged = await loadLocalAnnotations(slug);
+      RemoteReadingProgress? parsedRemote;
+      if (remoteProgress != null) {
+        final rParaId = remoteProgress['paragraph_id']?.toString() ?? '';
+        final rPct = (remoteProgress['percentage'] as num?)?.toDouble() ?? 0.0;
+        final rChunk = remoteProgress['chunk_key']?.toString() ?? 'full';
+        final rDone = remoteProgress['is_completed'] == true;
+        final rUpdated = DateTime.tryParse(
+          remoteProgress['updated_at']?.toString() ?? '',
+        )?.toUtc();
+        if (rParaId.isNotEmpty) {
+          parsedRemote = RemoteReadingProgress(
+            paragraphId: rParaId,
+            percentage: rPct,
+            chunkKey: rChunk,
+            isCompleted: rDone,
+            updatedAt: rUpdated,
+          );
+        }
+      }
+      return ReaderAnnotationsBundle(
+        highlights: merged.highlights,
+        notes: merged.notes,
+        bookmarks: merged.bookmarks,
+        lastParagraphId: merged.lastParagraphId.isNotEmpty
+            ? merged.lastParagraphId
+            : (parsedRemote?.paragraphId ?? ''),
+        scrollPercent: merged.scrollPercent > 0
+            ? merged.scrollPercent
+            : (parsedRemote?.percentage ?? 0.0),
+        lastProgressUpdatedAt: merged.lastProgressUpdatedAt,
+        remoteProgress: parsedRemote,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Pure cross-device sync planner mirroring `13a-progress-store.js:156-175`.
+  static CrossDeviceRestorePlan planCrossDeviceRestore({
+    required String localParagraphId,
+    required double localScrollPercent,
+    DateTime? localUpdatedAt,
+    RemoteReadingProgress? remote,
+  }) {
+    const syncThreshold = Duration(minutes: 2);
+    final hasLocal = localParagraphId.isNotEmpty || localScrollPercent > 0.0;
+    final hasRemote = remote != null && remote.paragraphId.isNotEmpty;
+
+    if (!hasRemote) {
+      if (hasLocal && localParagraphId.isNotEmpty) {
+        return CrossDeviceRestorePlan(
+          action: CrossDeviceRestoreAction.pushLocal,
+          targetParagraphId: localParagraphId,
+          targetPercentage: localScrollPercent,
+        );
+      }
+      return const CrossDeviceRestorePlan(action: CrossDeviceRestoreAction.none);
+    }
+
+    if (!hasLocal) {
+      return CrossDeviceRestorePlan(
+        action: CrossDeviceRestoreAction.silentCloud,
+        remote: remote,
+        targetParagraphId: remote.paragraphId,
+        targetPercentage: remote.percentage,
+      );
+    }
+
+    if (remote.paragraphId == localParagraphId) {
+      return CrossDeviceRestorePlan(
+        action: CrossDeviceRestoreAction.none,
+        remote: remote,
+      );
+    }
+
+    final rUtc = remote.updatedAt?.toUtc();
+    final lUtc = localUpdatedAt?.toUtc();
+    if (rUtc != null && lUtc != null) {
+      if (rUtc.difference(lUtc) > syncThreshold) {
+        return CrossDeviceRestorePlan(
+          action: CrossDeviceRestoreAction.promptUser,
+          remote: remote,
+          targetParagraphId: remote.paragraphId,
+          targetPercentage: remote.percentage,
+        );
+      }
+      if (lUtc.difference(rUtc) > syncThreshold && localParagraphId.isNotEmpty) {
+        return CrossDeviceRestorePlan(
+          action: CrossDeviceRestoreAction.pushLocal,
+          remote: remote,
+          targetParagraphId: localParagraphId,
+          targetPercentage: localScrollPercent,
+        );
+      }
+      return CrossDeviceRestorePlan(
+        action: CrossDeviceRestoreAction.none,
+        remote: remote,
+      );
+    }
+
+    if (rUtc != null && lUtc == null) {
+      return CrossDeviceRestorePlan(
+        action: CrossDeviceRestoreAction.promptUser,
+        remote: remote,
+        targetParagraphId: remote.paragraphId,
+        targetPercentage: remote.percentage,
+      );
+    }
+
+    return CrossDeviceRestorePlan(
+      action: CrossDeviceRestoreAction.none,
+      remote: remote,
     );
   }
 
   Future<void> saveHighlight(ReaderHighlightItem item) async {
+    final cloudId = isValidUuid(item.remoteId)
+        ? item.remoteId!
+        : (isValidUuid(item.id) ? item.id : generateUuid());
     await _db.upsertHighlight(
       LocalHighlightsCompanion.insert(
         id: item.id,
-        remoteId: Value(item.remoteId),
+        remoteId: Value(cloudId),
         contentSlug: item.contentSlug,
         paragraphId: item.paragraphId,
         startOffset: item.startOffset,
@@ -221,14 +968,17 @@ class ReaderSyncService {
         synced: const Value(false),
       ),
     );
-    await _pushHighlight(item);
+    await _pushHighlight(item, cloudId);
   }
 
   Future<void> deleteHighlight(ReaderHighlightItem item) async {
+    final cloudId = isValidUuid(item.remoteId)
+        ? item.remoteId
+        : (isValidUuid(item.id) ? item.id : null);
     await _db.upsertHighlight(
       LocalHighlightsCompanion.insert(
         id: item.id,
-        remoteId: Value(item.remoteId),
+        remoteId: Value(cloudId),
         contentSlug: item.contentSlug,
         paragraphId: item.paragraphId,
         startOffset: item.startOffset,
@@ -241,18 +991,31 @@ class ReaderSyncService {
       ),
     );
     final client = _supabase;
-    if (client != null && client.auth.currentUser != null && item.remoteId != null) {
+    final user = client?.auth.currentUser;
+    if (client != null && user != null && cloudId != null) {
       try {
-        await client.from('highlights').delete().eq('id', item.remoteId!);
+        await client.from('highlights').delete().eq('id', cloudId);
+        await client.from('annotation_tombstones').upsert(
+          {
+            'user_id': user.id,
+            'content_slug': item.contentSlug,
+            'highlight_id': cloudId,
+          },
+          onConflict: 'user_id,highlight_id',
+        );
       } catch (_) {}
     }
   }
 
   Future<void> saveNote(ReaderNoteItem item) async {
+    final hlCloudId = isValidUuid(item.remoteId)
+        ? item.remoteId!
+        : (isValidUuid(item.id) ? item.id : generateUuid());
+    final noteCloudId = isValidUuid(item.id) ? item.id : hlCloudId;
     await _db.upsertNote(
       LocalNotesCompanion.insert(
         id: item.id,
-        remoteId: Value(item.remoteId),
+        remoteId: Value(hlCloudId),
         contentSlug: item.contentSlug,
         paragraphId: item.paragraphId,
         startOffset: Value(item.startOffset),
@@ -267,24 +1030,50 @@ class ReaderSyncService {
     final user = client?.auth.currentUser;
     if (client != null && user != null) {
       try {
-        await client.from('notes').upsert({
-          if (item.remoteId != null) 'id': item.remoteId,
-          'user_id': user.id,
-          'content_slug': item.contentSlug,
-          'chunk_key': 'main',
-          'paragraph_id': item.paragraphId,
-          'note_text': item.noteText,
-          'is_private': true,
-        });
+        // Web links notes to a backing highlight row (`highlight_id`).
+        if (item.startOffset != null && item.endOffset != null) {
+          await client.from('highlights').upsert(
+            {
+              'id': hlCloudId,
+              'user_id': user.id,
+              'content_slug': item.contentSlug,
+              'chunk_key': 'full',
+              'paragraph_id': item.paragraphId,
+              'start_offset': item.startOffset!,
+              'end_offset': item.endOffset!,
+              'color': 'pink',
+              'selected_text': item.selectedText,
+            },
+            onConflict: 'id',
+          );
+        }
+        await client.from('notes').upsert(
+          {
+            'id': noteCloudId,
+            'user_id': user.id,
+            'content_slug': item.contentSlug,
+            'chunk_key': 'full',
+            'paragraph_id': item.paragraphId,
+            if (item.startOffset != null && item.endOffset != null)
+              'highlight_id': hlCloudId,
+            'note_text': item.noteText,
+            'is_private': true,
+          },
+          onConflict: 'id',
+        );
       } catch (_) {}
     }
   }
 
   Future<void> deleteNote(ReaderNoteItem item) async {
+    final hlCloudId = isValidUuid(item.remoteId)
+        ? item.remoteId
+        : (isValidUuid(item.id) ? item.id : null);
+    final noteCloudId = isValidUuid(item.id) ? item.id : hlCloudId;
     await _db.upsertNote(
       LocalNotesCompanion.insert(
         id: item.id,
-        remoteId: Value(item.remoteId),
+        remoteId: Value(hlCloudId),
         contentSlug: item.contentSlug,
         paragraphId: item.paragraphId,
         startOffset: Value(item.startOffset),
@@ -297,9 +1086,24 @@ class ReaderSyncService {
       ),
     );
     final client = _supabase;
-    if (client != null && client.auth.currentUser != null && item.remoteId != null) {
+    final user = client?.auth.currentUser;
+    if (client != null && user != null && (hlCloudId != null || noteCloudId != null)) {
       try {
-        await client.from('notes').delete().eq('id', item.remoteId!);
+        if (noteCloudId != null) {
+          await client.from('notes').delete().eq('id', noteCloudId);
+        }
+        if (hlCloudId != null) {
+          await client.from('notes').delete().eq('highlight_id', hlCloudId);
+          await client.from('highlights').delete().eq('id', hlCloudId);
+          await client.from('annotation_tombstones').upsert(
+            {
+              'user_id': user.id,
+              'content_slug': item.contentSlug,
+              'highlight_id': hlCloudId,
+            },
+            onConflict: 'user_id,highlight_id',
+          );
+        }
       } catch (_) {}
     }
   }
@@ -332,6 +1136,17 @@ class ReaderSyncService {
               .eq('user_id', user.id)
               .eq('content_slug', contentSlug)
               .eq('paragraph_id', paragraphId);
+          await client.from('bookmark_tombstones').upsert(
+            {
+              'id': generateUuid(),
+              'user_id': user.id,
+              'content_slug': contentSlug,
+              'chunk_key': 'full',
+              'paragraph_id': paragraphId,
+              'deleted_at': DateTime.now().toUtc().toIso8601String(),
+            },
+            onConflict: 'id',
+          );
         } catch (_) {}
       }
       return;
@@ -351,11 +1166,17 @@ class ReaderSyncService {
     final user = client?.auth.currentUser;
     if (client != null && user != null) {
       try {
+        await client
+            .from('bookmark_tombstones')
+            .delete()
+            .eq('user_id', user.id)
+            .eq('content_slug', contentSlug)
+            .eq('paragraph_id', paragraphId);
         await client.from('bookmarks').upsert(
           {
             'user_id': user.id,
             'content_slug': contentSlug,
-            'chunk_key': 'main',
+            'chunk_key': 'full',
             'paragraph_id': paragraphId,
           },
           onConflict: 'user_id,content_slug,chunk_key,paragraph_id',
@@ -364,64 +1185,138 @@ class ReaderSyncService {
     }
   }
 
-  Future<void> saveProgress({
+  Future<DateTime> saveLocalProgressOnly({
     required String contentSlug,
     required String paragraphId,
     required double scrollPercent,
     int additionalSeconds = 0,
+    DateTime? updatedAtOverride,
+    bool synced = false,
   }) async {
     final prev = await _db.getProgress(contentSlug);
+    final stamp = updatedAtOverride ?? DateTime.now();
     await _db.upsertProgress(
       LocalProgressCompanion.insert(
         contentSlug: contentSlug,
         paragraphId: Value(paragraphId),
         scrollPercent: Value(scrollPercent.clamp(0.0, 100.0)),
         readingSeconds: Value((prev?.readingSeconds ?? 0) + additionalSeconds),
-        updatedAt: Value(DateTime.now()),
-        synced: const Value(false),
+        updatedAt: Value(stamp),
+        synced: Value(synced),
       ),
+    );
+    return stamp;
+  }
+
+  Future<DateTime> saveProgress({
+    required String contentSlug,
+    required String paragraphId,
+    required double scrollPercent,
+    int additionalSeconds = 0,
+    bool isSampleLocked = false,
+    bool forceCompleted = false,
+    DateTime? updatedAtOverride,
+  }) async {
+    final effectiveLocalPercent = isSampleLocked
+        ? 1.0
+        : (forceCompleted ? 100.0 : scrollPercent);
+    final stamp = await saveLocalProgressOnly(
+      contentSlug: contentSlug,
+      paragraphId: paragraphId,
+      scrollPercent: effectiveLocalPercent,
+      additionalSeconds: additionalSeconds,
+      updatedAtOverride: updatedAtOverride,
+      synced: false,
     );
     final client = _supabase;
     final user = client?.auth.currentUser;
     if (client != null && user != null && paragraphId.isNotEmpty) {
       try {
+        final existing = await client
+            .from('reading_progress')
+            .select('chunk_key, percentage, is_completed')
+            .eq('user_id', user.id)
+            .eq('content_slug', contentSlug)
+            .maybeSingle();
+
+        final hasRealReading =
+            existing != null &&
+            existing['chunk_key']?.toString() != 'sample' &&
+            (((existing['percentage'] as num?)?.toDouble() ?? 0.0) > 0 ||
+                existing['is_completed'] == true);
+
+        if (isSampleLocked && hasRealReading) {
+          return stamp;
+        }
+
+        final alreadyDone = existing != null && existing['is_completed'] == true;
+        final roundedPct = (forceCompleted && !isSampleLocked)
+            ? 100
+            : scrollPercent.round().clamp(0, 100);
+        final nowDone =
+            !isSampleLocked && (forceCompleted || alreadyDone || roundedPct >= 99);
+
         await client.from('reading_progress').upsert(
           {
             'user_id': user.id,
             'content_slug': contentSlug,
-            'chunk_key': 'main',
+            'chunk_key': isSampleLocked ? 'sample' : 'full',
             'paragraph_id': paragraphId,
-            'percentage': scrollPercent.round().clamp(0, 100),
-            'is_completed': scrollPercent >= 99.5,
-            'updated_at': DateTime.now().toUtc().toIso8601String(),
+            'percentage': isSampleLocked ? 1 : roundedPct,
+            'is_completed': nowDone,
+            'updated_at': stamp.toUtc().toIso8601String(),
           },
           onConflict: 'user_id,content_slug',
         );
+
+        if (!isSampleLocked && (nowDone || roundedPct >= 100)) {
+          try {
+            await client.from('entitlements').insert({
+              'user_id': user.id,
+              'content_slug': contentSlug,
+              'access_type': 'saved',
+            });
+          } catch (_) {}
+        }
+
+        await saveLocalProgressOnly(
+          contentSlug: contentSlug,
+          paragraphId: paragraphId,
+          scrollPercent: isSampleLocked
+              ? 1.0
+              : (nowDone ? 100.0 : scrollPercent),
+          updatedAtOverride: stamp,
+          synced: true,
+        );
       } catch (_) {}
     }
+    return stamp;
   }
 
-  Future<void> _pushHighlight(ReaderHighlightItem item) async {
+  Future<void> _pushHighlight(ReaderHighlightItem item, String cloudId) async {
     final client = _supabase;
     final user = client?.auth.currentUser;
     if (client == null || user == null) return;
     try {
-      await client.from('highlights').upsert({
-        if (item.remoteId != null) 'id': item.remoteId,
-        'user_id': user.id,
-        'content_slug': item.contentSlug,
-        'chunk_key': 'main',
-        'paragraph_id': item.paragraphId,
-        'start_offset': item.startOffset,
-        'end_offset': item.endOffset,
-        'color': item.color,
-        'selected_text': item.selectedText,
-      });
+      await client.from('highlights').upsert(
+        {
+          'id': cloudId,
+          'user_id': user.id,
+          'content_slug': item.contentSlug,
+          'chunk_key': 'full',
+          'paragraph_id': item.paragraphId,
+          'start_offset': item.startOffset,
+          'end_offset': item.endOffset,
+          'color': item.color,
+          'selected_text': item.selectedText,
+        },
+        onConflict: 'id',
+      );
     } catch (_) {
       await _db.enqueueSync(
         SyncQueueCompanion.insert(
           entityType: 'highlight',
-          entityId: item.id,
+          entityId: cloudId,
           operation: 'upsert',
           payloadJson: jsonEncode({
             'content_slug': item.contentSlug,

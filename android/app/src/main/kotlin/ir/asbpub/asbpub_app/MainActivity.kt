@@ -1,9 +1,12 @@
 package ir.asbpub.asbpub_app
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -20,10 +23,14 @@ import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.google.firebase.messaging.FirebaseMessaging
+import java.lang.ref.WeakReference
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -46,8 +53,23 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    companion object {
+        private const val REQUEST_CODE_POST_NOTIFICATIONS = 4801
+        private var activeInstance: WeakReference<MainActivity>? = null
+
+        fun onFcmTokenRefresh(token: String) {
+            val activity = activeInstance?.get() ?: return
+            activity.mainHandler.post {
+                activity.pushChannel?.invokeMethod("onTokenRefresh", token)
+            }
+        }
+    }
+
     private val mainHandler = Handler(Looper.getMainLooper())
     private var turnstileChannel: MethodChannel? = null
+    private var pushChannel: MethodChannel? = null
+    private var pendingPermissionResult: MethodChannel.Result? = null
+    private var pendingPushLink: String? = null
     private var turnstileOverlay: FrameLayout? = null
     private var turnstileWebView: WebView? = null
     private var turnstileLoaded = false
@@ -55,13 +77,64 @@ class MainActivity : FlutterActivity() {
     private var turnstileCardBg: GradientDrawable? = null
     private var turnstileTitleView: TextView? = null
     private var turnstileCancelView: TextView? = null
+    private var isImmersiveMode = false
+    private var allowLandscape = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        activeInstance = WeakReference(this)
+        applyOrientationPolicy()
+        AsbFirebaseMessagingService.ensureChannel(this)
+        pendingPushLink = extractPushLink(intent)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
             window.isStatusBarContrastEnforced = false
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val link = extractPushLink(intent)
+        if (!link.isNullOrEmpty()) {
+            if (pushChannel != null) {
+                pushChannel?.invokeMethod("onNotificationTap", link)
+            } else {
+                pendingPushLink = link
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_CODE_POST_NOTIFICATIONS) {
+            val granted = grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            val cb = pendingPermissionResult
+            pendingPermissionResult = null
+            cb?.success(granted)
+        }
+    }
+
+    private fun extractPushLink(intent: Intent?): String? {
+        val extras = intent?.extras ?: return null
+        for (key in listOf(AsbFirebaseMessagingService.EXTRA_PUSH_LINK, "link", "url")) {
+            val value = extras.getString(key)?.trim()
+            if (!value.isNullOrEmpty()) return value
+        }
+        return null
+    }
+
+    private fun hasNotificationPermission(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        return ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -90,6 +163,11 @@ class MainActivity : FlutterActivity() {
                 "setImmersive" -> {
                     val on = call.argument<Boolean>("on") ?: false
                     applyImmersiveMode(on)
+                    result.success(null)
+                }
+                "setOrientation" -> {
+                    allowLandscape = call.argument<Boolean>("allowLandscape") ?: false
+                    applyOrientationPolicy()
                     result.success(null)
                 }
                 else -> result.notImplemented()
@@ -130,6 +208,55 @@ class MainActivity : FlutterActivity() {
                     "hideInteractive" -> {
                         setTurnstileOverlayVisible(false)
                         result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
+
+        pushChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "ir.asbpub.app/push"
+        ).apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "hasPermission" -> result.success(hasNotificationPermission())
+                    "requestPermission" -> {
+                        if (hasNotificationPermission()) {
+                            result.success(true)
+                        } else {
+                            pendingPermissionResult?.success(false)
+                            pendingPermissionResult = result
+                            ActivityCompat.requestPermissions(
+                                this@MainActivity,
+                                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                                REQUEST_CODE_POST_NOTIFICATIONS,
+                            )
+                        }
+                    }
+                    "getToken" -> {
+                        try {
+                            FirebaseMessaging.getInstance().token
+                                .addOnCompleteListener { task ->
+                                    if (task.isSuccessful) {
+                                        result.success(task.result)
+                                    } else {
+                                        Log.w("AsbPush", "FCM getToken failed", task.exception)
+                                        result.error(
+                                            "TOKEN_FAILED",
+                                            task.exception?.message ?: "Failed to retrieve FCM token",
+                                            null,
+                                        )
+                                    }
+                                }
+                        } catch (e: Exception) {
+                            result.error("TOKEN_ERROR", e.message, null)
+                        }
+                    }
+                    "consumeInitialLink" -> {
+                        val link = pendingPushLink
+                        pendingPushLink = null
+                        result.success(link)
                     }
                     else -> result.notImplemented()
                 }
@@ -212,6 +339,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun applyImmersiveMode(on: Boolean) {
+        isImmersiveMode = on
         runOnUiThread {
             try {
                 Log.d("AsbBars", "applyImmersiveMode on=$on")
@@ -220,15 +348,23 @@ class MainActivity : FlutterActivity() {
                     bars.systemBarsBehavior =
                         WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                     bars.hide(WindowInsetsCompat.Type.systemBars())
-                } else {
-                    bars.systemBarsBehavior =
-                        WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
-                    bars.show(WindowInsetsCompat.Type.systemBars())
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        window.insetsController?.show(
+                        window.insetsController?.hide(
                             WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars()
                         )
                     }
+                } else {
+                    ensureSystemBarsVisibleNow()
+                    window.decorView.post {
+                        if (!isImmersiveMode && !isFinishing && !isDestroyed) {
+                            ensureSystemBarsVisibleNow()
+                        }
+                    }
+                    mainHandler.postDelayed({
+                        if (!isImmersiveMode && !isFinishing && !isDestroyed) {
+                            ensureSystemBarsVisibleNow()
+                        }
+                    }, 120)
                 }
             } catch (t: Throwable) {
                 Log.e("AsbBars", "applyImmersiveMode($on) failed", t)
@@ -331,6 +467,48 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         destroyTurnstileViews()
         super.onDestroy()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        applyOrientationPolicy()
+        if (!isImmersiveMode) {
+            ensureSystemBarsVisibleNow()
+        }
+    }
+
+    private fun applyOrientationPolicy() {
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            val isTablet = resources.configuration.smallestScreenWidthDp >= 600
+            requestedOrientation = if (allowLandscape || isTablet) {
+                ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            applyImmersiveMode(isImmersiveMode)
+        }
+    }
+
+    private fun ensureSystemBarsVisibleNow() {
+        try {
+            val bars = WindowCompat.getInsetsController(window, window.decorView)
+            bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+            bars.show(WindowInsetsCompat.Type.systemBars())
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                window.insetsController?.show(
+                    WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars()
+                )
+            }
+        } catch (t: Throwable) {
+            Log.e("AsbBars", "ensureSystemBarsVisibleNow failed", t)
+        }
     }
 
     private fun destroyTurnstileViews() {

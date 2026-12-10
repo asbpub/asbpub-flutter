@@ -22,6 +22,7 @@ class UserOrderRecord {
     required this.totalAmount,
     required this.provider,
     required this.createdAt,
+    this.isGift = false,
     this.slug = '',
     this.slugs = const [],
   });
@@ -31,8 +32,32 @@ class UserOrderRecord {
   final int totalAmount;
   final String provider;
   final String createdAt;
+  final bool isGift;
   final String slug;
   final List<String> slugs;
+
+  static final RegExp _freeIssuerPrefixRe =
+      RegExp(r'^(ADMIN|CREATOR)-', caseSensitive: false);
+
+  /// True for $0 admin/creator gift issuances that belong in the Gifts card,
+  /// never in the user's financial Transactions card.
+  static bool isFreeIssuerGiftRow(Map<String, dynamic> row) {
+    final provider = (row['provider'] ?? '').toString().trim().toLowerCase();
+    if (provider == 'admin' || provider == 'creator') return true;
+    final amount = row['total_amount'] is num
+        ? (row['total_amount'] as num).round()
+        : int.tryParse((row['total_amount'] ?? '').toString()) ?? -1;
+    final isGift = row['is_gift'] == true;
+    final code = (row['order_code'] ?? '').toString().trim();
+    return amount == 0 && (isGift || _freeIssuerPrefixRe.hasMatch(code));
+  }
+
+  bool get isFreeIssuerGift => isFreeIssuerGiftRow({
+        'provider': provider,
+        'total_amount': totalAmount,
+        'is_gift': isGift,
+        'order_code': orderCode,
+      });
 
   String get groupKey {
     final s = status.toLowerCase();
@@ -57,6 +82,7 @@ class UserOrderRecord {
         'status': status,
         'total_amount': totalAmount,
         'provider': provider,
+        'is_gift': isGift,
         'created_at': createdAt,
         'slugs': slugs,
       };
@@ -83,6 +109,7 @@ class UserOrderRecord {
           : 0,
       provider: (json['provider'] ?? '').toString(),
       createdAt: (json['created_at'] ?? '').toString(),
+      isGift: json['is_gift'] == true,
       slug: parsedSlugs.firstOrNull ?? '',
       slugs: parsedSlugs,
     );
@@ -272,6 +299,7 @@ class ProfileService {
           cached = decoded
               .whereType<Map<String, dynamic>>()
               .map(UserOrderRecord.fromJson)
+              .where((o) => !o.isFreeIssuerGift)
               .toList(growable: false);
         }
       }
@@ -281,7 +309,7 @@ class ProfileService {
       final rows = await client
           .from('orders')
           .select(
-            'order_code,status,total_amount,provider,created_at,order_items(content_slug)',
+            'order_code,status,total_amount,provider,is_gift,created_at,order_items(content_slug)',
           )
           .eq('user_id', user.id)
           .order('created_at', ascending: false)
@@ -289,6 +317,7 @@ class ProfileService {
       final parsed = (rows as List<dynamic>)
           .whereType<Map<String, dynamic>>()
           .map(UserOrderRecord.fromJson)
+          .where((o) => !o.isFreeIssuerGift)
           .toList(growable: false);
       try {
         await prefs?.setString(
@@ -299,6 +328,30 @@ class ProfileService {
       return parsed;
     } catch (_) {
       return cached;
+    }
+  }
+
+  Future<bool> verifyPendingOrder(String trackingCode) async {
+    try {
+      final res = await api.postApi(
+        '/payment/verify',
+        data: {'trackingCode': trackingCode},
+      );
+      return res['success'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> cancelPendingOrder(String trackingCode) async {
+    try {
+      final res = await api.postApi(
+        '/payment/cancel',
+        data: {'trackingCode': trackingCode},
+      );
+      return res['success'] == true;
+    } catch (_) {
+      return false;
     }
   }
 

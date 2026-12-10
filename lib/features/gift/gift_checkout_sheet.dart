@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -5,6 +7,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../commerce/payment_service.dart';
+import '../commerce/vpn_notice_dialog.dart';
+import '../library/library_service.dart';
 import 'gift_card_widget.dart';
 
 class GiftCheckoutSheet extends ConsumerStatefulWidget {
@@ -15,6 +19,7 @@ class GiftCheckoutSheet extends ConsumerStatefulWidget {
     required this.price,
     this.author = '',
     this.translator = '',
+    this.cover = '',
   });
 
   final String slug;
@@ -22,6 +27,7 @@ class GiftCheckoutSheet extends ConsumerStatefulWidget {
   final int price;
   final String author;
   final String translator;
+  final String cover;
 
   @override
   ConsumerState<GiftCheckoutSheet> createState() => _GiftCheckoutSheetState();
@@ -32,9 +38,25 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
   final _recipientContactController = TextEditingController();
   final _senderNameController = TextEditingController();
   final _messageController = TextEditingController();
-  String _themeId = 'cream';
+  String _themeId = 'night';
+  GiftEligibilityResult _eligibility = const GiftEligibilityResult();
   bool _busy = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_refreshEligibility());
+  }
+
+  Future<void> _refreshEligibility() async {
+    final next = await ref
+        .read(paymentServiceProvider)
+        .checkGiftEligibility(widget.slug);
+    if (mounted) {
+      setState(() => _eligibility = next);
+    }
+  }
 
   @override
   void dispose() {
@@ -45,12 +67,130 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
     super.dispose();
   }
 
+  bool _validateContact(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return true;
+    final emailOk = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$').hasMatch(trimmed);
+    final phoneOk = PersianUtils.normalizeIranPhone(trimmed) != null;
+    return emailOk || phoneOk;
+  }
+
   Future<void> _submitGift() async {
-    if (_recipientNameController.text.trim().isEmpty &&
-        _recipientContactController.text.trim().isEmpty) {
+    final recName = _recipientNameController.text.trim();
+    final recContact = _recipientContactController.text.trim();
+    if (_eligibility.eligible) {
+      if (recName.isEmpty) {
+        setState(() => _error = 'لطفاً نام گیرنده را وارد کنید.');
+        return;
+      }
+      if (!_validateContact(recContact)) {
+        setState(
+          () => _error =
+              'لطفاً ایمیل یا شماره را درست کنید یا جایش را خالی بگذارید.',
+        );
+        return;
+      }
+      setState(() {
+        _busy = true;
+        _error = null;
+      });
+      try {
+        final answer = await ref.read(paymentServiceProvider).issueInstantGift(
+              slug: widget.slug,
+              senderName: _senderNameController.text.trim(),
+              recipientName: recName,
+              recipientEmail: recContact,
+              giftMessage: _messageController.text.trim(),
+              cardTheme: _themeId,
+            );
+        if (!mounted) return;
+        final status = answer['status'];
+        if (status == 403) {
+          unawaited(_refreshEligibility());
+          setState(() {
+            _busy = false;
+            _error = 'اجازه‌ی صدور رایگان این کارت هدیه را ندارید.';
+          });
+          return;
+        }
+        if (status == 409 && answer['error'] == 'recipient_already_owns') {
+          setState(() {
+            _busy = false;
+            _error = 'کاربر مورد نظرتان پیش‌تر این اثر را تهیه کرده‌است.';
+          });
+          return;
+        }
+        final cardMap = answer['card'] is Map<String, dynamic>
+            ? answer['card'] as Map<String, dynamic>
+            : answer;
+        final giftCode =
+            (cardMap['giftCode'] ?? answer['giftCode'] ?? '').toString().trim();
+        if (answer['ok'] != true || giftCode.isEmpty) {
+          setState(() {
+            _busy = false;
+            _error = (answer['message'] ?? 'خطا در برقراری ارتباط با سرور.')
+                .toString();
+          });
+          return;
+        }
+
+        final giftItem = LibraryGiftItem(
+          code: giftCode,
+          status: (cardMap['giftStatus'] ?? 'pending').toString(),
+          contentSlug: widget.slug,
+          workTitle: (cardMap['workTitle'] ?? widget.title).toString(),
+          workCreator: (cardMap['workCreator'] ?? widget.author).toString(),
+          workTranslator:
+              (cardMap['workTranslator'] ?? widget.translator).toString(),
+          cover: (cardMap['cover'] ?? widget.cover).toString(),
+          senderName:
+              (cardMap['senderName'] ?? _senderNameController.text).toString(),
+          recipientName: (cardMap['recipientName'] ?? recName).toString(),
+          message: (cardMap['giftMessage'] ?? _messageController.text).toString(),
+          cardTheme: (cardMap['cardTheme'] ?? _themeId).toString(),
+          isSent: true,
+          canEdit: cardMap['canEdit'] == true,
+          canDelete: cardMap['canDelete'] == true,
+        );
+        ref.invalidate(librarySnapshotProvider);
+        final rootNav = Navigator.of(context, rootNavigator: true);
+        final hostContext = rootNav.context;
+        Navigator.of(context).pop();
+        if (hostContext.mounted) {
+          unawaited(
+            showAsbGiftCardPreviewSheet(
+              hostContext,
+              gift: giftItem,
+              fallbackCoverUrl: widget.cover,
+            ),
+          );
+        }
+      } catch (_) {
+        if (mounted) {
+          setState(() {
+            _busy = false;
+            _error = 'خطا در برقراری ارتباط با سرور.';
+          });
+        }
+      }
+      return;
+    }
+
+    if (recName.isEmpty && recContact.isEmpty) {
       setState(() => _error = 'نام یا ایمیل/شماره‌ی گیرنده را وارد کنید.');
       return;
     }
+    if (!_validateContact(recContact)) {
+      setState(
+        () => _error =
+            'لطفاً ایمیل یا شماره را درست کنید یا جایش را خالی بگذارید.',
+      );
+      return;
+    }
+
+    final proceed = await showVpnOffBeforeGatewayDialog(context);
+    if (!proceed || !mounted) return;
+
     setState(() {
       _busy = true;
       _error = null;
@@ -59,18 +199,21 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
       final res = await ref.read(paymentServiceProvider).initPayment(
             slug: widget.slug,
             type: 'bitpay',
+            returnTo: '/work/${widget.slug}',
             isGift: true,
             senderName: _senderNameController.text.trim(),
-            recipientName: _recipientNameController.text.trim(),
-            recipientEmail: _recipientContactController.text.trim(),
+            recipientName: recName,
+            recipientEmail: recContact,
             giftMessage: _messageController.text.trim(),
             cardTheme: _themeId,
           );
       if (res.error != null && res.error!.isNotEmpty) {
-        setState(() {
-          _busy = false;
-          _error = res.error;
-        });
+        if (mounted) {
+          setState(() {
+            _busy = false;
+            _error = res.error;
+          });
+        }
         return;
       }
       if (res.paymentUrl != null && res.paymentUrl!.isNotEmpty) {
@@ -81,10 +224,12 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
       }
       if (mounted) Navigator.of(context).pop();
     } catch (_) {
-      setState(() {
-        _busy = false;
-        _error = 'شروع خرید هدیه ناموفق بود.';
-      });
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = 'شروع خرید هدیه ناموفق بود.';
+        });
+      }
     }
   }
 
@@ -126,6 +271,7 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
               bookTitle: widget.title,
               author: widget.author,
               translator: widget.translator,
+              coverUrl: widget.cover,
               recipientName: _recipientNameController.text,
               senderName: _senderNameController.text,
               message: _messageController.text,
@@ -206,7 +352,11 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
                       ),
                     )
                   : Text(
-                      'پرداخت و ساخت کارت هدیه (${PersianUtils.formatToman(widget.price)})',
+                      _eligibility.eligible
+                          ? (_eligibility.isCreator
+                              ? 'صدور رایگان کارت هدیه'
+                              : 'صدور آنی کارت هدیه (مدیر)')
+                          : 'پرداخت و ساخت کارت هدیه (${PersianUtils.formatToman(widget.price)})',
                     ),
             ),
           ],

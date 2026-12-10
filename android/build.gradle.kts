@@ -3,6 +3,16 @@ allprojects {
         google()
         mavenCentral()
     }
+    repositories.whenObjectAdded {
+        if (this is org.gradle.api.artifacts.repositories.MavenArtifactRepository) {
+            val u = url.toString()
+            if (u.contains("download.flutter.io") || u.contains("storage.flutter-io.cn")) {
+                content {
+                    includeGroup("io.flutter")
+                }
+            }
+        }
+    }
 }
 
 val newBuildDir: Directory =

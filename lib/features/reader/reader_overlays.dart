@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -465,7 +466,7 @@ class ReaderSelectionPill extends StatelessWidget {
               _ColorDot(
                 color: const Color(0xFFD49A00),
                 tooltip: 'برجسته‌سازی با رنگ اخرایی',
-                onTap: () => onHighlight('yellow'),
+                onTap: () => onHighlight('ochre'),
               ),
               _ColorDot(
                 color: const Color(0xFFD94848),
@@ -492,13 +493,11 @@ class ReaderSelectionPill extends StatelessWidget {
               ),
               const SizedBox(width: 2),
               _PillSvgIcon(
-                svg: isBookmarked
-                    ? ReaderOverlaySvgs.bookmarkFilled
-                    : ReaderOverlaySvgs.bookmarkOutline,
-                tooltip: isBookmarked ? 'حذف نشانک' : 'نشان کردن این بخش',
+                svg: ReaderOverlaySvgs.bookmarkOutline,
+                tooltip: 'نشان کردن این بخش',
                 size: 36,
                 iconSize: 20,
-                color: isBookmarked ? AsbColors.ochre : Colors.white,
+                color: Colors.white,
                 onTap: onToggleBookmark,
               ),
               const SizedBox(width: 2),
@@ -559,13 +558,13 @@ class ReaderNoteFloatingCard extends StatelessWidget {
     required this.note,
     required this.theme,
     required this.onEdit,
-    required this.onClose,
+    this.onClose,
   });
 
   final ReaderNoteItem note;
   final ReaderThemeKind theme;
   final VoidCallback onEdit;
-  final VoidCallback onClose;
+  final VoidCallback? onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -583,116 +582,65 @@ class ReaderNoteFloatingCard extends StatelessWidget {
             border: Border.all(color: theme.sheetBorder),
             boxShadow: const [
               BoxShadow(
-                color: Color(0x3D000000),
-                blurRadius: 24,
-                offset: Offset(0, 8),
+                color: Color(0x38000000),
+                blurRadius: 32,
+                offset: Offset(0, 12),
               ),
             ],
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(13),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              decoration: BoxDecoration(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14.4),
+              decoration: const BoxDecoration(
                 border: BorderDirectional(
-                  start: const BorderSide(color: AsbColors.ochre, width: 3),
+                  start: BorderSide(color: AsbColors.ochre, width: 3),
                 ),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      const Text(
-                        'یادداشت شخصی',
-                        style: TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          color: AsbColors.ochre,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const Spacer(),
-                      Tooltip(
-                        message: 'ویرایش یادداشت',
-                        child: InkWell(
-                          onTap: onEdit,
-                          borderRadius: BorderRadius.circular(10),
-                          child: Container(
-                            width: 34,
-                            height: 34,
-                            decoration: BoxDecoration(
-                              border: Border.all(color: theme.sheetBorder),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Center(
-                              child: SvgPicture.string(
-                                ReaderOverlaySvgs.editPencil,
-                                width: 15,
-                                height: 15,
-                                colorFilter: ColorFilter.mode(
-                                  theme.textSecondary,
-                                  BlendMode.srcIn,
-                                ),
-                              ),
-                            ),
+                  Expanded(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: size.height * 0.30),
+                      child: SingleChildScrollView(
+                        child: Text(
+                          note.noteText,
+                          textAlign: TextAlign.right,
+                          style: TextStyle(
+                            fontFamily: AsbFonts.primary,
+                            fontSize: 14.4,
+                            height: 1.9,
+                            color: theme.textPrimary,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 6),
-                      InkWell(
-                        onTap: onClose,
-                        borderRadius: BorderRadius.circular(10),
-                        child: SizedBox(
-                          width: 34,
-                          height: 34,
-                          child: Center(
-                            child: SvgPicture.string(
-                              ReaderOverlaySvgs.close,
-                              width: 16,
-                              height: 16,
-                              colorFilter: ColorFilter.mode(
-                                theme.textSecondary,
-                                BlendMode.srcIn,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                  const SizedBox(height: 8),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxHeight: size.height * 0.30),
-                    child: SingleChildScrollView(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (note.selectedText.isNotEmpty) ...[
-                            Text(
-                              '«${note.selectedText}»',
-                              maxLines: 3,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontFamily: AsbFonts.primary,
-                                fontSize: 13,
-                                height: 1.7,
-                                color: theme.textSecondary,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                          ],
-                          Text(
-                            note.noteText,
-                            style: TextStyle(
-                              fontFamily: AsbFonts.primary,
-                              fontSize: 15,
-                              height: 1.85,
-                              color: theme.textPrimary,
+                  const SizedBox(width: 12),
+                  Tooltip(
+                    message: 'ویرایش یادداشت',
+                    child: InkWell(
+                      onTap: onEdit,
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          border: Border.all(color: theme.sheetBorder),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Center(
+                          child: SvgPicture.string(
+                            ReaderOverlaySvgs.editPencil,
+                            width: 18,
+                            height: 18,
+                            colorFilter: ColorFilter.mode(
+                              theme.textSecondary,
+                              BlendMode.srcIn,
                             ),
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
@@ -820,7 +768,7 @@ class ReaderSettingsSheet extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 _ThemeSwatchTile(
-                  label: 'سپیا',
+                  label: 'کاغذ',
                   fill: AsbColors.sepiaBody,
                   textColor: AsbColors.sepiaTextPrimary,
                   active: settings.theme == ReaderThemeKind.sepia,
@@ -1119,17 +1067,18 @@ class _LeadingPresetButton extends StatelessWidget {
 }
 
 /// TOC bottom sheet (`#ereader-toc-dropdown`):
-/// Height `min(62vh, 540px)`, chapter levels + locked chapters + quick link to footnotes.
+/// Height `min(62vh, 540px)`, chapter levels + locked chapters + current ochre bar
+/// (`14b-reader-toc-current.js` & `26-home-hero.css:426-505` 1:1).
 class ReaderTocSheet extends StatelessWidget {
   const ReaderTocSheet({
     super.key,
     required this.theme,
     required this.toc,
     required this.activeTocId,
-    required this.footnotesCount,
     required this.onJumpToBlock,
     required this.onLockedTap,
-    required this.onOpenFootnotes,
+    this.footnotesCount = 0,
+    this.onOpenFootnotes,
   });
 
   final ReaderThemeKind theme;
@@ -1138,100 +1087,118 @@ class ReaderTocSheet extends StatelessWidget {
   final int footnotesCount;
   final ValueChanged<int> onJumpToBlock;
   final VoidCallback onLockedTap;
-  final VoidCallback onOpenFootnotes;
+  final VoidCallback? onOpenFootnotes;
+
+  Set<String> _computeParentIds() {
+    final parents = <String>{};
+    if (activeTocId.isEmpty) return parents;
+    final activeIdx = toc.indexWhere((e) => !e.isLocked && e.id == activeTocId);
+    if (activeIdx <= 0) return parents;
+    var level = toc[activeIdx].level;
+    var idx = activeIdx;
+    while (level > 2) {
+      var found = -1;
+      for (var i = idx - 1; i >= 0; i--) {
+        if (!toc[i].isLocked && toc[i].level > 0 && toc[i].level < level) {
+          found = i;
+          break;
+        }
+      }
+      if (found < 0) break;
+      parents.add(toc[found].id);
+      level = toc[found].level;
+      idx = found;
+    }
+    return parents;
+  }
 
   @override
   Widget build(BuildContext context) {
     final screenH = MediaQuery.sizeOf(context).height;
     final sheetH = math.min(screenH * 0.62, 540.0);
+    final parentIds = _computeParentIds();
 
     return _SheetFrame(
       theme: theme,
       maxHeight: sheetH,
       fixedHeight: sheetH,
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
-            child: Row(
-              children: [
-                Text(
-                  'فهرست مطالب',
+      child: toc.isEmpty
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Text(
+                  'این اثر فهرست ندارد.',
+                  textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: AsbFonts.ui,
-                    color: theme.textPrimary,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
+                    color: theme.textSecondary,
+                    fontSize: 15.2,
+                    height: 1.8,
                   ),
                 ),
-                const Spacer(),
-                if (footnotesCount > 0)
-                  InkWell(
-                    onTap: onOpenFootnotes,
-                    borderRadius: BorderRadius.circular(999),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: theme.border),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        'پانویس‌ها (${PersianUtils.toPersianDigits(footnotesCount)})',
-                        style: const TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          color: AsbColors.ochre,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+              ),
+            )
+          : ListView.builder(
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
+              itemCount: toc.length,
+              itemBuilder: (_, index) {
+                final entry = toc[index];
+                final isActive = !entry.isLocked && entry.id == activeTocId;
+                final isParent = !isActive && parentIds.contains(entry.id);
+                final startPad = switch (entry.level) {
+                  3 => 28.0,
+                  4 => 44.0,
+                  _ => 12.0,
+                };
+                final fontSize = switch (entry.level) {
+                  3 => 14.4,
+                  4 => 13.6,
+                  _ => 15.2,
+                };
+                final rowColor = isActive
+                    ? AsbColors.ochre.withValues(alpha: 0.10)
+                    : isParent
+                        ? AsbColors.ochre.withValues(alpha: 0.045)
+                        : Colors.transparent;
+                final textColor = entry.isLocked
+                    ? theme.textSecondary.withValues(alpha: 0.55)
+                    : isActive
+                        ? AsbColors.ochre
+                        : (entry.level >= 3
+                            ? theme.textSecondary
+                            : theme.textPrimary);
+
+                return InkWell(
+                  onTap: entry.isLocked
+                      ? onLockedTap
+                      : () => onJumpToBlock(entry.blockIndex),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: rowColor,
+                      borderRadius: BorderRadius.circular(8),
                     ),
-                  ),
-              ],
-            ),
-          ),
-          Divider(height: 1, color: theme.border),
-          Expanded(
-            child: toc.isEmpty
-                ? Center(
-                    child: Text(
-                      'این اثر بخش‌بندی سرفصلی ندارد.',
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        color: theme.textSecondary,
-                        fontSize: 14,
-                      ),
-                    ),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
-                    itemCount: toc.length,
-                    separatorBuilder: (_, _) => Divider(
-                      height: 1,
-                      color: theme.border.withValues(alpha: 0.45),
-                    ),
-                    itemBuilder: (_, index) {
-                      final entry = toc[index];
-                      final isActive =
-                          !entry.isLocked && entry.id == activeTocId;
-                      final indent = switch (entry.level) {
-                        3 => 16.0,
-                        4 => 28.0,
-                        _ => 0.0,
-                      };
-                      return InkWell(
-                        onTap: entry.isLocked
-                            ? onLockedTap
-                            : () => onJumpToBlock(entry.blockIndex),
-                        borderRadius: BorderRadius.circular(10),
-                        child: Padding(
+                    child: Stack(
+                      children: [
+                        if (isActive)
+                          PositionedDirectional(
+                            top: 9,
+                            bottom: 9,
+                            start: 3,
+                            width: 3,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: AsbColors.ochre,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                            ),
+                          ),
+                        Padding(
                           padding: EdgeInsetsDirectional.fromSTEB(
-                            indent + 8,
+                            startPad,
+                            10,
                             12,
-                            8,
-                            12,
+                            10,
                           ),
                           child: Row(
                             children: [
@@ -1239,18 +1206,10 @@ class ReaderTocSheet extends StatelessWidget {
                                 child: Text(
                                   entry.title,
                                   style: TextStyle(
-                                    fontFamily: AsbFonts.ui,
-                                    fontSize: entry.level <= 2 ? 15 : 13.8,
-                                    fontWeight: isActive || entry.level <= 2
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                                    color: entry.isLocked
-                                        ? theme.textSecondary.withValues(
-                                            alpha: 0.55,
-                                          )
-                                        : isActive
-                                            ? AsbColors.ochre
-                                            : theme.textPrimary,
+                                    fontFamily: AsbFonts.primary,
+                                    fontSize: fontSize,
+                                    color: textColor,
+                                    height: 1.6,
                                   ),
                                 ),
                               ),
@@ -1258,21 +1217,21 @@ class ReaderTocSheet extends StatelessWidget {
                                 const SizedBox(width: 8),
                                 AsbSvgIcon(
                                   AsbIcons.lock,
-                                  size: 15,
+                                  size: 14,
                                   color: theme.textSecondary.withValues(
-                                    alpha: 0.65,
+                                    alpha: 0.55,
                                   ),
                                 ),
                               ],
                             ],
                           ),
                         ),
-                      );
-                    },
+                      ],
+                    ),
                   ),
-          ),
-        ],
-      ),
+                );
+              },
+            ),
     );
   }
 }
@@ -1283,12 +1242,13 @@ class ReaderSearchSheet extends StatefulWidget {
     super.key,
     required this.theme,
     required this.blocks,
-    required this.onJumpToBlock,
+    required this.onJumpToMatch,
   });
 
   final ReaderThemeKind theme;
   final List<ReaderBlock> blocks;
-  final ValueChanged<int> onJumpToBlock;
+  final void Function(int blockIndex, int startOffset, int endOffset)
+      onJumpToMatch;
 
   @override
   State<ReaderSearchSheet> createState() => _ReaderSearchSheetState();
@@ -1297,36 +1257,77 @@ class ReaderSearchSheet extends StatefulWidget {
 class _SearchMatch {
   const _SearchMatch({
     required this.blockIndex,
+    required this.plainStart,
+    required this.plainEnd,
     required this.snippet,
     required this.matchStart,
     required this.matchEnd,
   });
 
   final int blockIndex;
+  final int plainStart;
+  final int plainEnd;
   final String snippet;
   final int matchStart;
   final int matchEnd;
 }
 
 class _ReaderSearchSheetState extends State<ReaderSearchSheet> {
+  static final _diacriticRe = RegExp(r'[\u064B-\u065F\u0670]');
+
   final _controller = TextEditingController();
+  Timer? _debounce;
   List<_SearchMatch> _matches = const [];
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _controller.dispose();
     super.dispose();
   }
 
-  String _normalize(String s) => s
+  void _scheduleSearch(String raw) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 250), () {
+      if (mounted) _runSearch(raw);
+    });
+  }
+
+  String _normalizeQuery(String s) => s
       .replaceAll('ي', 'ی')
       .replaceAll('ك', 'ک')
+      .replaceAll(RegExp(r'[آأإ]'), 'ا')
+      .replaceAll('ة', 'ه')
       .replaceAll('\u200c', ' ')
-      .replaceAll(RegExp(r'[\u064B-\u065F\u0670]'), '')
+      .replaceAll(_diacriticRe, '')
       .toLowerCase();
 
+  /// Normalizes [text] while keeping a parallel list mapping each normalized
+  /// code-unit index back to its original UTF-16 index in [text].
+  ({String norm, List<int> indexMap}) _normalizeWithMap(String text) {
+    final buf = StringBuffer();
+    final map = <int>[];
+    for (var i = 0; i < text.length; i++) {
+      final ch = text[i];
+      if (_diacriticRe.hasMatch(ch)) continue;
+      final mapped = switch (ch) {
+        'ي' => 'ی',
+        'ك' => 'ک',
+        'آ' || 'أ' || 'إ' => 'ا',
+        'ة' => 'ه',
+        '\u200c' => ' ',
+        _ => ch.toLowerCase(),
+      };
+      for (var k = 0; k < mapped.length; k++) {
+        buf.write(mapped[k]);
+        map.add(i);
+      }
+    }
+    return (norm: buf.toString(), indexMap: map);
+  }
+
   void _runSearch(String raw) {
-    final query = _normalize(raw.trim());
+    final query = _normalizeQuery(raw.trim());
     if (query.length < 2) {
       setState(() => _matches = const []);
       return;
@@ -1336,23 +1337,38 @@ class _ReaderSearchSheetState extends State<ReaderSearchSheet> {
     for (var i = 0; i < widget.blocks.length; i++) {
       final text = widget.blocks[i].plainText;
       if (text.isEmpty) continue;
-      final norm = _normalize(text);
+      final indexed = _normalizeWithMap(text);
+      final norm = indexed.norm;
+      final indexMap = indexed.indexMap;
       var offset = 0;
       while (true) {
         final idx = norm.indexOf(query, offset);
         if (idx == -1) break;
-        final sStart = (idx - 35).clamp(0, text.length);
-        final sEnd = (idx + query.length + 55).clamp(0, text.length);
+        final origStart = indexMap[idx];
+        final endNormIdx = idx + query.length - 1;
+        var origEnd = endNormIdx < indexMap.length
+            ? indexMap[endNormIdx] + 1
+            : text.length;
+        // Include any trailing diacritic right after the matched last letter
+        while (origEnd < text.length && _diacriticRe.hasMatch(text[origEnd])) {
+          origEnd += 1;
+        }
+        origEnd = origEnd.clamp(origStart, text.length);
+
+        final sStart = (origStart - 45).clamp(0, text.length);
+        final sEnd = (origEnd + 45).clamp(0, text.length);
         final prefix = sStart > 0 ? '…' : '';
         final suffix = sEnd < text.length ? '…' : '';
         final rawSlice = text.substring(sStart, sEnd);
         final snippet = '$prefix$rawSlice$suffix';
-        final localStart = prefix.length + (idx - sStart);
+        final localStart = prefix.length + (origStart - sStart);
         final localEnd =
-            (localStart + query.length).clamp(0, snippet.length);
+            (localStart + (origEnd - origStart)).clamp(0, snippet.length);
         found.add(
           _SearchMatch(
             blockIndex: i,
+            plainStart: origStart,
+            plainEnd: origEnd,
             snippet: snippet,
             matchStart: localStart,
             matchEnd: localEnd,
@@ -1371,19 +1387,16 @@ class _ReaderSearchSheetState extends State<ReaderSearchSheet> {
     final t = widget.theme;
     final screenH = MediaQuery.sizeOf(context).height;
     final sheetH = math.min(screenH * 0.62, 540.0);
+    final rawQuery = _controller.text.trim();
 
     return _SheetFrame(
       theme: t,
       maxHeight: sheetH,
       fixedHeight: sheetH,
       child: Padding(
-        padding: EdgeInsets.only(
-          left: 18,
-          right: 18,
-          top: 14,
-          bottom: MediaQuery.viewInsetsOf(context).bottom + 12,
-        ),
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             TextField(
               controller: _controller,
@@ -1392,31 +1405,22 @@ class _ReaderSearchSheetState extends State<ReaderSearchSheet> {
               style: TextStyle(
                 fontFamily: AsbFonts.ui,
                 color: t.textPrimary,
-                fontSize: 15,
+                fontSize: 14.4,
               ),
               decoration: InputDecoration(
-                hintText: 'جست‌وجو در متن اثر…',
+                hintText: 'واژه یا عبارتی را بنویسید…',
                 hintStyle: TextStyle(
                   fontFamily: AsbFonts.ui,
-                  color: t.textSecondary,
-                ),
-                prefixIcon: Padding(
-                  padding: const EdgeInsets.all(13),
-                  child: SvgPicture.string(
-                    ReaderOverlaySvgs.search,
-                    width: 18,
-                    height: 18,
-                    colorFilter:
-                        ColorFilter.mode(t.textSecondary, BlendMode.srcIn),
-                  ),
+                  color: t.textSecondary.withValues(alpha: 0.72),
+                  fontSize: 14.4,
                 ),
                 suffixIcon: _controller.text.isEmpty
                     ? null
                     : IconButton(
                         icon: SvgPicture.string(
                           ReaderOverlaySvgs.close,
-                          width: 16,
-                          height: 16,
+                          width: 15,
+                          height: 15,
                           colorFilter:
                               ColorFilter.mode(t.textSecondary, BlendMode.srcIn),
                         ),
@@ -1427,58 +1431,135 @@ class _ReaderSearchSheetState extends State<ReaderSearchSheet> {
                       ),
                 filled: true,
                 fillColor: t.background,
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(8),
                   borderSide: BorderSide(color: t.border),
                 ),
                 enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(8),
                   borderSide: BorderSide(color: t.border),
                 ),
                 focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: AsbColors.ochre),
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide:
+                      const BorderSide(color: AsbColors.ochre, width: 1.5),
                 ),
               ),
-              onChanged: _runSearch,
+              textInputAction: TextInputAction.search,
+              onChanged: _scheduleSearch,
+              onSubmitted: (value) {
+                _debounce?.cancel();
+                _runSearch(value);
+                FocusScope.of(context).unfocus();
+              },
             ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Text(
-                  _controller.text.trim().length < 2
-                      ? 'دست‌کم دو حرف بنویسید'
-                      : '${PersianUtils.toPersianDigits(_matches.length)} نتیجه',
-                  style: TextStyle(
-                    fontFamily: AsbFonts.ui,
-                    color: t.textSecondary,
-                    fontSize: 12.5,
+            const SizedBox(height: 12),
+            if (rawQuery.isEmpty)
+              Expanded(
+                child: Center(
+                  child: Text(
+                    'هنوز جست‌وجویی نکرده‌اید.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      color: t.textSecondary,
+                      fontSize: 15.2,
+                      height: 1.8,
+                    ),
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: ListView.separated(
-                itemCount: _matches.length,
-                separatorBuilder: (_, _) => Divider(height: 1, color: t.border),
-                itemBuilder: (_, index) {
-                  final m = _matches[index];
-                  return InkWell(
-                    onTap: () => widget.onJumpToBlock(m.blockIndex),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 11),
-                      child: _HighlightedSnippet(
-                        snippet: m.snippet,
-                        start: m.matchStart,
-                        end: m.matchEnd,
-                        textColor: t.textPrimary,
-                      ),
+              )
+            else if (rawQuery.length < 2)
+              Expanded(
+                child: Center(
+                  child: Text(
+                    'دست‌کم دو حرف بنویسید.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      color: t.textSecondary,
+                      fontSize: 15.2,
+                      height: 1.8,
                     ),
-                  );
-                },
+                  ),
+                ),
+              )
+            else if (_matches.isEmpty)
+              Expanded(
+                child: Center(
+                  child: Text(
+                    'موردی یافت نشد.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      color: t.textSecondary,
+                      fontSize: 15.2,
+                      height: 1.8,
+                    ),
+                  ),
+                ),
+              )
+            else ...[
+              Text(
+                '${PersianUtils.toPersianDigits(_matches.length)} مورد پیدا شد',
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  color: t.textSecondary,
+                  fontSize: 12.0,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
-            ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: ListView.separated(
+                  padding: EdgeInsets.only(
+                    bottom: MediaQuery.viewInsetsOf(context).bottom + 16,
+                  ),
+                  itemCount: _matches.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (_, index) {
+                    final m = _matches[index];
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => widget.onJumpToMatch(
+                        m.blockIndex,
+                        m.plainStart,
+                        m.plainEnd,
+                      ),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          border: Border.all(color: t.border),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Container(
+                          padding: const EdgeInsetsDirectional.only(start: 12),
+                          decoration: const BoxDecoration(
+                            border: BorderDirectional(
+                              start: BorderSide(
+                                color: AsbColors.ochre,
+                                width: 3,
+                              ),
+                            ),
+                          ),
+                          child: _HighlightedSnippet(
+                            snippet: m.snippet,
+                            start: m.matchStart,
+                            end: m.matchEnd,
+                            textColor: t.textPrimary,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -1509,8 +1590,8 @@ class _HighlightedSnippet extends StatelessWidget {
         style: TextStyle(
           fontFamily: AsbFonts.primary,
           color: textColor,
-          fontSize: 14,
-          height: 1.7,
+          fontSize: 15.2,
+          height: 1.8,
         ),
         children: [
           TextSpan(text: snippet.substring(0, safeStart)),
@@ -1539,7 +1620,9 @@ class ReaderNotebookSheet extends StatefulWidget {
     required this.bookmarks,
     required this.footnotesCount,
     this.initialTab = 0,
-    required this.onJumpToParagraph,
+    required this.onJumpToHighlight,
+    required this.onJumpToNote,
+    required this.onJumpToBookmark,
     required this.onDeleteHighlight,
     required this.onEditNote,
     required this.onDeleteNote,
@@ -1553,7 +1636,9 @@ class ReaderNotebookSheet extends StatefulWidget {
   final List<ReaderBookmarkItem> bookmarks;
   final int footnotesCount;
   final int initialTab;
-  final ValueChanged<String> onJumpToParagraph;
+  final ValueChanged<ReaderHighlightItem> onJumpToHighlight;
+  final ValueChanged<ReaderNoteItem> onJumpToNote;
+  final ValueChanged<ReaderBookmarkItem> onJumpToBookmark;
   final ValueChanged<ReaderHighlightItem> onDeleteHighlight;
   final ValueChanged<ReaderNoteItem> onEditNote;
   final ValueChanged<ReaderNoteItem> onDeleteNote;
@@ -1585,77 +1670,32 @@ class _ReaderNotebookSheetState extends State<ReaderNotebookSheet> {
       fixedHeight: sheetH,
       child: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
-            child: Row(
-              children: [
-                Text(
-                  'دفترچه‌ی من',
-                  style: TextStyle(
-                    fontFamily: AsbFonts.ui,
-                    color: t.textPrimary,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const Spacer(),
-                if (widget.footnotesCount > 0)
-                  InkWell(
-                    onTap: widget.onOpenFootnotes,
-                    borderRadius: BorderRadius.circular(999),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: t.border),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        'پانویس‌ها (${PersianUtils.toPersianDigits(widget.footnotesCount)})',
-                        style: const TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          color: AsbColors.ochre,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
+          const SizedBox(height: 12),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 18),
             child: Container(
-              padding: const EdgeInsets.all(4),
+              padding: const EdgeInsets.only(bottom: 8),
               decoration: BoxDecoration(
-                color: t.background,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: t.border.withValues(alpha: 0.65)),
+                border: Border(bottom: BorderSide(color: t.border)),
               ),
               child: Row(
                 children: [
                   _NotebookTabButton(
-                    label:
-                        'برجسته‌ها (${PersianUtils.toPersianDigits(widget.highlights.length)})',
+                    label: 'برجسته‌ها',
                     active: _tabIndex == 0,
                     theme: t,
                     onTap: () => setState(() => _tabIndex = 0),
                   ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 6),
                   _NotebookTabButton(
-                    label:
-                        'یادداشت‌ها (${PersianUtils.toPersianDigits(widget.notes.length)})',
+                    label: 'یادداشت‌ها',
                     active: _tabIndex == 1,
                     theme: t,
                     onTap: () => setState(() => _tabIndex = 1),
                   ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 6),
                   _NotebookTabButton(
-                    label:
-                        'نشان‌ها (${PersianUtils.toPersianDigits(widget.bookmarks.length)})',
+                    label: 'نشان‌ها',
                     active: _tabIndex == 2,
                     theme: t,
                     onTap: () => setState(() => _tabIndex = 2),
@@ -1664,7 +1704,7 @@ class _ReaderNotebookSheetState extends State<ReaderNotebookSheet> {
               ),
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Expanded(
             child: switch (_tabIndex) {
               0 => _buildHighlightsTab(t),
@@ -1679,58 +1719,28 @@ class _ReaderNotebookSheetState extends State<ReaderNotebookSheet> {
 
   Widget _buildHighlightsTab(ReaderThemeKind t) {
     if (widget.highlights.isEmpty) {
-      return _emptyMessage(t, 'هنوز عبارتی را برجسته نکرده‌اید.');
+      return _emptyMessage(t, 'هنوز چیزی برجسته نکرده‌اید.');
     }
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(18, 4, 18, 20),
+      padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
       itemCount: widget.highlights.length,
-      separatorBuilder: (_, _) => Divider(height: 1, color: t.border),
+      separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (_, index) {
         final h = widget.highlights[index];
-        return InkWell(
-          onTap: () => widget.onJumpToParagraph(h.paragraphId),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 10,
-                  height: 10,
-                  margin: const EdgeInsets.only(top: 7),
-                  decoration: BoxDecoration(
-                    color: h.swatchColor,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    h.selectedText.isNotEmpty ? h.selectedText : 'عبارت برجسته',
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: AsbFonts.primary,
-                      color: t.textPrimary,
-                      fontSize: 14,
-                      height: 1.75,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'حذف برجسته‌سازی',
-                  onPressed: () => widget.onDeleteHighlight(h),
-                  icon: SvgPicture.string(
-                    ReaderOverlaySvgs.trash,
-                    width: 16,
-                    height: 16,
-                    colorFilter: ColorFilter.mode(
-                      t.textSecondary.withValues(alpha: 0.75),
-                      BlendMode.srcIn,
-                    ),
-                  ),
-                ),
-              ],
+        return _NotebookItemCard(
+          theme: t,
+          accentColor: h.swatchColor,
+          onTap: () => widget.onJumpToHighlight(h),
+          onDelete: () => widget.onDeleteHighlight(h),
+          deleteTooltip: 'حذف برجسته‌سازی',
+          child: Text(
+            h.selectedText.isNotEmpty ? h.selectedText : 'عبارت برجسته',
+            textAlign: TextAlign.justify,
+            style: TextStyle(
+              fontFamily: AsbFonts.primary,
+              color: t.textPrimary,
+              fontSize: 15.2,
+              height: 1.8,
             ),
           ),
         );
@@ -1740,89 +1750,47 @@ class _ReaderNotebookSheetState extends State<ReaderNotebookSheet> {
 
   Widget _buildNotesTab(ReaderThemeKind t) {
     if (widget.notes.isEmpty) {
-      return _emptyMessage(t, 'هنوز یادداشتی ثبت نکرده‌اید.');
+      return _emptyMessage(t, 'هنوز یادداشتی نگذاشته‌اید.');
     }
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(18, 4, 18, 20),
+      padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
       itemCount: widget.notes.length,
-      separatorBuilder: (_, _) => Divider(height: 1, color: t.border),
+      separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (_, index) {
         final n = widget.notes[index];
-        return InkWell(
-          onTap: () => widget.onJumpToParagraph(n.paragraphId),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 3,
-                  height: 36,
-                  margin: const EdgeInsets.only(top: 4),
-                  decoration: BoxDecoration(
-                    color: AsbColors.ochre,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        n.noteText,
-                        style: TextStyle(
-                          fontFamily: AsbFonts.primary,
-                          color: t.textPrimary,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          height: 1.7,
-                        ),
-                      ),
-                      if (n.selectedText.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          '«${n.selectedText}»',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: AsbFonts.primary,
-                            color: t.textSecondary,
-                            fontSize: 12.5,
-                            height: 1.6,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'ویرایش',
-                  onPressed: () => widget.onEditNote(n),
-                  icon: SvgPicture.string(
-                    ReaderOverlaySvgs.editPencil,
-                    width: 15,
-                    height: 15,
-                    colorFilter: ColorFilter.mode(
-                      t.textSecondary,
-                      BlendMode.srcIn,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'حذف یادداشت',
-                  onPressed: () => widget.onDeleteNote(n),
-                  icon: SvgPicture.string(
-                    ReaderOverlaySvgs.trash,
-                    width: 16,
-                    height: 16,
-                    colorFilter: ColorFilter.mode(
-                      t.textSecondary.withValues(alpha: 0.75),
-                      BlendMode.srcIn,
-                    ),
-                  ),
-                ),
-              ],
+        return _NotebookItemCard(
+          theme: t,
+          accentColor: AsbColors.highlightPink,
+          onTap: () => widget.onJumpToNote(n),
+          onDelete: () => widget.onDeleteNote(n),
+          deleteTooltip: 'حذف یادداشت',
+          footer: Container(
+            margin: const EdgeInsets.only(top: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: t.background,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              n.noteText,
+              style: TextStyle(
+                fontFamily: AsbFonts.primary,
+                color: t.textSecondary,
+                fontSize: 14.4,
+                height: 1.7,
+              ),
+            ),
+          ),
+          child: Text(
+            n.selectedText.isNotEmpty ? n.selectedText : 'عبارت یادداشت',
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.justify,
+            style: TextStyle(
+              fontFamily: AsbFonts.primary,
+              color: t.textPrimary,
+              fontSize: 15.2,
+              height: 1.8,
             ),
           ),
         );
@@ -1832,57 +1800,31 @@ class _ReaderNotebookSheetState extends State<ReaderNotebookSheet> {
 
   Widget _buildBookmarksTab(ReaderThemeKind t) {
     if (widget.bookmarks.isEmpty) {
-      return _emptyMessage(t, 'هنوز نشانی ثبت نکرده‌اید.');
+      return _emptyMessage(t, 'هنوز نشانی نگذاشته‌اید.');
     }
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(18, 4, 18, 20),
+      padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
       itemCount: widget.bookmarks.length,
-      separatorBuilder: (_, _) => Divider(height: 1, color: t.border),
+      separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (_, index) {
         final b = widget.bookmarks[index];
-        return InkWell(
-          onTap: () => widget.onJumpToParagraph(b.paragraphId),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Row(
-              children: [
-                SvgPicture.string(
-                  ReaderOverlaySvgs.bookmarkFilled,
-                  width: 13,
-                  height: 17,
-                  colorFilter: const ColorFilter.mode(
-                    AsbColors.ochre,
-                    BlendMode.srcIn,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    b.snippet.isNotEmpty ? b.snippet : 'نشانک',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: AsbFonts.primary,
-                      color: t.textPrimary,
-                      fontSize: 14,
-                      height: 1.7,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'حذف نشانک',
-                  onPressed: () => widget.onDeleteBookmark(b),
-                  icon: SvgPicture.string(
-                    ReaderOverlaySvgs.trash,
-                    width: 16,
-                    height: 16,
-                    colorFilter: ColorFilter.mode(
-                      t.textSecondary.withValues(alpha: 0.75),
-                      BlendMode.srcIn,
-                    ),
-                  ),
-                ),
-              ],
+        return _NotebookItemCard(
+          theme: t,
+          accentColor: AsbColors.ochre,
+          onTap: () => widget.onJumpToBookmark(b),
+          onDelete: () => widget.onDeleteBookmark(b),
+          deleteTooltip: 'حذف نشانک',
+          child: Text(
+            b.snippet.isNotEmpty ? '${b.snippet}…' : 'نشانک…',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.justify,
+            style: TextStyle(
+              fontFamily: AsbFonts.primary,
+              color: t.textPrimary,
+              fontSize: 15.2,
+              fontStyle: FontStyle.italic,
+              height: 1.8,
             ),
           ),
         );
@@ -1892,12 +1834,99 @@ class _ReaderNotebookSheetState extends State<ReaderNotebookSheet> {
 
   Widget _emptyMessage(ReaderThemeKind t, String msg) {
     return Center(
-      child: Text(
-        msg,
-        style: TextStyle(
-          fontFamily: AsbFonts.ui,
-          color: t.textSecondary,
-          fontSize: 14,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Text(
+          msg,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontFamily: AsbFonts.ui,
+            color: t.textSecondary,
+            fontSize: 15.2,
+            height: 1.8,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NotebookItemCard extends StatelessWidget {
+  const _NotebookItemCard({
+    required this.theme,
+    required this.accentColor,
+    required this.onTap,
+    required this.onDelete,
+    required this.deleteTooltip,
+    required this.child,
+    this.footer,
+  });
+
+  final ReaderThemeKind theme;
+  final Color accentColor;
+  final VoidCallback onTap;
+  final VoidCallback onDelete;
+  final String deleteTooltip;
+  final Widget child;
+  final Widget? footer;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onTap,
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border.all(color: theme.border),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Stack(
+          children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 42, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    padding: const EdgeInsetsDirectional.only(start: 12),
+                    decoration: BoxDecoration(
+                      border: BorderDirectional(
+                        start: BorderSide(color: accentColor, width: 3),
+                      ),
+                    ),
+                    child: child,
+                  ),
+                  ?footer,
+                ],
+              ),
+            ),
+            PositionedDirectional(
+              top: 8,
+              end: 8,
+              child: Tooltip(
+                message: deleteTooltip,
+                child: InkWell(
+                  onTap: onDelete,
+                  borderRadius: BorderRadius.circular(13),
+                  child: SizedBox(
+                    width: 26,
+                    height: 26,
+                    child: Center(
+                      child: SvgPicture.string(
+                        ReaderOverlaySvgs.close,
+                        width: 14,
+                        height: 14,
+                        colorFilter: ColorFilter.mode(
+                          theme.textSecondary,
+                          BlendMode.srcIn,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -1924,7 +1953,7 @@ class _NotebookTabButton extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(8),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+          padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
           decoration: BoxDecoration(
             color: active ? AsbColors.ochre : Colors.transparent,
             borderRadius: BorderRadius.circular(8),
@@ -1936,8 +1965,8 @@ class _NotebookTabButton extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontFamily: AsbFonts.ui,
-              fontSize: 12.5,
-              fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+              fontSize: 13.6,
+              fontWeight: FontWeight.w700,
               color: active ? Colors.white : theme.textSecondary,
             ),
           ),
@@ -2096,6 +2125,288 @@ class _ReaderFootnotesSheetState extends State<ReaderFootnotesSheet> {
                   ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Modal dialog for adding or editing a personal margin note (`#reader-note-modal`).
+///
+/// Owns its [TextEditingController] lifecycle inside [State.dispose] so the
+/// closing dialog transition never touches a disposed controller.
+class ReaderNoteEditorDialog extends StatefulWidget {
+  const ReaderNoteEditorDialog({
+    super.key,
+    required this.theme,
+    required this.isEditing,
+    this.initialText = '',
+    this.selectedText = '',
+  });
+
+  final ReaderThemeKind theme;
+  final bool isEditing;
+  final String initialText;
+  final String selectedText;
+
+  @override
+  State<ReaderNoteEditorDialog> createState() => _ReaderNoteEditorDialogState();
+}
+
+class _ReaderNoteEditorDialogState extends State<ReaderNoteEditorDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialText);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = widget.theme;
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Dialog(
+        backgroundColor: t.cardSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: t.sheetBorder),
+        ),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Spacer(),
+                  Tooltip(
+                    message: 'بستن',
+                    child: InkWell(
+                      onTap: () => Navigator.of(context).pop(),
+                      borderRadius: BorderRadius.circular(10),
+                      child: SizedBox(
+                        width: 34,
+                        height: 34,
+                        child: Center(
+                          child: SvgPicture.string(
+                            ReaderOverlaySvgs.close,
+                            width: 17,
+                            height: 17,
+                            colorFilter: ColorFilter.mode(
+                              t.textSecondary,
+                              BlendMode.srcIn,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              Text(
+                widget.isEditing
+                    ? 'ویرایش یادداشت'
+                    : 'افزودن حاشیه‌نویسی و یادداشت',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: AsbFonts.display,
+                  color: t.textPrimary,
+                  fontSize: 17.6,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: _controller,
+                minLines: 4,
+                maxLines: 5,
+                maxLength: 1000,
+                autofocus: true,
+                textDirection: TextDirection.rtl,
+                style: TextStyle(
+                  fontFamily: AsbFonts.primary,
+                  color: t.textPrimary,
+                  fontSize: 14.4,
+                  height: 1.75,
+                ),
+                decoration: InputDecoration(
+                  hintText: 'یادداشت خود را درباره‌ی این بخش بنویسید…',
+                  hintStyle: TextStyle(
+                    fontFamily: AsbFonts.primary,
+                    color: t.textSecondary.withValues(alpha: 0.7),
+                  ),
+                  counterText: '',
+                  filled: true,
+                  fillColor: t.background,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: BorderSide(color: t.border),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: BorderSide(color: t.border),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: AsbColors.ochre),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 15),
+              FilledButton(
+                onPressed: () {
+                  final clean = _controller.text.trim();
+                  if (clean.isEmpty) return;
+                  Navigator.of(context).pop(clean);
+                },
+                style: FilledButton.styleFrom(
+                  backgroundColor: AsbColors.ochre,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 13.6),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                child: const Text(
+                  'ثبت یادداشت',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+enum CrossDeviceSyncChoice { useCloud, useLocal, dismiss }
+
+/// Matches website `#cross-device-sync-modal` 1:1.
+class ReaderCrossDeviceSyncDialog extends StatelessWidget {
+  const ReaderCrossDeviceSyncDialog({super.key, required this.theme});
+
+  final ReaderThemeKind theme;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = theme;
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Dialog(
+        backgroundColor: t.cardSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: t.sheetBorder),
+        ),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Spacer(),
+                  Tooltip(
+                    message: 'بستن',
+                    child: InkWell(
+                      onTap: () => Navigator.of(
+                        context,
+                      ).pop(CrossDeviceSyncChoice.dismiss),
+                      borderRadius: BorderRadius.circular(10),
+                      child: SizedBox(
+                        width: 34,
+                        height: 34,
+                        child: Center(
+                          child: SvgPicture.string(
+                            ReaderOverlaySvgs.close,
+                            width: 17,
+                            height: 17,
+                            colorFilter: ColorFilter.mode(
+                              t.textSecondary,
+                              BlendMode.srcIn,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              Text(
+                'موقعیت مطالعه‌ی شما در دستگاه دیگری به‌روز شده‌است. از کجا ادامه می‌دهید؟',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: AsbFonts.primary,
+                  color: t.textPrimary,
+                  fontSize: 15.2,
+                  height: 1.75,
+                ),
+              ),
+              const SizedBox(height: 18),
+              FilledButton(
+                onPressed: () =>
+                    Navigator.of(context).pop(CrossDeviceSyncChoice.useCloud),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AsbColors.ochre,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                child: const Text(
+                  'ادامه از آخرین موقعیت',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton(
+                onPressed: () =>
+                    Navigator.of(context).pop(CrossDeviceSyncChoice.useLocal),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: t.textPrimary,
+                  side: BorderSide(color: t.border),
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                child: const Text(
+                  'ادامه از همین دستگاه',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

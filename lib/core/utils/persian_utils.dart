@@ -55,9 +55,11 @@ abstract final class PersianUtils {
   static String normalizeCompact(String input) =>
       normalizeForSearch(input).replaceAll(' ', '');
 
-  static String formatToman(int price) {
-    if (price <= 0) return 'رایگان';
-    final raw = price.toString();
+  /// Formats an integer with Persian digits and Persian thousands separator (`٬`).
+  static String formatNumber(int value) {
+    if (value == 0) return '۰';
+    final sign = value < 0 ? '−' : '';
+    final raw = value.abs().toString();
     final buffer = StringBuffer();
     for (var i = 0; i < raw.length; i++) {
       final posFromEnd = raw.length - i;
@@ -66,7 +68,18 @@ abstract final class PersianUtils {
         buffer.write('٬');
       }
     }
-    return '${toPersianDigits(buffer.toString())} تومان';
+    return '$sign${toPersianDigits(buffer.toString())}';
+  }
+
+  static String formatToman(int price) {
+    if (price <= 0) return 'رایگان';
+    return '${formatNumber(price)} تومان';
+  }
+
+  /// Formats monetary transaction totals (`۰ تومان` for zero, matching web receipts).
+  static String formatTomanExact(int price) {
+    if (price <= 0) return '۰ تومان';
+    return formatToman(price);
   }
 
   /// Normalizes Iranian mobile numbers to E.164 (`+989XXXXXXXXX`), or null if invalid.
@@ -335,6 +348,14 @@ abstract final class PersianUtils {
     final dt = parseTehranDate(iso);
     if (dt == null) return '';
     return formatJalaliDate(dt);
+  }
+
+  /// Compact slash format matching website `toLocaleDateString('fa-IR')` (`۱۴۰۵/۹/۱۹`).
+  static String formatJalaliSlashIso(String iso) {
+    final dt = parseTehranDate(iso);
+    if (dt == null) return '';
+    final j = toJalali(dt);
+    return '${toPersianDigits(j.year)}/${toPersianDigits(j.month)}/${toPersianDigits(j.day)}';
   }
 
   static String formatJalaliMonthYear(int jy, int jm) =>

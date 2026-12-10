@@ -9,12 +9,16 @@ class AsbAppLinkResult {
     this.toastMessage,
     this.toastIsError = false,
     this.refreshOwnership = false,
+    this.showTipThanks = false,
+    this.showPurchaseThanks = false,
   });
 
   final String routePath;
   final String? toastMessage;
   final bool toastIsError;
   final bool refreshOwnership;
+  final bool showTipThanks;
+  final bool showPurchaseThanks;
 }
 
 /// Maps incoming `https://www.asbpub.ir/...` Universal / App Links and BitPay
@@ -72,15 +76,17 @@ class AsbAppLinkHandler {
     String? toastMessage;
     var toastIsError = false;
     var refreshOwnership = false;
+    var showTipThanks = false;
+    var showPurchaseThanks = false;
 
     if (paymentParam == 'success' || paymentParam == 'paid' || paymentParam == 'ok') {
-      toastMessage = 'پرداخت با موفقیت تأیید شد. دسترسی اثر باز شد. 💛';
       refreshOwnership = true;
+      showPurchaseThanks = true;
     } else if (paymentParam == 'failed' || paymentParam == 'cancel' || paymentParam == 'cancelled') {
       toastMessage = 'پرداخت کامل نشد یا لغو شد.';
       toastIsError = true;
-    } else if (tipParam == 'success' || tipParam == 'paid') {
-      toastMessage = 'از همراهی و حمایت شما سپاسگزاریم. 💛';
+    } else if (tipParam == 'thanks' || tipParam == 'success' || tipParam == 'paid') {
+      showTipThanks = true;
     } else if (tipParam == 'failed' || tipParam == 'cancel' || tipParam == 'cancelled') {
       toastMessage = 'پرداخت حمایتی کامل نشد.';
       toastIsError = true;
@@ -130,6 +136,8 @@ class AsbAppLinkHandler {
       toastMessage: toastMessage,
       toastIsError: toastIsError,
       refreshOwnership: refreshOwnership,
+      showTipThanks: showTipThanks,
+      showPurchaseThanks: showPurchaseThanks,
     );
   }
 

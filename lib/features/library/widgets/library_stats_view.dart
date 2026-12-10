@@ -77,6 +77,7 @@ class _LibraryStatsViewState extends State<LibraryStatsView> {
 
     await showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
@@ -217,6 +218,7 @@ class _LibraryStatsViewState extends State<LibraryStatsView> {
     final palette = context.asb;
     await showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Directionality(

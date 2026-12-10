@@ -42,6 +42,7 @@ class _LibraryReadingPathViewState extends State<LibraryReadingPathView> {
   Future<void> _pickSort() async {
     final chosen = await showModalBottomSheet<_PathSortMode>(
       context: context,
+      useRootNavigator: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) {
         final palette = ctx.asb;
@@ -317,6 +318,7 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
   Future<void> _openSortSheet() async {
     final chosen = await showModalBottomSheet<_BooksSortMode>(
       context: context,
+      useRootNavigator: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) {
         final palette = ctx.asb;
@@ -391,6 +393,7 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
     final palette = context.asb;
     await showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
@@ -452,44 +455,12 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
   }
 
   Future<void> _renameShelfDialog(ReadingShelf shelf) async {
-    final ctrl = TextEditingController(text: shelf.name);
     final nextName = await showDialog<String>(
       context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          title: const Text(
-            'تغییر نام قفسه',
-            style: TextStyle(fontFamily: AsbFonts.display, fontSize: 19),
-          ),
-          content: TextField(
-            controller: ctrl,
-            autofocus: true,
-            maxLength: 60,
-            decoration: const InputDecoration(
-              border: OutlineInputBorder(),
-              labelText: 'نام قفسه',
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('انصراف'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
-              style: FilledButton.styleFrom(
-                backgroundColor: AsbColors.ochre,
-                foregroundColor: Colors.white,
-              ),
-              child: const Text('ذخیره'),
-            ),
-          ],
-        ),
-      ),
+      useRootNavigator: true,
+      builder: (_) => _RenameShelfDialog(initialName: shelf.name),
     );
-    ctrl.dispose();
-    if (nextName == null || nextName.isEmpty) return;
+    if (!mounted || nextName == null || nextName.isEmpty) return;
     await ref.read(libraryServiceProvider).renameShelf(shelf.id, nextName);
     await ref.read(librarySnapshotProvider.notifier).refresh();
   }
@@ -500,6 +471,7 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
 
     await showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) {
         return Consumer(
@@ -689,6 +661,7 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
 
     await showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
@@ -914,7 +887,7 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
               final coverH = colW / AsbSpacing.bookCoverAspectRatio;
               final textScale =
                   MediaQuery.textScalerOf(ctx).scale(1.0).clamp(1.0, 1.3);
-              final mainAxisExtent = (coverH + 68 * textScale).ceilToDouble();
+              final mainAxisExtent = (coverH + 76 * textScale).ceilToDouble();
 
               return GridView.builder(
                 shrinkWrap: true,
@@ -1096,6 +1069,130 @@ class _LibraryEmptyCard extends StatelessWidget {
               height: 1.7,
               color: palette.textSecondary,
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RenameShelfDialog extends StatefulWidget {
+  const _RenameShelfDialog({required this.initialName});
+
+  final String initialName;
+
+  @override
+  State<_RenameShelfDialog> createState() => _RenameShelfDialogState();
+}
+
+class _RenameShelfDialogState extends State<_RenameShelfDialog> {
+  late final TextEditingController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: widget.initialName);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: AlertDialog(
+        backgroundColor: palette.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: palette.border),
+        ),
+        title: Text(
+          'تغییر نام قفسه',
+          style: TextStyle(
+            fontFamily: AsbFonts.display,
+            fontSize: 19,
+            fontWeight: FontWeight.w700,
+            color: palette.textPrimary,
+          ),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'عنوان جدید قفسه را بنویسید.',
+              style: TextStyle(
+                fontFamily: AsbFonts.primary,
+                fontSize: 13.5,
+                color: palette.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _ctrl,
+              autofocus: true,
+              maxLength: 60,
+              onChanged: (_) => setState(() {}),
+              buildCounter: (
+                context, {
+                required currentLength,
+                required isFocused,
+                required maxLength,
+              }) =>
+                  Text(
+                '${PersianUtils.toPersianDigits(currentLength)} از ${PersianUtils.toPersianDigits(maxLength ?? 60)}',
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 11.5,
+                  color: palette.textSecondary.withValues(alpha: 0.72),
+                ),
+              ),
+              decoration: InputDecoration(
+                hintText: 'نام قفسه',
+                hintStyle: TextStyle(
+                  fontFamily: AsbFonts.primary,
+                  fontSize: 14,
+                  color: palette.textSecondary.withValues(alpha: 0.42),
+                ),
+                filled: true,
+                fillColor: palette.body,
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide(color: palette.border),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide(color: palette.border),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: AsbColors.ochre),
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('انصراف'),
+          ),
+          FilledButton(
+            onPressed: _ctrl.text.trim().isEmpty
+                ? null
+                : () => Navigator.of(context).pop(_ctrl.text.trim()),
+            style: FilledButton.styleFrom(
+              backgroundColor: AsbColors.ochre,
+              foregroundColor: const Color(0xFF100F0D),
+            ),
+            child: const Text('ذخیره'),
           ),
         ],
       ),

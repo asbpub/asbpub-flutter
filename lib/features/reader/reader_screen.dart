@@ -12,14 +12,23 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config/app_config.dart';
+import '../../core/models/work_detail.dart';
 import '../../core/models/work_summary.dart';
 import '../../core/network/asb_image_cache.dart';
+import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/theme/theme_controller.dart';
+import '../../core/utils/orientation_helper.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_footnote_popover.dart';
+import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_support_box.dart';
+import '../auth/auth_modal.dart';
+import '../auth/auth_provider.dart';
+import '../commerce/checkout_sheet.dart';
+import '../commerce/tip_sheet.dart';
 import '../library/library_service.dart';
 import 'quote_card_sheet.dart';
 import 'reader_html_parser.dart';
@@ -48,16 +57,27 @@ class ReaderScreen extends ConsumerStatefulWidget {
 class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   final _scrollController = ScrollController();
   final _readerStackKey = GlobalKey();
+  final _footnotesSectionKey = GlobalKey();
+  final _paywallSectionKey = GlobalKey();
   final _footnotePopover = AsbFootnotePopoverController();
   final Map<int, GlobalKey> _blockKeys = {};
   final Map<int, GlobalKey> _proseRichTextKeys = {};
+  final Set<String> _leavingBookmarkIds = {};
 
   ReaderSelectionRange? _selection;
   String? _draggingHandle;
-  DateTime? _selectionClearedAt;
+  bool _selectionClearCooldown = false;
+  Timer? _selectionCooldownTimer;
 
   Timer? _progressDebounce;
   Timer? _flashTimer;
+  Timer? _toastHideTimer;
+  Timer? _toastClearTimer;
+  OverlayEntry? _toastEntry;
+
+  String? _toastMessage;
+  bool _toastVisible = false;
+  String? _activeFootnoteId;
 
   ParsedReaderDocument? _doc;
   LoadedReaderContent? _loaded;
@@ -70,9 +90,18 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   double _scrollPercent = 0.0;
   String _lastParagraphId = '';
   String _activeTocId = '';
-  String? _flashedBlockId;
+  _JumpFlashState? _jumpFlash;
   bool _isOfflineSaved = false;
   ReaderImmersiveNotifier? _immersiveNotifier;
+  bool _disposing = false;
+  bool _isRestoringScroll = false;
+  bool _blockProgressSaveUntilScroll = false;
+  bool _hasAutoCompletedThisSession = false;
+  DateTime? _localProgressUpdatedAt;
+
+  bool get _isSampleLocked =>
+      (_loaded?.isPaywallLocked ?? false) ||
+      (_loaded?.lockedHeadings.isNotEmpty ?? false);
 
   List<ReaderHighlightItem> _highlights = const [];
   List<ReaderNoteItem> _notes = const [];
@@ -84,6 +113,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
+    unawaited(AsbOrientation.allowAll());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _immersiveNotifier = ref.read(readerImmersiveProvider.notifier);
@@ -95,8 +125,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   @override
   void dispose() {
+    _disposing = true;
     _progressDebounce?.cancel();
     _flashTimer?.cancel();
+    _toastHideTimer?.cancel();
+    _toastClearTimer?.cancel();
+    _selectionCooldownTimer?.cancel();
+    _removeToastEntry();
     _footnotePopover.dismiss();
     _persistProgressNow();
     _scrollController.removeListener(_onScroll);
@@ -106,10 +141,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       Future.microtask(() => immersive.setImmersive(false));
     }
     unawaited(AsbTheme.setImmersive(false));
+    unawaited(AsbOrientation.applyAppDefault());
     super.dispose();
   }
 
   Future<void> _load() async {
+    _hasAutoCompletedThisSession = false;
     setState(() {
       _loading = true;
       _error = null;
@@ -133,6 +170,18 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         loaded.html,
         lockedHeadings: loaded.lockedHeadings,
       );
+      if (parsed.blocks.isEmpty && !loaded.isPaywallLocked) {
+        if (mounted) {
+          setState(() {
+            _loaded = loaded;
+            _loading = false;
+            _chromeVisible = true;
+            _error =
+                'متن این اثر به‌طور کامل بارگیری نشد. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.';
+          });
+        }
+        return;
+      }
       final annotations = await sync.loadLocalAnnotations(widget.slug);
 
       if (mounted) {
@@ -145,31 +194,51 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           _bookmarks = annotations.bookmarks;
           _scrollPercent = annotations.scrollPercent;
           _lastParagraphId = annotations.lastParagraphId;
+          _localProgressUpdatedAt = annotations.lastProgressUpdatedAt;
           if (parsed.toc.isNotEmpty) {
             _activeTocId = parsed.toc.first.id;
           }
           _loading = false;
         });
 
-        if (annotations.scrollPercent > 1.0) {
+        if (loaded.isIncomplete) {
+          _showToast(
+            'بارگیری بخشی از متن کامل نشد؛ برای خواندن کامل، اتصال اینترنت را بررسی کنید.',
+            durationMs: 3200,
+          );
+        }
+
+        unawaited(
+          _pullRemoteAnnotations(
+            sync,
+            initialLocalParagraphId: annotations.lastParagraphId,
+            initialLocalPercent: annotations.scrollPercent,
+            initialLocalUpdatedAt: annotations.lastProgressUpdatedAt,
+          ),
+        );
+
+        if (annotations.lastParagraphId.isNotEmpty ||
+            annotations.scrollPercent > 1.0) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted || !_scrollController.hasClients) return;
-            final maxExtent = _scrollController.position.maxScrollExtent;
-            if (maxExtent > 0) {
-              _scrollController.jumpTo(
-                ((annotations.scrollPercent / 100.0) * maxExtent)
-                    .clamp(0.0, maxExtent),
-              );
-            }
+            if (!mounted) return;
+            unawaited(
+              _scrollToParagraphId(
+                annotations.lastParagraphId,
+                fallbackPercent: annotations.scrollPercent,
+              ),
+            );
           });
         }
       }
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
+        final msg = e is OfflineWorkNotDownloadedException
+            ? e.message
+            : 'بارگذاری متن اثر ناموفق بود. اگر آفلاین هستید، ابتدا هنگام اتصال به اینترنت اثر را برای مطالعه‌ی آفلاین بارگیری کنید.';
         setState(() {
           _loading = false;
-          _error =
-              'بارگذاری متن اثر ناموفق بود. اتصال اینترنت یا وضعیت انتشار فایل اثر را بررسی کنید.';
+          _chromeVisible = true;
+          _error = msg;
         });
       }
     }
@@ -180,12 +249,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       _clearSelection();
       return;
     }
-    if (_selectionClearedAt != null &&
-        DateTime.now().difference(_selectionClearedAt!).inMilliseconds < 280) {
+    if (_selectionClearCooldown) {
       return;
     }
     if (_footnotePopover.isOpen) {
       _footnotePopover.dismiss();
+      setState(() => _activeFootnoteId = null);
       return;
     }
     if (_activeNote != null) {
@@ -195,11 +264,20 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     setState(() => _chromeVisible = !_chromeVisible);
   }
 
-  void _clearSelection() {
+  void _clearSelection({bool cooldown = true}) {
+    _selectionCooldownTimer?.cancel();
+    if (cooldown) {
+      _selectionClearCooldown = true;
+      _selectionCooldownTimer = Timer(
+        const Duration(milliseconds: 280),
+        () => _selectionClearCooldown = false,
+      );
+    } else {
+      _selectionClearCooldown = false;
+    }
     setState(() {
       _selection = null;
       _draggingHandle = null;
-      _selectionClearedAt = DateTime.now();
     });
   }
 
@@ -330,6 +408,114 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     return parts.join('\n').trim();
   }
 
+  List<List<QuoteStyledRun>> _extractSelectionStyledParagraphs(
+    ReaderSelectionRange sel,
+    ParsedReaderDocument doc,
+  ) {
+    final paragraphs = <List<QuoteStyledRun>>[];
+    for (var i = sel.startBlockIndex; i <= sel.endBlockIndex; i++) {
+      if (i < 0 || i >= doc.blocks.length) continue;
+      final block = doc.blocks[i];
+      if (block.type != ReaderBlockType.paragraph &&
+          block.type != ReaderBlockType.blockquote) {
+        continue;
+      }
+      final slice = sel.sliceForBlock(i, block.plainText.length);
+      if (slice == null) continue;
+      final text = block.plainText;
+      var sStart = slice.start.clamp(0, text.length);
+      var sEnd = slice.end.clamp(0, text.length);
+      while (sStart < sEnd && text[sStart].trim().isEmpty) {
+        sStart++;
+      }
+      while (sEnd > sStart && text[sEnd - 1].trim().isEmpty) {
+        sEnd--;
+      }
+      if (sEnd <= sStart) continue;
+
+      int firstLeadEnd = 0;
+      if (block.isFirstProseParagraph && text.isNotEmpty) {
+        for (final s in block.inlineSpans) {
+          if (s.start == 0 && s.bold && s.end > 0) {
+            firstLeadEnd = s.end.clamp(0, text.length);
+            break;
+          }
+        }
+      }
+
+      final cuts = <int>{sStart, sEnd};
+      if (firstLeadEnd > sStart && firstLeadEnd < sEnd) {
+        cuts.add(firstLeadEnd);
+      }
+      for (final s in block.inlineSpans) {
+        if (s.end <= sStart || s.start >= sEnd) continue;
+        cuts.add(s.start.clamp(sStart, sEnd));
+        cuts.add(s.end.clamp(sStart, sEnd));
+      }
+      final sortedCuts = cuts.toList()..sort();
+      final runs = <QuoteStyledRun>[];
+      for (var c = 0; c < sortedCuts.length - 1; c++) {
+        final a = sortedCuts[c];
+        final b = sortedCuts[c + 1];
+        if (b <= a) continue;
+        final segText = text.substring(a, b);
+        var hasItalic = false;
+        var hasBold = false;
+        var hasSceneStart = false;
+        for (final s in block.inlineSpans) {
+          if (s.start <= a && s.end >= b) {
+            if (s.italic) hasItalic = true;
+            if (s.bold) hasBold = true;
+            if (s.isSceneStart) hasSceneStart = true;
+          }
+        }
+        final isFirstLead = firstLeadEnd > 0 && b <= firstLeadEnd;
+        final effectiveBold = hasBold && !isFirstLead && !hasSceneStart;
+        if (runs.isNotEmpty &&
+            runs.last.bold == effectiveBold &&
+            runs.last.italic == hasItalic) {
+          runs[runs.length - 1] = QuoteStyledRun(
+            text: runs.last.text + segText,
+            bold: effectiveBold,
+            italic: hasItalic,
+          );
+        } else {
+          runs.add(
+            QuoteStyledRun(
+              text: segText,
+              bold: effectiveBold,
+              italic: hasItalic,
+            ),
+          );
+        }
+      }
+      if (runs.isNotEmpty) {
+        paragraphs.add(runs);
+      }
+    }
+    return paragraphs;
+  }
+
+  bool _hasAnnotationOverlap(String paragraphId, int start, int end) {
+    final hitsHighlight = _highlights.any(
+      (h) =>
+          h.paragraphId == paragraphId &&
+          start < h.endOffset &&
+          end > h.startOffset,
+    );
+    if (hitsHighlight) return true;
+    return _notes.any(
+      (n) =>
+          n.paragraphId == paragraphId &&
+          n.startOffset != null &&
+          n.endOffset != null &&
+          start < n.endOffset! &&
+          end > n.startOffset!,
+    );
+  }
+
+  bool _wasJustClearingSelection() => _selectionClearCooldown;
+
   Future<void> _highlightCurrentSelection(String color) async {
     final doc = _doc;
     final sel = _selection;
@@ -349,15 +535,28 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         slices.add((block: block, start: slice.start, end: slice.end, text: picked));
       }
     }
-    _clearSelection();
+    _clearSelection(cooldown: false);
+    if (slices.isEmpty) return;
+    final anyOverlap = slices.any(
+      (s) => _hasAnnotationOverlap(s.block.id, s.start, s.end),
+    );
+    if (anyOverlap) {
+      _showToast('این بخش قبلاً برجسته شده‌است.', durationMs: 2000);
+      return;
+    }
+    var appliedAny = false;
     for (final s in slices) {
-      await _applyHighlight(
+      final ok = await _applyHighlight(
         paragraphId: s.block.id,
         startOffset: s.start,
         endOffset: s.end,
         selectedText: s.text,
         color: color,
       );
+      if (ok) appliedAny = true;
+    }
+    if (appliedAny) {
+      _showToast('متن برجسته شد.', durationMs: 1500);
     }
   }
 
@@ -375,14 +574,233 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       firstBlock.plainText.length,
     );
     final selectedText = _extractSelectionText(sel, doc);
-    _clearSelection();
+    var overlaps = false;
+    for (var i = sel.startBlockIndex; i <= sel.endBlockIndex; i++) {
+      if (i < 0 || i >= doc.blocks.length) continue;
+      final blk = doc.blocks[i];
+      final sl = sel.sliceForBlock(i, blk.plainText.length);
+      if (sl != null && _hasAnnotationOverlap(blk.id, sl.start, sl.end)) {
+        overlaps = true;
+        break;
+      }
+    }
+    _clearSelection(cooldown: false);
     if (firstSlice == null || selectedText.isEmpty) return;
+    if (overlaps) {
+      _showToast('این بخش قبلاً برجسته شده‌است.', durationMs: 2000);
+      return;
+    }
     await _openNoteEditor(
       paragraphId: firstBlock.id,
       startOffset: firstSlice.start,
       endOffset: firstSlice.end,
       selectedText: selectedText,
     );
+  }
+
+  Future<void> _pullRemoteAnnotations(
+    ReaderSyncService sync, {
+    String initialLocalParagraphId = '',
+    double initialLocalPercent = 0.0,
+    DateTime? initialLocalUpdatedAt,
+  }) async {
+    final merged = await sync.pullRemoteAnnotations(widget.slug);
+    if (!mounted || merged == null) return;
+    setState(() {
+      _highlights = merged.highlights;
+      _notes = merged.notes;
+      _bookmarks = merged.bookmarks;
+    });
+    await _handleCrossDeviceSync(
+      sync,
+      merged,
+      localParagraphId: _lastParagraphId.isNotEmpty
+          ? _lastParagraphId
+          : initialLocalParagraphId,
+      localPercent: _scrollPercent > 0 ? _scrollPercent : initialLocalPercent,
+      localUpdatedAt: _localProgressUpdatedAt ?? initialLocalUpdatedAt,
+    );
+  }
+
+  Future<void> _handleCrossDeviceSync(
+    ReaderSyncService sync,
+    ReaderAnnotationsBundle merged, {
+    required String localParagraphId,
+    required double localPercent,
+    required DateTime? localUpdatedAt,
+  }) async {
+    final plan = ReaderSyncService.planCrossDeviceRestore(
+      localParagraphId: localParagraphId,
+      localScrollPercent: localPercent,
+      localUpdatedAt: localUpdatedAt,
+      remote: merged.remoteProgress,
+    );
+
+    if (plan.action == CrossDeviceRestoreAction.silentCloud) {
+      await _scrollToParagraphId(
+        plan.targetParagraphId ?? '',
+        fallbackPercent: plan.targetPercentage,
+      );
+      if (plan.targetParagraphId != null &&
+          plan.targetParagraphId!.isNotEmpty) {
+        final stamp = await sync.saveLocalProgressOnly(
+          contentSlug: widget.slug,
+          paragraphId: plan.targetParagraphId!,
+          scrollPercent: plan.targetPercentage ?? 0.0,
+          updatedAtOverride: plan.remote?.updatedAt,
+          synced: true,
+        );
+        if (mounted) _localProgressUpdatedAt = stamp;
+      }
+      return;
+    }
+
+    if (plan.action == CrossDeviceRestoreAction.pushLocal) {
+      if (localParagraphId.startsWith('p-') &&
+          !localParagraphId.startsWith('p-auto-')) {
+        final stamp = await sync.saveProgress(
+          contentSlug: widget.slug,
+          paragraphId: localParagraphId,
+          scrollPercent: localPercent,
+          isSampleLocked: _isSampleLocked,
+          updatedAtOverride: localUpdatedAt,
+        );
+        if (mounted) _localProgressUpdatedAt = stamp;
+      }
+      return;
+    }
+
+    if (plan.action != CrossDeviceRestoreAction.promptUser) return;
+    if (!mounted || _disposing) return;
+
+    final settings = ref.read(readerSettingsProvider);
+    final choice = await showDialog<CrossDeviceSyncChoice>(
+      context: context,
+      useRootNavigator: true,
+      barrierDismissible: false,
+      builder: (_) => ReaderCrossDeviceSyncDialog(theme: settings.theme),
+    );
+    if (!mounted || _disposing) return;
+
+    if (choice == CrossDeviceSyncChoice.useCloud) {
+      _blockProgressSaveUntilScroll = false;
+      await _scrollToParagraphId(
+        plan.targetParagraphId ?? '',
+        fallbackPercent: plan.targetPercentage,
+      );
+      if (plan.targetParagraphId != null &&
+          plan.targetParagraphId!.isNotEmpty) {
+        final stamp = await sync.saveLocalProgressOnly(
+          contentSlug: widget.slug,
+          paragraphId: plan.targetParagraphId!,
+          scrollPercent: plan.targetPercentage ?? 0.0,
+          updatedAtOverride: plan.remote?.updatedAt,
+          synced: true,
+        );
+        if (mounted) _localProgressUpdatedAt = stamp;
+      }
+    } else if (choice == CrossDeviceSyncChoice.useLocal) {
+      _blockProgressSaveUntilScroll = false;
+      final pushId = localParagraphId.startsWith('p-')
+          ? localParagraphId
+          : _resolveFirstRealParagraphId();
+      if (pushId.isNotEmpty) {
+        final stamp = await sync.saveProgress(
+          contentSlug: widget.slug,
+          paragraphId: pushId,
+          scrollPercent: localPercent,
+          isSampleLocked: _isSampleLocked,
+        );
+        if (mounted) _localProgressUpdatedAt = stamp;
+      }
+    } else {
+      _blockProgressSaveUntilScroll = true;
+    }
+  }
+
+  String _resolveFirstRealParagraphId() {
+    final doc = _doc;
+    if (doc == null) return '';
+    for (final b in doc.blocks) {
+      if (b.id.startsWith('p-') && !b.id.startsWith('p-auto-')) return b.id;
+    }
+    for (final b in doc.blocks) {
+      if (b.id.startsWith('p-')) return b.id;
+    }
+    return '';
+  }
+
+  String _resolveVisibleParagraphId(ParsedReaderDocument doc, int approxIdx) {
+    final topEdge = mounted
+        ? math.max(MediaQuery.paddingOf(context).top, 16.0) + 24.0
+        : 40.0;
+    for (var i = 0; i < doc.blocks.length; i++) {
+      final b = doc.blocks[i];
+      if (!b.id.startsWith('p-') || b.id.startsWith('p-auto-')) continue;
+      final ctx = _blockKeys[i]?.currentContext;
+      if (ctx == null || !ctx.mounted) continue;
+      final ro = ctx.findRenderObject();
+      if (ro is RenderBox && ro.attached && ro.hasSize) {
+        final topY = ro.localToGlobal(Offset.zero).dy;
+        final bottomY = topY + ro.size.height;
+        if (bottomY > topEdge && topY < MediaQuery.sizeOf(context).height) {
+          return b.id;
+        }
+      }
+    }
+    for (var d = 0; d < doc.blocks.length; d++) {
+      for (final idx in [approxIdx + d, approxIdx - d]) {
+        if (idx >= 0 && idx < doc.blocks.length) {
+          final id = doc.blocks[idx].id;
+          if (id.startsWith('p-') && !id.startsWith('p-auto-')) return id;
+        }
+      }
+    }
+    return '';
+  }
+
+  Future<void> _scrollToParagraphId(
+    String paragraphId, {
+    double? fallbackPercent,
+  }) async {
+    final doc = _doc;
+    if (doc == null || !_scrollController.hasClients) return;
+    _isRestoringScroll = true;
+    try {
+      var jumped = false;
+      if (paragraphId.isNotEmpty) {
+        final idx = doc.blocks.indexWhere((b) => b.id == paragraphId);
+        if (idx >= 0) {
+          await _jumpToTarget(idx, flash: false);
+          jumped = true;
+        }
+      }
+      if (!jumped &&
+          (fallbackPercent ?? 0.0) > 1.0 &&
+          _scrollController.hasClients) {
+        final maxExtent = _scrollController.position.maxScrollExtent;
+        if (maxExtent > 0) {
+          _scrollController.jumpTo(
+            (((fallbackPercent ?? 0.0) / 100.0) * maxExtent)
+                .clamp(0.0, maxExtent),
+          );
+        }
+      }
+      if (mounted && _scrollController.hasClients) {
+        final maxExtent = _scrollController.position.maxScrollExtent;
+        final pct = maxExtent > 0
+            ? (_scrollController.offset / maxExtent * 100.0).clamp(0.0, 100.0)
+            : (fallbackPercent ?? 0.0);
+        setState(() {
+          _scrollPercent = pct;
+          if (paragraphId.startsWith('p-')) {
+            _lastParagraphId = paragraphId;
+          }
+        });
+      }
+    } finally {
+      _isRestoringScroll = false;
+    }
   }
 
   Future<void> _bookmarkCurrentSelection() async {
@@ -395,7 +813,16 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     }
     final firstBlock = doc.blocks[sel.startBlockIndex];
     final snippet = _extractSelectionText(sel, doc);
-    _clearSelection();
+    _clearSelection(cooldown: false);
+    if (firstBlock.type != ReaderBlockType.paragraph &&
+        firstBlock.type != ReaderBlockType.blockquote) {
+      _showToast('نشان فقط روی بندهای متن می‌نشیند.', durationMs: 2000);
+      return;
+    }
+    if (_bookmarks.any((b) => b.paragraphId == firstBlock.id)) {
+      _showToast('این بخش از قبل نشان دارد.', durationMs: 2000);
+      return;
+    }
     await _toggleBookmark(
       paragraphId: firstBlock.id,
       snippet: snippet.isNotEmpty ? snippet : firstBlock.plainText,
@@ -407,18 +834,51 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final sel = _selection;
     if (doc == null || sel == null || sel.isEmpty) return;
     final quote = _extractSelectionText(sel, doc);
-    _clearSelection();
+    final styledParagraphs = _extractSelectionStyledParagraphs(sel, doc);
+    _clearSelection(cooldown: false);
     if (quote.isEmpty) return;
     if (quote.length > 900) {
-      _showToast('لطفاً متن کوتاه‌تری انتخاب کنید.');
+      _showToast('لطفاً متن کوتاه‌تری انتخاب کنید.', durationMs: 3000);
       return;
     }
-    _openQuoteCard(quote, settings);
+    _openQuoteCard(
+      quote,
+      settings,
+      styledParagraphs: styledParagraphs,
+    );
+  }
+
+  bool _hasReachedStoryEnd(ParsedReaderDocument doc, double pct) {
+    if (_isSampleLocked) return false;
+    if (pct >= 98.0) return true;
+    int? lastProseIdx;
+    for (var i = doc.blocks.length - 1; i >= 0; i--) {
+      final type = doc.blocks[i].type;
+      if (type == ReaderBlockType.paragraph ||
+          type == ReaderBlockType.blockquote ||
+          type == ReaderBlockType.listItem ||
+          type == ReaderBlockType.poem ||
+          type == ReaderBlockType.pullquote) {
+        lastProseIdx = i;
+        break;
+      }
+    }
+    if (lastProseIdx == null) return false;
+    final ro = _blockKeys[lastProseIdx]?.currentContext?.findRenderObject();
+    if (ro is RenderBox && ro.attached && ro.hasSize) {
+      final bottomY = ro.localToGlobal(Offset(0, ro.size.height)).dy;
+      final viewportH = MediaQuery.sizeOf(context).height;
+      return bottomY <= viewportH + 40.0;
+    }
+    return false;
   }
 
   void _onScroll() {
     if (_footnotePopover.isOpen) {
       _footnotePopover.dismiss();
+      if (_activeFootnoteId != null && mounted) {
+        setState(() => _activeFootnoteId = null);
+      }
     }
     if (_selection != null && mounted) {
       setState(() {});
@@ -426,16 +886,26 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     if (!_scrollController.hasClients) return;
     final max = _scrollController.position.maxScrollExtent;
     if (max <= 0) return;
-    final pct = (_scrollController.offset / max * 100.0).clamp(0.0, 100.0);
+    var pct = (_scrollController.offset / max * 100.0).clamp(0.0, 100.0);
 
     final doc = _doc;
+    var reachedEndNow = false;
     if (doc != null && doc.blocks.isNotEmpty) {
+      if (!_isRestoringScroll &&
+          !_hasAutoCompletedThisSession &&
+          _hasReachedStoryEnd(doc, pct)) {
+        reachedEndNow = true;
+        _hasAutoCompletedThisSession = true;
+        pct = 100.0;
+      }
       final approxIdx = ((pct / 100.0) * (doc.blocks.length - 1))
           .round()
           .clamp(0, doc.blocks.length - 1);
-      final blockId = doc.blocks[approxIdx].id;
-      if (blockId.isNotEmpty) {
-        _lastParagraphId = blockId;
+      if (!_isRestoringScroll) {
+        final blockId = _resolveVisibleParagraphId(doc, approxIdx);
+        if (blockId.isNotEmpty) {
+          _lastParagraphId = blockId;
+        }
       }
       var nextTocId = _activeTocId;
       for (final entry in doc.toc) {
@@ -443,7 +913,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           nextTocId = entry.id;
         }
       }
-      if ((pct - _scrollPercent).abs() >= 0.8 || nextTocId != _activeTocId) {
+      if (reachedEndNow ||
+          (pct - _scrollPercent).abs() >= 0.8 ||
+          nextTocId != _activeTocId) {
         setState(() {
           _scrollPercent = pct;
           _activeTocId = nextTocId;
@@ -453,26 +925,58 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       setState(() => _scrollPercent = pct);
     }
 
+    if (_isRestoringScroll) return;
+    _blockProgressSaveUntilScroll = false;
+
     if (widget.initialHtmlOverride == null) {
-      _progressDebounce?.cancel();
-      _progressDebounce = Timer(
-        const Duration(milliseconds: 900),
-        _persistProgressNow,
-      );
+      if (reachedEndNow) {
+        _progressDebounce?.cancel();
+        _persistProgressNow(forceCompleted: true);
+      } else {
+        _progressDebounce?.cancel();
+        _progressDebounce = Timer(
+          const Duration(milliseconds: 900),
+          _persistProgressNow,
+        );
+      }
     }
   }
 
-  void _persistProgressNow() {
-    if (widget.initialHtmlOverride != null || _doc == null) return;
-    final fallbackId = _doc!.blocks.isNotEmpty ? _doc!.blocks.first.id : '';
-    final pId = _lastParagraphId.isNotEmpty ? _lastParagraphId : fallbackId;
-    unawaited(
-      ref.read(readerSyncServiceProvider).saveProgress(
+  void _persistProgressNow({bool forceCompleted = false}) {
+    if (widget.initialHtmlOverride != null ||
+        _doc == null ||
+        _isRestoringScroll ||
+        _blockProgressSaveUntilScroll) {
+      return;
+    }
+    final pId = (_lastParagraphId.startsWith('p-') &&
+            !_lastParagraphId.startsWith('p-auto-'))
+        ? _lastParagraphId
+        : _resolveFirstRealParagraphId();
+    if (pId.isEmpty) return;
+    final now = DateTime.now();
+    _localProgressUpdatedAt = now;
+    final completed = forceCompleted || (!_isSampleLocked && _scrollPercent >= 99.0);
+    unawaited(() async {
+      await ref.read(readerSyncServiceProvider).saveProgress(
             contentSlug: widget.slug,
             paragraphId: pId,
-            scrollPercent: _scrollPercent,
-          ),
-    );
+            scrollPercent: completed ? 100.0 : _scrollPercent,
+            isSampleLocked: _isSampleLocked,
+            forceCompleted: completed,
+            updatedAtOverride: now,
+          );
+      if (completed) {
+        final lib = ref.read(libraryServiceProvider);
+        final want = await lib.loadWantSlugs();
+        if (want.contains(normalizeWorkSlug(widget.slug))) {
+          await lib.toggleWorkInShelf(shelfId: kWantShelfId, slug: widget.slug);
+        }
+      }
+      if (mounted) {
+        ref.invalidate(librarySnapshotProvider);
+      }
+    }());
   }
 
   void _seekToPercent(double pct) {
@@ -482,120 +986,421 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     setState(() => _scrollPercent = pct);
   }
 
-  void _jumpToBlock(int index) {
+  Future<void> _jumpToTarget(
+    int index, {
+    int? startOffset,
+    int? endOffset,
+    String? footnoteId,
+    int? footnoteNumber,
+    bool isBookmark = false,
+    bool isHeading = false,
+    bool flash = true,
+  }) async {
     final doc = _doc;
     if (doc == null || index < 0 || index >= doc.blocks.length) return;
-    final targetId = doc.blocks[index].id;
-    final key = _blockKeys[index];
-    final ctx = key?.currentContext;
-    if (ctx != null) {
-      Scrollable.ensureVisible(
-        ctx,
-        duration: const Duration(milliseconds: 350),
-        curve: Curves.easeOutCubic,
-        alignment: 0.14,
-      );
-    } else if (_scrollController.hasClients && doc.blocks.length > 1) {
-      final frac = index / (doc.blocks.length - 1);
-      final max = _scrollController.position.maxScrollExtent;
-      _scrollController.animateTo(
-        (frac * max).clamp(0.0, max),
-        duration: const Duration(milliseconds: 350),
-        curve: Curves.easeOutCubic,
-      );
-    }
-    _flashTimer?.cancel();
-    setState(() => _flashedBlockId = targetId);
-    _flashTimer = Timer(const Duration(milliseconds: 1200), () {
-      if (mounted) setState(() => _flashedBlockId = null);
-    });
-  }
 
-  void _jumpToParagraphId(String paragraphId) {
-    final doc = _doc;
-    if (doc == null) return;
-    final idx = doc.blocks.indexWhere((b) => b.id == paragraphId);
-    if (idx >= 0) _jumpToBlock(idx);
+    // 1. Bring off-screen block into ListView's viewport using weighted
+    // estimates + multi-pass mounted-index convergence.
+    if (_blockKeys[index]?.currentContext == null &&
+        _scrollController.hasClients) {
+      final maxExtent = _scrollController.position.maxScrollExtent;
+      if (maxExtent > 0) {
+        const coverWeight = 420.0;
+        var totalWeight = coverWeight;
+        var targetWeight = coverWeight;
+        for (var i = 0; i < doc.blocks.length; i++) {
+          final w = math.max(48.0, doc.blocks[i].plainText.length.toDouble());
+          if (i < index) targetWeight += w;
+          totalWeight += w;
+        }
+        final est =
+            ((targetWeight / totalWeight) * maxExtent).clamp(0.0, maxExtent);
+        _scrollController.jumpTo(est);
+        await WidgetsBinding.instance.endOfFrame;
+
+        for (var pass = 0; pass < 10; pass++) {
+          if (!mounted || _blockKeys[index]?.currentContext != null) break;
+          int? minMounted;
+          int? maxMounted;
+          for (final entry in _blockKeys.entries) {
+            if (entry.value.currentContext != null) {
+              if (minMounted == null || entry.key < minMounted) {
+                minMounted = entry.key;
+              }
+              if (maxMounted == null || entry.key > maxMounted) {
+                maxMounted = entry.key;
+              }
+            }
+          }
+          if (minMounted == null || maxMounted == null) break;
+          final curMax = _scrollController.position.maxScrollExtent;
+          final cur = _scrollController.offset;
+          final spanBlocks = math.max(1, maxMounted - minMounted);
+          final viewportH = _scrollController.position.viewportDimension;
+          final pxPerBlock = viewportH / spanBlocks;
+          final double delta;
+          if (index < minMounted) {
+            delta = -math.max(180.0, (minMounted - index) * pxPerBlock * 0.85);
+          } else if (index > maxMounted) {
+            delta = math.max(180.0, (index - maxMounted) * pxPerBlock * 0.85);
+          } else {
+            break;
+          }
+          final nextOff = (cur + delta).clamp(0.0, curMax);
+          if ((nextOff - cur).abs() < 2.0) break;
+          _scrollController.jumpTo(nextOff);
+          await WidgetsBinding.instance.endOfFrame;
+        }
+      }
+    }
+
+    if (!mounted) return;
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+
+    // 2. Align the exact matched phrase, footnote line, or block smoothly.
+    final ctx = _blockKeys[index]?.currentContext;
+    if (ctx != null && _scrollController.hasClients) {
+      final block = doc.blocks[index];
+      double? targetGlobalY;
+      final rp = _proseRichTextKeys[index]?.currentContext?.findRenderObject();
+      if (rp is RenderParagraph && rp.attached && rp.hasSize) {
+        if (startOffset != null &&
+            endOffset != null &&
+            endOffset > startOffset) {
+          final s = plainOffsetToSpanOffset(block, startOffset);
+          final e = plainOffsetToSpanOffset(block, endOffset);
+          final boxes = rp.getBoxesForSelection(
+            TextSelection(baseOffset: s, extentOffset: e),
+          );
+          if (boxes.isNotEmpty) {
+            targetGlobalY = rp.localToGlobal(Offset(0, boxes.first.top)).dy;
+          }
+        } else if (footnoteId != null || footnoteNumber != null) {
+          ReaderFootnoteRef? fnRef;
+          for (final f in block.footnoteRefs) {
+            if ((footnoteId != null && f.id == footnoteId) ||
+                (footnoteNumber != null && f.number == footnoteNumber)) {
+              fnRef = f;
+              break;
+            }
+          }
+          if (fnRef != null) {
+            final range = footnoteSpanRange(block, fnRef);
+            final boxes = rp.getBoxesForSelection(
+              TextSelection(baseOffset: range.start, extentOffset: range.end),
+            );
+            if (boxes.isNotEmpty) {
+              targetGlobalY = rp.localToGlobal(Offset(0, boxes.first.top)).dy;
+            }
+          }
+        }
+      }
+
+      final mediaH = MediaQuery.sizeOf(context).height;
+      final topSafe = math.max(MediaQuery.paddingOf(context).top, 16.0);
+      final curMax = _scrollController.position.maxScrollExtent;
+      if (targetGlobalY != null) {
+        final desiredScreenY = mediaH / 3.0;
+        final targetScroll =
+            (_scrollController.offset + (targetGlobalY - desiredScreenY))
+                .clamp(0.0, curMax);
+        await _scrollController.animateTo(
+          targetScroll,
+          duration: const Duration(milliseconds: 320),
+          curve: Curves.easeOutCubic,
+        );
+      } else {
+        final ro = ctx.mounted ? ctx.findRenderObject() : null;
+        if (ro is RenderBox && ro.attached) {
+          final blockTopY = ro.localToGlobal(Offset.zero).dy;
+          final desiredScreenY =
+              isHeading ? (topSafe + 48.0) : (mediaH / 3.0);
+          final targetScroll =
+              (_scrollController.offset + (blockTopY - desiredScreenY))
+                  .clamp(0.0, curMax);
+          await _scrollController.animateTo(
+            targetScroll,
+            duration: const Duration(milliseconds: 320),
+            curve: Curves.easeOutCubic,
+          );
+        } else if (ctx.mounted) {
+          await Scrollable.ensureVisible(
+            ctx,
+            duration: const Duration(milliseconds: 320),
+            curve: Curves.easeOutCubic,
+            alignment: 0.25,
+          );
+        }
+      }
+    }
+
+    if (!mounted || !flash) return;
+    _flashTimer?.cancel();
+    setState(() {
+      _jumpFlash = _JumpFlashState(
+        blockIndex: index,
+        startOffset: startOffset,
+        endOffset: endOffset,
+        footnoteId: footnoteId,
+        footnoteNumber: footnoteNumber,
+        isBookmark: isBookmark,
+        isHeading: isHeading,
+      );
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
+    _flashTimer = Timer(const Duration(milliseconds: 2200), () {
+      if (mounted) setState(() => _jumpFlash = null);
+    });
   }
 
   void _jumpToFootnote(ReaderFootnote note) {
     final doc = _doc;
     if (doc == null) return;
     final idx = doc.blocks.indexWhere(
-      (b) => b.footnoteRefs.any((r) => r.id == note.id || r.number == note.number),
+      (b) => b.footnoteRefs.any(
+        (r) => r.id == note.id || r.number == note.number,
+      ),
     );
-    if (idx >= 0) _jumpToBlock(idx);
-  }
-
-  void _showToast(String message, {SnackBarAction? action}) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          content: Text(
-            message,
-            style: const TextStyle(fontFamily: AsbFonts.ui),
-          ),
-          action: action,
+    if (idx >= 0) {
+      unawaited(
+        _jumpToTarget(
+          idx,
+          footnoteId: note.id,
+          footnoteNumber: note.number,
         ),
       );
+    }
+  }
+
+  void _removeToastEntry() {
+    _toastEntry?.remove();
+    _toastEntry = null;
+  }
+
+  void _showToast(String message, {int durationMs = 2000}) {
+    if (!mounted) return;
+    _toastHideTimer?.cancel();
+    _toastClearTimer?.cancel();
+    _toastMessage = message;
+    _toastVisible = true;
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay != null) {
+      if (_toastEntry == null) {
+        _toastEntry = OverlayEntry(
+          builder: (overlayCtx) {
+            final msg = _toastMessage;
+            if (msg == null) return const SizedBox.shrink();
+            return Positioned(
+              top: MediaQuery.sizeOf(overlayCtx).height * 0.15,
+              left: 16,
+              right: 16,
+              child: IgnorePointer(
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Directionality(
+                    textDirection: TextDirection.rtl,
+                    child: Center(
+                      child: AnimatedOpacity(
+                        duration: const Duration(milliseconds: 200),
+                        opacity: _toastVisible ? 1.0 : 0.0,
+                        child: AnimatedSlide(
+                          duration: const Duration(milliseconds: 200),
+                          offset: _toastVisible
+                              ? const Offset(0, 0.2)
+                              : Offset.zero,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 24,
+                              vertical: 12.8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AsbColors.ochre,
+                              borderRadius: BorderRadius.circular(30),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x66D49A00),
+                                  blurRadius: 20,
+                                  offset: Offset(0, 4),
+                                ),
+                              ],
+                            ),
+                            child: Text(
+                              msg,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                color: Colors.white,
+                                fontSize: 15.2,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+        overlay.insert(_toastEntry!);
+      } else {
+        _toastEntry!.markNeedsBuild();
+      }
+    }
+    _toastHideTimer = Timer(Duration(milliseconds: durationMs), () {
+      if (!mounted) return;
+      _toastVisible = false;
+      _toastEntry?.markNeedsBuild();
+      _toastClearTimer = Timer(const Duration(milliseconds: 240), () {
+        if (mounted && !_toastVisible) {
+          _toastMessage = null;
+          _removeToastEntry();
+        }
+      });
+    });
+  }
+
+  Future<void> _scrollToEndKey(GlobalKey key) async {
+    if (!_scrollController.hasClients) return;
+    if (key.currentContext == null) {
+      final maxExtent = _scrollController.position.maxScrollExtent;
+      if (maxExtent > 0) {
+        _scrollController.jumpTo(maxExtent);
+        await WidgetsBinding.instance.endOfFrame;
+      }
+    }
+    final ctx = key.currentContext;
+    if (!mounted || ctx == null || !ctx.mounted) return;
+    await Scrollable.ensureVisible(
+      ctx,
+      duration: const Duration(milliseconds: 360),
+      curve: Curves.easeOutCubic,
+      alignment: 0.08,
+    );
+  }
+
+  WorkSummary? _resolveCatalogWork() {
+    final targetSlug = normalizeWorkSlug(widget.slug);
+    final books = ref.read(catalogProvider).books;
+    for (final b in books) {
+      if (normalizeWorkSlug(b.slug) == targetSlug || b.slug == widget.slug) {
+        return b;
+      }
+    }
+    return null;
+  }
+
+  void _exitReader() {
+    unawaited(AsbTheme.setImmersive(false));
+    unawaited(AsbOrientation.applyAppDefault());
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      if (router.canPop()) {
+        router.pop();
+      } else {
+        router.go('/');
+      }
+    } else {
+      Navigator.of(context).maybePop();
+    }
   }
 
   Future<void> _toggleOffline() async {
     final sync = ref.read(readerSyncServiceProvider);
     final detail = _loaded?.detail;
     final summary = widget.initialWork;
+    final catalog = _resolveCatalogWork();
+    final effectiveTitle = (detail?.title.isNotEmpty == true)
+        ? detail!.title
+        : (summary?.title.isNotEmpty == true)
+            ? summary!.title
+            : (catalog?.title.isNotEmpty == true ? catalog!.title : widget.slug);
+    final effectiveAuthor = (detail?.author.isNotEmpty == true)
+        ? detail!.author
+        : (summary?.author.isNotEmpty == true)
+            ? summary!.author
+            : (catalog?.author ?? '');
+    final effectiveTranslator = (detail?.translator.isNotEmpty == true)
+        ? detail!.translator
+        : (summary?.translator.isNotEmpty == true)
+            ? summary!.translator
+            : (catalog?.translator ?? '');
+    final effectiveCover = (detail?.cover.isNotEmpty == true)
+        ? detail!.cover
+        : (summary?.cover.isNotEmpty == true)
+            ? summary!.cover
+            : (catalog?.cover ?? '');
+    final effectiveCategory = (detail?.category.isNotEmpty == true)
+        ? detail!.category
+        : (summary?.category.isNotEmpty == true)
+            ? summary!.category
+            : (catalog?.category ?? '');
+
     if (_isOfflineSaved) {
       await sync.removeOffline(widget.slug);
       ref.invalidate(librarySnapshotProvider);
       if (mounted) {
         setState(() => _isOfflineSaved = false);
-        _showToast('نسخه‌ی آفلاین حذف شد.');
+        _showToast('نسخه‌ی آفلاین این اثر از دستگاه حذف شد.', durationMs: 2000);
       }
-    } else if (_loaded != null && _loaded!.html.isNotEmpty) {
-      await sync.saveForOffline(
-        slug: widget.slug,
-        title: detail?.title ?? summary?.title ?? widget.slug,
-        author: detail?.author ?? summary?.author ?? '',
-        translator: detail?.translator ?? summary?.translator ?? '',
-        cover: detail?.cover ?? summary?.cover ?? '',
-        category: detail?.category ?? summary?.category ?? '',
-        isPremium: detail?.isPremium ?? summary?.isPremium ?? false,
-        html: _loaded!.html,
-        detail: detail,
+      return;
+    }
+
+    if (_isSampleLocked) {
+      _showToast('برای ذخیره‌ی آفلاین، ابتدا دسترسی کامل اثر را فعال کنید.', durationMs: 2400);
+      return;
+    }
+
+    if (_loaded == null ||
+        _loaded!.html.trim().isEmpty ||
+        _loaded!.isIncomplete ||
+        (_doc?.blocks.isEmpty ?? true)) {
+      _showToast(
+        'متن اثر کامل بارگیری نشده‌است. پس از اتصال پایدار دوباره تلاش کنید.',
+        durationMs: 2600,
       );
-      ref.invalidate(librarySnapshotProvider);
-      if (mounted) {
-        setState(() => _isOfflineSaved = true);
-        _showToast('اثر برای مطالعه‌ی کاملاً آفلاین ذخیره شد.');
-      }
+      return;
+    }
+
+    await sync.saveForOffline(
+      slug: widget.slug,
+      title: effectiveTitle,
+      author: effectiveAuthor,
+      translator: effectiveTranslator,
+      cover: effectiveCover,
+      category: effectiveCategory,
+      isPremium: detail?.isPremium ?? summary?.isPremium ?? catalog?.isPremium ?? false,
+      html: _loaded!.html,
+      detail: detail,
+    );
+    ref.invalidate(librarySnapshotProvider);
+    if (mounted) {
+      setState(() => _isOfflineSaved = true);
+      _showToast('این اثر برای مطالعه‌ی آفلاین ذخیره شد.', durationMs: 2000);
     }
   }
 
-  Future<void> _applyHighlight({
+  Future<bool> _applyHighlight({
     required String paragraphId,
     required int startOffset,
     required int endOffset,
     required String selectedText,
     required String color,
   }) async {
-    if (selectedText.trim().isEmpty || endOffset <= startOffset) return;
-    final overlaps = _highlights.any(
-      (h) =>
-          h.paragraphId == paragraphId &&
-          startOffset < h.endOffset &&
-          endOffset > h.startOffset,
-    );
-    if (overlaps) {
-      _showToast(
-        'این بخش پیش‌تر برجسته شده است (برای حذف روی آن ضربه بزنید).',
-      );
-      return;
+    if (selectedText.trim().isEmpty || endOffset <= startOffset) return false;
+    if (_hasAnnotationOverlap(paragraphId, startOffset, endOffset)) {
+      _showToast('این بخش قبلاً برجسته شده‌است.', durationMs: 2000);
+      return false;
     }
+    final uuid = ReaderSyncService.generateUuid();
     final item = ReaderHighlightItem(
-      id: 'hl_${DateTime.now().microsecondsSinceEpoch}',
+      id: uuid,
+      remoteId: uuid,
       contentSlug: widget.slug,
       paragraphId: paragraphId,
       startOffset: startOffset,
@@ -605,32 +1410,28 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       updatedAt: DateTime.now(),
     );
     setState(() => _highlights = [..._highlights, item]);
-    await ref.read(readerSyncServiceProvider).saveHighlight(item);
+    unawaited(
+      ref.read(readerSyncServiceProvider).saveHighlight(item).then((_) {
+        ref.invalidate(librarySnapshotProvider);
+      }),
+    );
+    return true;
   }
 
   Future<void> _removeHighlight(
     ReaderHighlightItem item, {
-    bool allowUndo = true,
+    bool allowUndo = false,
   }) async {
     setState(() {
       _highlights = _highlights.where((h) => h.id != item.id).toList();
+      _activeNote = null;
     });
-    await ref.read(readerSyncServiceProvider).deleteHighlight(item);
-    _showToast(
-      'برجسته‌سازی حذف شد.',
-      action: allowUndo
-          ? SnackBarAction(
-              label: 'بازگردانی',
-              textColor: AsbColors.ochre,
-              onPressed: () {
-                if (!mounted) return;
-                setState(() => _highlights = [..._highlights, item]);
-                unawaited(
-                  ref.read(readerSyncServiceProvider).saveHighlight(item),
-                );
-              },
-            )
-          : null,
+    _showToast('برجسته‌سازی برداشته شد.', durationMs: 1500);
+    await Future<void>.value();
+    unawaited(
+      ref.read(readerSyncServiceProvider).deleteHighlight(item).then((_) {
+        ref.invalidate(librarySnapshotProvider);
+      }),
     );
   }
 
@@ -643,85 +1444,37 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   }) async {
     final pId = existing?.paragraphId ?? paragraphId;
     if (pId == null) return;
+    if (existing == null &&
+        startOffset != null &&
+        endOffset != null &&
+        _hasAnnotationOverlap(pId, startOffset, endOffset)) {
+      _showToast('این بخش قبلاً برجسته شده‌است.', durationMs: 2000);
+      return;
+    }
+    if (_activeNote != null) {
+      setState(() => _activeNote = null);
+    }
+    _selectionCooldownTimer?.cancel();
+    _selectionClearCooldown = false;
     final settings = ref.read(readerSettingsProvider);
-    final t = settings.theme;
-    final controller = TextEditingController(text: existing?.noteText ?? '');
     final savedText = await showDialog<String>(
       context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          backgroundColor: t.cardSurface,
-          title: Text(
-            existing == null ? 'افزودن یادداشت' : 'ویرایش یادداشت',
-            style: TextStyle(
-              fontFamily: AsbFonts.ui,
-              color: t.textPrimary,
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          content: TextField(
-            controller: controller,
-            maxLines: 4,
-            autofocus: true,
-            textDirection: TextDirection.rtl,
-            style: TextStyle(
-              fontFamily: AsbFonts.primary,
-              color: t.textPrimary,
-              fontSize: 14.5,
-              height: 1.7,
-            ),
-            decoration: InputDecoration(
-              hintText: 'یادداشت خود را بنویسید…',
-              hintStyle: TextStyle(
-                fontFamily: AsbFonts.ui,
-                color: t.textSecondary,
-              ),
-              filled: true,
-              fillColor: t.background,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide(color: t.border),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: AsbColors.ochre),
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: Text(
-                'انصراف',
-                style: TextStyle(
-                  fontFamily: AsbFonts.ui,
-                  color: t.textSecondary,
-                ),
-              ),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-              style: FilledButton.styleFrom(
-                backgroundColor: AsbColors.ochre,
-                foregroundColor: Colors.white,
-              ),
-              child: const Text(
-                'ذخیره',
-                style: TextStyle(fontFamily: AsbFonts.ui),
-              ),
-            ),
-          ],
-        ),
+      useRootNavigator: true,
+      builder: (_) => ReaderNoteEditorDialog(
+        theme: settings.theme,
+        isEditing: existing != null,
+        initialText: existing?.noteText ?? '',
+        selectedText:
+            existing != null ? existing.selectedText : selectedText,
       ),
     );
-    controller.dispose();
-    if (savedText == null || savedText.isEmpty) return;
+    if (!mounted || savedText == null || savedText.isEmpty) return;
 
+    final uuid = ReaderSyncService.generateUuid();
     final note = ReaderNoteItem(
-      id: existing?.id ?? 'note_${DateTime.now().microsecondsSinceEpoch}',
-      remoteId: existing?.remoteId,
+      id: existing?.id ?? uuid,
+      remoteId: existing?.remoteId ??
+          (ReaderSyncService.isValidUuid(existing?.id) ? existing!.id : uuid),
       contentSlug: widget.slug,
       paragraphId: pId,
       startOffset: existing?.startOffset ?? startOffset,
@@ -734,9 +1487,131 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
     setState(() {
       _notes = [..._notes.where((n) => n.id != note.id), note];
-      _activeNote = note;
+      _activeNote = null;
     });
-    await ref.read(readerSyncServiceProvider).saveNote(note);
+    _showToast(
+      existing != null ? 'یادداشت به‌روز شد.' : 'یادداشتتان روی متن نشست.',
+      durationMs: 2000,
+    );
+    await Future<void>.value();
+    unawaited(
+      ref.read(readerSyncServiceProvider).saveNote(note).then((_) {
+        ref.invalidate(librarySnapshotProvider);
+      }),
+    );
+  }
+
+  Future<bool> _confirmAndDeleteNote(ReaderNoteItem note) async {
+    final t = ref.read(readerSettingsProvider).theme;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      useRootNavigator: true,
+      builder: (dialogCtx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: Dialog(
+          backgroundColor: t.cardSurface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: t.sheetBorder),
+          ),
+          insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Spacer(),
+                    InkWell(
+                      onTap: () => Navigator.of(dialogCtx).pop(false),
+                      borderRadius: BorderRadius.circular(10),
+                      child: SizedBox(
+                        width: 34,
+                        height: 34,
+                        child: Center(
+                          child: SvgPicture.string(
+                            ReaderOverlaySvgs.close,
+                            width: 17,
+                            height: 17,
+                            colorFilter: ColorFilter.mode(
+                              t.textSecondary,
+                              BlendMode.srcIn,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'آیا از حذف این یادداشت اطمینان دارید؟',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    color: t.textSecondary,
+                    fontSize: 15.2,
+                    height: 1.65,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => Navigator.of(dialogCtx).pop(true),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFFD32F2F),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: const Text(
+                          'بله',
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => Navigator.of(dialogCtx).pop(false),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: t.border,
+                          foregroundColor: t.textPrimary,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: const Text(
+                          'لغو',
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return false;
+    await _deleteNote(note);
+    return true;
   }
 
   Future<void> _deleteNote(ReaderNoteItem note) async {
@@ -744,8 +1619,58 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       _notes = _notes.where((n) => n.id != note.id).toList();
       if (_activeNote?.id == note.id) _activeNote = null;
     });
-    await ref.read(readerSyncServiceProvider).deleteNote(note);
-    _showToast('یادداشت حذف شد.');
+    _showToast('یادداشت حذف شد.', durationMs: 1500);
+    unawaited(
+      ref.read(readerSyncServiceProvider).deleteNote(note).then((_) {
+        ref.invalidate(librarySnapshotProvider);
+      }),
+    );
+  }
+
+  Future<void> _removeBookmark(
+    String paragraphId, {
+    bool animate = true,
+  }) async {
+    ReaderBookmarkItem? existing;
+    for (final b in _bookmarks) {
+      if (b.paragraphId == paragraphId) {
+        existing = b;
+        break;
+      }
+    }
+    if (existing == null || _leavingBookmarkIds.contains(paragraphId)) return;
+
+    _showToast('نشان برداشته شد.', durationMs: 1500);
+    unawaited(
+      ref
+          .read(readerSyncServiceProvider)
+          .toggleBookmark(
+            contentSlug: widget.slug,
+            paragraphId: paragraphId,
+            snippet: existing.snippet,
+            existing: existing,
+          )
+          .then((_) {
+        ref.invalidate(librarySnapshotProvider);
+      }),
+    );
+
+    if (!animate) {
+      setState(() {
+        _bookmarks =
+            _bookmarks.where((b) => b.paragraphId != paragraphId).toList();
+      });
+      return;
+    }
+
+    setState(() => _leavingBookmarkIds.add(paragraphId));
+    await Future<void>.delayed(const Duration(milliseconds: 260));
+    if (!mounted) return;
+    setState(() {
+      _leavingBookmarkIds.remove(paragraphId);
+      _bookmarks =
+          _bookmarks.where((b) => b.paragraphId != paragraphId).toList();
+    });
   }
 
   Future<void> _toggleBookmark({
@@ -759,30 +1684,36 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         break;
       }
     }
+    if (existing != null) {
+      await _removeBookmark(paragraphId);
+      return;
+    }
     setState(() {
-      if (existing != null) {
-        _bookmarks =
-            _bookmarks.where((b) => b.paragraphId != paragraphId).toList();
-      } else {
-        _bookmarks = [
-          ..._bookmarks,
-          ReaderBookmarkItem(
-            id: 'bm_${widget.slug}_$paragraphId',
-            contentSlug: widget.slug,
-            paragraphId: paragraphId,
-            snippet: snippet,
-            updatedAt: DateTime.now(),
-          ),
-        ];
-      }
-    });
-    await ref.read(readerSyncServiceProvider).toggleBookmark(
+      _bookmarks = [
+        ..._bookmarks,
+        ReaderBookmarkItem(
+          id: 'bm_${widget.slug}_$paragraphId',
           contentSlug: widget.slug,
           paragraphId: paragraphId,
           snippet: snippet,
-          existing: existing,
-        );
-    _showToast(existing != null ? 'نشانک حذف شد.' : 'نشانک ثبت شد.');
+          updatedAt: DateTime.now(),
+        ),
+      ];
+    });
+    _showToast('نشان‌دار شد.', durationMs: 1500);
+    unawaited(
+      ref
+          .read(readerSyncServiceProvider)
+          .toggleBookmark(
+            contentSlug: widget.slug,
+            paragraphId: paragraphId,
+            snippet: snippet,
+            existing: null,
+          )
+          .then((_) {
+        ref.invalidate(librarySnapshotProvider);
+      }),
+    );
   }
 
   Future<T?> _showReaderSheet<T>(WidgetBuilder builder) async {
@@ -791,6 +1722,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     try {
       return await showModalBottomSheet<T>(
         context: context,
+        useRootNavigator: true,
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
         barrierColor: Colors.black.withValues(alpha: 0.45),
@@ -803,11 +1735,15 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     }
   }
 
-  void _openQuoteCard(String rawQuote, ReaderSettings settings) {
+  void _openQuoteCard(
+    String rawQuote,
+    ReaderSettings settings, {
+    List<List<QuoteStyledRun>>? styledParagraphs,
+  }) {
     final quote = rawQuote.trim();
     if (quote.isEmpty) return;
     if (quote.length > 900) {
-      _showToast('لطفاً متن کوتاه‌تری انتخاب کنید.');
+      _showToast('لطفاً متن کوتاه‌تری انتخاب کنید.', durationMs: 3000);
       return;
     }
     final title =
@@ -816,6 +1752,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     _showReaderSheet<void>(
       (_) => QuoteCardSheet(
         quote: quote,
+        styledParagraphs: styledParagraphs,
         bookTitle: title,
         author: author,
         fontFamily: settings.font.fontFamily,
@@ -851,18 +1788,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         theme: settings.theme,
         toc: doc.toc,
         activeTocId: _activeTocId,
-        footnotesCount: doc.footnotes.length,
         onJumpToBlock: (blockIndex) {
           Navigator.of(ctx).pop();
-          _jumpToBlock(blockIndex);
+          unawaited(_jumpToTarget(blockIndex, isHeading: true));
         },
         onLockedTap: () {
           Navigator.of(ctx).pop();
-          _showToast('برای مطالعه‌ی بخش‌های قفل، نسخه‌ی کامل اثر را تهیه کنید.');
-        },
-        onOpenFootnotes: () {
-          Navigator.of(ctx).pop();
-          _openFootnotesSheet(settings);
+          unawaited(_scrollToEndKey(_paywallSectionKey));
         },
       ),
     );
@@ -875,9 +1807,15 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       (ctx) => ReaderSearchSheet(
         theme: settings.theme,
         blocks: doc.blocks,
-        onJumpToBlock: (blockIndex) {
+        onJumpToMatch: (blockIndex, startOffset, endOffset) {
           Navigator.of(ctx).pop();
-          _jumpToBlock(blockIndex);
+          unawaited(
+            _jumpToTarget(
+              blockIndex,
+              startOffset: startOffset,
+              endOffset: endOffset,
+            ),
+          );
         },
       ),
     );
@@ -886,38 +1824,116 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   void _openNotebookSheet(ReaderSettings settings, {int initialTab = 0}) {
     final doc = _doc;
     if (doc == null) return;
+    final blockIdxById = <String, int>{
+      for (var i = 0; i < doc.blocks.length; i++) doc.blocks[i].id: i,
+    };
+
+    List<ReaderHighlightItem> sortedHighlights() {
+      final list = _highlights.toList();
+      list.sort(
+        (a, b) => (blockIdxById[a.paragraphId] ?? 999999)
+            .compareTo(blockIdxById[b.paragraphId] ?? 999999),
+      );
+      return list;
+    }
+
+    List<ReaderNoteItem> sortedNotes() {
+      final list = _notes.toList();
+      list.sort(
+        (a, b) => (blockIdxById[a.paragraphId] ?? 999999)
+            .compareTo(blockIdxById[b.paragraphId] ?? 999999),
+      );
+      return list;
+    }
+
+    List<ReaderBookmarkItem> resolvedBookmarks() {
+      final list = _bookmarks
+          .where((b) => !_leavingBookmarkIds.contains(b.paragraphId))
+          .map((b) {
+        if (b.snippet.trim().isNotEmpty) return b;
+        final idx = blockIdxById[b.paragraphId];
+        if (idx == null) return b;
+        final raw = doc.blocks[idx].plainText.trim();
+        final trimmed = raw.length > 90 ? raw.substring(0, 90).trim() : raw;
+        return ReaderBookmarkItem(
+          id: b.id,
+          remoteId: b.remoteId,
+          contentSlug: b.contentSlug,
+          paragraphId: b.paragraphId,
+          snippet: trimmed,
+          updatedAt: b.updatedAt,
+        );
+      }).toList();
+      list.sort(
+        (a, b) => (blockIdxById[a.paragraphId] ?? 999999)
+            .compareTo(blockIdxById[b.paragraphId] ?? 999999),
+      );
+      return list;
+    }
+
     _showReaderSheet<void>(
-      (ctx) => ReaderNotebookSheet(
-        theme: settings.theme,
-        highlights: _highlights,
-        notes: _notes,
-        bookmarks: _bookmarks,
-        footnotesCount: doc.footnotes.length,
-        initialTab: initialTab,
-        onJumpToParagraph: (paragraphId) {
-          Navigator.of(ctx).pop();
-          _jumpToParagraphId(paragraphId);
-        },
-        onDeleteHighlight: (h) {
-          Navigator.of(ctx).pop();
-          _removeHighlight(h);
-        },
-        onEditNote: (n) {
-          Navigator.of(ctx).pop();
-          _openNoteEditor(existing: n);
-        },
-        onDeleteNote: (n) {
-          Navigator.of(ctx).pop();
-          _deleteNote(n);
-        },
-        onDeleteBookmark: (b) {
-          Navigator.of(ctx).pop();
-          _toggleBookmark(paragraphId: b.paragraphId, snippet: b.snippet);
-        },
-        onOpenFootnotes: () {
-          Navigator.of(ctx).pop();
-          _openFootnotesSheet(settings);
-        },
+      (ctx) => StatefulBuilder(
+        builder: (sheetCtx, sheetSetState) => ReaderNotebookSheet(
+          theme: settings.theme,
+          highlights: sortedHighlights(),
+          notes: sortedNotes(),
+          bookmarks: resolvedBookmarks(),
+          footnotesCount: doc.footnotes.length,
+          initialTab: initialTab,
+          onJumpToHighlight: (h) {
+            Navigator.of(ctx).pop();
+            final idx = doc.blocks.indexWhere((b) => b.id == h.paragraphId);
+            if (idx >= 0) {
+              unawaited(
+                _jumpToTarget(
+                  idx,
+                  startOffset: h.startOffset,
+                  endOffset: h.endOffset,
+                ),
+              );
+            }
+          },
+          onJumpToNote: (n) {
+            Navigator.of(ctx).pop();
+            final idx = doc.blocks.indexWhere((b) => b.id == n.paragraphId);
+            if (idx >= 0) {
+              unawaited(
+                _jumpToTarget(
+                  idx,
+                  startOffset: n.startOffset,
+                  endOffset: n.endOffset,
+                ),
+              );
+            }
+          },
+          onJumpToBookmark: (b) {
+            Navigator.of(ctx).pop();
+            final idx = doc.blocks.indexWhere((blk) => blk.id == b.paragraphId);
+            if (idx >= 0) {
+              unawaited(_jumpToTarget(idx, isBookmark: true));
+            }
+          },
+          onDeleteHighlight: (h) async {
+            await _removeHighlight(h, allowUndo: false);
+            if (sheetCtx.mounted) sheetSetState(() {});
+          },
+          onEditNote: (n) {
+            Navigator.of(ctx).pop();
+            _openNoteEditor(existing: n);
+          },
+          onDeleteNote: (n) async {
+            final deleted = await _confirmAndDeleteNote(n);
+            if (deleted && sheetCtx.mounted) sheetSetState(() {});
+          },
+          onDeleteBookmark: (b) async {
+            await _removeBookmark(b.paragraphId, animate: false);
+            if (sheetCtx.mounted) sheetSetState(() {});
+          },
+          onOpenFootnotes: () {
+            Navigator.of(ctx).pop();
+            _openFootnotesSheet(settings);
+          },
+        ),
       ),
     );
   }
@@ -959,10 +1975,38 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final t = settings.theme;
     final detail = _loaded?.detail;
     final summary = widget.initialWork;
-    final title = detail?.title ?? summary?.title ?? 'کتاب‌خوان نشر اسب';
-    final author = detail?.author ?? summary?.author ?? '';
-    final translator = detail?.translator ?? summary?.translator ?? '';
-    final coverPath = detail?.cover ?? summary?.cover ?? '';
+    final targetSlug = normalizeWorkSlug(widget.slug);
+    final catalogBooks = ref.watch(catalogProvider.select((c) => c.books));
+    WorkSummary? catalogWork;
+    for (final b in catalogBooks) {
+      if (normalizeWorkSlug(b.slug) == targetSlug || b.slug == widget.slug) {
+        catalogWork = b;
+        break;
+      }
+    }
+
+    final title = (detail?.title.isNotEmpty == true)
+        ? detail!.title
+        : (summary?.title.isNotEmpty == true)
+            ? summary!.title
+            : (catalogWork?.title.isNotEmpty == true
+                ? catalogWork!.title
+                : 'کتاب‌خوان نشر اسب');
+    final author = (detail?.author.isNotEmpty == true)
+        ? detail!.author
+        : (summary?.author.isNotEmpty == true)
+            ? summary!.author
+            : (catalogWork?.author ?? '');
+    final translator = (detail?.translator.isNotEmpty == true)
+        ? detail!.translator
+        : (summary?.translator.isNotEmpty == true)
+            ? summary!.translator
+            : (catalogWork?.translator ?? '');
+    final coverPath = (detail?.cover.isNotEmpty == true)
+        ? detail!.cover
+        : (summary?.cover.isNotEmpty == true)
+            ? summary!.cover
+            : (catalogWork?.cover ?? '');
     final coverUrl =
         coverPath.isNotEmpty ? AppConfig.resolveSiteUrl(coverPath) : '';
 
@@ -971,13 +2015,23 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final bottomInset = math.max(media.padding.bottom, 12.0);
     final isMobile = media.size.width <= 768;
     final gutter = isMobile ? 26.0 : 20.0;
-    final showBars = _chromeVisible && !_sheetOpen;
+    final showTopBar = (_chromeVisible || _error != null) && !_sheetOpen;
+    final showBottomBar = _chromeVisible &&
+        !_sheetOpen &&
+        !_loading &&
+        _error == null &&
+        _doc != null;
 
-    final readerBarColor = t == ReaderThemeKind.dark
-        ? const Color(0xFF171717)
-        : (t == ReaderThemeKind.sepia ? t.background : AsbColors.lightBody);
+    final readerBarColor = t.background;
     final darkIcons = t != ReaderThemeKind.dark;
     AsbTheme.applySystemBars(readerBarColor, darkIcons: darkIcons);
+    final isPremiumWork =
+        detail?.isPremium ?? summary?.isPremium ?? catalogWork?.isPremium ?? false;
+    final isPaywallLocked = (_loaded?.isPaywallLocked ?? false) ||
+        (_loaded?.lockedHeadings.isNotEmpty ?? false);
+    final showEndSection = (_doc?.footnotes.isNotEmpty ?? false) ||
+        !isPaywallLocked ||
+        isPaywallLocked;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: AsbTheme.overlayStyleFor(readerBarColor, darkIcons: darkIcons),
@@ -985,6 +2039,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         textDirection: TextDirection.rtl,
         child: Scaffold(
           backgroundColor: t.background,
+          resizeToAvoidBottomInset: false,
           body: Stack(
             key: _readerStackKey,
             children: [
@@ -1009,19 +2064,154 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
               // Main reading scroll view
               if (_loading)
-                const Center(
-                  child: CircularProgressIndicator(color: AsbColors.ochre),
+                GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onTap: () => setState(() => _chromeVisible = !_chromeVisible),
+                  child: const Center(
+                    child: CircularProgressIndicator(color: AsbColors.ochre),
+                  ),
                 )
               else if (_error != null)
-                Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      _error!,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        color: t.textPrimary,
+                GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onTap: () => setState(() => _chromeVisible = !_chromeVisible),
+                  child: Center(
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(
+                        24,
+                        topInset + 84,
+                        24,
+                        bottomInset + 32,
+                      ),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 420),
+                        child: Container(
+                          padding: const EdgeInsets.all(22),
+                          decoration: BoxDecoration(
+                            color: t.cardSurface,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: t.border),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 112,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: t.border),
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: AspectRatio(
+                                  aspectRatio: AsbSpacing.bookCoverAspectRatio,
+                                  child: coverUrl.isNotEmpty
+                                      ? CachedNetworkImage(
+                                          cacheManager:
+                                              AsbImageCacheManager.instance,
+                                          imageUrl: coverUrl,
+                                          fit: BoxFit.cover,
+                                          errorWidget: (_, _, _) =>
+                                              _ReaderCoverFallback(
+                                            title: title,
+                                            theme: t,
+                                          ),
+                                        )
+                                      : _ReaderCoverFallback(
+                                          title: title,
+                                          theme: t,
+                                        ),
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              Text(
+                                title,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.display,
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w700,
+                                  color: t.textPrimary,
+                                  height: 1.45,
+                                ),
+                              ),
+                              if (author.isNotEmpty) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  author,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontFamily: AsbFonts.ui,
+                                    fontSize: 13.5,
+                                    color: t.textSecondary,
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 14),
+                              Text(
+                                _error!,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  fontSize: 14,
+                                  height: 1.75,
+                                  color: t.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 20),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: FilledButton(
+                                      onPressed: () => unawaited(_load()),
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: AsbColors.ochre,
+                                        foregroundColor: Colors.white,
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 12,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                        ),
+                                      ),
+                                      child: const Text(
+                                        'تلاش دوباره',
+                                        style: TextStyle(
+                                          fontFamily: AsbFonts.ui,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: OutlinedButton(
+                                      onPressed: _exitReader,
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: t.textPrimary,
+                                        side: BorderSide(color: t.border),
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 12,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                        ),
+                                      ),
+                                      child: const Text(
+                                        'بازگشت',
+                                        style: TextStyle(
+                                          fontFamily: AsbFonts.ui,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -1032,32 +2222,109 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                   onTap: _handleProseTap,
                   child: Center(
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 700),
+                      constraints: BoxConstraints(
+                        maxWidth: isMobile ? 700.0 : 740.0,
+                      ),
                       child: ListView.builder(
                         controller: _scrollController,
                         padding: EdgeInsets.fromLTRB(
-                          gutter,
+                          0,
                           topInset + 26,
-                          gutter,
+                          0,
                           bottomInset + 104,
                         ),
-                        itemCount: _doc!.blocks.length + 1,
+                        itemCount: _doc!.blocks.length +
+                            1 +
+                            (showEndSection ? 1 : 0),
                         itemBuilder: (context, index) {
                           if (index == 0) {
-                            return _ReaderCoverHeader(
-                              title: title,
-                              author: author,
-                              translator: translator,
-                              editor: detail?.editor ?? '',
-                              designer: detail?.designer ?? '',
-                              formattedDate: detail?.formattedDate ?? '',
-                              readingTime: detail?.readingTime ?? 0,
-                              coverUrl: coverUrl,
-                              isMobile: isMobile,
-                              theme: t,
+                            return Padding(
+                              padding: EdgeInsets.symmetric(horizontal: gutter),
+                              child: _ReaderCoverHeader(
+                                title: title,
+                                author: author,
+                                translator: translator,
+                                editor: detail?.editor ?? '',
+                                designer: detail?.designer ?? '',
+                                formattedDate: detail?.formattedDate ?? '',
+                                readingTime: detail?.readingTime ?? 0,
+                                coverUrl: coverUrl,
+                                screenWidth: media.size.width,
+                                minHeight: math.max(
+                                  360.0,
+                                  media.size.height - topInset - 80.0,
+                                ),
+                                theme: t,
+                              ),
                             );
                           }
                           final blockIdx = index - 1;
+                          if (blockIdx >= _doc!.blocks.length) {
+                            return Padding(
+                              padding: EdgeInsets.symmetric(horizontal: gutter),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  if (_doc!.footnotes.isNotEmpty ||
+                                      !isPaywallLocked)
+                                    _ReaderEndSection(
+                                      footnotesKey: _footnotesSectionKey,
+                                      footnotes: _doc!.footnotes,
+                                      showEndMark: !isPaywallLocked,
+                                      isPremium: isPremiumWork,
+                                      workTitle: title,
+                                      creatorName: translator.isNotEmpty
+                                          ? translator
+                                          : author,
+                                      theme: t,
+                                      onTapBackref: _jumpToFootnote,
+                                      onOpenHref: _handleFootnoteLink,
+                                      onOpenTip: (amount) => _openReaderTip(
+                                        workTitle: title,
+                                        creatorName: translator.isNotEmpty
+                                            ? translator
+                                            : author,
+                                        initialAmount: amount,
+                                      ),
+                                    ),
+                                  if (isPaywallLocked)
+                                    KeyedSubtree(
+                                      key: _paywallSectionKey,
+                                      child: _ReaderPaywallSection(
+                                        theme: t,
+                                        detail: detail,
+                                        onPurchase: () {
+                                          if (detail != null) {
+                                            showModalBottomSheet<void>(
+                                              context: context,
+                                              useRootNavigator: true,
+                                              isScrollControlled: true,
+                                              backgroundColor: Colors.transparent,
+                                              builder: (sheetCtx) => CheckoutSheet(
+                                                slug: widget.slug,
+                                                title: title,
+                                                price: detail.activePrice,
+                                                specialPrice: detail.specialPrice,
+                                                hasPaypal: detail.paypal,
+                                                paypalPrice: detail.paypalPrice,
+                                                onUnlocked: () {
+                                                  Navigator.of(sheetCtx).pop();
+                                                  unawaited(_load());
+                                                },
+                                              ),
+                                            );
+                                          } else {
+                                            Navigator.of(context).maybePop();
+                                          }
+                                        },
+                                        onExitToWork: _exitReader,
+                                        onRefresh: () => unawaited(_load()),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            );
+                          }
                           final block = _doc!.blocks[blockIdx];
                           final key = _blockKeys.putIfAbsent(
                             blockIdx,
@@ -1070,6 +2337,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                               blockIdx,
                               settings,
                               isMobile: isMobile,
+                              gutter: gutter,
                             ),
                           );
                         },
@@ -1079,42 +2347,30 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                 ),
 
               // Hidden-chrome thin 2px bottom progress edge + muted percentage
-              if (!_loading && _error == null && !showBars && !_sheetOpen)
+              if (!_loading && _error == null && !showBottomBar && !_sheetOpen)
                 ReaderHiddenProgressEdge(
                   theme: t,
                   progressPercent: _scrollPercent,
                   bottomSafeInset: bottomInset,
                 ),
 
-              // Floating Top Charcoal Pill (hidden on open, revealed on tap)
+              // Floating Top Charcoal Pill (hidden on open, revealed on tap or error)
               AnimatedPositioned(
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
-                top: showBars ? topInset + 14 : -92,
+                top: showTopBar ? topInset + 14 : -92,
                 left: 0,
                 right: 0,
                 child: AnimatedOpacity(
                   duration: const Duration(milliseconds: 180),
-                  opacity: showBars ? 1.0 : 0.0,
+                  opacity: showTopBar ? 1.0 : 0.0,
                   child: IgnorePointer(
-                    ignoring: !showBars,
+                    ignoring: !showTopBar,
                     child: Center(
                       child: ReaderTopBarPill(
                         theme: t,
                         isOfflineSaved: _isOfflineSaved,
-                        onClose: () {
-                          unawaited(AsbTheme.setImmersive(false));
-                          final router = GoRouter.maybeOf(context);
-                          if (router != null) {
-                            if (router.canPop()) {
-                              router.pop();
-                            } else {
-                              router.go('/');
-                            }
-                          } else {
-                            Navigator.of(context).maybePop();
-                          }
-                        },
+                        onClose: _exitReader,
                         onSettings: _openSettingsSheet,
                         onToc: () => _openTocSheet(settings),
                         onSearch: () => _openSearchSheet(settings),
@@ -1129,7 +2385,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               // Non-modal Floating RTL Note Card
               if (_activeNote != null)
                 Positioned(
-                  bottom: bottomInset + (showBars ? 84 : 34),
+                  bottom: bottomInset + (showBottomBar ? 84 : 34),
                   left: 16,
                   right: 16,
                   child: Center(
@@ -1149,14 +2405,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               AnimatedPositioned(
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
-                bottom: showBars ? bottomInset + 20 : -92,
+                bottom: showBottomBar ? bottomInset + 20 : -92,
                 left: 0,
                 right: 0,
                 child: AnimatedOpacity(
                   duration: const Duration(milliseconds: 180),
-                  opacity: showBars ? 1.0 : 0.0,
+                  opacity: showBottomBar ? 1.0 : 0.0,
                   child: IgnorePointer(
-                    ignoring: !showBars,
+                    ignoring: !showBottomBar,
                     child: Center(
                       child: ReaderBottomProgressPill(
                         theme: t,
@@ -1318,6 +2574,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     int blockIdx,
     ReaderSettings settings, {
     required bool isMobile,
+    required double gutter,
   }) {
     final t = settings.theme;
     final effectiveSize =
@@ -1325,37 +2582,122 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final effectiveHeight =
         settings.font.effectiveLineHeight(settings.lineHeight, isMobile: isMobile);
 
+    final activeJumpFlash =
+        _jumpFlash?.blockIndex == blockIdx ? _jumpFlash : null;
+
+    Widget withGutter(Widget child) => Padding(
+          padding: EdgeInsets.symmetric(horizontal: gutter),
+          child: child,
+        );
+
     if (block.type == ReaderBlockType.divider) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 28),
-        child: Center(child: AsbThreeDotRule(width: 220)),
+      return withGutter(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 28),
+          child: Center(
+            child: AsbThreeDotRule(width: isMobile ? 220 : 300),
+          ),
+        ),
+      );
+    }
+
+    if (block.type == ReaderBlockType.horizontalRule) {
+      return withGutter(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 28),
+          child: Divider(height: 1, thickness: 1, color: t.border),
+        ),
+      );
+    }
+
+    if (block.type == ReaderBlockType.admonition) {
+      final accent = switch (block.boxTone) {
+        'blue' => AsbColors.highlightBlue,
+        'red' => AsbColors.highlightRed,
+        _ => AsbColors.ochre,
+      };
+      return withGutter(
+        Container(
+          margin: const EdgeInsets.symmetric(vertical: 16),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: t == ReaderThemeKind.dark ? 0.08 : 0.06),
+            border: Border.all(color: t.border),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Container(
+            padding: const EdgeInsetsDirectional.only(start: 12),
+            decoration: BoxDecoration(
+              border: BorderDirectional(
+                start: BorderSide(color: accent, width: 3),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (block.boxTitle != null && block.boxTitle!.isNotEmpty) ...[
+                  Text(
+                    block.boxTitle!,
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: effectiveSize * 0.90,
+                      fontWeight: FontWeight.w700,
+                      color: accent,
+                      height: 1.6,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                ],
+                Text(
+                  block.plainText,
+                  style: TextStyle(
+                    fontFamily: settings.font.fontFamily,
+                    fontSize: effectiveSize * 0.94,
+                    color: t.textPrimary,
+                    height: effectiveHeight,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (block.type == ReaderBlockType.details) {
+      return withGutter(
+        _ReaderDetailsBlock(
+          title: block.boxTitle ?? 'توضیحات',
+          body: block.plainText,
+          fontFamily: settings.font.fontFamily,
+          fontSize: effectiveSize,
+          lineHeight: effectiveHeight,
+          theme: t,
+        ),
       );
     }
 
     if (block.isHeading) {
       final size = switch (block.type) {
-        ReaderBlockType.heading2 => effectiveSize + 5,
-        ReaderBlockType.heading3 => effectiveSize + 3,
-        _ => effectiveSize + 1.5,
+        ReaderBlockType.heading2 => isMobile ? 20.0 : 22.4,
+        ReaderBlockType.heading3 => 17.92,
+        _ => 16.0,
       };
-      final flashed = _flashedBlockId == block.id;
-      return AnimatedContainer(
-        duration: const Duration(milliseconds: 300),
-        padding: const EdgeInsets.only(top: 24, bottom: 12),
-        decoration: flashed
-            ? BoxDecoration(
-                color: AsbColors.ochre.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(8),
-              )
-            : null,
-        child: Text(
-          block.plainText,
-          style: TextStyle(
-            fontFamily: settings.font.fontFamily,
-            fontSize: size,
-            fontWeight: FontWeight.w700,
-            color: t.textPrimary,
-            height: 1.5,
+      final headingFlash = activeJumpFlash?.isHeading ?? false;
+      return withGutter(
+        Padding(
+          padding: const EdgeInsets.only(top: 40, bottom: 16),
+          child: Text(
+            block.plainText,
+            style: TextStyle(
+              fontFamily: AsbFonts.display,
+              fontSize: size,
+              fontWeight: FontWeight.w700,
+              color: AsbColors.ochre,
+              height: 1.6,
+              backgroundColor:
+                  headingFlash ? AsbColors.ochre.withValues(alpha: 0.24) : null,
+            ),
           ),
         ),
       );
@@ -1365,124 +2707,184 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       final imgUrl = block.imageUrl.isNotEmpty
           ? AppConfig.resolveSiteUrl(block.imageUrl)
           : '';
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (imgUrl.isNotEmpty)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: CachedNetworkImage(
-                  cacheManager: AsbImageCacheManager.instance,
-                  imageUrl: imgUrl,
-                  fit: BoxFit.contain,
+      return withGutter(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (imgUrl.isNotEmpty)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: CachedNetworkImage(
+                    cacheManager: AsbImageCacheManager.instance,
+                    imageUrl: imgUrl,
+                    fit: BoxFit.contain,
+                    errorWidget: (_, _, _) => Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 18,
+                      ),
+                      decoration: BoxDecoration(
+                        color: t.cardSurface,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: t.border),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.image_not_supported_outlined,
+                            size: 18,
+                            color: t.textSecondary,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'تصویر در حالت آفلاین در دسترس نیست',
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 12.5,
+                              color: t.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-            if (block.plainText.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                block.plainText,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: AsbFonts.ui,
-                  fontSize: (effectiveSize - 3).clamp(11.0, 15.0),
-                  color: t.textSecondary,
+              if (block.plainText.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  block.plainText,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: (effectiveSize - 3).clamp(11.0, 15.0),
+                    color: t.textSecondary,
+                  ),
                 ),
-              ),
+              ],
             ],
-          ],
+          ),
         ),
       );
     }
 
     if (block.type == ReaderBlockType.pullquote) {
-      return Container(
-        margin: const EdgeInsets.symmetric(vertical: 20),
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration: BoxDecoration(
-          border: Border.symmetric(
-            horizontal: BorderSide(
-              color: AsbColors.ochre.withValues(alpha: 0.45),
+      return withGutter(
+        Container(
+          margin: const EdgeInsets.symmetric(vertical: 20),
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          decoration: BoxDecoration(
+            border: Border.symmetric(
+              horizontal: BorderSide(
+                color: AsbColors.ochre.withValues(alpha: 0.45),
+              ),
             ),
           ),
-        ),
-        child: Text(
-          block.plainText,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontFamily: AsbFonts.display,
-            fontSize: effectiveSize + 2,
-            fontWeight: FontWeight.w700,
-            color: t.textPrimary,
-            height: 1.8,
+          child: Text(
+            block.plainText,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: AsbFonts.display,
+              fontSize: effectiveSize + 2,
+              fontWeight: FontWeight.w700,
+              color: t.textPrimary,
+              height: 1.8,
+            ),
           ),
         ),
       );
     }
 
     if (block.type == ReaderBlockType.poem) {
-      return Container(
-        margin: const EdgeInsets.symmetric(vertical: 18),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: t.border),
-        ),
-        child: Text(
-          block.plainText,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontFamily: settings.font.fontFamily,
-            fontSize: effectiveSize,
-            fontStyle: FontStyle.italic,
-            color: t.textPrimary,
-            height: effectiveHeight,
+      return withGutter(
+        Container(
+          margin: const EdgeInsets.symmetric(vertical: 18),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: t.border),
+          ),
+          child: Text(
+            block.plainText,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: settings.font.fontFamily,
+              fontSize: effectiveSize,
+              fontStyle: FontStyle.italic,
+              color: t.textPrimary,
+              height: effectiveHeight,
+            ),
           ),
         ),
       );
     }
 
     if (block.type == ReaderBlockType.listItem) {
-      return Directionality(
-        textDirection: block.isLtr ? TextDirection.ltr : TextDirection.rtl,
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                block.listMarker,
-                style: TextStyle(
-                  fontFamily: settings.font.fontFamily,
-                  fontSize: effectiveSize - 1,
-                  color: t.textSecondary,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  block.plainText,
+      return withGutter(
+        Directionality(
+          textDirection: block.isLtr ? TextDirection.ltr : TextDirection.rtl,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  block.listMarker,
                   style: TextStyle(
                     fontFamily: settings.font.fontFamily,
                     fontSize: effectiveSize - 1,
-                    color: t.textPrimary,
-                    height: effectiveHeight,
+                    color: t.textSecondary,
                   ),
                 ),
-              ),
-            ],
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    block.plainText,
+                    style: TextStyle(
+                      fontFamily: settings.font.fontFamily,
+                      fontSize: effectiveSize - 1,
+                      color: t.textPrimary,
+                      height: effectiveHeight,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       );
     }
 
-    final baseStyle = TextStyle(
+    var baseStyle = TextStyle(
       fontFamily: settings.font.fontFamily,
       fontSize: effectiveSize,
       height: effectiveHeight,
       color: t.textPrimary,
     );
+    if (block.isColophon) {
+      baseStyle = baseStyle.copyWith(
+        fontFamily: AsbFonts.ui,
+        fontSize: effectiveSize * 0.80,
+        height: 1.75,
+        color: t.textSecondary,
+      );
+    } else if (block.type == ReaderBlockType.editorialNote) {
+      baseStyle = baseStyle.copyWith(
+        fontFamily: AsbFonts.ui,
+        fontSize: effectiveSize * 0.82,
+        height: 1.95,
+        fontStyle: FontStyle.italic,
+        color: t.textSecondary,
+      );
+    } else if (block.isSmall) {
+      baseStyle = baseStyle.copyWith(
+        fontSize: effectiveSize * 0.82,
+        height: 1.9,
+        color: t.textSecondary,
+      );
+    }
 
     final blockHighlights = _highlights
         .where((h) => h.paragraphId == block.id)
@@ -1490,30 +2892,42 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final blockNotes =
         _notes.where((n) => n.paragraphId == block.id).toList(growable: false);
     final hasBookmark = _bookmarks.any((b) => b.paragraphId == block.id);
-    final flashed = _flashedBlockId == block.id;
+    final isLeavingBookmark = _leavingBookmarkIds.contains(block.id);
+    final isPaywallLocked = (_loaded?.isPaywallLocked ?? false) ||
+        (_loaded?.lockedHeadings.isNotEmpty ?? false);
 
     return _ReaderSelectableParagraph(
       block: block,
       richTextKey: _richTextKeyFor(blockIdx),
       selectionSlice: _selection?.sliceForBlock(blockIdx, block.plainText.length),
+      hasActiveSelection: _selection != null,
+      gutterWidth: gutter,
+      indentWidth: isMobile ? 24.0 : 40.0,
       baseStyle: baseStyle,
       theme: t,
       highlights: blockHighlights,
       notes: blockNotes,
       hasBookmark: hasBookmark,
-      flashed: flashed,
+      isLeavingBookmark: isLeavingBookmark,
+      activeFootnoteId: _activeFootnoteId,
+      jumpFlash: activeJumpFlash,
       onTapProse: _handleProseTap,
       onLongPressAt: (globalPos) => _beginSelectionAt(blockIdx, globalPos),
-      onTapHighlight: _removeHighlight,
-      onTapNote: (note) => setState(() {
-        _footnotePopover.dismiss();
-        _activeNote = note;
-      }),
-      onTapBookmarkRibbon: () => _toggleBookmark(
-        paragraphId: block.id,
-        snippet: block.plainText,
-      ),
-      onTapFootnoteRef: (anchorCtx, refItem) {
+      onTapHighlight: (h) {
+        if (_wasJustClearingSelection()) return;
+        _removeHighlight(h);
+      },
+      onTapNote: (note) {
+        if (_wasJustClearingSelection()) return;
+        setState(() {
+          _footnotePopover.dismiss();
+          _activeFootnoteId = null;
+          _chromeVisible = false;
+          _activeNote = note;
+        });
+      },
+      onTapBookmarkRibbon: () => _removeBookmark(block.id),
+      onTapFootnoteRef: (anchorRect, refItem) {
         final doc = _doc;
         if (doc == null) return;
         ReaderFootnote? found;
@@ -1524,31 +2938,106 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           }
         }
         if (found == null) return;
-        setState(() => _activeNote = null);
+        final tappedId = refItem.id;
+        setState(() {
+          _activeNote = null;
+          _activeFootnoteId =
+              _activeFootnoteId == tappedId && _footnotePopover.isOpen
+                  ? null
+                  : tappedId;
+        });
         _footnotePopover.toggle(
           context: context,
-          anchorContext: anchorCtx,
+          anchorRect: anchorRect,
           note: found,
           totalCount: doc.footnotes.length,
-          onOpenIndex: () => _openFootnotesSheet(settings),
+          readerTheme: settings.theme,
+          onOpenIndex: (doc.footnotes.length >= 2 && !isPaywallLocked)
+              ? () => unawaited(_scrollToEndKey(_footnotesSectionKey))
+              : null,
           onOpenHref: _handleFootnoteLink,
+          onDismissed: () {
+            if (mounted && !_disposing && _activeFootnoteId == tappedId) {
+              setState(() => _activeFootnoteId = null);
+            }
+          },
         );
       },
     );
   }
+
+  Future<void> _openReaderTip({
+    required String workTitle,
+    required String creatorName,
+    required int initialAmount,
+  }) async {
+    if (!ref.read(authProvider).isLoggedIn) {
+      final ok = await showAsbAuthModal(
+        context,
+        description:
+            'برای حمایت از آثار رایگان ما، لطفاً وارد حسابتان شوید یا ثبت‌نام کنید.',
+      );
+      if (!ok || !mounted) return;
+    }
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => TipSheet(
+        slug: widget.slug,
+        creatorName: creatorName,
+        workTitle: workTitle,
+        initialAmount: initialAmount,
+        returnTo: '/work/${widget.slug}',
+      ),
+    );
+  }
 }
+
+class _JumpFlashState {
+  const _JumpFlashState({
+    required this.blockIndex,
+    this.startOffset,
+    this.endOffset,
+    this.footnoteId,
+    this.footnoteNumber,
+    this.isBookmark = false,
+    this.isHeading = false,
+  });
+
+  final int blockIndex;
+  final int? startOffset;
+  final int? endOffset;
+  final String? footnoteId;
+  final int? footnoteNumber;
+  final bool isBookmark;
+  final bool isHeading;
+}
+
+typedef _FootnoteSpanRange = ({
+  ReaderFootnoteRef ref,
+  int spanStart,
+  int spanEnd,
+});
 
 class _ReaderSelectableParagraph extends StatefulWidget {
   const _ReaderSelectableParagraph({
     required this.block,
     required this.richTextKey,
     required this.selectionSlice,
+    required this.hasActiveSelection,
+    required this.gutterWidth,
+    required this.indentWidth,
     required this.baseStyle,
     required this.theme,
     required this.highlights,
     required this.notes,
     required this.hasBookmark,
-    required this.flashed,
+    this.isLeavingBookmark = false,
+    this.activeFootnoteId,
+    required this.jumpFlash,
     required this.onTapProse,
     required this.onLongPressAt,
     required this.onTapHighlight,
@@ -1560,18 +3049,23 @@ class _ReaderSelectableParagraph extends StatefulWidget {
   final ReaderBlock block;
   final GlobalKey richTextKey;
   final ({int start, int end})? selectionSlice;
+  final bool hasActiveSelection;
+  final double gutterWidth;
+  final double indentWidth;
   final TextStyle baseStyle;
   final ReaderThemeKind theme;
   final List<ReaderHighlightItem> highlights;
   final List<ReaderNoteItem> notes;
   final bool hasBookmark;
-  final bool flashed;
+  final bool isLeavingBookmark;
+  final String? activeFootnoteId;
+  final _JumpFlashState? jumpFlash;
   final VoidCallback onTapProse;
   final ValueChanged<Offset> onLongPressAt;
   final ValueChanged<ReaderHighlightItem> onTapHighlight;
   final ValueChanged<ReaderNoteItem> onTapNote;
   final VoidCallback onTapBookmarkRibbon;
-  final void Function(BuildContext anchorCtx, ReaderFootnoteRef refItem)
+  final void Function(Rect anchorGlobalRect, ReaderFootnoteRef refItem)
       onTapFootnoteRef;
 
   @override
@@ -1581,24 +3075,20 @@ class _ReaderSelectableParagraph extends StatefulWidget {
 
 class _ReaderSelectableParagraphState
     extends State<_ReaderSelectableParagraph> {
-  final List<TapGestureRecognizer> _recognizers = [];
+  List<_FootnoteSpanRange> _footnoteSpanRanges = const [];
 
-  @override
-  void dispose() {
-    _clearRecognizers();
-    super.dispose();
-  }
-
-  void _clearRecognizers() {
-    for (final r in _recognizers) {
-      r.dispose();
-    }
-    _recognizers.clear();
+  Color? _resolveModifierColor(String? colorClass) {
+    return switch (colorClass) {
+      'ochre' => AsbColors.ochre,
+      'blue' => AsbColors.highlightBlue,
+      'red' => AsbColors.highlightRed,
+      'white' => Colors.white,
+      'gray' => widget.theme.textSecondary,
+      _ => null,
+    };
   }
 
   TextSpan _buildParagraphSpan() {
-    _clearRecognizers();
-
     final block = widget.block;
     final text = block.plainText;
     final baseStyle = widget.baseStyle;
@@ -1635,12 +3125,23 @@ class _ReaderSelectableParagraphState
 
     final sortedCuts = cuts.toList()..sort();
     final children = <InlineSpan>[];
+    final ranges = <_FootnoteSpanRange>[];
+    var cursor = 0;
 
     if (block.indentFirstLine) {
-      // Pure text em-spaces avoid combining a leading WidgetSpan with inline
-      // footnote WidgetSpans under RTL TextAlign.justify.
-      children.add(const TextSpan(text: '\u2003\u2003'));
+      // Exact `--para-indent` (`2.5rem` = `40px`) rendered inside a
+      // non-collapsible 1-char `WidgetSpan` under RTL `TextAlign.justify`.
+      children.add(
+        WidgetSpan(
+          alignment: PlaceholderAlignment.baseline,
+          baseline: TextBaseline.alphabetic,
+          child: SizedBox(width: widget.indentWidth, height: 1),
+        ),
+      );
+      cursor += 1;
     }
+
+    final baseFontSize = baseStyle.fontSize ?? 18.0;
 
     for (var i = 0; i < sortedCuts.length - 1; i++) {
       final start = sortedCuts[i];
@@ -1648,12 +3149,17 @@ class _ReaderSelectableParagraphState
 
       for (final f in block.footnoteRefs) {
         if (f.offset == start) {
-          children.add(_footnoteRefSpan(f, baseStyle.fontSize ?? 18.0));
+          final fnText = footnoteSpanText(f.number);
+          final fnStart = cursor;
+          cursor += fnText.length;
+          ranges.add((ref: f, spanStart: fnStart, spanEnd: cursor));
+          children.add(_footnoteRefPlaceholderSpan(fnText, baseFontSize));
         }
       }
 
       if (end <= start) continue;
       final segment = text.substring(start, end);
+      cursor += segment.length;
       var style = baseStyle;
 
       final isFirstLead = firstLeadEnd > 0 && end <= firstLeadEnd;
@@ -1668,102 +3174,154 @@ class _ReaderSelectableParagraphState
 
       for (final s in block.inlineSpans) {
         if (s.start <= start && s.end >= end) {
+          final modColor = _resolveModifierColor(s.colorClass);
           style = style.copyWith(
-            fontWeight: s.bold
-                ? (isFirstLead ? FontWeight.w700 : FontWeight.w600)
+            fontWeight: (s.bold || s.isSceneStart)
+                ? ((isFirstLead || s.isSceneStart)
+                    ? FontWeight.w700
+                    : FontWeight.w600)
                 : style.fontWeight,
             fontStyle: s.italic ? FontStyle.italic : style.fontStyle,
+            color: s.isSceneStart
+                ? AsbColors.ochre
+                : (modColor ?? style.color),
+            backgroundColor: s.isMark
+                ? AsbColors.ochre.withValues(alpha: 0.22)
+                : style.backgroundColor,
+            decoration:
+                s.isStrike ? TextDecoration.lineThrough : style.decoration,
+            fontSize: s.isSub && baseStyle.fontSize != null
+                ? baseStyle.fontSize! * 0.78
+                : style.fontSize,
           );
         }
       }
 
-      ReaderHighlightItem? matchedHighlight;
       for (final h in widget.highlights) {
         if (h.startOffset <= start && h.endOffset >= end) {
-          matchedHighlight = h;
           style = style.copyWith(backgroundColor: h.highlightFill(widget.theme));
         }
       }
 
-      ReaderNoteItem? matchedNote;
       for (final n in widget.notes) {
         if (n.startOffset != null &&
             n.endOffset != null &&
             n.startOffset! <= start &&
             n.endOffset! >= end) {
-          matchedNote = n;
           style = style.copyWith(
-            backgroundColor: AsbColors.highlightPink.withValues(alpha: 0.16),
+            backgroundColor: AsbColors.highlightPink.withValues(
+              alpha: widget.theme == ReaderThemeKind.dark ? 0.18 : 0.10,
+            ),
             decoration: TextDecoration.underline,
             decorationColor: AsbColors.highlightPink,
-            decorationThickness: 1.5,
+            decorationThickness: 2.0,
           );
           break;
         }
       }
 
-      TapGestureRecognizer? recognizer;
-      if (matchedNote != null) {
-        final targetNote = matchedNote;
-        recognizer = TapGestureRecognizer()
-          ..onTap = () => widget.onTapNote(targetNote);
-        _recognizers.add(recognizer);
-      } else if (matchedHighlight != null) {
-        final targetHighlight = matchedHighlight;
-        recognizer = TapGestureRecognizer()
-          ..onTap = () => widget.onTapHighlight(targetHighlight);
-        _recognizers.add(recognizer);
-      }
-
-      children.add(
-        TextSpan(
-          text: segment,
-          style: style,
-          recognizer: recognizer,
-        ),
-      );
+      children.add(TextSpan(text: segment, style: style));
     }
 
     for (final f in block.footnoteRefs) {
       if (f.offset == text.length) {
-        children.add(_footnoteRefSpan(f, baseStyle.fontSize ?? 18.0));
+        final fnText = footnoteSpanText(f.number);
+        final fnStart = cursor;
+        cursor += fnText.length;
+        ranges.add((ref: f, spanStart: fnStart, spanEnd: cursor));
+        children.add(_footnoteRefPlaceholderSpan(fnText, baseFontSize));
       }
     }
 
+    _footnoteSpanRanges = ranges;
     return TextSpan(style: baseStyle, children: children);
   }
 
-  InlineSpan _footnoteRefSpan(
-    ReaderFootnoteRef refItem,
+  void _handleParagraphTapUp(TapUpDetails details) {
+    if (widget.hasActiveSelection) {
+      widget.onTapProse();
+      return;
+    }
+    final ro = widget.richTextKey.currentContext?.findRenderObject();
+    if (ro is RenderParagraph && ro.attached && ro.hasSize) {
+      final local = ro.globalToLocal(details.globalPosition);
+
+      for (final item in _footnoteSpanRanges) {
+        final boxes = ro.getBoxesForSelection(
+          TextSelection(baseOffset: item.spanStart, extentOffset: item.spanEnd),
+        );
+        if (boxes.isEmpty) continue;
+        var rect = boxes.first.toRect();
+        for (final b in boxes.skip(1)) {
+          rect = rect.expandToInclude(b.toRect());
+        }
+        if (rect.inflate(10.0).contains(local)) {
+          final globalRect = ro.localToGlobal(rect.topLeft) & rect.size;
+          widget.onTapFootnoteRef(globalRect, item.ref);
+          return;
+        }
+      }
+
+      for (final n in widget.notes) {
+        if (n.startOffset != null && n.endOffset != null) {
+          final boxes = ro.getBoxesForSelection(
+            TextSelection(
+              baseOffset: plainOffsetToSpanOffset(widget.block, n.startOffset!),
+              extentOffset: plainOffsetToSpanOffset(widget.block, n.endOffset!),
+            ),
+          );
+          if (boxes.any((b) => b.toRect().inflate(3.0).contains(local))) {
+            widget.onTapNote(n);
+            return;
+          }
+        }
+      }
+      for (final h in widget.highlights) {
+        final boxes = ro.getBoxesForSelection(
+          TextSelection(
+            baseOffset: plainOffsetToSpanOffset(widget.block, h.startOffset),
+            extentOffset: plainOffsetToSpanOffset(widget.block, h.endOffset),
+          ),
+        );
+        if (boxes.any((b) => b.toRect().inflate(3.0).contains(local))) {
+          widget.onTapHighlight(h);
+          return;
+        }
+      }
+
+      final pos = ro.getPositionForOffset(local);
+      final plainPos = spanOffsetToPlainOffset(widget.block, pos.offset);
+      for (final n in widget.notes) {
+        if (n.startOffset != null &&
+            n.endOffset != null &&
+            plainPos >= n.startOffset! &&
+            plainPos <= n.endOffset!) {
+          widget.onTapNote(n);
+          return;
+        }
+      }
+      for (final h in widget.highlights) {
+        if (plainPos >= h.startOffset && plainPos <= h.endOffset) {
+          widget.onTapHighlight(h);
+          return;
+        }
+      }
+    }
+    widget.onTapProse();
+  }
+
+  TextSpan _footnoteRefPlaceholderSpan(
+    String fnText,
     double baseFontSize,
   ) {
-    return WidgetSpan(
-      alignment: PlaceholderAlignment.aboveBaseline,
-      baseline: TextBaseline.alphabetic,
-      child: Builder(
-        builder: (anchorCtx) => GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => widget.onTapFootnoteRef(anchorCtx, refItem),
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              2,
-              0,
-              2,
-              (baseFontSize * 0.34).clamp(4.0, 7.0),
-            ),
-            child: Text(
-              PersianUtils.toPersianDigits(refItem.number),
-              style: TextStyle(
-                fontFamily: AsbFonts.ui,
-                fontSize: (baseFontSize * 0.72).clamp(10.0, 14.0),
-                fontWeight: FontWeight.w500,
-                color: AsbColors.ochre,
-                height: 1.0,
-                decoration: TextDecoration.none,
-              ),
-            ),
-          ),
-        ),
+    return TextSpan(
+      text: fnText,
+      style: TextStyle(
+        fontFamily: AsbFonts.ui,
+        fontSize: (baseFontSize * 0.62).clamp(9.0, 12.5),
+        fontWeight: FontWeight.w500,
+        color: Colors.transparent,
+        height: 1.0,
       ),
     );
   }
@@ -1772,18 +3330,35 @@ class _ReaderSelectableParagraphState
   Widget build(BuildContext context) {
     final block = widget.block;
     final align = block.textAlign ??
-        (block.isColophon ? TextAlign.center : TextAlign.justify);
+        (block.isColophon
+            ? TextAlign.end
+            : (block.type == ReaderBlockType.editorialNote
+                ? TextAlign.start
+                : TextAlign.justify));
     final dir = block.isLtr ? TextDirection.ltr : TextDirection.rtl;
 
     List<TextBox> selectionBoxes = const [];
+    List<TextBox> jumpBoxes = const [];
     final slice = widget.selectionSlice;
-    if (slice != null) {
-      final ro = widget.richTextKey.currentContext?.findRenderObject();
-      if (ro is RenderParagraph && ro.attached && ro.hasSize) {
+    final jf = widget.jumpFlash;
+    final ro = widget.richTextKey.currentContext?.findRenderObject();
+    if (ro is RenderParagraph && ro.attached && ro.hasSize) {
+      if (slice != null) {
         selectionBoxes = ro.getBoxesForSelection(
           TextSelection(
             baseOffset: plainOffsetToSpanOffset(block, slice.start),
             extentOffset: plainOffsetToSpanOffset(block, slice.end),
+          ),
+        );
+      }
+      if (jf != null &&
+          jf.startOffset != null &&
+          jf.endOffset != null &&
+          jf.endOffset! > jf.startOffset!) {
+        jumpBoxes = ro.getBoxesForSelection(
+          TextSelection(
+            baseOffset: plainOffsetToSpanOffset(block, jf.startOffset!),
+            extentOffset: plainOffsetToSpanOffset(block, jf.endOffset!),
           ),
         );
       }
@@ -1793,24 +3368,45 @@ class _ReaderSelectableParagraphState
         ? const Color(0x57E2B02A) // rgba(226, 176, 42, 0.34)
         : const Color(0x52D49A00); // rgba(212, 154, 0, 0.32)
 
+    final builtSpan = _buildParagraphSpan();
+    final baseFontSize = widget.baseStyle.fontSize ?? 18.0;
+
     Widget prose = GestureDetector(
       behavior: HitTestBehavior.translucent,
-      onTap: widget.onTapProse,
+      onTapUp: _handleParagraphTapUp,
       onLongPressStart: (details) =>
           widget.onLongPressAt(details.globalPosition),
       child: CustomPaint(
-        painter: selectionBoxes.isEmpty
+        painter: jumpBoxes.isEmpty
             ? null
             : ReaderSelectionHighlightPainter(
-                boxes: selectionBoxes,
-                color: selColor,
+                boxes: jumpBoxes,
+                color: const Color(0x61D49A00), // rgba(212, 154, 0, 0.38)
               ),
-        child: RichText(
-          key: widget.richTextKey,
-          text: _buildParagraphSpan(),
-          textAlign: align,
-          textDirection: dir,
-          textScaler: MediaQuery.textScalerOf(context),
+        child: CustomPaint(
+          painter: selectionBoxes.isEmpty
+              ? null
+              : ReaderSelectionHighlightPainter(
+                  boxes: selectionBoxes,
+                  color: selColor,
+                ),
+          foregroundPainter: _footnoteSpanRanges.isEmpty
+              ? null
+              : _FootnoteSuperscriptPainter(
+                  richTextKey: widget.richTextKey,
+                  ranges: _footnoteSpanRanges,
+                  baseFontSize: baseFontSize,
+                  jumpFlash: jf,
+                  activeFootnoteId: widget.activeFootnoteId,
+                  activeColor: widget.theme.textPrimary,
+                ),
+          child: RichText(
+            key: widget.richTextKey,
+            text: builtSpan,
+            textAlign: align,
+            textDirection: dir,
+            textScaler: MediaQuery.textScalerOf(context),
+          ),
         ),
       ),
     );
@@ -1827,42 +3423,189 @@ class _ReaderSelectableParagraphState
         ),
         child: prose,
       );
+    } else if (block.type == ReaderBlockType.editorialNote) {
+      prose = Container(
+        margin: const EdgeInsets.only(top: 26),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 46,
+              height: 1,
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    Color(0xBFFFD700),
+                    Color(0x00D49A00),
+                  ],
+                ),
+              ),
+            ),
+            prose,
+          ],
+        ),
+      );
     }
 
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 300),
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: widget.flashed
-          ? BoxDecoration(
-              color: AsbColors.ochre.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(8),
-            )
-          : null,
+    final isBookmarkFlash = jf?.isBookmark ?? false;
+    final screenW = MediaQuery.sizeOf(context).width;
+    final isWide = screenW >= 601;
+    final ribbonW = isWide ? 14.0 : 12.0;
+    final ribbonGap = isWide ? 4.0 : 3.0;
+    final ribbonH = ribbonW * 9.0 / 7.0;
+    final hitH = math.max(ribbonH, 36.0);
+    final lineBoxH = baseFontSize * (widget.baseStyle.height ?? 1.95);
+    final ribbonTop = ((lineBoxH - hitH) / 2).clamp(-6.0, 24.0);
+    final isDark = widget.theme == ReaderThemeKind.dark;
+    final ribbonOpacity =
+        widget.isLeavingBookmark ? 0.0 : (isDark ? 0.9 : 1.0);
+
+    return Container(
+      margin: EdgeInsets.only(
+        top: block.isColophon ? (block.tightTop ? 2 : 34) : 0,
+        bottom: block.isColophon
+            ? 2
+            : (block.type == ReaderBlockType.paragraph ? 0 : 10),
+      ),
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          prose,
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: widget.gutterWidth),
+            child: prose,
+          ),
           if (widget.hasBookmark)
             PositionedDirectional(
-              top: 4,
-              start: -21,
+              top: ribbonTop,
+              start: 0,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: widget.onTapBookmarkRibbon,
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: SvgPicture.string(
-                    ReaderOverlaySvgs.bookmarkFilled,
-                    width: 12,
-                    height: 16,
-                    colorFilter: const ColorFilter.mode(
-                      AsbColors.ochre,
-                      BlendMode.srcIn,
+                child: SizedBox(
+                  width: math.max(widget.gutterWidth, ribbonW + ribbonGap + 4.0),
+                  height: hitH,
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Padding(
+                      padding: EdgeInsetsDirectional.only(end: ribbonGap),
+                      child: AnimatedOpacity(
+                        duration: const Duration(milliseconds: 260),
+                        opacity: ribbonOpacity,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 220),
+                          padding: isBookmarkFlash
+                              ? const EdgeInsets.all(2)
+                              : EdgeInsets.zero,
+                          decoration: isBookmarkFlash
+                              ? BoxDecoration(
+                                  color: AsbColors.ochre.withValues(alpha: 0.24),
+                                  borderRadius: BorderRadius.circular(6),
+                                )
+                              : null,
+                          child: SvgPicture.string(
+                            ReaderOverlaySvgs.bookmarkFilled,
+                            width: ribbonW,
+                            height: ribbonH,
+                            colorFilter: const ColorFilter.mode(
+                              AsbColors.ochre,
+                              BlendMode.srcIn,
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReaderDetailsBlock extends StatefulWidget {
+  const _ReaderDetailsBlock({
+    required this.title,
+    required this.body,
+    required this.fontFamily,
+    required this.fontSize,
+    required this.lineHeight,
+    required this.theme,
+  });
+
+  final String title;
+  final String body;
+  final String fontFamily;
+  final double fontSize;
+  final double lineHeight;
+  final ReaderThemeKind theme;
+
+  @override
+  State<_ReaderDetailsBlock> createState() => _ReaderDetailsBlockState();
+}
+
+class _ReaderDetailsBlockState extends State<_ReaderDetailsBlock> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = widget.theme;
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 16),
+      decoration: BoxDecoration(
+        color: t.cardSurface,
+        border: Border.all(color: t.border),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            onTap: () => setState(() => _open = !_open),
+            borderRadius: BorderRadius.circular(10),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      widget.title,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: widget.fontSize * 0.90,
+                        fontWeight: FontWeight.w600,
+                        color: t.textPrimary,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    _open ? '▴' : '▾',
+                    style: const TextStyle(
+                      color: AsbColors.ochre,
+                      fontSize: 14,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_open) ...[
+            Divider(height: 1, color: t.border),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+              child: Text(
+                widget.body,
+                style: TextStyle(
+                  fontFamily: widget.fontFamily,
+                  fontSize: widget.fontSize * 0.94,
+                  height: widget.lineHeight,
+                  color: t.textPrimary,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1922,7 +3665,8 @@ class _ReaderCoverHeader extends StatelessWidget {
     required this.formattedDate,
     required this.readingTime,
     required this.coverUrl,
-    required this.isMobile,
+    required this.screenWidth,
+    required this.minHeight,
     required this.theme,
   });
 
@@ -1934,135 +3678,766 @@ class _ReaderCoverHeader extends StatelessWidget {
   final String formattedDate;
   final int readingTime;
   final String coverUrl;
-  final bool isMobile;
+  final double screenWidth;
+  final double minHeight;
   final ReaderThemeKind theme;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 34),
-      child: Column(
-        children: [
-          if (coverUrl.isNotEmpty) ...[
-            Container(
-              width: isMobile ? 168 : 200,
+    final isNarrow = screenWidth <= 480;
+    final coverW = isNarrow
+        ? math.min(screenWidth * 0.66, 200.0)
+        : math.min(screenWidth * 0.58, 240.0);
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: minHeight),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (coverUrl.isNotEmpty) ...[
+              Container(
+                width: coverW,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(6),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x38000000),
+                      blurRadius: 28,
+                      offset: Offset(0, 10),
+                    ),
+                  ],
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: AspectRatio(
+                  aspectRatio: AsbSpacing.bookCoverAspectRatio,
+                  child: CachedNetworkImage(
+                    cacheManager: AsbImageCacheManager.instance,
+                    imageUrl: coverUrl,
+                    fit: BoxFit.cover,
+                    errorWidget: (_, _, _) => _ReaderCoverFallback(
+                      title: title,
+                      theme: theme,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 25.6),
+            ] else ...[
+              Container(
+                width: coverW,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: theme.border),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: AspectRatio(
+                  aspectRatio: AsbSpacing.bookCoverAspectRatio,
+                  child: _ReaderCoverFallback(title: title, theme: theme),
+                ),
+              ),
+              const SizedBox(height: 25.6),
+            ],
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: AsbFonts.display,
+                fontSize: screenWidth <= 600 ? 28.8 : 35.2,
+                fontWeight: FontWeight.w700,
+                height: 1.4,
+                color: theme.textPrimary,
+              ),
+            ),
+            if (author.isNotEmpty ||
+                translator.isNotEmpty ||
+                editor.isNotEmpty ||
+                designer.isNotEmpty ||
+                formattedDate.isNotEmpty ||
+                readingTime > 0)
+              const SizedBox(height: 20),
+            if (author.isNotEmpty)
+              Text(
+                author,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: AsbFonts.primary,
+                  fontSize: 16.5,
+                  fontWeight: FontWeight.w500,
+                  height: 1.95,
+                  color: theme.textSecondary,
+                ),
+              ),
+            if (translator.isNotEmpty)
+              Text(
+                'ترجمه‌ی $translator',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: AsbFonts.primary,
+                  fontSize: 16.5,
+                  fontWeight: FontWeight.w500,
+                  height: 1.95,
+                  color: theme.textSecondary,
+                ),
+              ),
+            if (editor.isNotEmpty)
+              Text(
+                'ویراسته‌ی $editor',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: AsbFonts.primary,
+                  fontSize: 16.5,
+                  fontWeight: FontWeight.w500,
+                  height: 1.95,
+                  color: theme.textSecondary,
+                ),
+              ),
+            if (designer.isNotEmpty)
+              Text(
+                'طراحیِ $designer',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: AsbFonts.primary,
+                  fontSize: 16.5,
+                  fontWeight: FontWeight.w500,
+                  height: 1.95,
+                  color: theme.textSecondary,
+                ),
+              ),
+            if (formattedDate.isNotEmpty)
+              Text(
+                formattedDate,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: AsbFonts.primary,
+                  fontSize: 16.5,
+                  fontWeight: FontWeight.w500,
+                  height: 1.95,
+                  color: theme.textSecondary,
+                ),
+              ),
+            if (readingTime > 0)
+              Text(
+                'زمان مطالعه: ${PersianUtils.toPersianDigits(readingTime)} دقیقه',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: AsbFonts.primary,
+                  fontSize: 16.5,
+                  fontWeight: FontWeight.w500,
+                  height: 1.95,
+                  color: theme.textSecondary,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FootnoteSuperscriptPainter extends CustomPainter {
+  const _FootnoteSuperscriptPainter({
+    required this.richTextKey,
+    required this.ranges,
+    required this.baseFontSize,
+    required this.jumpFlash,
+    this.activeFootnoteId,
+    this.activeColor,
+  });
+
+  final GlobalKey richTextKey;
+  final List<_FootnoteSpanRange> ranges;
+  final double baseFontSize;
+  final _JumpFlashState? jumpFlash;
+  final String? activeFootnoteId;
+  final Color? activeColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ro = richTextKey.currentContext?.findRenderObject();
+    if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) return;
+
+    final supSize = (baseFontSize * 0.62).clamp(9.0, 12.5);
+    final lift = baseFontSize * 0.10;
+
+    for (final item in ranges) {
+      final boxes = ro.getBoxesForSelection(
+        TextSelection(baseOffset: item.spanStart, extentOffset: item.spanEnd),
+      );
+      if (boxes.isEmpty) continue;
+      var box = boxes.first.toRect();
+      for (final b in boxes.skip(1)) {
+        box = box.expandToInclude(b.toRect());
+      }
+
+      final isHighlighted = jumpFlash != null &&
+          ((jumpFlash!.footnoteId != null &&
+                  jumpFlash!.footnoteId == item.ref.id) ||
+              (jumpFlash!.footnoteNumber != null &&
+                  jumpFlash!.footnoteNumber == item.ref.number));
+      final isActive =
+          activeFootnoteId != null && activeFootnoteId == item.ref.id;
+
+      final tp = TextPainter(
+        text: TextSpan(
+          text: PersianUtils.toPersianDigits(item.ref.number),
+          style: TextStyle(
+            fontFamily: AsbFonts.ui,
+            fontSize: supSize,
+            fontWeight:
+                (isHighlighted || isActive) ? FontWeight.w700 : FontWeight.w500,
+            color: isActive ? (activeColor ?? AsbColors.ochre) : AsbColors.ochre,
+            decoration: isActive ? TextDecoration.underline : null,
+            height: 1.0,
+          ),
+        ),
+        textDirection: TextDirection.rtl,
+      )..layout();
+
+      final dx = box.left + (box.width - tp.width) / 2;
+      final dy = box.top - lift;
+
+      if (isHighlighted) {
+        final bgRect = RRect.fromRectAndRadius(
+          Rect.fromLTWH(dx - 2.5, dy - 1.5, tp.width + 5.0, tp.height + 3.0),
+          const Radius.circular(4),
+        );
+        canvas.drawRRect(
+          bgRect,
+          Paint()..color = AsbColors.ochre.withValues(alpha: 0.28),
+        );
+        canvas.drawRRect(
+          bgRect,
+          Paint()
+            ..color = AsbColors.ochre
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.0,
+        );
+      }
+
+      tp.paint(canvas, Offset(dx, dy));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _FootnoteSuperscriptPainter oldDelegate) =>
+      ranges.isNotEmpty ||
+      oldDelegate.baseFontSize != baseFontSize ||
+      oldDelegate.jumpFlash != jumpFlash ||
+      oldDelegate.activeFootnoteId != activeFootnoteId ||
+      oldDelegate.activeColor != activeColor;
+}
+
+class _ReaderEndSection extends StatefulWidget {
+  const _ReaderEndSection({
+    this.footnotesKey,
+    required this.footnotes,
+    required this.showEndMark,
+    this.isPremium = true,
+    this.workTitle = '',
+    this.creatorName = '',
+    required this.theme,
+    required this.onTapBackref,
+    this.onOpenHref,
+    this.onOpenTip,
+  });
+
+  final GlobalKey? footnotesKey;
+  final List<ReaderFootnote> footnotes;
+  final bool showEndMark;
+  final bool isPremium;
+  final String workTitle;
+  final String creatorName;
+  final ReaderThemeKind theme;
+  final ValueChanged<ReaderFootnote> onTapBackref;
+  final ValueChanged<String>? onOpenHref;
+  final ValueChanged<int>? onOpenTip;
+
+  @override
+  State<_ReaderEndSection> createState() => _ReaderEndSectionState();
+}
+
+class _ReaderEndSectionState extends State<_ReaderEndSection> {
+  static const String _backrefSvg =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+      'stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M18 5v7a4 4 0 0 1-4 4H6m0 0 3-3m-3 3 3 3"/></svg>';
+
+  static final RegExp _persianRe = RegExp(r'[\u0600-\u06FF]');
+  static final RegExp _latinRe = RegExp(r'[A-Za-z]');
+
+  final List<TapGestureRecognizer> _recognizers = [];
+
+  @override
+  void dispose() {
+    for (final r in _recognizers) {
+      r.dispose();
+    }
+    _recognizers.clear();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    for (final r in _recognizers) {
+      r.dispose();
+    }
+    _recognizers.clear();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.footnotes.isNotEmpty)
+          Container(
+            key: widget.footnotesKey,
+            margin: const EdgeInsets.only(top: 48),
+            padding: const EdgeInsets.only(top: 24),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: widget.theme.border)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'پانویس‌ها',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.display,
+                    fontSize: 17.6,
+                    fontWeight: FontWeight.w700,
+                    color: AsbColors.ochre,
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                for (final fn in widget.footnotes) _buildFootnoteItem(fn),
+              ],
+            ),
+          ),
+        if (widget.showEndMark)
+          Padding(
+            padding: const EdgeInsets.only(top: 56, bottom: 32),
+            child: Column(
+              children: [
+                _endHairline(),
+                const SizedBox(height: 17.6),
+                const Text(
+                  'پایان',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.display,
+                    fontSize: 16.0,
+                    fontWeight: FontWeight.w700,
+                    color: AsbColors.ochre,
+                    height: 1.7,
+                  ),
+                ),
+                const SizedBox(height: 17.6),
+                _endHairline(),
+              ],
+            ),
+          ),
+        if (widget.showEndMark && !widget.isPremium && widget.onOpenTip != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 10, bottom: 24),
+            child: AsbSupportBox(
+              title: widget.workTitle,
+              creatorName: widget.creatorName,
+              surfaceColor: widget.theme.cardSurface,
+              bodyColor: widget.theme.background,
+              borderColor: widget.theme.border,
+              textPrimary: widget.theme.textPrimary,
+              textSecondary: widget.theme.textSecondary,
+              textMuted: widget.theme.textSecondary,
+              onOpenTip: widget.onOpenTip!,
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildFootnoteItem(ReaderFootnote fn) {
+    final isLtr =
+        !_persianRe.hasMatch(fn.text) && _latinRe.hasMatch(fn.text);
+    final numLabel = isLtr
+        ? '${fn.number}.'
+        : '${PersianUtils.toPersianDigits(fn.number)}.';
+
+    Widget backref = SvgPicture.string(
+      _backrefSvg,
+      width: 15,
+      height: 15,
+      colorFilter: const ColorFilter.mode(
+        AsbColors.ochre,
+        BlendMode.srcIn,
+      ),
+    );
+    if (!isLtr) {
+      backref = Transform.flip(flipX: true, child: backref);
+    }
+
+    final spans = buildAsbFootnoteSpans(
+      note: fn,
+      baseStyle: TextStyle(
+        fontFamily: AsbFonts.primary,
+        fontSize: 14.4,
+        color: widget.theme.textSecondary,
+        height: 1.8,
+      ),
+      recognizers: _recognizers,
+      onOpenHref: widget.onOpenHref,
+    );
+
+    return Directionality(
+      textDirection: isLtr ? TextDirection.ltr : TextDirection.rtl,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Text(
+              numLabel,
+              style: const TextStyle(
+                fontFamily: AsbFonts.primary,
+                fontSize: 14.4,
+                fontWeight: FontWeight.w700,
+                color: AsbColors.ochre,
+                height: 1.8,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    ...spans,
+                    WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => widget.onTapBackref(fn),
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.fromSTEB(
+                            6,
+                            4,
+                            6,
+                            4,
+                          ),
+                          child: backref,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                textAlign: TextAlign.start,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _endHairline() {
+    return Container(
+      width: 46,
+      height: 1,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            Color(0x00D49A00),
+            Color(0xA6E2B02A),
+            Color(0x00D49A00),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ReaderPaywallSection extends StatelessWidget {
+  const _ReaderPaywallSection({
+    required this.theme,
+    required this.detail,
+    required this.onPurchase,
+    required this.onExitToWork,
+    required this.onRefresh,
+  });
+
+  final ReaderThemeKind theme;
+  final WorkDetail? detail;
+  final VoidCallback onPurchase;
+  final VoidCallback onExitToWork;
+  final VoidCallback onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final price = detail?.activePrice ?? 0;
+    final originalPrice = detail?.price ?? 0;
+    final isOnSale = detail?.isOnSale ?? false;
+    final salePercent = detail?.salePercent ?? 0;
+    final saleUntil = detail?.formattedSaleUntil ?? '';
+
+    return Container(
+      margin: const EdgeInsets.only(top: 24),
+      padding: const EdgeInsets.only(top: 56, bottom: 24),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            theme.background.withValues(alpha: 0.0),
+            theme.background,
+          ],
+          stops: const [0.0, 0.28],
+        ),
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: CustomPaint(
+            painter: _DashedBorderPainter(
+              color: theme.border,
+              radius: 16,
+            ),
+            child: Container(
+              padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(6),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x2E000000),
-                    blurRadius: 20,
-                    offset: Offset(0, 8),
+                color: theme.background,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Center(
+                    child: AsbSvgIcon(
+                      AsbIcons.lock,
+                      size: 40,
+                      color: AsbColors.ochre,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'پایان بخش رایگان',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: AsbFonts.display,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      color: theme.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'نشر اسب هیچ حامی مالی یا سرمایه‌گذاری ندارد؛ دارایی ما وقت و دل‌بستگی چند نفر است و البته خوانندگانی که برای ادبیات مستقل ارزش قائل‌اند: انتخاب میان ده‌ها اثر، متنی که سطربه‌سطر سنجیده و بارها ویرایش شده، و جلدی که اختصاصاً برای همان اثر طراحی شده‌است.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 13.8,
+                      height: 1.75,
+                      color: theme.textSecondary,
+                    ),
+                  ),
+                  if (price > 0) ...[
+                    const SizedBox(height: 16),
+                    if (isOnSale && originalPrice > price)
+                      Column(
+                        children: [
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                PersianUtils.formatToman(originalPrice),
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  fontSize: 14,
+                                  color: theme.textSecondary,
+                                  decoration: TextDecoration.lineThrough,
+                                ),
+                              ),
+                              Text(
+                                PersianUtils.formatToman(price),
+                                style: const TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  color: AsbColors.ochreHover,
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (salePercent > 0) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              '${PersianUtils.toPersianDigits(salePercent)}٪ تخفیف${saleUntil.isNotEmpty ? ' تا $saleUntil' : ''}',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                fontSize: 12,
+                                color: theme.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ],
+                      )
+                    else
+                      Text(
+                        PersianUtils.formatToman(price),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: AsbColors.ochre,
+                        ),
+                      ),
+                  ],
+                  const SizedBox(height: 18),
+                  FilledButton(
+                    onPressed: onPurchase,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AsbColors.ochre,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    child: const Text(
+                      'پرداخت',
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: onExitToWork,
+                    child: Text(
+                      'بازگشت به صفحه‌ی اثر',
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 13.5,
+                        color: theme.textSecondary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Divider(height: 1, color: theme.border),
+                  const SizedBox(height: 12),
+                  Text(
+                    'قفل اثر باز نشده‌است؟',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 12.5,
+                      color: theme.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton(
+                    onPressed: onRefresh,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: theme.textPrimary,
+                      side: BorderSide(color: theme.border),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    child: const Text(
+                      'تازه‌سازی صفحه',
+                      style: TextStyle(fontFamily: AsbFonts.ui, fontSize: 13.5),
+                    ),
                   ),
                 ],
               ),
-              clipBehavior: Clip.antiAlias,
-              child: AspectRatio(
-                aspectRatio: AsbSpacing.bookCoverAspectRatio,
-                child: CachedNetworkImage(
-                  cacheManager: AsbImageCacheManager.instance,
-                  imageUrl: coverUrl,
-                  fit: BoxFit.cover,
-                  errorWidget: (_, _, _) => const SizedBox.shrink(),
-                ),
-              ),
             ),
-            const SizedBox(height: 22),
-          ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DashedBorderPainter extends CustomPainter {
+  const _DashedBorderPainter({required this.color, required this.radius});
+
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.0
+      ..style = PaintingStyle.stroke;
+    final rrect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(radius),
+    );
+    final path = Path()..addRRect(rrect);
+    const dashLen = 6.0;
+    const gapLen = 4.0;
+    for (final metric in path.computeMetrics()) {
+      var dist = 0.0;
+      while (dist < metric.length) {
+        final next = math.min(dist + dashLen, metric.length);
+        canvas.drawPath(metric.extractPath(dist, next), paint);
+        dist = next + gapLen;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedBorderPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.radius != radius;
+}
+
+class _ReaderCoverFallback extends StatelessWidget {
+  const _ReaderCoverFallback({
+    required this.title,
+    required this.theme,
+  });
+
+  final String title;
+  final ReaderThemeKind theme;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: theme.cardSurface,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          SvgPicture.asset(
+            'assets/images/favicon.svg',
+            width: 34,
+            height: 34,
+            colorFilter: ColorFilter.mode(
+              AsbColors.ochre.withValues(alpha: 0.78),
+              BlendMode.srcIn,
+            ),
+          ),
+          const SizedBox(height: 10),
           Text(
             title,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: TextStyle(
               fontFamily: AsbFonts.display,
-              fontSize: isMobile ? 28 : 34,
+              fontSize: 12.5,
               fontWeight: FontWeight.w700,
-              height: 1.35,
-              color: theme.textPrimary,
+              color: theme.textSecondary,
+              height: 1.45,
             ),
           ),
-          if (author.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            Text(
-              author,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontFamily: AsbFonts.ui,
-                fontSize: 16.5,
-                fontWeight: FontWeight.w600,
-                color: AsbColors.ochre,
-              ),
-            ),
-          ],
-          if (translator.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text(
-              'ترجمه‌ی $translator',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: AsbFonts.ui,
-                fontSize: 14.5,
-                fontWeight: FontWeight.w500,
-                height: 1.85,
-                color: theme.textSecondary,
-              ),
-            ),
-          ],
-          if (editor.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              'ویراسته‌ی $editor',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: AsbFonts.ui,
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                height: 1.85,
-                color: theme.textSecondary,
-              ),
-            ),
-          ],
-          if (designer.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              'طراحی $designer',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: AsbFonts.ui,
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                height: 1.85,
-                color: theme.textSecondary,
-              ),
-            ),
-          ],
-          if (formattedDate.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              formattedDate,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: AsbFonts.ui,
-                fontSize: 13.5,
-                height: 1.85,
-                color: theme.textSecondary,
-              ),
-            ),
-          ],
-          if (readingTime > 0) ...[
-            const SizedBox(height: 4),
-            Text(
-              'زمان مطالعه: ${PersianUtils.toPersianDigits(readingTime)} دقیقه',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: AsbFonts.ui,
-                fontSize: 13.5,
-                height: 1.85,
-                color: theme.textSecondary,
-              ),
-            ),
-          ],
-          const SizedBox(height: 26),
-          const AsbThreeDotRule(width: 220),
         ],
       ),
     );

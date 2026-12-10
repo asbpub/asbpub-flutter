@@ -1,0 +1,824 @@
+import 'dart:io';
+
+import 'package:asbpub_app/core/database/app_database.dart';
+import 'package:asbpub_app/core/models/work_detail.dart';
+import 'package:asbpub_app/core/models/work_summary.dart';
+import 'package:asbpub_app/core/network/api_client.dart';
+import 'package:asbpub_app/core/network/asb_work_detail_cache.dart';
+import 'package:asbpub_app/core/providers/core_providers.dart';
+import 'package:asbpub_app/core/services/app_link_handler.dart';
+import 'package:asbpub_app/features/auth/onboarding_modals.dart';
+import 'package:asbpub_app/features/comments/comments_model.dart';
+import 'package:asbpub_app/features/commerce/payment_celebrations.dart';
+import 'package:asbpub_app/features/profile/profile_service.dart';
+import 'package:asbpub_app/shared/widgets/asb_support_box.dart';
+import 'package:dio/dio.dart';
+import 'package:asbpub_app/core/theme/asb_theme.dart';
+import 'package:asbpub_app/core/utils/persian_utils.dart';
+import 'package:asbpub_app/features/auth/auth_provider.dart';
+import 'package:asbpub_app/features/library/library_service.dart';
+import 'package:asbpub_app/features/library/widgets/library_notebook_view.dart';
+import 'package:asbpub_app/features/reader/quote_card_sheet.dart';
+import 'package:asbpub_app/features/reader/reader_overlays.dart';
+import 'package:asbpub_app/features/reader/reader_screen.dart';
+import 'package:asbpub_app/features/reader/reader_sync_service.dart';
+import 'package:asbpub_app/features/work/work_detail_screen.dart';
+import 'package:asbpub_app/shared/widgets/asb_icons.dart';
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+class _TestAuthNotifier extends AuthNotifier {
+  _TestAuthNotifier(this._user);
+  final User? _user;
+
+  @override
+  AsbAuthState build() => AsbAuthState(user: _user);
+}
+
+class _TestLibrarySnapshotNotifier extends LibrarySnapshotNotifier {
+  _TestLibrarySnapshotNotifier(this._snapshot);
+  final LibrarySnapshot _snapshot;
+
+  @override
+  Future<LibrarySnapshot> build() async => _snapshot;
+
+  @override
+  Future<void> refresh() async {
+    state = AsyncValue.data(_snapshot);
+  }
+}
+
+User _fakeUser() => const User(
+      id: 'user-parity-1',
+      appMetadata: {},
+      userMetadata: {'full_name': 'امیرمحمد شیرازیان'},
+      aud: 'authenticated',
+      email: 'amir@example.com',
+      phone: '+989102549245',
+      createdAt: '2026-07-11T10:00:00Z',
+    );
+
+const _styledStoryHtml = '''
+<h2 id="p-10000001">فصل اول</h2>
+<p id="p-aabbccdd"><strong>حالا</strong> فقط <strong>تکیه</strong> بده و <em>راحت</em> بنشین.</p>
+<p id="p-eeff0011">هارلی با من شرط بسته که از پسش برنمی‌آیم.</p>
+''';
+
+void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  test('AsbTheme floating SnackBarTheme clears the raised horse circle in light and dark modes',
+      () {
+    for (final theme in [AsbTheme.light(), AsbTheme.dark()]) {
+      expect(theme.snackBarTheme.behavior, SnackBarBehavior.floating);
+      expect(
+        theme.snackBarTheme.insetPadding?.resolve(TextDirection.rtl).bottom,
+        greaterThanOrEqualTo(36.0),
+      );
+    }
+  });
+
+  testWidgets('QuoteCardSheet preserves body bold and italic runs via Text.rich',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AsbTheme.light(),
+        home: const Scaffold(
+          body: QuoteCardSheet(
+            quote: 'فقط تکیه بده و راحت بنشین.',
+            styledParagraphs: [
+              [
+                QuoteStyledRun(text: 'فقط '),
+                QuoteStyledRun(text: 'تکیه', bold: true),
+                QuoteStyledRun(text: ' بده و '),
+                QuoteStyledRun(text: 'راحت', italic: true),
+                QuoteStyledRun(text: ' بنشین.'),
+              ],
+            ],
+            bookTitle: 'داستان نمونه',
+            author: 'نویسنده‌ی اسب',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final rich = tester.widget<RichText>(
+      find.textContaining('راحت', findRichText: true),
+    );
+    final leafSpans = <TextSpan>[];
+    void collectSpans(InlineSpan span) {
+      if (span is TextSpan) {
+        if (span.text != null && span.text!.isNotEmpty) {
+          leafSpans.add(span);
+        }
+        span.children?.forEach(collectSpans);
+      }
+    }
+
+    collectSpans(rich.text);
+    final boldSpan = leafSpans.firstWhere((s) => s.text == 'تکیه');
+    final italicSpan = leafSpans.firstWhere((s) => s.text == 'راحت');
+    final plainSpan = leafSpans.firstWhere((s) => s.text == 'فقط ');
+
+    expect(boldSpan.style?.fontWeight, FontWeight.w700);
+    expect(italicSpan.style?.fontStyle, FontStyle.italic);
+    expect(plainSpan.style?.fontWeight, FontWeight.w400);
+    expect(plainSpan.style?.fontStyle, FontStyle.normal);
+  });
+
+  testWidgets(
+      'ReaderScreen hides top/bottom chrome when tapping a note, removes highlight & bookmark ribbon in 1 tap',
+      (tester) async {
+    final db = AsbDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appDatabaseProvider.overrideWithValue(db)],
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: const Directionality(
+            textDirection: TextDirection.rtl,
+            child: ReaderScreen(
+              slug: 'parity-story',
+              initialHtmlOverride: _styledStoryHtml,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.drag(find.byType(ListView), const Offset(0, -320));
+    await tester.pumpAndSettle();
+
+    final proseFinder = find.textContaining('شرط بسته', findRichText: true);
+    await tester.ensureVisible(proseFinder);
+    await tester.pumpAndSettle();
+
+    final rp = tester.renderObject<RenderParagraph>(proseFinder);
+    final wordBoxes = rp.getBoxesForSelection(
+      const TextSelection(baseOffset: 16, extentOffset: 24),
+    );
+    final noteTarget = wordBoxes.isNotEmpty
+        ? rp.localToGlobal(wordBoxes.first.toRect().center)
+        : tester.getCenter(proseFinder);
+
+    // 1. Add a note via long-press selection
+    await tester.longPressAt(noteTarget);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('افزودن یادداشت'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(ReaderNoteEditorDialog),
+        matching: find.byType(TextField),
+      ),
+      'یادداشت تست',
+    );
+    await tester.tap(find.text('ثبت یادداشت'));
+    await tester.pumpAndSettle();
+
+    // 2. Reveal top & bottom bars intentionally
+    await tester.scrollUntilVisible(
+      find.text('فصل اول'),
+      -150.0,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('فصل اول'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ReaderHiddenProgressEdge), findsNothing);
+    expect(
+      tester
+          .widget<AnimatedOpacity>(
+            find.ancestor(
+              of: find.byType(ReaderTopBarPill),
+              matching: find.byType(AnimatedOpacity),
+            ),
+          )
+          .opacity,
+      1.0,
+    );
+
+    // 3. Tap the noted word -> floating note card opens AND chrome bars hide!
+    await tester.ensureVisible(proseFinder);
+    await tester.pumpAndSettle();
+    final rpAfter = tester.renderObject<RenderParagraph>(proseFinder);
+    final boxesAfter = rpAfter.getBoxesForSelection(
+      const TextSelection(baseOffset: 16, extentOffset: 24),
+    );
+    final updatedNoteTarget = boxesAfter.isNotEmpty
+        ? rpAfter.localToGlobal(boxesAfter.first.toRect().center)
+        : tester.getCenter(proseFinder);
+    await tester.tapAt(updatedNoteTarget);
+    await tester.pumpAndSettle();
+    expect(find.byType(ReaderNoteFloatingCard), findsOneWidget);
+    expect(find.byType(ReaderHiddenProgressEdge), findsOneWidget);
+    expect(
+      tester
+          .widget<AnimatedOpacity>(
+            find.ancestor(
+              of: find.byType(ReaderTopBarPill),
+              matching: find.byType(AnimatedOpacity),
+            ),
+          )
+          .opacity,
+      0.0,
+    );
+
+    // Close note card
+    await tester.scrollUntilVisible(
+      find.text('فصل اول'),
+      -150.0,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('فصل اول'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ReaderNoteFloatingCard), findsNothing);
+
+    // 4. Add a highlight on first paragraph and tap it to remove immediately (no dialog)
+    final p1Finder = find.textContaining('بنشین', findRichText: true);
+    await tester.ensureVisible(p1Finder);
+    await tester.pumpAndSettle();
+    final rp1 = tester.renderObject<RenderParagraph>(p1Finder);
+    final hlBoxes = rp1.getBoxesForSelection(
+      const TextSelection(baseOffset: 5, extentOffset: 10),
+    );
+    final hlPoint = hlBoxes.isNotEmpty
+        ? rp1.localToGlobal(hlBoxes.first.toRect().center)
+        : tester.getCenter(p1Finder);
+    await tester.longPressAt(hlPoint);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('برجسته‌سازی با رنگ اخرایی'));
+    await tester.pumpAndSettle();
+
+    // Tap the highlight directly -> removes without confirmation dialog
+    await tester.tapAt(hlPoint);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('برجسته‌سازی برداشته شد.'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing);
+
+    // 5. Add a bookmark and tap the ribbon -> removes immediately without dialog
+    await tester.longPressAt(hlPoint);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('نشان کردن این بخش'));
+    await tester.pumpAndSettle();
+
+    final bookmarkRibbons = find.byWidgetPredicate(
+      (w) => w is SvgPicture && (w.width == 12.0 || w.width == 14.0),
+    );
+    expect(bookmarkRibbons, findsWidgets);
+    await tester.tap(bookmarkRibbons.first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('نشان برداشته شد.'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+      'LibraryNotebookView deletes highlights immediately and confirms before deleting notes',
+      (tester) async {
+    final db = AsbDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+
+    final snapshot = LibrarySnapshot(
+      annotations: const [
+        LibraryAnnotationItem(
+          id: 'hl-1',
+          slug: 'sample-book',
+          kind: 'highlight',
+          paragraphId: 'p-1',
+          selectedText: 'جمله‌ی برجسته‌شده',
+        ),
+        LibraryAnnotationItem(
+          id: 'note-1',
+          slug: 'sample-book',
+          kind: 'note',
+          paragraphId: 'p-1',
+          selectedText: 'جمله‌ی یادداشت‌دار',
+          noteText: 'متن یادداشت کاربر',
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          librarySnapshotProvider
+              .overrideWith(() => _TestLibrarySnapshotNotifier(snapshot)),
+        ],
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: Scaffold(
+            body: Directionality(
+              textDirection: TextDirection.rtl,
+              child: LibraryNotebookView(
+                snapshot: snapshot,
+                bookBySlug: {
+                  'sample-book': WorkSummary.fromJson(const {
+                    'slug': 'sample-book',
+                    'title': 'کتاب نمونه',
+                    'url': '/short-story/author/sample-book',
+                    'category': 'short-story',
+                    'author': 'نویسنده',
+                  }),
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Expand group
+    await tester.tap(find.text('کتاب نمونه'));
+    await tester.pumpAndSettle();
+
+    final trashIcons = find.byWidgetPredicate(
+      (w) => w is AsbSvgIcon && w.svg == AsbIcons.privacyTrash,
+    );
+    expect(trashIcons, findsNWidgets(2));
+
+    // Tap trash icon for highlight (first item) -> deletes immediately, NO dialog!
+    await tester.tap(trashIcons.first);
+    await tester.pumpAndSettle();
+    expect(find.text('آیا از حذف این یادداشت اطمینان دارید؟'), findsNothing);
+    expect(find.text('برجسته‌سازی برداشته شد.'), findsOneWidget);
+
+    // Tap trash icon for note (second item) -> asks confirmation dialog!
+    await tester.tap(trashIcons.last);
+    await tester.pumpAndSettle();
+    expect(find.text('آیا از حذف این یادداشت اطمینان دارید؟'), findsOneWidget);
+    await tester.tap(find.text('خیر'));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+      'WorkDetailScreen status bar toggles Read/Want and Shelf picker supports inline + قفسه‌ی جدید with Persian counter',
+      (tester) async {
+    final db = AsbDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+
+    final user = _fakeUser();
+    final detail = WorkDetail.fromJson(const {
+      'slug': 'exit-west',
+      'title': 'خروجی غربی',
+      'url': '/novel/mohsin-hamid/exit-west',
+      'category': 'novel',
+      'author': 'محسن حمید',
+      'is_premium': false,
+      'is_reader_enabled': true,
+      'content_html': '<p id="p-1">متن آزمایشی</p>',
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          authProvider.overrideWith(() => _TestAuthNotifier(user)),
+          librarySnapshotProvider.overrideWith(
+            () => _TestLibrarySnapshotNotifier(const LibrarySnapshot()),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: WorkDetailScreen(
+              slug: 'exit-west',
+              initialDetailOverride: detail,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Reader-enabled works must never render AsbSupportBox outside the native reader
+    expect(find.byType(AsbSupportBox, skipOffstage: false), findsNothing);
+
+    // Tap مطالعه کرده‌اید؟ -> transitions to مطالعه کرده‌ام
+    expect(find.text('مطالعه کرده‌اید؟'), findsOneWidget);
+    await tester.tap(find.text('مطالعه کرده‌اید؟'));
+    await tester.pumpAndSettle();
+    expect(find.text('مطالعه کرده‌ام'), findsOneWidget);
+
+    // Tap می‌خواهم مطالعه کنم -> clears مطالعه کرده‌ام and activates want
+    await tester.tap(find.text('می‌خواهم مطالعه کنم'));
+    await tester.pumpAndSettle();
+    expect(find.text('مطالعه کرده‌اید؟'), findsOneWidget);
+
+    // Open افزودن به قفسه -> create a new shelf inline!
+    await tester.tap(find.text('افزودن به قفسه'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('چه نامی روی اولین قفسه‌تان می‌گذارید؟'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('قفسه‌ی جدید'));
+    await tester.pumpAndSettle();
+    expect(find.text('۰ از ۶۰'), findsOneWidget);
+    expect(find.text('نام قفسه'), findsOneWidget);
+
+    const newShelfTitle = 'رمان‌های محبوب';
+    await tester.enterText(
+      find.byType(TextField).last,
+      newShelfTitle,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        '${PersianUtils.toPersianDigits(newShelfTitle.characters.length)} از ۶۰',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('ایجاد قفسه'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('رمان‌های محبوب'), findsOneWidget);
+    expect(find.text('در قفسه‌های من'), findsOneWidget);
+  });
+
+  test('ReaderSyncService.saveProgress marks completion when forceCompleted is true',
+      () async {
+    final db = AsbDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final libService = LibraryService(
+      api: ProviderContainer().read(apiClientProvider),
+      db: db,
+      supabase: null,
+    );
+    final syncService = ReaderSyncService(
+      api: ProviderContainer().read(apiClientProvider),
+      db: db,
+      supabase: null,
+    );
+
+    await syncService.saveProgress(
+      contentSlug: 'short-story-one',
+      paragraphId: 'p-end',
+      scrollPercent: 100.0,
+      forceCompleted: true,
+    );
+
+    final status = await libService.getWorkStatus('short-story-one');
+    expect(status.isCompleted, isTrue);
+    expect(status.percentage, 100.0);
+  });
+
+  testWidgets(
+      'ReaderScreen shows visible top exit pill, cover fallback, retry and back buttons when offline work fails to load',
+      (tester) async {
+    final db = AsbDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+
+    final offlineDio = Dio()
+      ..interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) => handler.reject(
+            DioException(
+              requestOptions: options,
+              type: DioExceptionType.connectionError,
+              message: 'No internet',
+            ),
+          ),
+        ),
+      );
+    final offlineApi = AsbApiClient(dio: offlineDio);
+    final syncService = ReaderSyncService(
+      api: offlineApi,
+      db: db,
+      supabase: null,
+    );
+
+    final tempCacheDir = Directory.systemTemp.createTempSync('asb_empty_cache_');
+    AsbWorkDetailCache.overrideDirForTest = tempCacheDir;
+    addTearDown(() {
+      AsbWorkDetailCache.overrideDirForTest = null;
+      if (tempCacheDir.existsSync()) tempCacheDir.deleteSync(recursive: true);
+    });
+
+    final summary = WorkSummary.fromJson(const {
+      'slug': 'missing-offline-work',
+      'title': 'داستانِ دانلودنشده',
+      'author': 'نویسنده‌ی آزمایشی',
+      'url': '/short-story/author/missing-offline-work',
+      'category': 'short-story',
+      'is_reader_enabled': true,
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          apiClientProvider.overrideWithValue(offlineApi),
+          readerSyncServiceProvider.overrideWithValue(syncService),
+        ],
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: ReaderScreen(
+              slug: 'missing-offline-work',
+              initialWork: summary,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('تلاش دوباره'), findsOneWidget);
+    expect(find.text('بازگشت'), findsOneWidget);
+    expect(find.text('داستانِ دانلودنشده'), findsWidgets);
+    expect(find.textContaining('برای مطالعه‌ی آفلاین ذخیره نشده'), findsOneWidget);
+    expect(
+      tester
+          .widget<AnimatedOpacity>(
+            find.ancestor(
+              of: find.byType(ReaderTopBarPill),
+              matching: find.byType(AnimatedOpacity),
+            ),
+          )
+          .opacity,
+      1.0,
+    );
+  });
+
+  test(
+      'ReaderSyncService guards empty offline HTML saves and falls back to OfflineWorks metadata and AsbWorkDetailCache offline',
+      () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final tempCacheDir = Directory.systemTemp.createTempSync('asb_detail_cache_');
+    const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(pathChannel, (call) async => tempCacheDir.path);
+    AsbWorkDetailCache.overrideDirForTest = tempCacheDir;
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(pathChannel, null);
+      AsbWorkDetailCache.overrideDirForTest = null;
+      if (tempCacheDir.existsSync()) tempCacheDir.deleteSync(recursive: true);
+    });
+
+    final db = AsbDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+
+    final offlineDio = Dio()
+      ..interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) => handler.reject(
+            DioException(
+              requestOptions: options,
+              type: DioExceptionType.connectionError,
+              message: 'Offline',
+            ),
+          ),
+        ),
+      );
+    final syncService = ReaderSyncService(
+      api: AsbApiClient(dio: offlineDio),
+      db: db,
+      supabase: null,
+    );
+
+    await syncService.saveForOffline(
+      slug: 'empty-work',
+      title: 'اثر خالی',
+      html: '   ',
+    );
+    expect(await db.getOfflineWork('empty-work'), isNull);
+
+    await syncService.saveForOffline(
+      slug: 'saved-work',
+      title: 'داستان ذخیره‌شده',
+      author: 'نویسنده',
+      translator: 'مترجم',
+      cover: '/images/covers/sample.jpg',
+      category: 'short-story',
+      html: '<p id="p-1">متن کامل داستان</p>',
+    );
+    final fromOffline = await syncService.loadWorkHtml('saved-work');
+    expect(fromOffline.isOfflineSaved, isTrue);
+    expect(fromOffline.detail?.cover, '/images/covers/sample.jpg');
+    expect(fromOffline.detail?.title, 'داستان ذخیره‌شده');
+
+    await AsbWorkDetailCache.put(
+      'cached-free-work',
+      WorkDetail.fromJson(const {
+        'slug': 'cached-free-work',
+        'title': 'داستانِ کش‌شده',
+        'author': 'نویسنده',
+        'cover': '/images/covers/cached.jpg',
+        'category': 'short-story',
+        'is_premium': false,
+        'is_reader_enabled': true,
+        'content_html': '<p id="p-1">متن کش‌شده برای مطالعه‌ی آفلاین</p>',
+      }),
+    );
+    final fromDiskCache = await syncService.loadWorkHtml('cached-free-work');
+    expect(fromDiskCache.isOfflineSaved, isFalse);
+    expect(fromDiskCache.detail?.cover, '/images/covers/cached.jpg');
+    expect(fromDiskCache.html, contains('متن کش‌شده'));
+  });
+
+  test('ProfileService filters free admin and creator gift orders out of Transactions',
+      () {
+    expect(
+      UserOrderRecord.isFreeIssuerGiftRow({
+        'order_code': 'ADMIN-1234',
+        'provider': 'admin',
+        'total_amount': 0,
+        'is_gift': true,
+      }),
+      isTrue,
+    );
+    expect(
+      UserOrderRecord.isFreeIssuerGiftRow({
+        'order_code': 'CREATOR-9999',
+        'provider': 'creator',
+        'total_amount': 0,
+        'is_gift': false,
+      }),
+      isTrue,
+    );
+    expect(
+      UserOrderRecord.isFreeIssuerGiftRow({
+        'order_code': 'ADMIN-LEGACY',
+        'provider': '',
+        'total_amount': 0,
+        'is_gift': false,
+      }),
+      isTrue,
+    );
+    expect(
+      UserOrderRecord.isFreeIssuerGiftRow({
+        'order_code': 'ASB-5678',
+        'provider': 'bitpay',
+        'total_amount': 59000,
+        'is_gift': true,
+      }),
+      isFalse,
+    );
+  });
+
+  test('AsbAppLinkHandler recognizes ?tip=thanks and ?payment=success returns', () {
+    final tip = AsbAppLinkHandler.resolveUri(
+      Uri.parse('https://www.asbpub.ir/short-story/foo/bar?tip=thanks'),
+    );
+    expect(tip, isNotNull);
+    expect(tip!.showTipThanks, isTrue);
+    expect(tip.showPurchaseThanks, isFalse);
+    expect(tip.routePath, '/short-story/foo/bar');
+
+    final purchase = AsbAppLinkHandler.resolveUri(
+      Uri.parse('https://www.asbpub.ir/short-story/foo/bar?payment=success'),
+    );
+    expect(purchase, isNotNull);
+    expect(purchase!.showPurchaseThanks, isTrue);
+    expect(purchase.refreshOwnership, isTrue);
+    expect(purchase.showTipThanks, isFalse);
+  });
+
+  test('WorkComment maps staff and translator roles to Persian labels matching website',
+      () {
+    const translatorReply = WorkComment(
+      id: 'c1',
+      url: '/mag/article',
+      name: 'فلانی',
+      text: 'ممنون از نظر شما.',
+      date: '۱ آذر ۱۴۰۵',
+      timestamp: 1000,
+      role: 'translator',
+    );
+    expect(translatorReply.isCreatorReply, isTrue);
+    expect(translatorReply.displayAuthorLabel, 'پاسخ مترجم اثر');
+    expect(translatorReply.displayTargetName, 'مترجم اثر');
+    expect(translatorReply.roleCopy?.chipLabel, 'مترجم پاسخ داده');
+
+    expect(
+      AsbCommentRoleCopy.fromRawRole('author')?.headerLabel,
+      'پاسخ نویسنده‌ی اثر',
+    );
+    expect(
+      AsbCommentRoleCopy.fromRawRole('admin')?.headerLabel,
+      'پاسخ نشر اسب',
+    );
+    expect(
+      AsbCommentRoleCopy.fromRawRole('editor')?.headerLabel,
+      'پاسخ ویراستار اثر',
+    );
+
+    const readerComment = WorkComment(
+      id: 'c2',
+      url: '/mag/article',
+      name: 'خواننده',
+      text: 'عالی بود.',
+      date: '۱ آذر ۱۴۰۵',
+      timestamp: 1001,
+    );
+    expect(readerComment.isCreatorReply, isFalse);
+    expect(readerComment.displayAuthorLabel, 'خواننده');
+    expect(readerComment.displayTargetName, 'خواننده');
+  });
+
+  test('AsbIcons.novel uses distinct hardcover ribbed-spine icon from AsbIcons.myBooks',
+      () {
+    expect(AsbIcons.novel, isNot(equals(AsbIcons.myBooks)));
+  });
+
+  testWidgets('AsbSupportBox opens TipSheet callback immediately on quick preset tap',
+      (tester) async {
+    int? pickedAmount;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AsbTheme.light(),
+        home: Scaffold(
+          body: Directionality(
+            textDirection: TextDirection.rtl,
+            child: SingleChildScrollView(
+              child: AsbSupportBox(
+                title: 'داستان نمونه',
+                creatorName: 'نویسنده‌ی نمونه',
+                onOpenTip: (amt) => pickedAmount = amt,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('۴۰ هزار تومان'));
+    await tester.pump();
+    expect(pickedAmount, 40000);
+  });
+
+  testWidgets('Tip thanks veil renders beating gold heart + سپاسگزاریم and dismisses cleanly',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AsbTheme.light(),
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => Center(
+              child: ElevatedButton(
+                onPressed: () => showAsbTipThanksOverlay(ctx),
+                child: const Text('play'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('play'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('سپاسگزاریم'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 4500));
+    await tester.pumpAndSettle();
+    expect(find.text('سپاسگزاریم'), findsNothing);
+  });
+
+  testWidgets('Welcome modal displays website Persian copy and closes on button tap',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AsbTheme.light(),
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => Center(
+              child: ElevatedButton(
+                onPressed: () => showAsbWelcomeModal(ctx, forceShow: true),
+                child: const Text('welcome'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('welcome'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(find.textContaining('به نشر اسب خوش آمدید'), findsOneWidget);
+    expect(find.text('بستن'), findsNothing);
+    expect(find.text('نقطه‌ی شروع'), findsOneWidget);
+  });
+}

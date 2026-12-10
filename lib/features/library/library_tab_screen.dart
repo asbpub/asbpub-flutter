@@ -19,6 +19,9 @@ import 'widgets/library_notebook_view.dart';
 import 'widgets/library_offline_view.dart';
 import 'widgets/library_stats_view.dart';
 
+final libraryActiveSubViewProvider = StateProvider<bool>((ref) => false);
+final libraryResetToHomeTickProvider = StateProvider<int>((ref) => 0);
+
 enum LibraryView {
   home,
   path,
@@ -51,6 +54,9 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
   void initState() {
     super.initState();
     _applyInitialView(widget.initialViewParam);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncSubViewFlag();
+    });
   }
 
   @override
@@ -59,6 +65,16 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
     if (widget.initialViewParam != oldWidget.initialViewParam &&
         widget.initialViewParam != null) {
       _applyInitialView(widget.initialViewParam);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncSubViewFlag();
+      });
+    }
+  }
+
+  void _syncSubViewFlag() {
+    final active = _view != LibraryView.home;
+    if (ref.read(libraryActiveSubViewProvider) != active) {
+      ref.read(libraryActiveSubViewProvider.notifier).state = active;
     }
   }
 
@@ -93,53 +109,16 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
       _view = LibraryView.home;
       _selectedShelfId = null;
     });
+    _syncSubViewFlag();
   }
 
   Future<void> _openCreateShelfDialog() async {
-    final ctrl = TextEditingController();
     final name = await showDialog<String>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlgState) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: AlertDialog(
-            title: const Text(
-              'قفسه‌ی جدید',
-              style: TextStyle(fontFamily: AsbFonts.display, fontSize: 19),
-            ),
-            content: TextField(
-              controller: ctrl,
-              autofocus: true,
-              maxLength: 60,
-              onChanged: (_) => setDlgState(() {}),
-              decoration: const InputDecoration(
-                labelText: 'برای قفسه یک عنوان انتخاب کنید',
-                hintText: 'مثال: بهترین داستان‌هایی که خوانده‌ام',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('انصراف'),
-              ),
-              FilledButton(
-                onPressed: ctrl.text.trim().isEmpty
-                    ? null
-                    : () => Navigator.of(ctx).pop(ctrl.text.trim()),
-                style: FilledButton.styleFrom(
-                  backgroundColor: AsbColors.ochre,
-                  foregroundColor: const Color(0xFF100F0D),
-                ),
-                child: const Text('ایجاد قفسه'),
-              ),
-            ],
-          ),
-        ),
-      ),
+      useRootNavigator: true,
+      builder: (_) => const _CreateShelfDialog(),
     );
-    ctrl.dispose();
-    if (name == null || name.isEmpty) return;
+    if (!mounted || name == null || name.isEmpty) return;
     await ref.read(libraryServiceProvider).createShelf(name);
     await ref.read(librarySnapshotProvider.notifier).refresh();
   }
@@ -277,37 +256,35 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
     final snapshotAsync = ref.watch(librarySnapshotProvider);
     final snapshot = snapshotAsync.valueOrNull ?? const LibrarySnapshot();
 
-    return PopScope(
-      canPop: _view == LibraryView.home,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _view != LibraryView.home) {
-          _goHome();
-        }
+    ref.listen<int>(libraryResetToHomeTickProvider, (prev, next) {
+      if (prev != next && _view != LibraryView.home) {
+        _goHome();
+      }
+    });
+
+    return AsbPullToRefresh(
+      onRefresh: () async {
+        await Future.wait<void>([
+          ref.read(catalogProvider.notifier).refresh(),
+          ref.read(librarySnapshotProvider.notifier).refresh(),
+        ]);
       },
-      child: AsbPullToRefresh(
-        onRefresh: () async {
-          await Future.wait<void>([
-            ref.read(catalogProvider.notifier).refresh(),
-            ref.read(librarySnapshotProvider.notifier).refresh(),
-          ]);
-        },
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 18, 16, 76),
-          children: [
-            header,
-            const SizedBox(height: 18),
-            if (snapshotAsync.isLoading && snapshotAsync.valueOrNull == null)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 48),
-                child: Center(
-                  child: CircularProgressIndicator(color: AsbColors.ochre),
-                ),
-              )
-            else
-              _buildViewBody(snapshot, bookBySlug),
-          ],
-        ),
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 76),
+        children: [
+          header,
+          const SizedBox(height: 18),
+          if (snapshotAsync.isLoading && snapshotAsync.valueOrNull == null)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 48),
+              child: Center(
+                child: CircularProgressIndicator(color: AsbColors.ochre),
+              ),
+            )
+          else
+            _buildViewBody(snapshot, bookBySlug),
+        ],
       ),
     );
   }
@@ -327,6 +304,7 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
               _selectedShelfId = shelfId;
               if (nbFilter != null) _notebookFilter = nbFilter;
             });
+            _syncSubViewFlag();
           },
           onNewShelf: _openCreateShelfDialog,
         );
@@ -790,7 +768,7 @@ class _ShelfCardRow extends StatelessWidget {
                   ),
                   alignment: Alignment.center,
                   child: AsbSvgIcon(
-                    AsbIcons.novel,
+                    AsbIcons.myBooks,
                     size: 16,
                     color: palette.textMuted,
                   ),
@@ -844,6 +822,122 @@ class _ShelfCardRow extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _CreateShelfDialog extends StatefulWidget {
+  const _CreateShelfDialog();
+
+  @override
+  State<_CreateShelfDialog> createState() => _CreateShelfDialogState();
+}
+
+class _CreateShelfDialogState extends State<_CreateShelfDialog> {
+  final _ctrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: AlertDialog(
+        backgroundColor: palette.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: palette.border),
+        ),
+        title: Text(
+          'قفسه‌ی جدید',
+          style: TextStyle(
+            fontFamily: AsbFonts.display,
+            fontSize: 19,
+            fontWeight: FontWeight.w700,
+            color: palette.textPrimary,
+          ),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'برای قفسه یک عنوان انتخاب کنید.',
+              style: TextStyle(
+                fontFamily: AsbFonts.primary,
+                fontSize: 13.5,
+                color: palette.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _ctrl,
+              autofocus: true,
+              maxLength: 60,
+              onChanged: (_) => setState(() {}),
+              buildCounter: (
+                context, {
+                required currentLength,
+                required isFocused,
+                required maxLength,
+              }) =>
+                  Text(
+                '${PersianUtils.toPersianDigits(currentLength)} از ${PersianUtils.toPersianDigits(maxLength ?? 60)}',
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 11.5,
+                  color: palette.textSecondary.withValues(alpha: 0.72),
+                ),
+              ),
+              decoration: InputDecoration(
+                hintText: 'نام قفسه',
+                hintStyle: TextStyle(
+                  fontFamily: AsbFonts.primary,
+                  fontSize: 14,
+                  color: palette.textSecondary.withValues(alpha: 0.42),
+                ),
+                filled: true,
+                fillColor: palette.body,
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide(color: palette.border),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide(color: palette.border),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: AsbColors.ochre),
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('انصراف'),
+          ),
+          FilledButton(
+            onPressed: _ctrl.text.trim().isEmpty
+                ? null
+                : () => Navigator.of(context).pop(_ctrl.text.trim()),
+            style: FilledButton.styleFrom(
+              backgroundColor: AsbColors.ochre,
+              foregroundColor: const Color(0xFF100F0D),
+            ),
+            child: const Text('ایجاد قفسه'),
+          ),
+        ],
       ),
     );
   }

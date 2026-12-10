@@ -1,12 +1,16 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/providers/catalog_providers.dart';
+import '../../core/services/push_notification_service.dart';
 import '../../core/services/update_service.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
@@ -27,8 +31,9 @@ class ProfileTabScreen extends ConsumerStatefulWidget {
 class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
   NotificationPrefs _notifPrefs = const NotificationPrefs();
   bool _notifTypesExpanded = false;
+  bool _notifBusy = false;
   bool _txExpanded = false;
-  String _txTab = 'completed';
+  String? _txTab;
   bool _txShowAll = false;
   bool _togglingNewsletter = false;
   bool? _optimisticNewsletter;
@@ -40,20 +45,196 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
   }
 
   Future<void> _loadNotifPrefs() async {
-    final prefs = await ref.read(profileServiceProvider).loadNotificationPrefs();
-    if (mounted) setState(() => _notifPrefs = prefs);
+    final push = ref.read(pushNotificationServiceProvider);
+    final cached = await push.loadCachedPrefs();
+    if (mounted) setState(() => _notifPrefs = cached);
+    final remote = await push.fetchRemoteState();
+    if (remote != null && mounted) {
+      setState(() => _notifPrefs = remote);
+    }
   }
 
-  Future<void> _saveNotifPrefs(NotificationPrefs next) async {
-    setState(() => _notifPrefs = next);
-    await ref.read(profileServiceProvider).saveNotificationPrefs(next);
+  void _showPushSnack(String msg, {bool isError = false}) {
+    if (!mounted || msg.isEmpty) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: isError ? AsbColors.highlightRed : null,
+          content: Text(msg, style: const TextStyle(fontFamily: AsbFonts.ui)),
+        ),
+      );
+  }
+
+  Future<void> _toggleMasterNotifications(bool goingOn) async {
+    if (_notifBusy) return;
+    setState(() => _notifBusy = true);
+    final push = ref.read(pushNotificationServiceProvider);
+    final res = goingOn
+        ? await push.subscribe(current: _notifPrefs)
+        : await push.unsubscribe(current: _notifPrefs);
+    final remote = await push.fetchRemoteState();
+    if (!mounted) return;
+    setState(() {
+      _notifBusy = false;
+      if (remote != null) {
+        _notifPrefs = remote;
+      } else if (res.ok) {
+        _notifPrefs = _notifPrefs.copyWith(enabled: goingOn);
+      }
+    });
+    _showPushSnack(res.message, isError: !res.ok);
+  }
+
+  Future<void> _toggleChannelNotification(
+    String channelKey,
+    bool goingOn,
+  ) async {
+    if (_notifBusy || !_notifPrefs.enabled) return;
+    final prev = _notifPrefs;
+    final optimistic = switch (channelKey) {
+      'newWorks' => prev.copyWith(newWorks: goingOn),
+      'comments' => prev.copyWith(comments: goingOn),
+      'news' => prev.copyWith(news: goingOn),
+      'preorder' => prev.copyWith(preorder: goingOn),
+      _ => prev,
+    };
+    setState(() => _notifPrefs = optimistic);
+    final res = await ref.read(pushNotificationServiceProvider).updateChannelPref(
+          current: prev,
+          channelKey: channelKey,
+          enabled: goingOn,
+        );
+    if (!mounted) return;
+    if (!res.ok) {
+      setState(() => _notifPrefs = prev);
+      _showPushSnack(res.message, isError: true);
+    } else {
+      _showPushSnack(res.message);
+    }
+  }
+
+  Future<void> _confirmSignOut() async {
+    final palette = context.asb;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      useRootNavigator: true,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: Dialog(
+          backgroundColor: palette.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: palette.border),
+          ),
+          insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: InkWell(
+                    onTap: () => Navigator.of(ctx).pop(false),
+                    borderRadius: BorderRadius.circular(10),
+                    child: SizedBox(
+                      width: 34,
+                      height: 34,
+                      child: Center(
+                        child: AsbSvgIcon(
+                          AsbIcons.close,
+                          size: 17,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Text(
+                  'از حساب خود خارج می‌شوید؟',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.primary,
+                    fontSize: 15.5,
+                    height: 1.7,
+                    color: palette.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => Navigator.of(ctx).pop(true),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AsbColors.danger,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 11),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: const Text(
+                          'بله',
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.of(ctx).pop(false),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: palette.textPrimary,
+                          side: BorderSide(color: palette.border),
+                          padding: const EdgeInsets.symmetric(vertical: 11),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: const Text(
+                          'لغو',
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (confirmed == true && mounted) {
+      try {
+        await ref
+            .read(pushNotificationServiceProvider)
+            .unsubscribe(silent: true)
+            .timeout(const Duration(seconds: 2));
+      } catch (_) {}
+      if (mounted) {
+        await ref.read(authProvider.notifier).signOut();
+      }
+    }
   }
 
   Future<void> _openAccountInfoModal(String currentName) async {
     await showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.55),
       builder: (ctx) => _AccountInfoModal(
         initialName: currentName,
         profileService: ref.read(profileServiceProvider),
@@ -74,6 +255,8 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
     final palette = context.asb;
+    final bottomInset =
+        AsbSpacing.bottomNavHeight + 48 + MediaQuery.paddingOf(context).bottom;
 
     if (!auth.isLoggedIn) {
       return AsbPullToRefresh(
@@ -138,6 +321,7 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
     }
 
     final user = auth.user!;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final snapshot =
         ref.watch(librarySnapshotProvider).valueOrNull ?? const LibrarySnapshot();
     final orders =
@@ -149,11 +333,18 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
     final titleBySlug = {for (final b in books) b.slug: b.title};
 
     final displayName = auth.displayName;
-    final initial =
-        displayName.isNotEmpty ? displayName.characters.first : 'ا';
     final phone = user.phone?.trim() ?? '';
     final email = user.email?.trim() ?? '';
     final joinedJalali = PersianUtils.formatJalaliIso(user.createdAt);
+
+    final defaultTxTab = orders.any((o) => o.groupKey == 'completed')
+        ? 'completed'
+        : orders.any((o) => o.groupKey == 'pending')
+            ? 'pending'
+            : orders.any((o) => o.groupKey == 'closed')
+                ? 'closed'
+                : 'completed';
+    final effectiveTxTab = _txTab ?? defaultTxTab;
 
     return AsbPullToRefresh(
       onRefresh: () async {
@@ -170,96 +361,81 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
         padding: EdgeInsets.zero,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 76),
+            padding: EdgeInsets.fromLTRB(16, 16, 16, bottomInset),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // 1. `.account-hero` Card
+                // 1. `.account-hero` Card (`35-profile.css:18-506`)
                 Container(
                   decoration: BoxDecoration(
                     color: palette.surface,
-                    borderRadius: BorderRadius.circular(18),
+                    borderRadius: BorderRadius.circular(16),
                     border: Border.all(color: palette.border),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x14000000),
+                        blurRadius: 8,
+                        offset: Offset(0, 2),
+                      ),
+                    ],
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // Thin top gradient ochre bar
-                      Container(
-                        height: 3,
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              AsbColors.ochre.withValues(alpha: 0.05),
-                              AsbColors.ochre,
-                              AsbColors.ochre.withValues(alpha: 0.05),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 10),
-                        child: _AccountHeroShelf(),
-                      ),
-                      // Circular Initial Avatar overlapping shelf bottom right
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 18),
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: Transform.translate(
-                            offset: const Offset(0, -14),
-                            child: Container(
-                              width: 56,
-                              height: 56,
-                              padding: const EdgeInsets.all(3),
-                              decoration: BoxDecoration(
-                                color: palette.surface,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: AsbColors.ochre,
-                                  width: 1.5,
-                                ),
-                              ),
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: AsbColors.ochre.withValues(alpha: 0.5),
-                                    width: 1,
-                                  ),
-                                ),
-                                alignment: Alignment.center,
-                                child: Text(
-                                  initial,
-                                  style: const TextStyle(
-                                    fontFamily: AsbFonts.display,
-                                    fontSize: 24,
-                                    fontWeight: FontWeight.w400,
-                                    color: AsbColors.ochre,
-                                  ),
-                                ),
-                              ),
+                      // 2px fading ochre hairline
+                      Opacity(
+                        opacity: 0.8,
+                        child: Container(
+                          height: 2,
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                AsbColors.ochre.withValues(alpha: 0.0),
+                                AsbColors.ochre,
+                                AsbColors.ochre,
+                                AsbColors.ochre.withValues(alpha: 0.0),
+                              ],
+                              stops: const [0.0, 0.35, 0.65, 1.0],
                             ),
                           ),
                         ),
                       ),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+                        padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final shelfWidth = math.max(
+                              180.0,
+                              math.min(477.0, constraints.maxWidth - 12.0),
+                            );
+                            return Center(
+                              child: SizedBox(
+                                width: shelfWidth,
+                                child: const _AccountHeroShelf(),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+
+                      // `.hero-id` block without avatar circle so the shelf stands unobstructed
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16.8, 12, 16.8, 0),
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               displayName,
                               style: TextStyle(
                                 fontFamily: AsbFonts.display,
-                                fontSize: 20.5,
+                                fontSize: 20.48,
                                 fontWeight: FontWeight.w700,
+                                height: 1.45,
                                 color: palette.textPrimary,
                               ),
                             ),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: 4),
                             if (joinedJalali.isNotEmpty)
                               _IdentityMetaRow(
                                 svgIcon: AsbIcons.calendar,
@@ -279,56 +455,74 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                                 value: email,
                                 ltr: true,
                               ),
-                            const SizedBox(height: 16),
+                          ],
+                        ),
+                      ),
 
-                            // 2x2 Stat Grid (website SVG icons + clickable navigation)
-                            GridView.count(
-                              crossAxisCount: 2,
-                              shrinkWrap: true,
-                              physics: const NeverScrollableScrollPhysics(),
-                              mainAxisSpacing: 10,
-                              crossAxisSpacing: 10,
-                              childAspectRatio: 1.55,
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16.8, 17.6, 16.8, 21.6),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // 2x2 Stats Grid (flex rows immune to text-scale overflow)
+                            Row(
                               children: [
-                                _ProfileStatBox(
-                                  svgIcon: AsbIcons.novel,
-                                  value: PersianUtils.toPersianDigits(
-                                    snapshot.ownedSlugs.length,
+                                Expanded(
+                                  child: _ProfileStatBox(
+                                    svgIcon: AsbIcons.myBooks,
+                                    value: PersianUtils.toPersianDigits(
+                                      snapshot.ownedSlugs.length,
+                                    ),
+                                    label: 'کتاب‌های من',
+                                    onTap: () =>
+                                        context.go('/library?view=books'),
                                   ),
-                                  label: 'کتاب‌های من',
-                                  onTap: () => context.go('/library?view=books'),
                                 ),
-                                _ProfileStatBox(
-                                  svgIcon: AsbIcons.pencil,
-                                  value: PersianUtils.toPersianDigits(
-                                    snapshot.totalMarksCount,
+                                const SizedBox(width: 8.8),
+                                Expanded(
+                                  child: _ProfileStatBox(
+                                    svgIcon: AsbIcons.pencil,
+                                    value: PersianUtils.toPersianDigits(
+                                      snapshot.totalMarksCount,
+                                    ),
+                                    label: 'یادداشت و برجسته‌ها',
+                                    onTap: () =>
+                                        context.go('/library?view=notebook'),
                                   ),
-                                  label: 'یادداشت و برجسته‌ها',
-                                  onTap: () =>
-                                      context.go('/library?view=notebook'),
-                                ),
-                                _ProfileStatBox(
-                                  svgIcon: AsbIcons.libTileGifts,
-                                  value: PersianUtils.toPersianDigits(
-                                    snapshot.totalGiftCount,
-                                  ),
-                                  label: 'هدیه‌ها',
-                                  onTap: () => context.go('/library?view=gifts'),
-                                ),
-                                _ProfileStatBox(
-                                  svgIcon: AsbIcons.commentBubble,
-                                  value: PersianUtils.toPersianDigits(
-                                    snapshot.myComments.length,
-                                  ),
-                                  label: 'دیدگاه‌ها',
-                                  onTap: () =>
-                                      context.go('/library?view=comments'),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 8.8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _ProfileStatBox(
+                                    svgIcon: AsbIcons.libTileGifts,
+                                    value: PersianUtils.toPersianDigits(
+                                      snapshot.totalGiftCount,
+                                    ),
+                                    label: 'هدیه‌ها',
+                                    onTap: () =>
+                                        context.go('/library?view=gifts'),
+                                  ),
+                                ),
+                                const SizedBox(width: 8.8),
+                                Expanded(
+                                  child: _ProfileStatBox(
+                                    svgIcon: AsbIcons.commentBubble,
+                                    value: PersianUtils.toPersianDigits(
+                                      snapshot.myComments.length,
+                                    ),
+                                    label: 'دیدگاه‌ها',
+                                    onTap: () =>
+                                        context.go('/library?view=comments'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 15.2),
 
-                            // Hero Actions Row (compact phone proportions praised by user)
+                            // Hero Actions Row
                             Row(
                               children: [
                                 Expanded(
@@ -339,7 +533,8 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                                       backgroundColor: AsbColors.ochre,
                                       foregroundColor: Colors.white,
                                       padding: const EdgeInsets.symmetric(
-                                        vertical: 12,
+                                        horizontal: 12,
+                                        vertical: 10.5,
                                       ),
                                       shape: RoundedRectangleBorder(
                                         borderRadius: BorderRadius.circular(10),
@@ -347,15 +542,17 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                                     ),
                                     child: const Text(
                                       'اطلاعات حساب',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         fontFamily: AsbFonts.ui,
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13.6,
+                                        fontWeight: FontWeight.w700,
                                       ),
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 10),
+                                const SizedBox(width: 8),
                                 Expanded(
                                   child: OutlinedButton(
                                     onPressed: () => context.go('/library'),
@@ -365,7 +562,8 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                                         color: AsbColors.ochre,
                                       ),
                                       padding: const EdgeInsets.symmetric(
-                                        vertical: 12,
+                                        horizontal: 12,
+                                        vertical: 10.5,
                                       ),
                                       shape: RoundedRectangleBorder(
                                         borderRadius: BorderRadius.circular(10),
@@ -373,9 +571,11 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                                     ),
                                     child: const Text(
                                       'مشاهده‌ی کتابخانه',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         fontFamily: AsbFonts.ui,
-                                        fontSize: 13.5,
+                                        fontSize: 13.6,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
@@ -383,39 +583,40 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 10),
-                            SizedBox(
-                              width: double.infinity,
-                              child: OutlinedButton.icon(
-                                onPressed: auth.isLoading
-                                    ? null
-                                    : () => ref
-                                        .read(authProvider.notifier)
-                                        .signOut(),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: AsbColors.danger,
-                                  side: BorderSide(
-                                    color:
-                                        AsbColors.danger.withValues(alpha: 0.4),
+                            const SizedBox(height: 8),
+                            Opacity(
+                              opacity: 0.78,
+                              child: SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton.icon(
+                                  onPressed:
+                                      auth.isLoading ? null : _confirmSignOut,
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: AsbColors.danger,
+                                    side: const BorderSide(
+                                      color: AsbColors.danger,
+                                      width: 1,
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 8,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
                                   ),
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 10,
+                                  icon: const AsbSvgIcon(
+                                    AsbIcons.accountLogout,
+                                    size: 16,
+                                    color: AsbColors.danger,
                                   ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                ),
-                                icon: const AsbSvgIcon(
-                                  AsbIcons.accountLogout,
-                                  size: 16,
-                                  color: AsbColors.danger,
-                                ),
-                                label: const Text(
-                                  'خروج از حساب',
-                                  style: TextStyle(
-                                    fontFamily: AsbFonts.ui,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
+                                  label: const Text(
+                                    'خروج از حساب',
+                                    style: TextStyle(
+                                      fontFamily: AsbFonts.ui,
+                                      fontSize: 12.8,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -428,7 +629,7 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                 ),
 
                 // 2. Grouped Section: حساب
-                const SizedBox(height: 22),
+                const SizedBox(height: 24),
                 const _SectionCaption(title: 'حساب'),
                 const SizedBox(height: 8),
                 _GroupedSettingsCard(
@@ -449,23 +650,31 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                       _InlineTransactionsPanel(
                         orders: orders,
                         titleBySlug: titleBySlug,
-                        activeTab: _txTab,
+                        activeTab: effectiveTxTab,
                         showAll: _txShowAll,
+                        profileService: ref.read(profileServiceProvider),
                         onSelectTab: (tab) => setState(() => _txTab = tab),
                         onToggleShowAll: () =>
                             setState(() => _txShowAll = !_txShowAll),
+                        onOrdersChanged: () {
+                          ref.invalidate(profileOrdersProvider);
+                          ref.invalidate(librarySnapshotProvider);
+                        },
                       ),
                   ],
                 ),
 
                 // 3. Grouped Section: اعلان‌ها
-                const SizedBox(height: 22),
+                const SizedBox(height: 22.4),
                 const _SectionCaption(title: 'اعلان‌ها'),
                 const SizedBox(height: 8),
                 _GroupedSettingsCard(
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 17.6,
+                        vertical: 14.4,
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -476,69 +685,114 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                                 size: 20,
                                 color: AsbColors.ochre,
                               ),
-                              const SizedBox(width: 12),
+                              const SizedBox(width: 12.8),
                               Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                child: Wrap(
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 8,
+                                  runSpacing: 4,
                                   children: [
                                     Text(
                                       'دریافت اعلان‌ها',
                                       style: TextStyle(
                                         fontFamily: AsbFonts.ui,
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w500,
+                                        fontSize: 14.72,
                                         color: palette.textPrimary,
                                       ),
                                     ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      _notifPrefs.enabled
-                                          ? 'فعال است.'
-                                          : 'غیرفعال است.',
-                                      style: TextStyle(
-                                        fontFamily: AsbFonts.ui,
-                                        fontSize: 12,
-                                        color: _notifPrefs.enabled
-                                            ? AsbColors.ochre
-                                            : palette.textMuted,
+                                    if (_notifPrefs.enabled)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 9,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: isDark
+                                              ? const Color(0x1F66BB6A)
+                                              : const Color(0x1A2E7D32),
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                          border: Border.all(
+                                            color: isDark
+                                                ? const Color(0x5966BB6A)
+                                                : const Color(0x4D2E7D32),
+                                          ),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            AsbSvgIcon(
+                                              AsbIcons.check,
+                                              size: 13,
+                                              color: isDark
+                                                  ? const Color(0xFF86D293)
+                                                  : const Color(0xFF2E7D32),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              'فعال',
+                                              style: TextStyle(
+                                                fontFamily: AsbFonts.ui,
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                                color: isDark
+                                                    ? const Color(0xFF86D293)
+                                                    : const Color(0xFF2E7D32),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      )
+                                    else
+                                      SizedBox(
+                                        width: double.infinity,
+                                        child: Text(
+                                          'غیرفعال است.',
+                                          style: TextStyle(
+                                            fontFamily: AsbFonts.ui,
+                                            fontSize: 12.8,
+                                            height: 1.6,
+                                            color: palette.textSecondary,
+                                          ),
+                                        ),
                                       ),
-                                    ),
                                   ],
                                 ),
                               ),
-                              Switch(
+                              const SizedBox(width: 12),
+                              _AsbSwitch(
                                 value: _notifPrefs.enabled,
-                                activeThumbColor: Colors.white,
-                                activeTrackColor: AsbColors.ochre,
-                                onChanged: (next) => _saveNotifPrefs(
-                                  _notifPrefs.copyWith(enabled: next),
-                                ),
+                                onChanged: (next) {
+                                  if (!_notifBusy) {
+                                    _toggleMasterNotifications(next);
+                                  }
+                                },
                               ),
                             ],
                           ),
                           if (_notifPrefs.enabled) ...[
-                            const SizedBox(height: 8),
+                            const SizedBox(height: 12),
                             Divider(height: 1, color: palette.border),
                             InkWell(
                               onTap: () => setState(
                                 () => _notifTypesExpanded = !_notifTypesExpanded,
                               ),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 10),
+                              child: SizedBox(
+                                height: 50,
                                 child: Row(
                                   children: [
                                     const AsbSvgIcon(
                                       AsbIcons.accountFilterLines,
-                                      size: 18,
+                                      size: 20,
                                       color: AsbColors.ochre,
                                     ),
-                                    const SizedBox(width: 10),
+                                    const SizedBox(width: 12.8),
                                     Expanded(
                                       child: Text(
                                         'انتخاب نوع اعلان‌ها',
                                         style: TextStyle(
                                           fontFamily: AsbFonts.ui,
-                                          fontSize: 13.5,
+                                          fontSize: 14.4,
                                           color: palette.textPrimary,
                                         ),
                                       ),
@@ -549,180 +803,203 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                                           : '${PersianUtils.toPersianDigits(_notifPrefs.enabledKindsCount)} از ۴',
                                       style: TextStyle(
                                         fontFamily: AsbFonts.ui,
-                                        fontSize: 12,
-                                        color: palette.textMuted,
+                                        fontSize: 12.8,
+                                        color: palette.textSecondary,
                                       ),
                                     ),
-                                    const SizedBox(width: 4),
-                                    AsbSvgIcon(
-                                      _notifTypesExpanded
-                                          ? AsbIcons.chevronDown
-                                          : AsbIcons.chevronLeft,
-                                      size: 15,
-                                      color: palette.textMuted,
+                                    const SizedBox(width: 6),
+                                    AnimatedRotation(
+                                      turns: _notifTypesExpanded ? -0.25 : 0.0,
+                                      duration: const Duration(milliseconds: 180),
+                                      child: AsbSvgIcon(
+                                        AsbIcons.chevronLeft,
+                                        size: 16,
+                                        color: palette.textSecondary,
+                                      ),
                                     ),
                                   ],
                                 ),
                               ),
                             ),
-                            if (_notifTypesExpanded) ...[
-                              _NotifKindToggle(
-                                label: 'آثار تازه',
-                                value: _notifPrefs.newWorks,
-                                onChanged: (v) => _saveNotifPrefs(
-                                  _notifPrefs.copyWith(newWorks: v),
+                            if (_notifTypesExpanded)
+                              Container(
+                                margin: const EdgeInsets.only(bottom: 4),
+                                padding: const EdgeInsetsDirectional.fromSTEB(
+                                  14.4,
+                                  2,
+                                  12,
+                                  2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: palette.body,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Column(
+                                  children: [
+                                    _NotifKindToggle(
+                                      label: 'آثار تازه',
+                                      value: _notifPrefs.newWorks,
+                                      onChanged: (v) =>
+                                          _toggleChannelNotification('newWorks', v),
+                                    ),
+                                    Divider(height: 1, color: palette.border),
+                                    _NotifKindToggle(
+                                      label: 'دیدگاه‌های شما',
+                                      value: _notifPrefs.comments,
+                                      onChanged: (v) =>
+                                          _toggleChannelNotification('comments', v),
+                                    ),
+                                    Divider(height: 1, color: palette.border),
+                                    _NotifKindToggle(
+                                      label: 'خبرهای نشر',
+                                      value: _notifPrefs.news,
+                                      onChanged: (v) =>
+                                          _toggleChannelNotification('news', v),
+                                    ),
+                                    Divider(height: 1, color: palette.border),
+                                    _NotifKindToggle(
+                                      label: 'پیش‌خرید آثار',
+                                      value: _notifPrefs.preorder,
+                                      onChanged: (v) =>
+                                          _toggleChannelNotification('preorder', v),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              _NotifKindToggle(
-                                label: 'دیدگاه‌های شما',
-                                value: _notifPrefs.comments,
-                                onChanged: (v) => _saveNotifPrefs(
-                                  _notifPrefs.copyWith(comments: v),
-                                ),
-                              ),
-                              _NotifKindToggle(
-                                label: 'خبرهای نشر',
-                                value: _notifPrefs.news,
-                                onChanged: (v) => _saveNotifPrefs(
-                                  _notifPrefs.copyWith(news: v),
-                                ),
-                              ),
-                              _NotifKindToggle(
-                                label: 'پیش‌خرید آثار',
-                                value: _notifPrefs.preorder,
-                                onChanged: (v) => _saveNotifPrefs(
-                                  _notifPrefs.copyWith(preorder: v),
-                                ),
-                              ),
-                            ],
                           ],
                         ],
                       ),
                     ),
                     Divider(height: 1, color: palette.border),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 10, 16, 10),
-                      child: Row(
-                        children: [
-                          const AsbSvgIcon(
-                            AsbIcons.contactMail,
-                            size: 20,
-                            color: AsbColors.ochre,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: email.isEmpty
-                                ? Text(
-                                    'خبرنامه — برای استفاده ابتدا در اطلاعات حساب ایمیل خود را اضافه کنید.',
-                                    style: TextStyle(
-                                      fontFamily: AsbFonts.ui,
-                                      fontSize: 12.5,
-                                      color: palette.textMuted,
-                                    ),
-                                  )
-                                : Wrap(
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    spacing: 6,
-                                    children: [
-                                      Text(
-                                        'خبرنامه',
-                                        style: TextStyle(
-                                          fontFamily: AsbFonts.ui,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w500,
-                                          color: palette.textPrimary,
-                                        ),
-                                      ),
-                                      Text(
-                                        newsletterSubscribed
-                                            ? '(شما عضو خبرنامه هستید)'
-                                            : '(شما عضو خبرنامه نیستید)',
-                                        style: TextStyle(
-                                          fontFamily: AsbFonts.ui,
-                                          fontSize: 12,
-                                          color: newsletterSubscribed
-                                              ? AsbColors.ochre
-                                              : palette.textMuted,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                          ),
-                          if (email.isNotEmpty)
-                            Switch(
-                              value: newsletterSubscribed,
-                              activeThumbColor: Colors.white,
-                              activeTrackColor: AsbColors.ochre,
-                              onChanged: _togglingNewsletter
-                                  ? null
-                                  : (next) async {
-                                      setState(() {
-                                        _togglingNewsletter = true;
-                                        _optimisticNewsletter = next;
-                                      });
-                                      final messenger =
-                                          ScaffoldMessenger.of(context);
-                                      try {
-                                        final updated = await ref
-                                            .read(profileServiceProvider)
-                                            .toggleNewsletter(next);
-                                        if (mounted) {
-                                          setState(() =>
-                                              _optimisticNewsletter = updated);
-                                          ref.invalidate(
-                                            profileNewsletterProvider,
-                                          );
-                                          messenger.showSnackBar(
-                                            SnackBar(
-                                              behavior:
-                                                  SnackBarBehavior.floating,
-                                              content: Text(
-                                                updated
-                                                    ? 'عضو خبرنامه شدید. سپاسگزاریم.'
-                                                    : 'عضویت شما لغو شد.',
-                                                style: const TextStyle(
-                                                  fontFamily: AsbFonts.ui,
-                                                ),
-                                              ),
-                                            ),
-                                          );
-                                        }
-                                      } catch (_) {
-                                        if (mounted) {
-                                          setState(
-                                            () => _optimisticNewsletter = null,
-                                          );
-                                          messenger.showSnackBar(
-                                            const SnackBar(
-                                              behavior:
-                                                  SnackBarBehavior.floating,
-                                              content: Text(
-                                                'انجام نشد. لطفاً دوباره تلاش کنید.',
-                                                style: TextStyle(
-                                                  fontFamily: AsbFonts.ui,
-                                                ),
-                                              ),
-                                            ),
-                                          );
-                                        }
-                                      } finally {
-                                        if (mounted) {
-                                          setState(
-                                            () => _togglingNewsletter = false,
-                                          );
-                                        }
-                                      }
-                                    },
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 56),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 17.6,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            const AsbSvgIcon(
+                              AsbIcons.contactMail,
+                              size: 20,
+                              color: AsbColors.ochre,
                             ),
-                        ],
+                            const SizedBox(width: 12.8),
+                            Expanded(
+                              child: email.isEmpty
+                                  ? Text(
+                                      'برای استفاده از خبرنامه لطفاً در قسمت اطلاعات حساب ایمیل خود را اضافه کنید.',
+                                      style: TextStyle(
+                                        fontFamily: AsbFonts.ui,
+                                        fontSize: 12.5,
+                                        color: palette.textSecondary,
+                                      ),
+                                    )
+                                  : Wrap(
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      spacing: 6,
+                                      runSpacing: 2,
+                                      children: [
+                                        Text(
+                                          'خبرنامه',
+                                          style: TextStyle(
+                                            fontFamily: AsbFonts.ui,
+                                            fontSize: 14.72,
+                                            color: palette.textPrimary,
+                                          ),
+                                        ),
+                                        Text(
+                                          newsletterSubscribed
+                                              ? '(شما عضو خبرنامه هستید)'
+                                              : '(شما عضو خبرنامه نیستید)',
+                                          style: TextStyle(
+                                            fontFamily: AsbFonts.ui,
+                                            fontSize: 12,
+                                            color: newsletterSubscribed
+                                                ? (isDark
+                                                    ? const Color(0xFF81C784)
+                                                    : const Color(0xFF3B6D11))
+                                                : palette.textSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                            ),
+                            if (email.isNotEmpty) ...[
+                              const SizedBox(width: 10),
+                              _AsbSwitch(
+                                value: newsletterSubscribed,
+                                enabled: !_togglingNewsletter,
+                                onChanged: (next) async {
+                                  setState(() {
+                                    _togglingNewsletter = true;
+                                    _optimisticNewsletter = next;
+                                  });
+                                  final messenger =
+                                      ScaffoldMessenger.of(context);
+                                  try {
+                                    final updated = await ref
+                                        .read(profileServiceProvider)
+                                        .toggleNewsletter(next);
+                                    if (mounted) {
+                                      setState(
+                                        () => _optimisticNewsletter = updated,
+                                      );
+                                      ref.invalidate(
+                                        profileNewsletterProvider,
+                                      );
+                                      messenger.showSnackBar(
+                                        SnackBar(
+                                          behavior: SnackBarBehavior.floating,
+                                          content: Text(
+                                            updated
+                                                ? 'عضو خبرنامه شدید. سپاسگزاریم.'
+                                                : 'عضویت شما لغو شد.',
+                                            style: const TextStyle(
+                                              fontFamily: AsbFonts.ui,
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  } catch (_) {
+                                    if (mounted) {
+                                      setState(
+                                        () => _optimisticNewsletter = null,
+                                      );
+                                      messenger.showSnackBar(
+                                        const SnackBar(
+                                          behavior: SnackBarBehavior.floating,
+                                          content: Text(
+                                            'انجام نشد. لطفاً دوباره تلاش کنید.',
+                                            style: TextStyle(
+                                              fontFamily: AsbFonts.ui,
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  } finally {
+                                    if (mounted) {
+                                      setState(
+                                        () => _togglingNewsletter = false,
+                                      );
+                                    }
+                                  }
+                                },
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
                     ),
                   ],
                 ),
 
-                // 4. Grouped Section: نشر اسب (exact 3 rows matching step_14_shot_1.png)
-                const SizedBox(height: 22),
+                // 4. Grouped Section: نشر اسب
+                const SizedBox(height: 22.4),
                 const _SectionCaption(title: 'نشر اسب'),
                 const SizedBox(height: 8),
                 _GroupedSettingsCard(
@@ -746,7 +1023,7 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 20),
                 Text(
                   'نسخه‌ی $kCurrentAppVersionLabel',
                   textAlign: TextAlign.center,
@@ -754,6 +1031,16 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                     fontFamily: AsbFonts.ui,
                     fontSize: 12,
                     color: palette.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  'طراح و توسعه‌دهنده: امیرمحمد شیرازیان',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 11.5,
+                    color: palette.textSecondary.withValues(alpha: 0.78),
                   ),
                 ),
                 Consumer(
@@ -796,7 +1083,7 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                           'نسخه‌ی جدیدی در دسترس است (${PersianUtils.toPersianDigits(update.versionName)})',
                           style: const TextStyle(
                             fontFamily: AsbFonts.ui,
-                            fontSize: 12.5,
+                            fontSize: 12.8,
                             fontWeight: FontWeight.w600,
                             color: AsbColors.ochre,
                           ),
@@ -809,6 +1096,78 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Compact 40x22 sliding switch mirroring website `.push-switch` (`35-profile.css:966-1007`).
+class _AsbSwitch extends StatelessWidget {
+  const _AsbSwitch({
+    required this.value,
+    required this.onChanged,
+    this.enabled = true,
+  });
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    final trackOff = Color.lerp(palette.textSecondary, palette.surface, 0.35)!;
+    final trackOn = Color.lerp(AsbColors.ochre, palette.textPrimary, 0.28)!;
+    final borderOff = palette.textSecondary.withValues(alpha: 0.75);
+
+    return Semantics(
+      toggled: value,
+      enabled: enabled,
+      child: Opacity(
+        opacity: enabled ? 1.0 : 0.65,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: enabled ? () => onChanged(!value) : null,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+            width: 40,
+            height: 22,
+            padding: const EdgeInsets.all(2),
+            decoration: BoxDecoration(
+              color: value ? trackOn : trackOff,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: value ? trackOn : borderOff,
+                width: 1,
+              ),
+            ),
+            child: AnimatedAlign(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOut,
+              alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+              child: Container(
+                width: 16,
+                height: 16,
+                decoration: BoxDecoration(
+                  color: palette.surface,
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: borderOff,
+                      spreadRadius: 1,
+                    ),
+                    const BoxShadow(
+                      color: Color(0x14000000),
+                      blurRadius: 4,
+                      offset: Offset(0, 1),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -829,7 +1188,7 @@ class _NotifKindToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.asb;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
         children: [
           Expanded(
@@ -837,17 +1196,12 @@ class _NotifKindToggle extends StatelessWidget {
               label,
               style: TextStyle(
                 fontFamily: AsbFonts.ui,
-                fontSize: 13,
-                color: palette.textSecondary,
+                fontSize: 13.6,
+                color: palette.textPrimary,
               ),
             ),
           ),
-          Switch(
-            value: value,
-            activeThumbColor: Colors.white,
-            activeTrackColor: AsbColors.ochre,
-            onChanged: onChanged,
-          ),
+          _AsbSwitch(value: value, onChanged: onChanged),
         ],
       ),
     );
@@ -860,34 +1214,52 @@ class _InlineTransactionsPanel extends StatelessWidget {
     required this.titleBySlug,
     required this.activeTab,
     required this.showAll,
+    required this.profileService,
     required this.onSelectTab,
     required this.onToggleShowAll,
+    required this.onOrdersChanged,
   });
 
   final List<UserOrderRecord> orders;
   final Map<String, String> titleBySlug;
   final String activeTab;
   final bool showAll;
+  final ProfileService profileService;
   final ValueChanged<String> onSelectTab;
   final VoidCallback onToggleShowAll;
+  final VoidCallback onOrdersChanged;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final goodColor =
+        isDark ? const Color(0xFF81C784) : const Color(0xFF286E2C);
+    final ochreColor = isDark
+        ? AsbColors.ochre
+        : Color.lerp(AsbColors.ochre, palette.textPrimary, 0.45)!;
+    final dangerColor = isDark
+        ? const Color(0xFFE57373)
+        : Color.lerp(AsbColors.danger, palette.textPrimary, 0.30)!;
+    final foldFg = isDark ? AsbColors.foldDark : AsbColors.foldLight;
+
     final groups = [
       (
         key: 'completed',
         label: 'پرداخت موفق',
+        tint: goodColor,
         items: orders.where((o) => o.groupKey == 'completed').toList(),
       ),
       (
         key: 'pending',
-        label: 'در انتظار پرداخت',
+        label: 'در انتظار',
+        tint: ochreColor,
         items: orders.where((o) => o.groupKey == 'pending').toList(),
       ),
       (
         key: 'closed',
-        label: 'ناموفق و منقضی‌شده',
+        label: 'ناموفق',
+        tint: dangerColor,
         items: orders.where((o) => o.groupKey == 'closed').toList(),
       ),
     ];
@@ -900,181 +1272,455 @@ class _InlineTransactionsPanel extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: palette.body.withValues(alpha: 0.55),
         border: Border(top: BorderSide(color: palette.border)),
       ),
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final g in groups) ...[
-                  ChoiceChip(
-                    label: Text(
-                      '${g.label} ${PersianUtils.toPersianDigits(g.items.length)}',
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        fontSize: 11.5,
-                        color: g.key == activeTab
-                            ? AsbColors.ochre
-                            : palette.textSecondary,
+      padding: const EdgeInsets.all(10),
+      child: Container(
+        decoration: BoxDecoration(
+          color: palette.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: palette.border),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x14000000),
+              blurRadius: 8,
+              offset: Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Equal 3-column `.tx-tabs` grid (`35-profile.css:1455-1542`)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10.4, 13.6, 10.4, 12),
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < groups.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 7.2),
+                      Expanded(
+                        child: _TxFilterTabCard(
+                          label: groups[i].label,
+                          count: groups[i].items.length,
+                          tint: groups[i].tint,
+                          selected: groups[i].key == activeTab,
+                          onTap: () => onSelectTab(groups[i].key),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            if (orders.isEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                child: Text(
+                  'هنوز تراکنشی ندارید.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 13,
+                    color: palette.textSecondary,
+                  ),
+                ),
+              )
+            else if (shown.isEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                child: Text(
+                  'تراکنشی در این دسته نیست.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 13,
+                    color: palette.textSecondary,
+                  ),
+                ),
+              )
+            else ...[
+              for (var i = 0; i < shown.length; i++) ...[
+                if (i > 0)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 18.4),
+                    child: _DashedLineDivider(color: palette.border),
+                  ),
+                _TransactionItemCard(
+                  order: shown[i],
+                  titleBySlug: titleBySlug,
+                  profileService: profileService,
+                  goodColor: goodColor,
+                  ochreColor: ochreColor,
+                  dangerColor: dangerColor,
+                  onChanged: onOrdersChanged,
+                ),
+              ],
+              if (current.items.length > 3)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 6.4, 16, 14.4),
+                  child: Center(
+                    child: OutlinedButton(
+                      onPressed: onToggleShowAll,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: foldFg,
+                        backgroundColor: Colors.transparent,
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 19.2,
+                          vertical: 8,
+                        ),
+                        side: BorderSide(
+                          color: AsbColors.ochre.withValues(alpha: 0.28),
+                        ),
+                        shape: const StadiumBorder(),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              showAll ? 'بستن' : 'نمایش همه‌ی تراکنش‌ها',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                fontSize: 13.6,
+                                fontWeight: FontWeight.w600,
+                                color: foldFg,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6.4),
+                          AnimatedRotation(
+                            turns: showAll ? 0.5 : 0.0,
+                            duration: const Duration(milliseconds: 180),
+                            child: AsbSvgIcon(
+                              AsbIcons.chevronDown,
+                              size: 15,
+                              color: foldFg,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    selected: g.key == activeTab,
-                    selectedColor: AsbColors.ochre.withValues(alpha: 0.14),
-                    side: BorderSide(
-                      color:
-                          g.key == activeTab ? AsbColors.ochre : palette.border,
-                    ),
-                    onSelected: (_) => onSelectTab(g.key),
                   ),
-                  const SizedBox(width: 6),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-          if (orders.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Text(
-                'هنوز تراکنشی ندارید.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: AsbFonts.ui,
-                  fontSize: 12.5,
-                  color: palette.textMuted,
-                ),
-              ),
-            )
-          else if (shown.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Text(
-                'تراکنشی در این دسته نیست.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: AsbFonts.ui,
-                  fontSize: 12.5,
-                  color: palette.textMuted,
-                ),
-              ),
-            )
-          else ...[
-            for (var i = 0; i < shown.length; i++) ...[
-              if (i > 0) const SizedBox(height: 8),
-              _TransactionItemCard(
-                order: shown[i],
-                titleBySlug: titleBySlug,
-              ),
-            ],
-            if (current.items.length > 3) ...[
-              const SizedBox(height: 8),
-              Center(
-                child: TextButton.icon(
-                  onPressed: onToggleShowAll,
-                  icon: Icon(
-                    showAll
-                        ? Icons.keyboard_arrow_up_rounded
-                        : Icons.keyboard_arrow_down_rounded,
-                    size: 18,
-                    color: AsbColors.ochre,
-                  ),
-                  label: Text(
-                    showAll ? 'بستن' : 'نمایش همه‌ی تراکنش‌ها',
-                    style: const TextStyle(
-                      fontFamily: AsbFonts.ui,
-                      fontSize: 12.5,
-                      color: AsbColors.ochre,
-                    ),
-                  ),
-                ),
-              ),
+                )
+              else
+                const SizedBox(height: 6),
             ],
           ],
-        ],
+        ),
       ),
     );
   }
 }
 
-class _TransactionItemCard extends StatelessWidget {
-  const _TransactionItemCard({
-    required this.order,
-    required this.titleBySlug,
+class _TxFilterTabCard extends StatelessWidget {
+  const _TxFilterTabCard({
+    required this.label,
+    required this.count,
+    required this.tint,
+    required this.selected,
+    required this.onTap,
   });
 
-  final UserOrderRecord order;
-  final Map<String, String> titleBySlug;
+  final String label;
+  final int count;
+  final Color tint;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    final titles = [
-      for (final s in order.slugs) titleBySlug[s] ?? s,
-    ].join('، ');
-    final workTitle = titles.isNotEmpty ? titles : 'خرید';
-    final pDate = PersianUtils.formatJalaliIso(order.createdAt);
-
-    return Container(
-      padding: const EdgeInsets.all(11),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: palette.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+    final activeBorder = Color.lerp(palette.border, tint, 0.70)!;
+    return Material(
+      color: selected ? tint.withValues(alpha: 0.07) : Colors.transparent,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(4, 8.5, 4, 9),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? activeBorder : palette.textSecondary.withValues(alpha: 0.75),
+              width: selected ? 1.5 : 1.0,
+            ),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Expanded(
+              FittedBox(
+                fit: BoxFit.scaleDown,
                 child: Text(
-                  workTitle,
+                  PersianUtils.toPersianDigits(count),
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontFamily: AsbFonts.primary,
-                    fontSize: 13.5,
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 17.5,
                     fontWeight: FontWeight.w700,
-                    color: palette.textPrimary,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    height: 1.35,
+                    color: tint,
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: order.groupKey == 'completed'
-                      ? palette.badgeFreeBg
-                      : AsbColors.ochre.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(999),
-                ),
+              const SizedBox(height: 2.4),
+              FittedBox(
+                fit: BoxFit.scaleDown,
                 child: Text(
-                  order.statusLabel,
+                  label,
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  softWrap: false,
                   style: TextStyle(
                     fontFamily: AsbFonts.ui,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: order.groupKey == 'completed'
-                        ? palette.badgeFree
-                        : AsbColors.ochre,
+                    fontSize: 11.5,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                    height: 1.5,
+                    color: selected ? palette.textPrimary : palette.textSecondary,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
+        ),
+      ),
+    );
+  }
+}
+
+class _TransactionItemCard extends StatefulWidget {
+  const _TransactionItemCard({
+    required this.order,
+    required this.titleBySlug,
+    required this.profileService,
+    required this.goodColor,
+    required this.ochreColor,
+    required this.dangerColor,
+    required this.onChanged,
+  });
+
+  final UserOrderRecord order;
+  final Map<String, String> titleBySlug;
+  final ProfileService profileService;
+  final Color goodColor;
+  final Color ochreColor;
+  final Color dangerColor;
+  final VoidCallback onChanged;
+
+  @override
+  State<_TransactionItemCard> createState() => _TransactionItemCardState();
+}
+
+class _TransactionItemCardState extends State<_TransactionItemCard> {
+  static const _billingTelegramUrl = 'https://t.me/asb_pub_billing';
+
+  bool _verifying = false;
+  bool _canceling = false;
+  String? _verifyText;
+  String? _cancelText;
+  Timer? _resetTimer;
+
+  @override
+  void dispose() {
+    _resetTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _verifyOrder() async {
+    if (_verifying || _canceling) return;
+    setState(() {
+      _verifying = true;
+      _verifyText = 'در حال بررسی…';
+    });
+    final messenger = ScaffoldMessenger.of(context);
+    var ok = false;
+    try {
+      ok = await widget.profileService.verifyPendingOrder(
+        widget.order.orderCode,
+      );
+    } catch (_) {
+      ok = false;
+    }
+    if (!mounted) return;
+    if (ok) {
+      setState(() => _verifyText = 'تأیید شد');
+      messenger.showSnackBar(
+        const SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text(
+            'پرداخت تأیید شد.',
+            style: TextStyle(fontFamily: AsbFonts.ui),
+          ),
+        ),
+      );
+      widget.onChanged();
+      return;
+    }
+    setState(() => _verifyText = 'هنوز تأیید نشده‌است');
+    _resetTimer?.cancel();
+    _resetTimer = Timer(const Duration(milliseconds: 2600), () {
+      if (mounted) {
+        setState(() {
+          _verifying = false;
+          _verifyText = null;
+        });
+      }
+    });
+  }
+
+  Future<void> _cancelOrder() async {
+    if (_verifying || _canceling) return;
+    setState(() {
+      _canceling = true;
+      _cancelText = 'در حال لغو…';
+    });
+    final messenger = ScaffoldMessenger.of(context);
+    var ok = false;
+    try {
+      ok = await widget.profileService.cancelPendingOrder(
+        widget.order.orderCode,
+      );
+    } catch (_) {
+      ok = false;
+    }
+    if (!mounted) return;
+    if (ok) {
+      setState(() => _cancelText = 'لغو شد');
+      messenger.showSnackBar(
+        const SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text(
+            'سفارش لغو شد.',
+            style: TextStyle(fontFamily: AsbFonts.ui),
+          ),
+        ),
+      );
+      widget.onChanged();
+      return;
+    }
+    setState(() => _cancelText = 'خطا در لغو سفارش');
+    _resetTimer?.cancel();
+    _resetTimer = Timer(const Duration(milliseconds: 2400), () {
+      if (mounted) {
+        setState(() {
+          _canceling = false;
+          _cancelText = null;
+        });
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    final order = widget.order;
+    final titles = [
+      for (final s in order.slugs) widget.titleBySlug[s] ?? s,
+    ].join('، ');
+    final workTitle = titles.isNotEmpty ? titles : 'خرید';
+    final pDate = PersianUtils.formatJalaliSlashIso(order.createdAt);
+
+    final statusColor = switch (order.groupKey) {
+      'completed' => widget.goodColor,
+      'closed' => widget.dangerColor,
+      _ => widget.ochreColor,
+    };
+    final statusFillAlpha = order.groupKey == 'closed' ? 0.06 : 0.07;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18.4, vertical: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Line 1: Work Title (t) + Verdict Pill (s)
           Row(
             children: [
-              InkWell(
-                onTap: () {
-                  Clipboard.setData(ClipboardData(text: order.orderCode));
-                  ScaffoldMessenger.of(context).showSnackBar(
+              Expanded(
+                child: Text(
+                  workTitle,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.primary,
+                    fontSize: 15.04,
+                    fontWeight: FontWeight.w700,
+                    height: 1.75,
+                    color: palette.textPrimary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: statusFillAlpha),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: statusColor.withValues(alpha: 0.45),
+                  ),
+                ),
+                child: Text(
+                  order.statusLabel,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 11.84,
+                    fontWeight: FontWeight.w600,
+                    height: 1.5,
+                    color: statusColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6.4),
+
+          // Line 2: Amount (m-start) + Jalali Slash Date (m-end)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Flexible(
+                child: Text(
+                  PersianUtils.formatTomanExact(order.totalAmount),
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 13.76,
+                    fontWeight: FontWeight.w600,
+                    color: widget.ochreColor,
+                  ),
+                ),
+              ),
+              if (pDate.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Text(
+                  pDate,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 12,
+                    color: palette.textSecondary,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 6.4),
+
+          // Line 3: Full-width dashed LTR tracking code copy chip (`.tx-code-copy`)
+          Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                try {
+                  await Clipboard.setData(ClipboardData(text: order.orderCode));
+                  messenger.showSnackBar(
                     const SnackBar(
                       behavior: SnackBarBehavior.floating,
                       content: Text(
@@ -1083,48 +1729,249 @@ class _TransactionItemCard extends StatelessWidget {
                       ),
                     ),
                   );
-                },
-                borderRadius: BorderRadius.circular(6),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      order.orderCode,
-                      textDirection: TextDirection.ltr,
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        fontSize: 11.5,
-                        color: palette.textMuted,
+                } catch (_) {
+                  messenger.showSnackBar(
+                    const SnackBar(
+                      behavior: SnackBarBehavior.floating,
+                      content: Text(
+                        'کد پیگیری کپی نشد.',
+                        style: TextStyle(fontFamily: AsbFonts.ui),
                       ),
                     ),
-                    const SizedBox(width: 4),
-                    Icon(
-                      Icons.copy_rounded,
-                      size: 13,
-                      color: palette.textMuted,
+                  );
+                }
+              },
+              child: CustomPaint(
+                painter: _DashedRoundedRectPainter(
+                  color: palette.textSecondary.withValues(alpha: 0.75),
+                  radius: 8,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10.4,
+                    vertical: 4.8,
+                  ),
+                  child: Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            order.orderCode,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 12,
+                              height: 1.8,
+                              color: palette.textSecondary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Icon(
+                          Icons.copy_rounded,
+                          size: 14,
+                          color: palette.textSecondary.withValues(alpha: 0.85),
+                        ),
+                      ],
                     ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          // Expired order help note (matching `profile_template.html:2020-2025`)
+          if (order.status.toLowerCase() == 'expired') ...[
+            const SizedBox(height: 9.6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14.4, vertical: 9.6),
+              decoration: BoxDecoration(
+                color: widget.ochreColor.withValues(alpha: 0.07),
+                borderRadius: BorderRadius.circular(8),
+                border: BorderDirectional(
+                  start: BorderSide(color: widget.ochreColor, width: 3),
+                ),
+              ),
+              child: Text.rich(
+                TextSpan(
+                  style: TextStyle(
+                    fontFamily: AsbFonts.primary,
+                    fontSize: 13.12,
+                    height: 1.9,
+                    color: palette.textSecondary,
+                  ),
+                  children: [
+                    const TextSpan(
+                      text:
+                          'چنان‌چه هزینه را پرداخت کرده‌اید، لطفاً شناسه‌ی پیگیری را برای فعال‌سازی اثر به ',
+                    ),
+                    TextSpan(
+                      text: 'پشتیبانی نشر اسب',
+                      style: TextStyle(
+                        color: widget.ochreColor,
+                        fontWeight: FontWeight.w600,
+                        decoration: TextDecoration.underline,
+                        decorationColor: widget.ochreColor,
+                      ),
+                      recognizer: TapGestureRecognizer()
+                        ..onTap = () => launchUrl(
+                              Uri.parse(_billingTelegramUrl),
+                              mode: LaunchMode.externalApplication,
+                            ),
+                    ),
+                    const TextSpan(text: ' در تلگرام بفرستید.'),
                   ],
                 ),
               ),
-              const Spacer(),
-              Text(
-                '${PersianUtils.formatToman(order.totalAmount)}${pDate.isNotEmpty ? ' · $pDate' : ''}',
-                style: TextStyle(
-                  fontFamily: AsbFonts.ui,
-                  fontSize: 11.5,
-                  color: palette.textSecondary,
+            ),
+          ],
+
+          // Pending order actions (`بررسی پرداخت` & `لغو سفارش`)
+          if (order.groupKey == 'pending') ...[
+            const SizedBox(height: 9.6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton(
+                  onPressed: _verifying || _canceling ? null : _verifyOrder,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: widget.ochreColor,
+                    side: BorderSide(color: widget.ochreColor),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  child: Text(
+                    _verifyText ?? 'بررسی پرداخت',
+                    style: const TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 12.8,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
-              ),
-            ],
-          ),
+                OutlinedButton(
+                  onPressed: _verifying || _canceling ? null : _cancelOrder,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: widget.dangerColor,
+                    side: BorderSide(
+                      color: widget.dangerColor.withValues(alpha: 0.6),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  child: Text(
+                    _cancelText ?? 'لغو سفارش',
+                    style: const TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 12.8,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
   }
 }
 
-/// Full 1:1 `اطلاعات حساب` bottom sheet matching `profile_template.html:513-644`:
-/// Name edit, Email add/change with OTP, Phone add/change with OTP, Delete Account.
+class _DashedRoundedRectPainter extends CustomPainter {
+  const _DashedRoundedRectPainter({
+    required this.color,
+    required this.radius,
+  });
+
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0;
+    final path = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(0.5, 0.5, size.width - 1, size.height - 1),
+          Radius.circular(radius),
+        ),
+      );
+    const dash = 4.0;
+    const gap = 3.0;
+    for (final metric in path.computeMetrics()) {
+      var dist = 0.0;
+      while (dist < metric.length) {
+        final next = math.min(dist + dash, metric.length);
+        canvas.drawPath(metric.extractPath(dist, next), paint);
+        dist += dash + gap;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedRoundedRectPainter old) =>
+      old.color != color || old.radius != radius;
+}
+
+class _DashedLineDivider extends StatelessWidget {
+  const _DashedLineDivider({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 1,
+      child: CustomPaint(painter: _DashedLinePainter(color: color)),
+    );
+  }
+}
+
+class _DashedLinePainter extends CustomPainter {
+  const _DashedLinePainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.0;
+    var x = 0.0;
+    const dash = 4.0;
+    const gap = 3.0;
+    while (x < size.width) {
+      canvas.drawLine(
+        Offset(x, 0.5),
+        Offset(math.min(x + dash, size.width), 0.5),
+        paint,
+      );
+      x += dash + gap;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedLinePainter old) => old.color != color;
+}
+
+/// Full 1:1 `اطلاعات حساب` bottom sheet matching `step_111_shot_1_account_info_expanded.png`
+/// and `profile_template.html:513-644`.
 class _AccountInfoModal extends StatefulWidget {
   const _AccountInfoModal({
     required this.initialName,
@@ -1150,6 +1997,9 @@ class _AccountInfoModalState extends State<_AccountInfoModal> {
   final _phoneOtpCtrl = TextEditingController();
 
   bool _savingName = false;
+  String? _nameMsg;
+  bool _nameMsgErr = false;
+
   bool _editingEmail = false;
   bool _awaitingEmailOtp = false;
   bool _emailBusy = false;
@@ -1165,6 +2015,19 @@ class _AccountInfoModalState extends State<_AccountInfoModal> {
   void initState() {
     super.initState();
     _nameCtrl = TextEditingController(text: widget.initialName);
+    final user = widget.profileService.supabase?.auth.currentUser;
+    final currentEmail = user?.email?.trim() ?? '';
+    final currentPhone = user?.phone?.trim() ?? '';
+    if (currentEmail.isNotEmpty) {
+      _emailCtrl.text = currentEmail;
+    } else {
+      _editingEmail = true;
+    }
+    if (currentPhone.isNotEmpty) {
+      _phoneCtrl.text = PersianUtils.toLocalIranPhone(currentPhone);
+    } else {
+      _editingPhone = true;
+    }
   }
 
   @override
@@ -1179,21 +2042,35 @@ class _AccountInfoModalState extends State<_AccountInfoModal> {
 
   Future<void> _saveName() async {
     final name = _nameCtrl.text.trim();
-    if (name.isEmpty || _savingName) return;
-    setState(() => _savingName = true);
+    if (name.isEmpty || _savingName) {
+      if (name.isEmpty) {
+        setState(() {
+          _nameMsg = 'لطفاً نام خود را بنویسید.';
+          _nameMsgErr = true;
+        });
+      }
+      return;
+    }
+    setState(() {
+      _savingName = true;
+      _nameMsg = null;
+      _nameMsgErr = false;
+    });
     try {
       await widget.profileService.updateDisplayName(name);
       widget.onUpdated();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            behavior: SnackBarBehavior.floating,
-            content: Text(
-              'نام شما به‌روزرسانی شد.',
-              style: TextStyle(fontFamily: AsbFonts.ui),
-            ),
-          ),
-        );
+        setState(() {
+          _nameMsg = 'نام شما ذخیره شد.';
+          _nameMsgErr = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _nameMsg = 'ذخیره‌ی نام انجام نشد.';
+          _nameMsgErr = true;
+        });
       }
     } finally {
       if (mounted) setState(() => _savingName = false);
@@ -1201,62 +2078,18 @@ class _AccountInfoModalState extends State<_AccountInfoModal> {
   }
 
   Future<void> _openDeleteDialog() async {
-    final confirmCtrl = TextEditingController();
-    final ok = await showDialog<bool>(
+    final result = await showDialog<String>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlgState) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: AlertDialog(
-            title: const Text(
-              'حذف حساب کاربری',
-              style: TextStyle(
-                fontFamily: AsbFonts.display,
-                fontSize: 20,
-                color: AsbColors.danger,
-              ),
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'با حذف حساب، کتابخانه، یادداشت‌ها و اطلاعات شما برای همیشه پاک می‌شوند. برای تأیید، واژه‌ی «حذف» را بنویسید:',
-                  style: TextStyle(fontFamily: AsbFonts.primary, height: 1.7),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: confirmCtrl,
-                  onChanged: (_) => setDlgState(() {}),
-                  decoration: const InputDecoration(
-                    hintText: 'حذف',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(false),
-                child: const Text('انصراف'),
-              ),
-              FilledButton(
-                onPressed: confirmCtrl.text.trim() == 'حذف'
-                    ? () => Navigator.of(ctx).pop(true)
-                    : null,
-                style: FilledButton.styleFrom(
-                  backgroundColor: AsbColors.danger,
-                  foregroundColor: Colors.white,
-                ),
-                child: const Text('حذف همیشگی حساب'),
-              ),
-            ],
-          ),
-        ),
-      ),
+      useRootNavigator: true,
+      builder: (_) => const _DeleteAccountConfirmDialog(),
     );
-    confirmCtrl.dispose();
-    if (ok != true || !mounted) return;
+    if (!mounted) return;
+    if (result == 'privacy') {
+      Navigator.of(context).pop();
+      context.push('/privacy');
+      return;
+    }
+    if (result != 'confirm') return;
     try {
       await widget.profileService.deleteOwnAccount();
       if (!mounted) return;
@@ -1268,7 +2101,7 @@ class _AccountInfoModalState extends State<_AccountInfoModal> {
           const SnackBar(
             behavior: SnackBarBehavior.floating,
             content: Text(
-              'حذف حساب انجام نشد. لطفاً دوباره تلاش کنید.',
+              'حذف حساب انجام نشد. لطفاً دوباره تلاش کنید یا با ما تماس بگیرید.',
               style: TextStyle(fontFamily: AsbFonts.ui),
             ),
           ),
@@ -1277,365 +2110,592 @@ class _AccountInfoModalState extends State<_AccountInfoModal> {
     }
   }
 
+  InputDecoration _fieldDecoration(
+    AsbPalette palette, {
+    String? hintText,
+  }) {
+    return InputDecoration(
+      hintText: hintText,
+      hintStyle: TextStyle(
+        fontFamily: AsbFonts.primary,
+        fontSize: 13.5,
+        color: palette.textSecondary.withValues(alpha: 0.7),
+      ),
+      filled: true,
+      fillColor: palette.body,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(8),
+        borderSide: BorderSide(color: palette.border),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(8),
+        borderSide: BorderSide(color: palette.border),
+      ),
+      disabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(8),
+        borderSide: BorderSide(color: palette.border),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(8),
+        borderSide: const BorderSide(color: AsbColors.ochre),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
     final user = widget.profileService.supabase?.auth.currentUser;
-    final currentEmail = user?.email?.trim() ?? '';
-    final currentPhone = user?.phone?.trim() ?? '';
+    final hasEmail = (user?.email?.trim() ?? '').isNotEmpty;
+    final hasPhone = (user?.phone?.trim() ?? '').isNotEmpty;
+    final labelStyle = TextStyle(
+      fontFamily: AsbFonts.ui,
+      fontSize: 14.4,
+      fontWeight: FontWeight.w700,
+      color: palette.textPrimary,
+    );
 
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height - 12,
+        ),
         decoration: BoxDecoration(
           color: palette.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
         ),
         padding: EdgeInsets.fromLTRB(
-          18,
+          14,
           12,
-          18,
+          14,
           MediaQuery.viewInsetsOf(context).bottom +
               MediaQuery.viewPaddingOf(context).bottom +
-              18,
+              12,
         ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: palette.border,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Centered 40x4 drag handle pill
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(top: 2, bottom: 10),
+                decoration: BoxDecoration(
+                  color: palette.border,
+                  borderRadius: BorderRadius.circular(999),
                 ),
               ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'اطلاعات حساب',
-                      style: TextStyle(
-                        fontFamily: AsbFonts.display,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        color: palette.textPrimary,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _nameCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'نام و نام خانوادگی',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 10),
-              FilledButton(
-                onPressed: _savingName ? null : _saveName,
-                style: FilledButton.styleFrom(
-                  backgroundColor: AsbColors.ochre,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                ),
-                child: Text(_savingName ? 'در حال ذخیره…' : 'ذخیره'),
-              ),
-              const SizedBox(height: 16),
-              Divider(height: 1, color: palette.border),
-              const SizedBox(height: 14),
+            ),
 
-              // Email row / OTP link
-              Row(
-                children: [
-                  const AsbSvgIcon(
-                    AsbIcons.contactMail,
-                    size: 18,
-                    color: AsbColors.ochre,
+            // Fixed header with top-left `×` and centered `اطلاعات حساب`
+            Stack(
+              alignment: Alignment.center,
+              children: [
+                Text(
+                  'اطلاعات حساب',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.display,
+                    fontSize: 19.2,
+                    fontWeight: FontWeight.w700,
+                    color: palette.textPrimary,
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      currentEmail.isNotEmpty
-                          ? currentEmail
-                          : 'ایمیل ثبت نشده است',
-                      textDirection: currentEmail.isNotEmpty
-                          ? TextDirection.ltr
-                          : TextDirection.rtl,
-                      textAlign: TextAlign.right,
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        fontSize: 13.5,
-                        color: palette.textPrimary,
+                ),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Tooltip(
+                    message: 'بستن',
+                    child: InkWell(
+                      onTap: () => Navigator.of(context).pop(),
+                      borderRadius: BorderRadius.circular(10),
+                      child: SizedBox(
+                        width: 34,
+                        height: 34,
+                        child: Center(
+                          child: AsbSvgIcon(
+                            AsbIcons.close,
+                            size: 18,
+                            color: palette.textSecondary,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                  TextButton(
-                    onPressed: () => setState(() {
-                      _editingEmail = !_editingEmail;
-                      _awaitingEmailOtp = false;
-                      _emailMsg = null;
-                    }),
-                    child: Text(
-                      currentEmail.isNotEmpty ? 'تغییر ایمیل' : 'افزودن ایمیل',
-                      style: const TextStyle(color: AsbColors.ochre),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+
+            // Scrollable modal body matching `#edit-profile-modal .auth-modal-body`
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsetsDirectional.only(end: 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('نام و نام خانوادگی', style: labelStyle),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _nameCtrl,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.primary,
+                        fontSize: 15,
+                        color: palette.textPrimary,
+                      ),
+                      decoration: _fieldDecoration(
+                        palette,
+                        hintText: 'نام و نام خانوادگی خود را بنویسید.',
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              if (_editingEmail) ...[
-                const SizedBox(height: 8),
-                if (!_awaitingEmailOtp) ...[
-                  TextField(
-                    controller: _emailCtrl,
-                    keyboardType: TextInputType.emailAddress,
-                    textDirection: TextDirection.ltr,
-                    decoration: const InputDecoration(
-                      hintText: 'name@example.com',
-                      border: OutlineInputBorder(),
+                    const SizedBox(height: 14),
+                    FilledButton(
+                      onPressed: _savingName ? null : _saveName,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AsbColors.ochre,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 13.6),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      child: Text(
+                        _savingName ? 'در حال ذخیره…' : 'ذخیره',
+                        style: const TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 15.2,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  OutlinedButton(
-                    onPressed: _emailBusy
-                        ? null
-                        : () async {
-                            setState(() {
-                              _emailBusy = true;
+                    if (_nameMsg != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        _nameMsg!,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 12.5,
+                          color: _nameMsgErr
+                              ? AsbColors.danger
+                              : palette.badgeFree,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 20),
+
+                    // Email block with `.profile-field-head` & 40x40 edit pencil button
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('نشانی ایمیل', style: labelStyle),
+                        if (hasEmail && !_awaitingEmailOtp)
+                          InkWell(
+                            onTap: () => setState(() {
+                              _editingEmail = !_editingEmail;
                               _emailMsg = null;
-                            });
-                            final err = await widget.profileService
-                                .requestEmailChange(_emailCtrl.text);
-                            if (mounted) {
-                              setState(() {
-                                _emailBusy = false;
-                                if (err == null) {
-                                  _awaitingEmailOtp = true;
-                                  _emailMsg = 'کد تأیید به ایمیل ارسال شد.';
-                                } else {
-                                  _emailMsg = err;
-                                }
-                              });
-                            }
-                          },
-                    child: Text(_emailBusy ? 'در حال ارسال…' : 'ارسال کد تأیید'),
-                  ),
-                ] else ...[
-                  TextField(
-                    controller: _emailOtpCtrl,
-                    keyboardType: TextInputType.number,
-                    textDirection: TextDirection.ltr,
-                    decoration: const InputDecoration(
-                      labelText: 'کد تأیید ایمیل',
-                      border: OutlineInputBorder(),
+                            }),
+                            borderRadius: BorderRadius.circular(10),
+                            child: SizedBox(
+                              width: 40,
+                              height: 40,
+                              child: Center(
+                                child: AsbSvgIcon(
+                                  AsbIcons.pencil,
+                                  size: 18,
+                                  color: _editingEmail
+                                      ? AsbColors.ochre
+                                      : palette.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  FilledButton(
-                    onPressed: _emailBusy
-                        ? null
-                        : () async {
-                            setState(() => _emailBusy = true);
-                            final err = await widget.profileService
-                                .verifyEmailChange(
-                              _emailCtrl.text,
-                              _emailOtpCtrl.text,
-                            );
-                            if (mounted) {
-                              setState(() {
-                                _emailBusy = false;
-                                if (err == null) {
-                                  _editingEmail = false;
-                                  _awaitingEmailOtp = false;
-                                  _emailMsg = 'ایمیل شما ثبت شد.';
-                                  widget.onUpdated();
-                                } else {
-                                  _emailMsg = err;
+                    const SizedBox(height: 8),
+                    if (!_awaitingEmailOtp) ...[
+                      TextField(
+                        controller: _emailCtrl,
+                        enabled: _editingEmail || !hasEmail,
+                        keyboardType: TextInputType.emailAddress,
+                        textDirection: TextDirection.ltr,
+                        textAlign: TextAlign.left,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 14.5,
+                          color: palette.textPrimary,
+                        ),
+                        decoration: _fieldDecoration(
+                          palette,
+                          hintText: 'نشانی ایمیل خود را بنویسید.',
+                        ),
+                      ),
+                      if (_editingEmail || !hasEmail) ...[
+                        const SizedBox(height: 12),
+                        FilledButton(
+                          onPressed: _emailBusy
+                              ? null
+                              : () async {
+                                  setState(() {
+                                    _emailBusy = true;
+                                    _emailMsg = null;
+                                  });
+                                  final err = await widget.profileService
+                                      .requestEmailChange(_emailCtrl.text);
+                                  if (mounted) {
+                                    setState(() {
+                                      _emailBusy = false;
+                                      if (err == null) {
+                                        _awaitingEmailOtp = true;
+                                        _emailMsg = null;
+                                      } else {
+                                        _emailMsg = err;
+                                      }
+                                    });
+                                  }
+                                },
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AsbColors.ochre,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 13.6),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
+                          child: Text(
+                            _emailBusy ? 'در حال ارسال…' : 'ارسال کد تأیید',
+                            style: const TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ] else ...[
+                      Text(
+                        'کد شش‌رقمی به نشانی ایمیل شما ارسال شد.',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 13,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: _emailOtpCtrl,
+                        keyboardType: TextInputType.number,
+                        textDirection: TextDirection.ltr,
+                        decoration: _fieldDecoration(
+                          palette,
+                          hintText: 'کد تأیید',
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      FilledButton(
+                        onPressed: _emailBusy
+                            ? null
+                            : () async {
+                                setState(() => _emailBusy = true);
+                                final err = await widget.profileService
+                                    .verifyEmailChange(
+                                  _emailCtrl.text,
+                                  _emailOtpCtrl.text,
+                                );
+                                if (mounted) {
+                                  setState(() {
+                                    _emailBusy = false;
+                                    if (err == null) {
+                                      _editingEmail = false;
+                                      _awaitingEmailOtp = false;
+                                      _emailMsg = 'ایمیل با موفقیت متصل شد.';
+                                      widget.onUpdated();
+                                    } else {
+                                      _emailMsg = err;
+                                    }
+                                  });
                                 }
-                              });
-                            }
-                          },
-                    child: const Text('تأیید ایمیل'),
-                  ),
-                ],
-                if (_emailMsg != null) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    _emailMsg!,
-                    style: TextStyle(
-                      fontFamily: AsbFonts.ui,
-                      fontSize: 12,
-                      color: palette.textSecondary,
-                    ),
-                  ),
-                ],
-              ],
-              const SizedBox(height: 10),
+                              },
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AsbColors.ochre,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        child: const Text('تأیید و اتصال ایمیل'),
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton(
+                        onPressed: () => setState(() {
+                          _awaitingEmailOtp = false;
+                          _editingEmail = true;
+                        }),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AsbColors.ochre,
+                          side: const BorderSide(color: AsbColors.ochre),
+                          padding: const EdgeInsets.symmetric(vertical: 11),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        child: const Text('اصلاح ایمیل'),
+                      ),
+                    ],
+                    if (_emailMsg != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        _emailMsg!,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 12.5,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 20),
 
-              // Phone row / OTP link
-              Row(
-                children: [
-                  const AsbSvgIcon(
-                    AsbIcons.accountPhone,
-                    size: 18,
-                    color: AsbColors.ochre,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      currentPhone.isNotEmpty
-                          ? PersianUtils.toPersianDigits(
-                              PersianUtils.toLocalIranPhone(currentPhone),
-                            )
-                          : 'شماره‌ی همراه ثبت نشده است',
-                      textDirection: currentPhone.isNotEmpty
-                          ? TextDirection.ltr
-                          : TextDirection.rtl,
-                      textAlign: TextAlign.right,
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        fontSize: 13.5,
-                        color: palette.textPrimary,
+                    // Phone block with `.profile-field-head` & 40x40 edit pencil button
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('شماره‌ی همراه', style: labelStyle),
+                        if (hasPhone && !_awaitingPhoneOtp)
+                          InkWell(
+                            onTap: () => setState(() {
+                              _editingPhone = !_editingPhone;
+                              _phoneMsg = null;
+                            }),
+                            borderRadius: BorderRadius.circular(10),
+                            child: SizedBox(
+                              width: 40,
+                              height: 40,
+                              child: Center(
+                                child: AsbSvgIcon(
+                                  AsbIcons.pencil,
+                                  size: 18,
+                                  color: _editingPhone
+                                      ? AsbColors.ochre
+                                      : palette.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    if (!_awaitingPhoneOtp) ...[
+                      TextField(
+                        controller: _phoneCtrl,
+                        enabled: _editingPhone || !hasPhone,
+                        keyboardType: TextInputType.phone,
+                        textDirection: TextDirection.ltr,
+                        textAlign: TextAlign.left,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 14.5,
+                          color: palette.textPrimary,
+                        ),
+                        decoration: _fieldDecoration(
+                          palette,
+                          hintText: 'شماره‌ی همراه خود را بنویسید.',
+                        ),
+                      ),
+                      if (_editingPhone || !hasPhone) ...[
+                        const SizedBox(height: 12),
+                        FilledButton(
+                          onPressed: _phoneBusy
+                              ? null
+                              : () async {
+                                  setState(() {
+                                    _phoneBusy = true;
+                                    _phoneMsg = null;
+                                  });
+                                  final res = await widget.profileService
+                                      .requestPhoneChange(_phoneCtrl.text);
+                                  if (mounted) {
+                                    setState(() {
+                                      _phoneBusy = false;
+                                      if (res.error == null &&
+                                          res.normalizedPhone != null) {
+                                        _pendingPhone = res.normalizedPhone;
+                                        _awaitingPhoneOtp = true;
+                                        _phoneMsg = null;
+                                      } else {
+                                        _phoneMsg = res.error;
+                                      }
+                                    });
+                                  }
+                                },
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AsbColors.ochre,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 13.6),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
+                          child: Text(
+                            _phoneBusy ? 'در حال ارسال…' : 'ارسال کد تأیید',
+                            style: const TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ] else ...[
+                      Text(
+                        'کد شش‌رقمی به شماره‌ی همراه شما ارسال شد.',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 13,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: _phoneOtpCtrl,
+                        keyboardType: TextInputType.number,
+                        textDirection: TextDirection.ltr,
+                        decoration: _fieldDecoration(
+                          palette,
+                          hintText: 'کد تأیید',
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      FilledButton(
+                        onPressed: _phoneBusy || _pendingPhone == null
+                            ? null
+                            : () async {
+                                setState(() => _phoneBusy = true);
+                                final err = await widget.profileService
+                                    .verifyPhoneChange(
+                                  _pendingPhone!,
+                                  _phoneOtpCtrl.text,
+                                );
+                                if (mounted) {
+                                  setState(() {
+                                    _phoneBusy = false;
+                                    if (err == null) {
+                                      _editingPhone = false;
+                                      _awaitingPhoneOtp = false;
+                                      _phoneMsg = 'شماره‌ی همراه ثبت شد.';
+                                      widget.onUpdated();
+                                    } else {
+                                      _phoneMsg = err;
+                                    }
+                                  });
+                                }
+                              },
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AsbColors.ochre,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        child: const Text('تأیید شماره'),
+                      ),
+                    ],
+                    if (_phoneMsg != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        _phoneMsg!,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 12.5,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ],
+
+                    // Bottom danger delete door (`profile_template.html:609-617`, `35-profile.css:1963-1998`)
+                    const SizedBox(height: 24),
+                    Container(
+                      padding: const EdgeInsets.only(top: 17.6),
+                      decoration: BoxDecoration(
+                        border: Border(top: BorderSide(color: palette.border)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text.rich(
+                            TextSpan(
+                              style: TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                fontSize: 12.8,
+                                height: 1.9,
+                                color: palette.textSecondary,
+                              ),
+                              children: [
+                                const TextSpan(
+                                  text:
+                                      'با حذف حساب، اطلاعات و کتابخانه‌ی شما برای همیشه پاک می‌شوند و دسترسی به آثار خریداری‌شده از بین می‌رود. جزئیات بیش‌تر را در ',
+                                ),
+                                TextSpan(
+                                  text: 'صفحه‌ی حریم خصوصی',
+                                  style: const TextStyle(
+                                    color: AsbColors.ochre,
+                                    fontWeight: FontWeight.w600,
+                                    decoration: TextDecoration.underline,
+                                    decorationColor: AsbColors.ochre,
+                                  ),
+                                  recognizer: TapGestureRecognizer()
+                                    ..onTap = () {
+                                      Navigator.of(context).pop();
+                                      context.push('/privacy');
+                                    },
+                                ),
+                                const TextSpan(text: ' بخوانید.'),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          OutlinedButton(
+                            onPressed: _openDeleteDialog,
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AsbColors.danger,
+                              side: BorderSide(
+                                color: AsbColors.danger.withValues(alpha: 0.55),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 13.6,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            child: const Text(
+                              'حذف حساب کاربری',
+                              style: TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                fontSize: 12.8,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                  TextButton(
-                    onPressed: () => setState(() {
-                      _editingPhone = !_editingPhone;
-                      _awaitingPhoneOtp = false;
-                      _phoneMsg = null;
-                    }),
-                    child: Text(
-                      currentPhone.isNotEmpty ? 'تغییر شماره' : 'افزودن شماره',
-                      style: const TextStyle(color: AsbColors.ochre),
-                    ),
-                  ),
-                ],
-              ),
-              if (_editingPhone) ...[
-                const SizedBox(height: 8),
-                if (!_awaitingPhoneOtp) ...[
-                  TextField(
-                    controller: _phoneCtrl,
-                    keyboardType: TextInputType.phone,
-                    textDirection: TextDirection.ltr,
-                    decoration: const InputDecoration(
-                      hintText: '09XXXXXXXXX',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  OutlinedButton(
-                    onPressed: _phoneBusy
-                        ? null
-                        : () async {
-                            setState(() {
-                              _phoneBusy = true;
-                              _phoneMsg = null;
-                            });
-                            final res = await widget.profileService
-                                .requestPhoneChange(_phoneCtrl.text);
-                            if (mounted) {
-                              setState(() {
-                                _phoneBusy = false;
-                                if (res.error == null &&
-                                    res.normalizedPhone != null) {
-                                  _pendingPhone = res.normalizedPhone;
-                                  _awaitingPhoneOtp = true;
-                                  _phoneMsg = 'کد تأیید پیامک شد.';
-                                } else {
-                                  _phoneMsg = res.error;
-                                }
-                              });
-                            }
-                          },
-                    child: Text(_phoneBusy ? 'در حال ارسال…' : 'ارسال کد پیامکی'),
-                  ),
-                ] else ...[
-                  TextField(
-                    controller: _phoneOtpCtrl,
-                    keyboardType: TextInputType.number,
-                    textDirection: TextDirection.ltr,
-                    decoration: const InputDecoration(
-                      labelText: 'کد تأیید پیامکی',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  FilledButton(
-                    onPressed: _phoneBusy || _pendingPhone == null
-                        ? null
-                        : () async {
-                            setState(() => _phoneBusy = true);
-                            final err = await widget.profileService
-                                .verifyPhoneChange(
-                              _pendingPhone!,
-                              _phoneOtpCtrl.text,
-                            );
-                            if (mounted) {
-                              setState(() {
-                                _phoneBusy = false;
-                                if (err == null) {
-                                  _editingPhone = false;
-                                  _awaitingPhoneOtp = false;
-                                  _phoneMsg = 'شماره‌ی همراه ثبت شد.';
-                                  widget.onUpdated();
-                                } else {
-                                  _phoneMsg = err;
-                                }
-                              });
-                            }
-                          },
-                    child: const Text('تأیید شماره'),
-                  ),
-                ],
-                if (_phoneMsg != null) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    _phoneMsg!,
-                    style: TextStyle(
-                      fontFamily: AsbFonts.ui,
-                      fontSize: 12,
-                      color: palette.textSecondary,
-                    ),
-                  ),
-                ],
-              ],
-              const SizedBox(height: 14),
-              Divider(height: 1, color: palette.border),
-              const SizedBox(height: 10),
-              OutlinedButton(
-                onPressed: _openDeleteDialog,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AsbColors.danger,
-                  side: BorderSide(
-                    color: AsbColors.danger.withValues(alpha: 0.45),
-                  ),
-                  padding: const EdgeInsets.symmetric(vertical: 11),
+                  ],
                 ),
-                child: const Text('حذف حساب کاربری'),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// Line-art bookshelf + potted plants SVG with a live Persian digital clock
-/// positioned inside the SVG clock screen (`viewBox="0 88 600 146"`).
+/// Line-art bookshelf + potted plants SVG with live Persian digital clock
+/// (`profile_template.html:80-255`, `35-profile.css:69-140`).
 class _AccountHeroShelf extends StatefulWidget {
   const _AccountHeroShelf();
 
@@ -1775,18 +2835,23 @@ class _IdentityMetaRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.asb;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.only(bottom: 2.4),
       child: Row(
         children: [
-          AsbSvgIcon(svgIcon, size: 15, color: AsbColors.ochre),
-          const SizedBox(width: 8),
+          Opacity(
+            opacity: 0.85,
+            child: AsbSvgIcon(svgIcon, size: 15, color: AsbColors.ochre),
+          ),
+          const SizedBox(width: 6.4),
           Expanded(
             child: Text(
               value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               textDirection: ltr ? TextDirection.ltr : null,
               textAlign: ltr ? TextAlign.right : null,
               style: TextStyle(
-                fontFamily: AsbFonts.primary,
+                fontFamily: AsbFonts.ui,
                 fontSize: 12.8,
                 color: palette.textSecondary,
               ),
@@ -1815,32 +2880,36 @@ class _ProfileStatBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.asb;
     return Material(
-      color: palette.body.withValues(alpha: 0.65),
-      borderRadius: BorderRadius.circular(10),
+      color: AsbColors.ochre.withValues(alpha: 0.045),
+      borderRadius: BorderRadius.circular(8),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(8),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+          padding: const EdgeInsets.fromLTRB(6.4, 10.4, 6.4, 9.6),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(8),
             border: Border.all(color: palette.border),
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              AsbSvgIcon(svgIcon, size: 19, color: AsbColors.ochre),
-              const SizedBox(height: 4),
+              Opacity(
+                opacity: 0.8,
+                child: AsbSvgIcon(svgIcon, size: 20, color: AsbColors.ochre),
+              ),
+              const SizedBox(height: 1.6),
               Text(
                 value,
                 style: TextStyle(
                   fontFamily: AsbFonts.display,
-                  fontSize: 21,
+                  fontSize: 21.6,
                   fontWeight: FontWeight.w700,
+                  height: 1.5,
                   color: palette.textPrimary,
                 ),
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 1.6),
               Text(
                 label,
                 maxLines: 1,
@@ -1848,7 +2917,8 @@ class _ProfileStatBox extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontFamily: AsbFonts.ui,
-                  fontSize: 11.8,
+                  fontSize: 11.84,
+                  height: 1.7,
                   color: palette.textSecondary,
                 ),
               ),
@@ -1869,14 +2939,14 @@ class _SectionCaption extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.asb;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
+      padding: const EdgeInsetsDirectional.only(start: 5.6),
       child: Text(
         title,
         style: TextStyle(
           fontFamily: AsbFonts.ui,
           fontSize: 12.8,
           fontWeight: FontWeight.w600,
-          color: palette.textMuted,
+          color: palette.textSecondary,
         ),
       ),
     );
@@ -1919,25 +2989,192 @@ class _SettingsRowTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    return ListTile(
-      leading: AsbSvgIcon(svgIcon, size: 20, color: AsbColors.ochre),
-      title: Text(
-        title,
-        style: TextStyle(
-          fontFamily: AsbFonts.ui,
-          fontSize: 14,
-          fontWeight: FontWeight.w500,
-          color: palette.textPrimary,
+    return InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 17.6, vertical: 12),
+          child: Row(
+            children: [
+              AsbSvgIcon(svgIcon, size: 20, color: AsbColors.ochre),
+              const SizedBox(width: 12.8),
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 14.72,
+                    color: palette.textPrimary,
+                  ),
+                ),
+              ),
+              AnimatedRotation(
+                turns: trailingChevronDown == true ? -0.25 : 0.0,
+                duration: const Duration(milliseconds: 180),
+                child: AsbSvgIcon(
+                  AsbIcons.chevronLeft,
+                  size: 16,
+                  color: palette.textSecondary,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-      trailing: AsbSvgIcon(
-        trailingChevronDown == true
-            ? AsbIcons.chevronDown
-            : AsbIcons.chevronLeft,
-        size: 16,
-        color: palette.textMuted,
+    );
+  }
+}
+
+class _DeleteAccountConfirmDialog extends StatefulWidget {
+  const _DeleteAccountConfirmDialog();
+
+  @override
+  State<_DeleteAccountConfirmDialog> createState() =>
+      _DeleteAccountConfirmDialogState();
+}
+
+class _DeleteAccountConfirmDialogState
+    extends State<_DeleteAccountConfirmDialog> {
+  final _confirmCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _confirmCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Dialog(
+        backgroundColor: palette.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: palette.border),
+        ),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: Tooltip(
+                  message: 'بستن',
+                  child: InkWell(
+                    onTap: () => Navigator.of(context).pop(),
+                    borderRadius: BorderRadius.circular(10),
+                    child: SizedBox(
+                      width: 34,
+                      height: 34,
+                      child: Center(
+                        child: AsbSvgIcon(
+                          AsbIcons.close,
+                          size: 17,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Text(
+                'حذف حساب',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: AsbFonts.display,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                  color: palette.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text.rich(
+                TextSpan(
+                  style: TextStyle(
+                    fontFamily: AsbFonts.primary,
+                    fontSize: 14,
+                    height: 1.85,
+                    color: palette.textSecondary,
+                  ),
+                  children: [
+                    const TextSpan(text: 'برای اطمینان، واژه‌ی '),
+                    TextSpan(
+                      text: 'حذف',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                    const TextSpan(
+                      text:
+                          ' را در کادر زیر بنویسید. پس از تأیید، امکان بازیابی حساب وجود ندارد. لطفاً پیش از تأیید، ',
+                    ),
+                    TextSpan(
+                      text: 'صفحه‌ی حریم خصوصی',
+                      style: const TextStyle(
+                        color: AsbColors.ochre,
+                        fontWeight: FontWeight.w600,
+                        decoration: TextDecoration.underline,
+                        decorationColor: AsbColors.ochre,
+                      ),
+                      recognizer: TapGestureRecognizer()
+                        ..onTap = () => Navigator.of(context).pop('privacy'),
+                    ),
+                    const TextSpan(text: ' را بخوانید.'),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: _confirmCtrl,
+                textAlign: TextAlign.center,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  filled: true,
+                  fillColor: palette.body,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: BorderSide(color: palette.border),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: BorderSide(color: palette.border),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              FilledButton(
+                onPressed: _confirmCtrl.text.trim() == 'حذف'
+                    ? () => Navigator.of(context).pop('confirm')
+                    : null,
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFC62828),
+                  disabledBackgroundColor:
+                      const Color(0xFFC62828).withValues(alpha: 0.45),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                child: const Text(
+                  'حذف همیشگی حساب',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
-      onTap: onTap,
     );
   }
 }

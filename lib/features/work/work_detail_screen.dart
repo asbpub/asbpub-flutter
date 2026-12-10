@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
 import 'dart:math' as math;
@@ -7,6 +8,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -17,6 +19,7 @@ import '../../core/config/app_config.dart';
 import '../../core/models/work_detail.dart';
 import '../../core/models/work_summary.dart';
 import '../../core/network/asb_image_cache.dart';
+import '../../core/network/asb_work_detail_cache.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/providers/core_providers.dart';
 import '../../core/theme/asb_tokens.dart';
@@ -26,6 +29,7 @@ import '../../shared/widgets/asb_footnote_popover.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../../shared/widgets/asb_support_animations.dart';
+import '../../shared/widgets/asb_support_box.dart';
 import '../../shared/widgets/asb_tag_works_sheet.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
@@ -76,7 +80,11 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
   WorkEngagementStats _stats = const WorkEngagementStats();
   List<WorkComment> _comments = const [];
   final Set<String> _likedCommentIds = <String>{};
-  String? _readingStatus; // 'read' | 'want'
+  bool _isCompleted = false;
+  bool _inWant = false;
+  bool _inNamedShelf = false;
+  bool _readBusy = false;
+  bool _wantBusy = false;
   bool _isSavedInLibrary = false;
   String? _unlockedInlineHtml;
   bool _commentFormOpen = false;
@@ -241,25 +249,32 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
     final summary = _resolveSummary();
     final api = ref.read(apiClientProvider);
 
+    final normSlug = normalizeWorkSlug(widget.slug);
     try {
       final prefs = await SharedPreferences.getInstance();
-      final savedStatus = prefs.getString('asb_reading_status_${widget.slug}');
       final savedWorks = prefs.getStringList(_savedWorksPrefsKey) ?? const [];
       if (mounted) {
         setState(() {
-          if (savedStatus != null) _readingStatus = savedStatus;
-          _isSavedInLibrary = savedWorks.contains(widget.slug);
+          _isSavedInLibrary =
+              savedWorks.contains(widget.slug) || savedWorks.contains(normSlug);
         });
       }
     } catch (_) {}
 
+    await _syncWorkStatus();
+
     try {
       final detail = await api.fetchWorkDetail(widget.slug);
+      unawaited(AsbWorkDetailCache.put(widget.slug, detail));
+      final detailCover = AppConfig.resolveSiteUrl(detail.cover);
+      if (detailCover.isNotEmpty) {
+        unawaited(AsbImageCacheManager.cacheSingleUrl(detailCover));
+      }
       if (mounted) setState(() => _detail = detail);
     } catch (_) {
-      // Offline fallback: decode saved metadataJson from OfflineWorks or
-      // synthesize a WorkDetail from cached catalog entry so offline works
-      // open smoothly without network.
+      // Offline fallback: decode saved metadataJson from OfflineWorks, then
+      // AsbWorkDetailCache, then synthesize from cached catalog summary so
+      // offline stories open smoothly without network.
       try {
         final offline =
             await ref.read(appDatabaseProvider).getOfflineWork(widget.slug);
@@ -270,6 +285,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
             fallbackDetail = WorkDetail.fromJson(decoded);
           }
         }
+        fallbackDetail ??= await AsbWorkDetailCache.get(widget.slug);
         if (fallbackDetail == null && summary != null) {
           fallbackDetail = WorkDetail.fromSummaryFallback(
             summary,
@@ -329,23 +345,139 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
     } catch (_) {}
   }
 
-  Future<void> _setReadingStatus(String status) async {
+  Future<void> _syncWorkStatus() async {
+    try {
+      final status =
+          await ref.read(libraryServiceProvider).getWorkStatus(widget.slug);
+      if (!mounted) return;
+      setState(() {
+        _isCompleted = status.isCompleted;
+        _inWant = status.inWant;
+        _inNamedShelf = status.inCustomShelf;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _openReader(WorkSummary? summary) async {
+    await context.push('/reader/${widget.slug}', extra: summary);
+    if (!mounted) return;
+    ref.invalidate(librarySnapshotProvider);
+    await _syncWorkStatus();
+  }
+
+  Future<void> _toggleReadCompleted() async {
+    if (_readBusy) return;
     if (!ref.read(authProvider).isLoggedIn) {
       final ok = await showAsbAuthModal(context);
       if (!ok || !mounted) return;
       await _loadAll();
     }
-    final next = _readingStatus == status ? null : status;
-    setState(() => _readingStatus = next);
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final key = 'asb_reading_status_${widget.slug}';
-      if (next == null) {
-        await prefs.remove(key);
-      } else {
-        await prefs.setString(key, next);
+    if (!mounted) return;
+    final prevDone = _isCompleted;
+    final prevWant = _inWant;
+    final nextDone = !prevDone;
+    setState(() {
+      _readBusy = true;
+      _isCompleted = nextDone;
+      if (nextDone) {
+        _inWant = false;
+        _isSavedInLibrary = true;
       }
-    } catch (_) {}
+    });
+    try {
+      await ref
+          .read(libraryServiceProvider)
+          .toggleWorkFinished(slug: widget.slug, finished: nextDone);
+      ref.invalidate(librarySnapshotProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              behavior: SnackBarBehavior.floating,
+              content: Text(
+                nextDone ? 'در مطالعه‌شده‌ها ثبت شد.' : 'از مطالعه‌شده‌ها حذف شد.',
+                style: const TextStyle(fontFamily: AsbFonts.ui),
+              ),
+              duration: const Duration(seconds: 2),
+            ),
+          );
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _isCompleted = prevDone;
+          _inWant = prevWant;
+        });
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              behavior: SnackBarBehavior.floating,
+              content: Text(
+                'انجام نشد. دوباره تلاش کنید.',
+                style: TextStyle(fontFamily: AsbFonts.ui),
+              ),
+            ),
+          );
+      }
+    } finally {
+      if (mounted) setState(() => _readBusy = false);
+    }
+  }
+
+  Future<void> _toggleWantToRead() async {
+    if (_wantBusy) return;
+    if (!ref.read(authProvider).isLoggedIn) {
+      final ok = await showAsbAuthModal(context);
+      if (!ok || !mounted) return;
+      await _loadAll();
+    }
+    if (!mounted) return;
+    final prevWant = _inWant;
+    final prevDone = _isCompleted;
+    final nextWant = !prevWant;
+    setState(() {
+      _wantBusy = true;
+      _inWant = nextWant;
+      if (nextWant && _isCompleted) {
+        _isCompleted = false;
+      }
+      if (nextWant) {
+        _isSavedInLibrary = true;
+      }
+    });
+    try {
+      final lib = ref.read(libraryServiceProvider);
+      if (nextWant) {
+        if (prevDone) {
+          await lib.toggleWorkFinished(slug: widget.slug, finished: false);
+        }
+        await lib.ensureWorkSavedInLibrary(widget.slug);
+      }
+      await lib.toggleWorkInShelf(shelfId: kWantShelfId, slug: widget.slug);
+      ref.invalidate(librarySnapshotProvider);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _inWant = prevWant;
+          _isCompleted = prevDone;
+        });
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              behavior: SnackBarBehavior.floating,
+              content: Text(
+                'انجام نشد. دوباره تلاش کنید.',
+                style: TextStyle(fontFamily: AsbFonts.ui),
+              ),
+            ),
+          );
+      }
+    } finally {
+      if (mounted) setState(() => _wantBusy = false);
+    }
   }
 
   Future<void> _toggleSavedInLibrary() async {
@@ -371,6 +503,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
+        behavior: SnackBarBehavior.floating,
         content: Text(
           next ? 'به کتابخانه‌ی شما افزوده شد.' : 'از کتابخانه‌ی شما برداشته شد.',
           style: const TextStyle(fontFamily: AsbFonts.ui),
@@ -480,6 +613,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
   }) async {
     await showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => CommentsSheet(
@@ -499,73 +633,41 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
       await _loadAll();
     }
     final lib = ref.read(libraryServiceProvider);
-    var shelves = await lib.loadShelves();
+    final shelves = await lib.loadShelves();
     if (!mounted) return;
+    final normSlug = normalizeWorkSlug(widget.slug);
     await showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) {
-        final palette = ctx.asb;
-        return StatefulBuilder(
-          builder: (ctx, setSheetState) {
-            return SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'افزودن به قفسه‌ی شخصی',
-                      style: TextStyle(
-                        fontFamily: AsbFonts.display,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w400,
-                        color: palette.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    if (shelves.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        child: Text(
-                          'هنوز قفسه‌ای نساخته‌اید. از بخش «کتابخانه» یک قفسه‌ی جدید بسازید.',
-                          style: TextStyle(color: palette.textMuted),
-                        ),
-                      )
-                    else
-                      for (final shelf in shelves)
-                        CheckboxListTile(
-                          activeColor: AsbColors.ochre,
-                          title: Text(shelf.name),
-                          value: shelf.bookSlugs.contains(widget.slug),
-                          onChanged: (checked) async {
-                            final nextSlugs = List<String>.from(shelf.bookSlugs);
-                            if (checked == true &&
-                                !nextSlugs.contains(widget.slug)) {
-                              nextSlugs.add(widget.slug);
-                            } else if (checked == false) {
-                              nextSlugs.remove(widget.slug);
-                            }
-                            shelves = [
-                              for (final s in shelves)
-                                if (s.id == shelf.id)
-                                  s.copyWith(bookSlugs: nextSlugs)
-                                else
-                                  s,
-                            ];
-                            await lib.saveShelves(shelves);
-                            ref.invalidate(librarySnapshotProvider);
-                            setSheetState(() {});
-                          },
-                        ),
-                  ],
-                ),
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => _StoryShelfPickerSheet(
+        slug: normSlug,
+        initialShelves: shelves,
+        libraryService: lib,
+        onShelvesUpdated: (updated) {
+          ref.invalidate(librarySnapshotProvider);
+          if (!mounted) return;
+          setState(() {
+            _inNamedShelf = updated.any((s) => s.bookSlugs.contains(normSlug));
+            if (_inNamedShelf) _isSavedInLibrary = true;
+          });
+        },
+        onShowToast: (msg) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                behavior: SnackBarBehavior.floating,
+                content: Text(msg, style: const TextStyle(fontFamily: AsbFonts.ui)),
+                duration: const Duration(seconds: 2),
               ),
             );
-          },
-        );
-      },
+        },
+      ),
     );
+    await _syncWorkStatus();
   }
 
   Future<void> _openCheckout({
@@ -582,6 +684,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
     if (!mounted) return;
     showModalBottomSheet<bool>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       builder: (_) => CheckoutSheet(
         slug: widget.slug,
@@ -606,6 +709,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
     required int price,
     required String author,
     required String translator,
+    String cover = '',
   }) async {
     if (!ref.read(authProvider).isLoggedIn) {
       final ok = await showAsbAuthModal(context);
@@ -614,6 +718,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
     if (!mounted) return;
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       builder: (_) => GiftCheckoutSheet(
         slug: widget.slug,
@@ -621,22 +726,36 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
         price: price,
         author: author,
         translator: translator,
+        cover: cover,
       ),
     );
   }
 
-  Future<void> _openTip(String creatorName, {int? initialAmount}) async {
+  Future<void> _openTip(
+    String creatorName, {
+    String workTitle = '',
+    int? initialAmount,
+  }) async {
     if (!ref.read(authProvider).isLoggedIn) {
-      final ok = await showAsbAuthModal(context);
+      final ok = await showAsbAuthModal(
+        context,
+        description:
+            'برای حمایت از آثار رایگان ما، لطفاً وارد حسابتان شوید یا ثبت‌نام کنید.',
+      );
       if (!ok || !mounted) return;
     }
     if (!mounted) return;
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
       builder: (_) => TipSheet(
         slug: widget.slug,
         creatorName: creatorName,
+        workTitle: workTitle,
         initialAmount: initialAmount,
+        returnTo: '/work/${widget.slug}',
       ),
     );
   }
@@ -840,6 +959,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
               price: price,
               author: author,
               translator: translator,
+              cover: coverUrl,
             ),
           ),
         ],
@@ -1420,47 +1540,6 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
             ),
           ],
 
-          // Ownership status chip
-          if (_ownership.owned) ...[
-            const SizedBox(height: 12),
-            Center(
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                decoration: BoxDecoration(
-                  color: palette.badgePaidBg,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: AsbColors.ochre.withValues(alpha: 0.4),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const AsbSvgIcon(
-                      AsbIcons.checkCircle,
-                      size: 15,
-                      color: AsbColors.ochre,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      _ownership.senderName != null &&
-                              _ownership.senderName!.isNotEmpty
-                          ? 'هدیه‌ی ${_ownership.senderName} به شما'
-                          : 'دسترسی فعال در کتابخانه‌ی شما',
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: palette.foldForeground,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-
           // Card 2: «درباره‌ی ...» Summary card
           if (detail != null && detail.summary.isNotEmpty) ...[
             const SizedBox(height: 16),
@@ -1593,26 +1672,28 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                         _StatusBarCell(
                           flex: 10,
                           svgIcon: AsbIcons.checkCircle,
-                          label: _readingStatus == 'read'
+                          label: _isCompleted
                               ? 'مطالعه کرده‌ام'
                               : 'مطالعه کرده‌اید؟',
-                          active: _readingStatus == 'read',
-                          onTap: () => _setReadingStatus('read'),
+                          active: _isCompleted,
+                          onTap: _toggleReadCompleted,
                         ),
                         VerticalDivider(width: 1, color: palette.border),
                         _StatusBarCell(
                           flex: 13,
                           svgIcon: AsbIcons.bookmarkPlus,
                           label: 'می‌خواهم مطالعه کنم',
-                          active: _readingStatus == 'want',
-                          onTap: () => _setReadingStatus('want'),
+                          active: _inWant,
+                          onTap: _toggleWantToRead,
                         ),
                         VerticalDivider(width: 1, color: palette.border),
                         _StatusBarCell(
                           flex: 10,
                           svgIcon: AsbIcons.shelfBooks,
-                          label: 'افزودن به قفسه',
-                          active: false,
+                          label: _inNamedShelf
+                              ? 'در قفسه‌های من'
+                              : 'افزودن به قفسه',
+                          active: _inNamedShelf,
                           onTap: _openShelfPicker,
                         ),
                       ],
@@ -1636,26 +1717,28 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                     _StatusBarCell(
                       flex: 10,
                       svgIcon: AsbIcons.checkCircle,
-                      label: _readingStatus == 'read'
+                      label: _isCompleted
                           ? 'مطالعه کرده‌ام'
                           : 'مطالعه کرده‌اید؟',
-                      active: _readingStatus == 'read',
-                      onTap: () => _setReadingStatus('read'),
+                      active: _isCompleted,
+                      onTap: _toggleReadCompleted,
                     ),
                     VerticalDivider(width: 1, color: palette.border),
                     _StatusBarCell(
                       flex: 13,
                       svgIcon: AsbIcons.bookmarkPlus,
                       label: 'می‌خواهم مطالعه کنم',
-                      active: _readingStatus == 'want',
-                      onTap: () => _setReadingStatus('want'),
+                      active: _inWant,
+                      onTap: _toggleWantToRead,
                     ),
                     VerticalDivider(width: 1, color: palette.border),
                     _StatusBarCell(
                       flex: 10,
                       svgIcon: AsbIcons.shelfBooks,
-                      label: 'افزودن به قفسه',
-                      active: false,
+                      label: _inNamedShelf
+                          ? 'در قفسه‌های من'
+                          : 'افزودن به قفسه',
+                      active: _inNamedShelf,
                       onTap: _openShelfPicker,
                     ),
                   ],
@@ -1777,8 +1860,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                 width: double.infinity,
                 height: 46,
                 child: OutlinedButton.icon(
-                  onPressed: () =>
-                      context.push('/reader/${widget.slug}', extra: summary),
+                  onPressed: () => _openReader(summary),
                   icon: AsbSvgIcon(
                     AsbIcons.glasses,
                     size: 18,
@@ -1814,8 +1896,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                 width: double.infinity,
                 height: 50,
                 child: FilledButton.icon(
-                  onPressed: () =>
-                      context.push('/reader/${widget.slug}', extra: summary),
+                  onPressed: () => _openReader(summary),
                   icon: const AsbSvgIcon(
                     AsbIcons.glasses,
                     size: 18,
@@ -1866,10 +1947,13 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                           ],
                           if (!isPremium) ...[
                             const SizedBox(height: 22),
-                            _InlineSupportBox(
+                            AsbSupportBox(
                               title: title,
-                              onSubmitAmount: (amount) => _openTip(
+                              creatorName:
+                                  translator.isNotEmpty ? translator : author,
+                              onOpenTip: (amount) => _openTip(
                                 translator.isNotEmpty ? translator : author,
+                                workTitle: title,
                                 initialAmount: amount,
                               ),
                             ),
@@ -1909,6 +1993,19 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                             fontSize: 18,
                             fontWeight: FontWeight.w700,
                             color: AsbColors.ochre,
+                          ),
+                        ),
+                      ],
+                      if (!isPremium) ...[
+                        const SizedBox(height: 22),
+                        AsbSupportBox(
+                          title: title,
+                          creatorName:
+                              translator.isNotEmpty ? translator : author,
+                          onOpenTip: (amount) => _openTip(
+                            translator.isNotEmpty ? translator : author,
+                            workTitle: title,
+                            initialAmount: amount,
                           ),
                         ),
                       ],
@@ -2143,32 +2240,6 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                 ),
               ),
             ],
-          ],
-
-          // Free-work creator tip link (non-magazine inline works; magazine uses `_InlineSupportBox`)
-          if (!isMagazine && !isPremium && (translator.isNotEmpty || author.isNotEmpty)) ...[
-            const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: () =>
-                    _openTip(translator.isNotEmpty ? translator : author),
-                icon: const AsbSvgIcon(
-                  AsbIcons.heart,
-                  size: 17,
-                  color: AsbColors.ochre,
-                ),
-                label: Text(
-                  'حمایت از ${translator.isNotEmpty ? translator : author}',
-                  style: const TextStyle(
-                    fontFamily: AsbFonts.ui,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                style: TextButton.styleFrom(foregroundColor: AsbColors.ochre),
-              ),
-            ),
           ],
 
           // Tags (tappable pill chips)
@@ -2528,25 +2599,48 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                               ? topLevelComments.length
                               : topLevelComments.take(3).length);
                       i++) ...[
-                    _InlineCommentCard(
-                      comment: topLevelComments[i],
-                      liked: _likedCommentIds.contains(topLevelComments[i].id),
-                      replyCount: _comments
-                          .where((c) => c.parentId == topLevelComments[i].id)
-                          .length,
-                      onTapCard: () => _openComments(
-                        workKey,
-                        title,
-                        rootCommentId: topLevelComments[i].id,
-                      ),
-                      onLikeTap: () =>
-                          _toggleCommentLike(workKey, topLevelComments[i]),
-                      onReplyTap: () => _openComments(
-                        workKey,
-                        title,
-                        rootCommentId: topLevelComments[i].id,
-                        autoFocusReply: true,
-                      ),
+                    Builder(
+                      builder: (_) {
+                        final rootId = topLevelComments[i].id;
+                        final descendants = <WorkComment>[];
+                        final visited = <String>{rootId};
+                        var frontier = <String>{rootId};
+                        while (frontier.isNotEmpty) {
+                          final next = <String>{};
+                          for (final c in _comments) {
+                            if (c.parentId != null &&
+                                frontier.contains(c.parentId) &&
+                                visited.add(c.id)) {
+                              descendants.add(c);
+                              next.add(c.id);
+                            }
+                          }
+                          frontier = next;
+                        }
+                        final official = descendants
+                            .map((c) => c.roleCopy?.chipLabel)
+                            .whereType<String>()
+                            .firstOrNull;
+                        return _InlineCommentCard(
+                          comment: topLevelComments[i],
+                          liked: _likedCommentIds.contains(rootId),
+                          replyCount: descendants.length,
+                          officialChipLabel: official,
+                          onTapCard: () => _openComments(
+                            workKey,
+                            title,
+                            rootCommentId: rootId,
+                          ),
+                          onLikeTap: () =>
+                              _toggleCommentLike(workKey, topLevelComments[i]),
+                          onReplyTap: () => _openComments(
+                            workKey,
+                            title,
+                            rootCommentId: rootId,
+                            autoFocusReply: true,
+                          ),
+                        );
+                      },
                     ),
                     if (i <
                         (_showAllComments
@@ -2760,7 +2854,7 @@ class _CircleActionIcon extends StatelessWidget {
   }
 }
 
-class _StatusBarCell extends StatelessWidget {
+class _StatusBarCell extends StatefulWidget {
   const _StatusBarCell({
     required this.svgIcon,
     required this.label,
@@ -2776,37 +2870,484 @@ class _StatusBarCell extends StatelessWidget {
   final int flex;
 
   @override
+  State<_StatusBarCell> createState() => _StatusBarCellState();
+}
+
+class _StatusBarCellState extends State<_StatusBarCell> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
     final palette = context.asb;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final fg = active
+    final fg = widget.active
         ? (isDark ? AsbColors.badgePaidDark : palette.accentHover)
         : palette.textSecondary;
     return Expanded(
-      flex: flex,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
-          color: active ? palette.badgePaidBg : Colors.transparent,
-          alignment: Alignment.center,
+      flex: widget.flex,
+      child: GestureDetector(
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        child: InkWell(
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+            color: widget.active ? palette.badgePaidBg : Colors.transparent,
+            alignment: Alignment.center,
+            child: AnimatedScale(
+              scale: _pressed ? 0.94 : 1.0,
+              duration: const Duration(milliseconds: 110),
+              curve: Curves.easeOutCubic,
+              child: TweenAnimationBuilder<Color?>(
+                tween: ColorTween(end: fg),
+                duration: const Duration(milliseconds: 200),
+                builder: (context, animatedFg, _) {
+                  final effectiveFg = animatedFg ?? fg;
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AsbSvgIcon(
+                        widget.svgIcon,
+                        size: 21,
+                        color: effectiveFg,
+                      ),
+                      const SizedBox(height: 6),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 190),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        transitionBuilder: (child, anim) => FadeTransition(
+                          opacity: anim,
+                          child: ScaleTransition(
+                            scale: Tween<double>(begin: 0.94, end: 1.0)
+                                .animate(anim),
+                            child: child,
+                          ),
+                        ),
+                        child: Text(
+                          widget.label,
+                          key: ValueKey<String>(widget.label),
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 12,
+                            fontWeight: widget.active
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            color: effectiveFg,
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 1:1 Story page `#shelf-sheet-overlay` bottom sheet (`templates/template.html:1454-1491`,
+/// `33-read-state.js:199-413`) supporting inline `+ قفسه‌ی جدید` creation.
+class _StoryShelfPickerSheet extends StatefulWidget {
+  const _StoryShelfPickerSheet({
+    required this.slug,
+    required this.initialShelves,
+    required this.libraryService,
+    required this.onShelvesUpdated,
+    required this.onShowToast,
+  });
+
+  final String slug;
+  final List<ReadingShelf> initialShelves;
+  final LibraryService libraryService;
+  final ValueChanged<List<ReadingShelf>> onShelvesUpdated;
+  final ValueChanged<String> onShowToast;
+
+  @override
+  State<_StoryShelfPickerSheet> createState() => _StoryShelfPickerSheetState();
+}
+
+class _StoryShelfPickerSheetState extends State<_StoryShelfPickerSheet> {
+  late List<ReadingShelf> _shelves;
+  final TextEditingController _newCtrl = TextEditingController();
+  bool _creatingMode = false;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _shelves = widget.initialShelves;
+    _newCtrl.addListener(() {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _newCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _toggleShelf(ReadingShelf shelf) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final hasWork = shelf.bookSlugs.contains(widget.slug);
+      final nextSlugs = List<String>.from(shelf.bookSlugs);
+      if (hasWork) {
+        nextSlugs.remove(widget.slug);
+      } else {
+        nextSlugs.add(widget.slug);
+      }
+      final next = [
+        for (final s in _shelves)
+          if (s.id == shelf.id) s.copyWith(bookSlugs: nextSlugs) else s,
+      ];
+      setState(() => _shelves = next);
+      await widget.libraryService.saveShelves(next);
+      if (!hasWork) {
+        await widget.libraryService.ensureWorkSavedInLibrary(widget.slug);
+      }
+      widget.onShelvesUpdated(next);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _createShelf() async {
+    final name = _newCtrl.text.trim();
+    if (name.isEmpty || _busy) return;
+    setState(() => _busy = true);
+    try {
+      final next = await widget.libraryService.createShelfWithWork(
+        name,
+        widget.slug,
+      );
+      if (!mounted) return;
+      _newCtrl.clear();
+      setState(() {
+        _shelves = next;
+        _creatingMode = false;
+      });
+      widget.onShelvesUpdated(next);
+      widget.onShowToast('قفسه ساخته شد و اثر در آن گذاشته شد.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final bottomPad = MediaQuery.paddingOf(context).bottom;
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Container(
+        decoration: BoxDecoration(
+          color: palette.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border(
+            top: BorderSide(color: palette.border),
+          ),
+        ),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          10,
+          20,
+          bottomInset + math.max(bottomPad, 20),
+        ),
+        child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              AsbSvgIcon(svgIcon, size: 21, color: fg),
-              const SizedBox(height: 6),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: AsbFonts.ui,
-                  fontSize: 12,
-                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                  color: fg,
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: palette.border,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
                 ),
               ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'افزودن به قفسه',
+                      style: TextStyle(
+                        fontFamily: AsbFonts.display,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () => Navigator.of(context).pop(),
+                    borderRadius: BorderRadius.circular(9),
+                    child: SizedBox(
+                      width: 34,
+                      height: 34,
+                      child: Center(
+                        child: AsbSvgIcon(
+                          AsbIcons.close,
+                          size: 18,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              if (!_creatingMode) ...[
+                Text(
+                  'قفسه‌های من',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 13.5,
+                    color: palette.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                if (_shelves.isEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 20,
+                    ),
+                    decoration: BoxDecoration(
+                      color: palette.body,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: palette.border),
+                    ),
+                    child: Column(
+                      children: [
+                        Text(
+                          'چه نامی روی اولین قفسه‌تان می‌گذارید؟',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: palette.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'با قفسه می‌توانید کتاب‌هایتان را تمیز بچینید.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: AsbFonts.primary,
+                            fontSize: 13,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 280),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: _shelves.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 6),
+                      itemBuilder: (ctx, idx) {
+                        final shelf = _shelves[idx];
+                        final isOn = shelf.bookSlugs.contains(widget.slug);
+                        return Material(
+                          color: palette.body,
+                          borderRadius: BorderRadius.circular(12),
+                          child: InkWell(
+                            onTap: () => _toggleShelf(shelf),
+                            borderRadius: BorderRadius.circular(12),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
+                              ),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: isOn
+                                      ? AsbColors.ochre
+                                      : palette.border,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: AnimatedOpacity(
+                                      opacity: isOn ? 1.0 : 0.0,
+                                      duration:
+                                          const Duration(milliseconds: 160),
+                                      child: const AsbSvgIcon(
+                                        AsbIcons.check,
+                                        size: 16,
+                                        color: AsbColors.ochre,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      shelf.name,
+                                      style: TextStyle(
+                                        fontFamily: AsbFonts.primary,
+                                        fontSize: 14.5,
+                                        color: isOn
+                                            ? AsbColors.ochre
+                                            : palette.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                const SizedBox(height: 14),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    _newCtrl.clear();
+                    setState(() => _creatingMode = true);
+                  },
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: palette.textPrimary,
+                    side: BorderSide(color: palette.border),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text(
+                    'قفسه‌ی جدید',
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ] else ...[
+                Text(
+                  'برای قفسه یک عنوان انتخاب کنید.',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 13.5,
+                    color: palette.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _newCtrl,
+                  autofocus: true,
+                  maxLength: 60,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _createShelf(),
+                  buildCounter: (
+                    ctx, {
+                    required currentLength,
+                    required isFocused,
+                    required maxLength,
+                  }) =>
+                      Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      '${PersianUtils.toPersianDigits(currentLength)} از ${PersianUtils.toPersianDigits(maxLength ?? 60)}',
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 11.5,
+                        color: palette.textMuted,
+                      ),
+                    ),
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'نام قفسه',
+                    hintStyle: TextStyle(
+                      fontFamily: AsbFonts.primary,
+                      fontSize: 14,
+                      color: palette.textMuted.withValues(alpha: 0.48),
+                    ),
+                    filled: true,
+                    fillColor: palette.body,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: palette.border),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: palette.border),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: AsbColors.ochre),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: _newCtrl.text.trim().isEmpty || _busy
+                      ? null
+                      : _createShelf,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AsbColors.ochre,
+                    disabledBackgroundColor: palette.border,
+                    foregroundColor: Colors.white,
+                    disabledForegroundColor: palette.textSecondary,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: const StadiumBorder(),
+                  ),
+                  child: const Text(
+                    'ایجاد قفسه',
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() => _creatingMode = false),
+                  child: Text(
+                    'بازگشت به فهرست قفسه‌ها',
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 13,
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -2955,6 +3496,7 @@ class _InlineCommentCard extends StatelessWidget {
     required this.comment,
     required this.liked,
     required this.replyCount,
+    this.officialChipLabel,
     required this.onTapCard,
     required this.onLikeTap,
     required this.onReplyTap,
@@ -2963,6 +3505,7 @@ class _InlineCommentCard extends StatelessWidget {
   final WorkComment comment;
   final bool liked;
   final int replyCount;
+  final String? officialChipLabel;
   final VoidCallback onTapCard;
   final VoidCallback onLikeTap;
   final VoidCallback onReplyTap;
@@ -3000,12 +3543,14 @@ class _InlineCommentCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          comment.name,
+                          comment.displayAuthorLabel,
                           style: TextStyle(
                             fontFamily: AsbFonts.primary,
                             fontSize: 15,
                             fontWeight: FontWeight.w700,
-                            color: palette.textPrimary,
+                            color: comment.isCreatorReply
+                                ? palette.foldForeground
+                                : palette.textPrimary,
                           ),
                         ),
                         const SizedBox(height: 6),
@@ -3096,7 +3641,9 @@ class _InlineCommentCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
-                          '${PersianUtils.toPersianDigits(replyCount)} پاسخ',
+                          officialChipLabel != null
+                              ? '${PersianUtils.toPersianDigits(replyCount)} پاسخ · $officialChipLabel'
+                              : '${PersianUtils.toPersianDigits(replyCount)} پاسخ',
                           style: TextStyle(
                             fontFamily: AsbFonts.ui,
                             fontSize: 12,
@@ -3265,6 +3812,7 @@ Future<void> _openShareModal(
   final encodedSentence = Uri.encodeComponent(sentenceText);
   return showDialog<void>(
     context: context,
+    useRootNavigator: true,
     barrierColor: const Color(0x9E18140E),
     builder: (dlgCtx) {
       final palette = dlgCtx.asb;
@@ -3387,6 +3935,7 @@ Future<void> _openShareModal(
                                   if (!dlgCtx.mounted) return;
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     const SnackBar(
+                                      behavior: SnackBarBehavior.floating,
                                       content: Text(
                                         'اشتراک‌گذاری تصویر انجام نشد.',
                                         style: TextStyle(fontFamily: AsbFonts.ui),
@@ -3456,6 +4005,7 @@ Future<void> _openShareModal(
                           Navigator.of(dlgCtx).pop();
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
+                              behavior: SnackBarBehavior.floating,
                               content: Text(
                                 'پیوند برای اینستاگرام کپی شد.',
                                 style: TextStyle(fontFamily: AsbFonts.ui),
@@ -3487,6 +4037,7 @@ Future<void> _openShareModal(
                         Navigator.of(dlgCtx).pop();
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
+                            behavior: SnackBarBehavior.floating,
                             content: Text(
                               'پیوند کپی شد.',
                               style: TextStyle(fontFamily: AsbFonts.ui),
@@ -3604,246 +4155,6 @@ class _StoryEndMark extends StatelessWidget {
   }
 }
 
-class _InlineSupportBox extends StatefulWidget {
-  const _InlineSupportBox({
-    required this.title,
-    required this.onSubmitAmount,
-  });
-
-  final String title;
-  final ValueChanged<int> onSubmitAmount;
-
-  @override
-  State<_InlineSupportBox> createState() => _InlineSupportBoxState();
-}
-
-class _InlineSupportBoxState extends State<_InlineSupportBox> {
-  static const _quickAmounts = [
-    (40000, '۴۰ هزار تومان'),
-    (80000, '۸۰ هزار تومان'),
-    (120000, '۱۲۰ هزار تومان'),
-  ];
-
-  int _amount = 80000;
-  final TextEditingController _amountCtrl = TextEditingController();
-  String? _errorText;
-
-  @override
-  void dispose() {
-    _amountCtrl.dispose();
-    super.dispose();
-  }
-
-  void _selectPreset(int amount) {
-    setState(() {
-      _amount = amount;
-      _amountCtrl.clear();
-      _errorText = null;
-    });
-  }
-
-  void _submit() {
-    final raw = PersianUtils.toLatinDigits(_amountCtrl.text)
-        .replaceAll(RegExp(r'[^0-9]'), '');
-    final chosen = raw.isNotEmpty ? (int.tryParse(raw) ?? 0) : _amount;
-    if (chosen < 20000) {
-      setState(() {
-        _errorText =
-            'حداقل مبلغ برای حمایت ${PersianUtils.toPersianDigits(20000)} تومان است.';
-      });
-      return;
-    }
-    setState(() => _errorText = null);
-    widget.onSubmitAmount(chosen);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.asb;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: AsbColors.ochre.withValues(alpha: 0.35),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'از خواندن «${widget.title}» لذت بردید؟',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: AsbFonts.display,
-              fontSize: 18.5,
-              fontWeight: FontWeight.w700,
-              color: palette.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'با حمایت شما چابک‌تر پیش می‌رویم.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: AsbFonts.primary,
-              fontSize: 14,
-              color: palette.textSecondary,
-              height: 1.8,
-            ),
-          ),
-          const SizedBox(height: 18),
-          Row(
-            children: [
-              for (var i = 0; i < _quickAmounts.length; i++) ...[
-                Expanded(
-                  child: InkWell(
-                    onTap: () => _selectPreset(_quickAmounts[i].$1),
-                    borderRadius: BorderRadius.circular(8),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: (_amount == _quickAmounts[i].$1 &&
-                                _amountCtrl.text.trim().isEmpty)
-                            ? AsbColors.ochre.withValues(alpha: 0.12)
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: (_amount == _quickAmounts[i].$1 &&
-                                  _amountCtrl.text.trim().isEmpty)
-                              ? AsbColors.ochre
-                              : palette.border,
-                        ),
-                      ),
-                      alignment: Alignment.center,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          _quickAmounts[i].$2,
-                          style: TextStyle(
-                            fontFamily: AsbFonts.ui,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: (_amount == _quickAmounts[i].$1 &&
-                                    _amountCtrl.text.trim().isEmpty)
-                                ? AsbColors.ochre
-                                : palette.textSecondary,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                if (i < _quickAmounts.length - 1) const SizedBox(width: 8),
-              ],
-            ],
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _amountCtrl,
-            keyboardType: TextInputType.number,
-            textDirection: TextDirection.ltr,
-            textAlign: TextAlign.right,
-            onChanged: (_) {
-              if (_errorText != null) setState(() => _errorText = null);
-            },
-            style: TextStyle(
-              fontFamily: AsbFonts.primary,
-              fontSize: 14,
-              color: palette.textPrimary,
-            ),
-            decoration: InputDecoration(
-              hintText: 'مبلغ ویژه‌تر',
-              hintStyle: TextStyle(
-                fontFamily: AsbFonts.ui,
-                fontSize: 13,
-                color: palette.textMuted,
-              ),
-              suffixIcon: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      'تومان',
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        fontSize: 12,
-                        color: palette.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              filled: true,
-              fillColor: palette.body,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 12,
-              ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(color: palette.border),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(color: palette.border),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(color: AsbColors.ochre),
-              ),
-            ),
-          ),
-          if (_errorText != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              _errorText!,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontFamily: AsbFonts.ui,
-                fontSize: 12.5,
-                color: AsbColors.highlightRed,
-              ),
-            ),
-          ],
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 46,
-            child: FilledButton.icon(
-              onPressed: _submit,
-              icon: const AsbSvgIcon(
-                AsbIcons.heart,
-                size: 18,
-                color: Colors.white,
-              ),
-              label: const Text(
-                'حمایت از پدیدآورنده',
-                style: TextStyle(
-                  fontFamily: AsbFonts.ui,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              style: FilledButton.styleFrom(
-                backgroundColor: AsbColors.ochre,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _InlineWorkProseBody extends StatefulWidget {
   const _InlineWorkProseBody({
     required this.doc,
@@ -3861,9 +4172,25 @@ class _InlineWorkProseBody extends StatefulWidget {
   State<_InlineWorkProseBody> createState() => _InlineWorkProseBodyState();
 }
 
+class _InlineFootnoteSpanRange {
+  const _InlineFootnoteSpanRange({
+    required this.ref,
+    required this.start,
+    required this.end,
+  });
+
+  final ReaderFootnoteRef ref;
+  final int start;
+  final int end;
+}
+
 class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
   final List<TapGestureRecognizer> _recognizers = [];
   final GlobalKey _footnotesSectionKey = GlobalKey();
+  final Map<String, GlobalKey> _footnoteRefKeys = {};
+  final Map<int, GlobalKey> _blockKeys = {};
+  String? _flashedFootnoteKey;
+  Timer? _flashTimer;
   AsbFootnotePopoverController? _fallbackPopover;
 
   AsbFootnotePopoverController get _popover =>
@@ -3872,11 +4199,28 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
 
   @override
   void dispose() {
+    _flashTimer?.cancel();
     _fallbackPopover?.dismiss();
     for (final r in _recognizers) {
       r.dispose();
     }
     super.dispose();
+  }
+
+  String _footnoteMapKey(String id, int number) {
+    final trimmed = id.trim();
+    return trimmed.isNotEmpty ? trimmed : 'num:$number';
+  }
+
+  GlobalKey _blockKeyForIndex(int index) =>
+      _blockKeys.putIfAbsent(index, () => GlobalKey());
+
+  void _registerFootnoteBlockKey(ReaderFootnoteRef ref, GlobalKey blockKey) {
+    _footnoteRefKeys['num:${ref.number}'] = blockKey;
+    final trimmedId = ref.id.trim();
+    if (trimmedId.isNotEmpty) {
+      _footnoteRefKeys[trimmedId] = blockKey;
+    }
   }
 
   void _scrollToFootnotes() {
@@ -3888,6 +4232,28 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
       curve: Curves.easeOutCubic,
       alignment: 0.1,
     );
+  }
+
+  void _scrollToFootnoteRef(ReaderFootnote note) {
+    _popover.dismiss();
+    final primaryKey = _footnoteMapKey(note.id, note.number);
+    final refKey =
+        _footnoteRefKeys[primaryKey] ?? _footnoteRefKeys['num:${note.number}'];
+    final targetCtx = refKey?.currentContext;
+    if (targetCtx == null) return;
+    Scrollable.ensureVisible(
+      targetCtx,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOutCubic,
+      alignment: 0.35,
+    );
+    _flashTimer?.cancel();
+    setState(() => _flashedFootnoteKey = 'num:${note.number}');
+    _flashTimer = Timer(const Duration(milliseconds: 1400), () {
+      if (mounted) {
+        setState(() => _flashedFootnoteKey = null);
+      }
+    });
   }
 
   Future<void> _openHref(String href) async {
@@ -3915,15 +4281,47 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
     }
   }
 
+  Widget _buildInlineRichText(
+    BuildContext context, {
+    required int blockIndex,
+    required ReaderBlock block,
+    required TextStyle style,
+    TextAlign? textAlign,
+    bool allowDropCap = false,
+  }) {
+    final baseFontSize = style.fontSize ?? 16.5;
+    final ranges = <_InlineFootnoteSpanRange>[];
+    final spans = _buildBlockSpans(
+      context,
+      block,
+      style,
+      allowDropCap: allowDropCap,
+      blockKey: _blockKeyForIndex(blockIndex),
+      outFootnoteRanges: ranges,
+    );
+    return _InlineFootnoteText(
+      blockKey: _blockKeyForIndex(blockIndex),
+      spans: spans,
+      ranges: ranges,
+      baseFontSize: baseFontSize,
+      textAlign: textAlign ?? TextAlign.start,
+      textDirection: block.isLtr ? TextDirection.ltr : TextDirection.rtl,
+      flashedFootnoteKey: _flashedFootnoteKey,
+    );
+  }
+
   List<InlineSpan> _buildBlockSpans(
     BuildContext context,
     ReaderBlock block,
     TextStyle baseStyle, {
     bool allowDropCap = false,
+    GlobalKey? blockKey,
+    List<_InlineFootnoteSpanRange>? outFootnoteRanges,
   }) {
     final fnByNum = {for (final f in widget.doc.footnotes) f.number: f};
     final fnById = {for (final f in widget.doc.footnotes) f.id: f};
     final baseFontSize = baseStyle.fontSize ?? 16.5;
+    final supSize = baseFontSize * 0.75;
     final text = block.plainText;
     final fnAtOffset = <int, List<ReaderFootnoteRef>>{};
     for (final fn in block.footnoteRefs) {
@@ -3932,8 +4330,11 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
     }
 
     final spans = <InlineSpan>[];
+    var spanCursor = 0;
     if (block.indentFirstLine && block.type == ReaderBlockType.paragraph) {
       spans.add(const WidgetSpan(child: SizedBox(width: 24)));
+      // RenderParagraph reserves 1 U+FFFC placeholder code unit per WidgetSpan.
+      spanCursor += 1;
     }
 
     final breaks = <int>{0, text.length};
@@ -3961,46 +4362,90 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
       if (notesHere != null) {
         for (final ref in notesHere) {
           final fn = fnById[ref.id] ?? fnByNum[ref.number];
+          if (blockKey != null) {
+            _registerFootnoteBlockKey(ref, blockKey);
+          }
+          final digits = PersianUtils.toPersianDigits(ref.number);
+          // Isolate weak digit glyphs inside LRI/PDI so markers never drift across adjacent numbers/LTR runs.
+          final markerText = '\u2066$digits\u2069';
+          final start = spanCursor;
+          final end = start + markerText.length;
+          outFootnoteRanges?.add(
+            _InlineFootnoteSpanRange(ref: ref, start: start + 1, end: end - 1),
+          );
+
+          TapGestureRecognizer? tapRec;
+          if (fn != null) {
+            tapRec = TapGestureRecognizer()
+              ..onTap = () {
+                Rect? anchorRect;
+                final ro = blockKey?.currentContext
+                    ?.findAncestorRenderObjectOfType<RenderParagraph>();
+                // Prefer exact RenderParagraph glyph box from our keyed stack's descendant if available.
+                final stackCtx = blockKey?.currentContext;
+                RenderParagraph? paragraph;
+                if (stackCtx != null) {
+                  void visit(Element el) {
+                    if (paragraph != null) return;
+                    if (el.widget is RichText && el.renderObject is RenderParagraph) {
+                      paragraph = el.renderObject as RenderParagraph;
+                      return;
+                    }
+                    el.visitChildren(visit);
+                  }
+                  (stackCtx as Element).visitChildren(visit);
+                }
+                final targetRo = paragraph ?? ro;
+                if (targetRo != null && targetRo.attached && targetRo.hasSize) {
+                  final boxes = targetRo.getBoxesForSelection(
+                    TextSelection(baseOffset: start + 1, extentOffset: end - 1),
+                  );
+                  if (boxes.isNotEmpty) {
+                    var box = boxes.first.toRect();
+                    for (final b in boxes.skip(1)) {
+                      box = box.expandToInclude(b.toRect());
+                    }
+                    anchorRect = targetRo.localToGlobal(box.topLeft) & box.size;
+                  }
+                }
+                if (anchorRect != null) {
+                  _popover.toggle(
+                    context: context,
+                    anchorRect: anchorRect,
+                    note: fn,
+                    totalCount: widget.doc.footnotes.length,
+                    onOpenIndex: _scrollToFootnotes,
+                    onOpenHref: _openHref,
+                  );
+                } else if (stackCtx != null) {
+                  _popover.toggle(
+                    context: context,
+                    anchorContext: stackCtx,
+                    note: fn,
+                    totalCount: widget.doc.footnotes.length,
+                    onOpenIndex: _scrollToFootnotes,
+                    onOpenHref: _openHref,
+                  );
+                }
+              };
+            _recognizers.add(tapRec);
+          }
+
           spans.add(
-            WidgetSpan(
-              alignment: PlaceholderAlignment.aboveBaseline,
-              baseline: TextBaseline.alphabetic,
-              child: Builder(
-                builder: (anchorCtx) => GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: fn == null
-                      ? null
-                      : () => _popover.toggle(
-                            context: context,
-                            anchorContext: anchorCtx,
-                            note: fn,
-                            totalCount: widget.doc.footnotes.length,
-                            onOpenIndex: _scrollToFootnotes,
-                            onOpenHref: _openHref,
-                          ),
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      4,
-                      2,
-                      4,
-                      (baseFontSize * 0.36).clamp(4.0, 8.0),
-                    ),
-                    child: Text(
-                      PersianUtils.toPersianDigits(ref.number),
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        fontSize: (baseFontSize * 0.72).clamp(10.0, 13.5),
-                        fontWeight: FontWeight.w500,
-                        color: AsbColors.ochre,
-                        height: 1.0,
-                        decoration: TextDecoration.none,
-                      ),
-                    ),
-                  ),
-                ),
+            TextSpan(
+              text: markerText,
+              recognizer: tapRec,
+              style: TextStyle(
+                fontFamily: AsbFonts.primary,
+                fontSize: supSize,
+                fontWeight: FontWeight.w500,
+                color: Colors.transparent,
+                height: 1.0,
+                decoration: TextDecoration.none,
               ),
             ),
           );
+          spanCursor = end;
         }
       }
       if (i + 1 >= sorted.length) break;
@@ -4026,9 +4471,10 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
         _recognizers.add(recognizer);
       }
 
+      final segment = text.substring(pos, end);
       spans.add(
         TextSpan(
-          text: text.substring(pos, end),
+          text: segment,
           recognizer: recognizer,
           style: baseStyle.copyWith(
             fontWeight: bold ? FontWeight.w700 : baseStyle.fontWeight,
@@ -4045,6 +4491,7 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
           ),
         ),
       );
+      spanCursor += segment.length;
     }
     return spans;
   }
@@ -4116,19 +4563,51 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
                         Expanded(
                           child: Text.rich(
                             TextSpan(
-                              children: buildAsbFootnoteSpans(
-                                note: note,
-                                baseStyle: TextStyle(
-                                  fontFamily: isRtl
-                                      ? AsbFonts.primary
-                                      : null,
-                                  fontSize: 14.4,
-                                  height: 1.85,
-                                  color: palette.textSecondary,
+                              children: [
+                                ...buildAsbFootnoteSpans(
+                                  note: note,
+                                  baseStyle: TextStyle(
+                                    fontFamily: isRtl
+                                        ? AsbFonts.primary
+                                        : null,
+                                    fontSize: 14.4,
+                                    height: 1.85,
+                                    color: palette.textSecondary,
+                                  ),
+                                  recognizers: _recognizers,
+                                  onOpenHref: _openHref,
                                 ),
-                                recognizers: _recognizers,
-                                onOpenHref: _openHref,
-                              ),
+                                WidgetSpan(
+                                  alignment: PlaceholderAlignment.middle,
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () => _scrollToFootnoteRef(note),
+                                    child: Padding(
+                                      padding:
+                                          const EdgeInsetsDirectional.fromSTEB(
+                                        6,
+                                        4,
+                                        6,
+                                        4,
+                                      ),
+                                      child: isRtl
+                                          ? Transform.flip(
+                                              flipX: true,
+                                              child: const AsbSvgIcon(
+                                                AsbIcons.footnoteBackref,
+                                                size: 15,
+                                                color: AsbColors.ochre,
+                                              ),
+                                            )
+                                          : const AsbSvgIcon(
+                                              AsbIcons.footnoteBackref,
+                                              size: 15,
+                                              color: AsbColors.ochre,
+                                            ),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                             textAlign: isRtl ? TextAlign.start : TextAlign.left,
                           ),
@@ -4211,6 +4690,98 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
               ),
             ),
           );
+        case ReaderBlockType.horizontalRule:
+          widgets.add(
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 20),
+              child: Divider(height: 1, thickness: 1, color: palette.border),
+            ),
+          );
+        case ReaderBlockType.editorialNote:
+          widgets.add(
+            Padding(
+              padding: const EdgeInsets.only(top: 18, bottom: 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 46,
+                    height: 1,
+                    margin: const EdgeInsets.only(bottom: 10),
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [Color(0xBFFFD700), Color(0x00D49A00)],
+                      ),
+                    ),
+                  ),
+                  _buildInlineRichText(
+                    context,
+                    blockIndex: i,
+                    block: block,
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 13.5,
+                      height: 1.9,
+                      fontStyle: FontStyle.italic,
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        case ReaderBlockType.admonition:
+        case ReaderBlockType.details:
+          final toneColor = switch (block.boxTone) {
+            'blue' => AsbColors.highlightBlue,
+            'red' => AsbColors.highlightRed,
+            _ => AsbColors.ochre,
+          };
+          widgets.add(
+            Container(
+              margin: const EdgeInsets.symmetric(vertical: 14),
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              decoration: BoxDecoration(
+                color: toneColor.withValues(alpha: 0.06),
+                border: Border.all(color: palette.border),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Container(
+                padding: const EdgeInsetsDirectional.only(start: 10),
+                decoration: BoxDecoration(
+                  border: BorderDirectional(
+                    start: BorderSide(color: toneColor, width: 3),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (block.boxTitle != null && block.boxTitle!.isNotEmpty) ...[
+                      Text(
+                        block.boxTitle!,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: toneColor,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                    ],
+                    Text(
+                      block.plainText,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.primary,
+                        fontSize: 15.0,
+                        height: 1.9,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
         case ReaderBlockType.figure:
           widgets.add(
             Padding(
@@ -4258,18 +4829,15 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
                     const SizedBox(height: 8),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Text.rich(
-                        TextSpan(
-                          children: _buildBlockSpans(
-                            context,
-                            block,
-                            TextStyle(
-                              fontFamily: AsbFonts.ui,
-                              fontSize: 12.5,
-                              height: 1.9,
-                              color: palette.textSecondary,
-                            ),
-                          ),
+                      child: _buildInlineRichText(
+                        context,
+                        blockIndex: i,
+                        block: block,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 12.5,
+                          height: 1.9,
+                          color: palette.textSecondary,
                         ),
                         textAlign: TextAlign.center,
                       ),
@@ -4288,19 +4856,16 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
                   _goldHairline(),
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 18),
-                    child: Text.rich(
-                      TextSpan(
-                        children: _buildBlockSpans(
-                          context,
-                          block,
-                          TextStyle(
-                            fontFamily: AsbFonts.display,
-                            fontSize: 18.4,
-                            fontWeight: FontWeight.w700,
-                            height: 1.8,
-                            color: palette.textPrimary,
-                          ),
-                        ),
+                    child: _buildInlineRichText(
+                      context,
+                      blockIndex: i,
+                      block: block,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.display,
+                        fontSize: 18.4,
+                        fontWeight: FontWeight.w700,
+                        height: 1.8,
+                        color: palette.textPrimary,
                       ),
                       textAlign: TextAlign.center,
                     ),
@@ -4319,20 +4884,17 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: palette.border),
               ),
-              child: Text.rich(
-                TextSpan(
-                  children: _buildBlockSpans(
-                    context,
-                    block,
-                    TextStyle(
-                      fontFamily: AsbFonts.primary,
-                      fontSize: 17.0,
-                      fontWeight: FontWeight.w500,
-                      fontStyle: FontStyle.italic,
-                      height: 2.2,
-                      color: palette.textPrimary,
-                    ),
-                  ),
+              child: _buildInlineRichText(
+                context,
+                blockIndex: i,
+                block: block,
+                style: TextStyle(
+                  fontFamily: AsbFonts.primary,
+                  fontSize: 17.0,
+                  fontWeight: FontWeight.w500,
+                  fontStyle: FontStyle.italic,
+                  height: 2.2,
+                  color: palette.textPrimary,
                 ),
                 textAlign: TextAlign.center,
               ),
@@ -4358,18 +4920,15 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: Text.rich(
-                        TextSpan(
-                          children: _buildBlockSpans(
-                            context,
-                            block,
-                            TextStyle(
-                              fontFamily: AsbFonts.primary,
-                              fontSize: block.isLtr ? 13.8 : 15.5,
-                              height: 1.85,
-                              color: palette.textPrimary,
-                            ),
-                          ),
+                      child: _buildInlineRichText(
+                        context,
+                        blockIndex: i,
+                        block: block,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.primary,
+                          fontSize: block.isLtr ? 13.8 : 15.5,
+                          height: 1.85,
+                          color: palette.textPrimary,
                         ),
                       ),
                     ),
@@ -4397,8 +4956,11 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
                 ),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Text.rich(
-                TextSpan(children: _buildBlockSpans(context, block, style)),
+              child: _buildInlineRichText(
+                context,
+                blockIndex: i,
+                block: block,
+                style: style,
                 textAlign: TextAlign.justify,
               ),
             ),
@@ -4419,15 +4981,12 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
           widgets.add(
             Padding(
               padding: EdgeInsets.only(bottom: block.isColophon ? 6 : 14),
-              child: Text.rich(
-                TextSpan(
-                  children: _buildBlockSpans(
-                    context,
-                    block,
-                    style,
-                    allowDropCap: widget.isMagazine,
-                  ),
-                ),
+              child: _buildInlineRichText(
+                context,
+                blockIndex: i,
+                block: block,
+                style: style,
+                allowDropCap: widget.isMagazine,
                 textAlign: block.textAlign ?? TextAlign.justify,
               ),
             ),
@@ -4443,5 +5002,169 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: widgets,
     );
+  }
+}
+
+class _InlineFootnoteText extends StatefulWidget {
+  const _InlineFootnoteText({
+    required this.blockKey,
+    required this.spans,
+    required this.ranges,
+    required this.baseFontSize,
+    required this.textAlign,
+    required this.textDirection,
+    this.flashedFootnoteKey,
+  });
+
+  final GlobalKey blockKey;
+  final List<InlineSpan> spans;
+  final List<_InlineFootnoteSpanRange> ranges;
+  final double baseFontSize;
+  final TextAlign textAlign;
+  final TextDirection textDirection;
+  final String? flashedFootnoteKey;
+
+  @override
+  State<_InlineFootnoteText> createState() => _InlineFootnoteTextState();
+}
+
+class _InlineFootnoteTextState extends State<_InlineFootnoteText> {
+  final GlobalKey _richTextKey = GlobalKey();
+  final ValueNotifier<int> _paintTick = ValueNotifier<int>(0);
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleOverlayPaint();
+  }
+
+  @override
+  void didUpdateWidget(covariant _InlineFootnoteText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _scheduleOverlayPaint();
+  }
+
+  void _scheduleOverlayPaint() {
+    if (widget.ranges.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _paintTick.value += 1;
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _paintTick.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      key: widget.blockKey,
+      clipBehavior: Clip.none,
+      children: [
+        Text.rich(
+          TextSpan(children: widget.spans),
+          key: _richTextKey,
+          textAlign: widget.textAlign,
+          textDirection: widget.textDirection,
+        ),
+        if (widget.ranges.isNotEmpty)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: CustomPaint(
+                painter: _InlineFootnoteOverlayPainter(
+                  richTextKey: _richTextKey,
+                  ranges: widget.ranges,
+                  baseFontSize: widget.baseFontSize,
+                  flashedFootnoteKey: widget.flashedFootnoteKey,
+                  repaint: _paintTick,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _InlineFootnoteOverlayPainter extends CustomPainter {
+  _InlineFootnoteOverlayPainter({
+    required this.richTextKey,
+    required this.ranges,
+    required this.baseFontSize,
+    this.flashedFootnoteKey,
+    super.repaint,
+  });
+
+  final GlobalKey richTextKey;
+  final List<_InlineFootnoteSpanRange> ranges;
+  final double baseFontSize;
+  final String? flashedFootnoteKey;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ro = richTextKey.currentContext?.findRenderObject();
+    if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) return;
+
+    final supSize = baseFontSize * 0.75;
+    // Mirror `02-foundation.css:470` (`top: -0.5em; vertical-align: baseline`).
+    final lift = supSize * 0.45;
+
+    for (final item in ranges) {
+      final boxes = ro.getBoxesForSelection(
+        TextSelection(baseOffset: item.start, extentOffset: item.end),
+      );
+      if (boxes.isEmpty) continue;
+      var box = boxes.first.toRect();
+      for (final b in boxes.skip(1)) {
+        box = box.expandToInclude(b.toRect());
+      }
+
+      final trimmedId = item.ref.id.trim();
+      final isFlashed = flashedFootnoteKey != null &&
+          (flashedFootnoteKey == 'num:${item.ref.number}' ||
+              (trimmedId.isNotEmpty && flashedFootnoteKey == trimmedId));
+
+      final tp = TextPainter(
+        text: TextSpan(
+          text: PersianUtils.toPersianDigits(item.ref.number),
+          style: TextStyle(
+            fontFamily: AsbFonts.primary,
+            fontSize: supSize,
+            fontWeight: isFlashed ? FontWeight.w700 : FontWeight.w500,
+            color: AsbColors.ochre,
+            height: 1.0,
+            decoration: TextDecoration.none,
+          ),
+        ),
+        textDirection: TextDirection.rtl,
+      )..layout();
+
+      final dx = box.left + (box.width - tp.width) / 2;
+      final dy = box.top - lift;
+
+      if (isFlashed) {
+        final bgRect = RRect.fromRectAndRadius(
+          Rect.fromLTWH(dx - 2.5, dy - 1.5, tp.width + 5.0, tp.height + 3.0),
+          const Radius.circular(4),
+        );
+        canvas.drawRRect(
+          bgRect,
+          Paint()..color = AsbColors.ochre.withValues(alpha: 0.28),
+        );
+      }
+
+      tp.paint(canvas, Offset(dx, dy));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _InlineFootnoteOverlayPainter oldDelegate) {
+    return oldDelegate.ranges != ranges ||
+        oldDelegate.baseFontSize != baseFontSize ||
+        oldDelegate.flashedFootnoteKey != flashedFootnoteKey;
   }
 }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -11,12 +12,20 @@ import 'core/config/app_config.dart';
 import 'core/providers/catalog_providers.dart';
 import 'core/router/app_router.dart';
 import 'core/services/app_link_handler.dart';
+import 'core/services/push_notification_service.dart';
 import 'core/theme/asb_theme.dart';
 import 'core/theme/asb_tokens.dart';
 import 'core/theme/theme_controller.dart';
+import 'core/utils/orientation_helper.dart';
+import 'features/auth/auth_provider.dart';
+import 'features/auth/onboarding_modals.dart';
+import 'features/commerce/checkout_sheet.dart';
+import 'features/commerce/payment_celebrations.dart';
+import 'features/commerce/payment_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AsbOrientation.applyAppDefault();
   ThemeMode initialThemeMode = ThemeMode.system;
   try {
     final prefs = await SharedPreferences.getInstance();
@@ -49,23 +58,190 @@ class AsbpubApp extends ConsumerStatefulWidget {
   ConsumerState<AsbpubApp> createState() => _AsbpubAppState();
 }
 
-class _AsbpubAppState extends ConsumerState<AsbpubApp> {
+class _AsbpubAppState extends ConsumerState<AsbpubApp>
+    with WidgetsBindingObserver {
   final _linkHandler = AsbAppLinkHandler();
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
+  PushNotificationService? _pushService;
+  GoRouter? _router;
+  bool? _lastInReader;
+  VoidCallback? _routerListener;
+  Timer? _onboardingDelayTimer;
+  Timer? _pushPromptTimer;
+  bool _onboardingActive = false;
+  bool _verifyingPendingResume = false;
+  String? _promptedNameUserId;
+
+  void _syncRouteSystemPolicies() {
+    if (!mounted) return;
+    final router = _router;
+    if (router == null) return;
+    final path = router.routerDelegate.currentConfiguration.uri.path;
+    final inReader = path.startsWith('/reader/');
+    if (inReader == _lastInReader) return;
+    _lastInReader = inReader;
+    if (!inReader) {
+      if (ref.read(readerImmersiveProvider)) {
+        ref.read(readerImmersiveProvider.notifier).setImmersive(false);
+      }
+      unawaited(AsbTheme.setImmersive(false));
+      unawaited(AsbOrientation.applyAppDefault());
+    } else {
+      unawaited(AsbOrientation.allowAll());
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _linkHandler.start(onLink: _handleIncomingLink);
+      final push = ref.read(pushNotificationServiceProvider);
+      push.start(onNotificationLink: _handlePushLink);
+      _pushService = push;
+      final router = ref.read(appRouterProvider);
+      _router = router;
+      _routerListener = _syncRouteSystemPolicies;
+      router.routerDelegate.addListener(_routerListener!);
+      _syncRouteSystemPolicies();
+      _evaluateOnboarding(ref.read(authProvider).user);
+      unawaited(_verifyPendingPaymentOnResume());
     });
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _onboardingDelayTimer?.cancel();
+    _pushPromptTimer?.cancel();
+    if (_routerListener != null) {
+      _router?.routerDelegate.removeListener(_routerListener!);
+    }
     _linkHandler.dispose();
+    _pushService?.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_verifyPendingPaymentOnResume());
+    }
+  }
+
+  BuildContext? get _rootNavigatorContext =>
+      _router?.routerDelegate.navigatorKey.currentContext;
+
+  Future<void> _verifyPendingPaymentOnResume() async {
+    if (_verifyingPendingResume || !mounted) return;
+    _verifyingPendingResume = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final slug = prefs.getString(kPendingPaymentLastSlugKey)?.trim() ?? '';
+      if (slug.isEmpty) return;
+      final code = prefs.getString(pendingPaymentCodeKey(slug))?.trim() ?? '';
+      final payment = ref.read(paymentServiceProvider);
+
+      var unlocked = false;
+      if (code.isNotEmpty) {
+        try {
+          final res = await payment.verifyPayment(code);
+          unlocked = res['success'] == true || res['status'] == 'approved';
+        } catch (_) {}
+      }
+      if (!unlocked) {
+        try {
+          final own = await payment.checkOwnership(slug);
+          unlocked = own.owned;
+        } catch (_) {}
+      }
+      if (!unlocked || !mounted) return;
+
+      await prefs.remove(kPendingPaymentLastSlugKey);
+      await prefs.remove(pendingPaymentCodeKey(slug));
+      ref.invalidate(ownedSlugsProvider);
+      unawaited(ref.read(catalogProvider.notifier).refresh());
+
+      final navCtx = _rootNavigatorContext;
+      if (navCtx != null && navCtx.mounted) {
+        unawaited(showAsbPurchaseThanksDialog(navCtx));
+      }
+    } catch (_) {
+    } finally {
+      _verifyingPendingResume = false;
+    }
+  }
+
+  void _evaluateOnboarding(User? user) {
+    if (!mounted) return;
+    if (user == null) {
+      _pushPromptTimer?.cancel();
+      _onboardingDelayTimer?.cancel();
+      _promptedNameUserId = null;
+      return;
+    }
+    final hasName = asbHasDisplayName(user.userMetadata);
+    if (!hasName && _promptedNameUserId != user.id) {
+      _promptedNameUserId = user.id;
+      _onboardingDelayTimer?.cancel();
+      _onboardingDelayTimer = Timer(const Duration(milliseconds: 500), () async {
+        if (!mounted || _onboardingActive) return;
+        final navCtx = _rootNavigatorContext;
+        if (navCtx == null || !navCtx.mounted) return;
+        _onboardingActive = true;
+        try {
+          await showFirstRunNameModal(
+            navCtx,
+            ref,
+            messenger: _messengerKey.currentState,
+          );
+        } finally {
+          _onboardingActive = false;
+        }
+        _schedulePushPrompt();
+      });
+      return;
+    }
+    _schedulePushPrompt();
+  }
+
+  void _schedulePushPrompt() {
+    _pushPromptTimer?.cancel();
+    _pushPromptTimer = Timer(const Duration(seconds: 4), () async {
+      if (!mounted || _onboardingActive) return;
+      final user = ref.read(authProvider).user;
+      if (user == null || !asbHasDisplayName(user.userMetadata)) return;
+      final push = ref.read(pushNotificationServiceProvider);
+      if (!(await push.shouldShowFirstRunPrompt()) || !mounted) return;
+      final navCtx = _rootNavigatorContext;
+      if (navCtx == null || !navCtx.mounted) return;
+      final navState = _router?.routerDelegate.navigatorKey.currentState;
+      if (navState != null && navState.canPop()) {
+        // Another modal or sub-route is open on top; leave the first-run prompt quiet.
+        return;
+      }
+      _onboardingActive = true;
+      try {
+        await showAsbPushPromptDialog(navCtx, ref);
+      } finally {
+        _onboardingActive = false;
+      }
+    });
+  }
+
+  void _handlePushLink(String rawUrl) {
+    final trimmed = rawUrl.trim();
+    if (trimmed.isEmpty) return;
+    final uri = trimmed.startsWith('/')
+        ? Uri.parse('https://www.asbpub.ir$trimmed')
+        : Uri.tryParse(trimmed);
+    if (uri == null) return;
+    final resolved = AsbAppLinkHandler.resolveUri(uri);
+    if (resolved != null) {
+      _handleIncomingLink(resolved);
+    }
   }
 
   void _handleIncomingLink(AsbAppLinkResult link) {
@@ -79,6 +255,25 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp> {
     if (link.refreshOwnership) {
       ref.invalidate(ownedSlugsProvider);
       ref.read(catalogProvider.notifier).refresh();
+    }
+
+    final navCtx = _rootNavigatorContext;
+    if (link.showTipThanks && navCtx != null && navCtx.mounted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ctx = _rootNavigatorContext;
+        if (ctx != null && ctx.mounted) {
+          unawaited(showAsbTipThanksOverlay(ctx));
+        }
+      });
+    } else if (link.showPurchaseThanks && navCtx != null && navCtx.mounted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ctx = _rootNavigatorContext;
+        if (ctx != null && ctx.mounted) {
+          unawaited(showAsbPurchaseThanksDialog(ctx));
+        }
+      });
+    } else if (link.routePath.startsWith('/work/')) {
+      unawaited(_verifyPendingPaymentOnResume());
     }
 
     final toast = link.toastMessage;
@@ -104,6 +299,13 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp> {
     final themeMode = ref.watch(themeModeProvider);
     final readerOverride = ref.watch(readerBarColorOverrideProvider);
     final isImmersive = ref.watch(readerImmersiveProvider);
+    ref.listen<AsbAuthState>(authProvider, (prev, next) {
+      if (prev?.user?.id != next.user?.id ||
+          asbHasDisplayName(prev?.user?.userMetadata) !=
+              asbHasDisplayName(next.user?.userMetadata)) {
+        _evaluateOnboarding(next.user);
+      }
+    });
     ref.listen<bool>(readerImmersiveProvider, (prev, next) {
       if (prev != next) {
         unawaited(AsbTheme.setImmersive(next));

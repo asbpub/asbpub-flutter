@@ -342,7 +342,7 @@ class _AsbExcerptDeckState extends State<AsbExcerptDeck>
             ),
           ),
           if (count > 1) ...[
-            const SizedBox(height: 2),
+            const SizedBox(height: 14),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [

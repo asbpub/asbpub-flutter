@@ -144,6 +144,18 @@ class QuoteCardThemeSpec {
   }
 }
 
+class QuoteStyledRun {
+  const QuoteStyledRun({
+    required this.text,
+    this.bold = false,
+    this.italic = false,
+  });
+
+  final String text;
+  final bool bold;
+  final bool italic;
+}
+
 class QuoteCardSheet extends StatefulWidget {
   const QuoteCardSheet({
     super.key,
@@ -152,6 +164,7 @@ class QuoteCardSheet extends StatefulWidget {
     this.author = '',
     this.fontFamily = AsbFonts.ui,
     this.initialThemeId = 'light',
+    this.styledParagraphs,
   });
 
   final String quote;
@@ -159,6 +172,7 @@ class QuoteCardSheet extends StatefulWidget {
   final String author;
   final String fontFamily;
   final String initialThemeId;
+  final List<List<QuoteStyledRun>>? styledParagraphs;
 
   @override
   State<QuoteCardSheet> createState() => _QuoteCardSheetState();
@@ -260,6 +274,7 @@ class _QuoteCardSheetState extends State<QuoteCardSheet> {
                       fit: BoxFit.contain,
                       child: _QuoteCardCanvas(
                         quote: widget.quote,
+                        styledParagraphs: widget.styledParagraphs,
                         bookTitle: widget.bookTitle,
                         author: widget.author,
                         theme: _theme,
@@ -319,12 +334,14 @@ class _QuoteCardSheetState extends State<QuoteCardSheet> {
 class _QuoteCardCanvas extends StatelessWidget {
   const _QuoteCardCanvas({
     required this.quote,
+    this.styledParagraphs,
     required this.bookTitle,
     required this.author,
     required this.theme,
   });
 
   final String quote;
+  final List<List<QuoteStyledRun>>? styledParagraphs;
   final String bookTitle;
   final String author;
   final QuoteCardThemeSpec theme;
@@ -392,6 +409,7 @@ class _QuoteCardCanvas extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(23, 20, 23, 24),
                   child: _FittedQuoteText(
                     quote: quote,
+                    styledParagraphs: styledParagraphs,
                     color: theme.textPrimary,
                   ),
                 ),
@@ -456,14 +474,41 @@ class _QuoteCardCanvas extends StatelessWidget {
 class _FittedQuoteText extends StatelessWidget {
   const _FittedQuoteText({
     required this.quote,
+    this.styledParagraphs,
     required this.color,
   });
 
   final String quote;
+  final List<List<QuoteStyledRun>>? styledParagraphs;
   final Color color;
 
   static double _leading(double px) =>
       px >= 25 ? 1.60 : px >= 21 ? 1.70 : px >= 18 ? 1.78 : 1.86;
+
+  TextSpan _buildSpan(TextStyle baseStyle) {
+    final paras = styledParagraphs;
+    if (paras == null || paras.isEmpty) {
+      return TextSpan(text: quote, style: baseStyle);
+    }
+    final children = <InlineSpan>[];
+    for (var pIdx = 0; pIdx < paras.length; pIdx++) {
+      if (pIdx > 0) {
+        children.add(TextSpan(text: '\n', style: baseStyle));
+      }
+      for (final run in paras[pIdx]) {
+        children.add(
+          TextSpan(
+            text: run.text,
+            style: baseStyle.copyWith(
+              fontWeight: run.bold ? FontWeight.w700 : FontWeight.w400,
+              fontStyle: run.italic ? FontStyle.italic : FontStyle.normal,
+            ),
+          ),
+        );
+      }
+    }
+    return TextSpan(style: baseStyle, children: children);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -473,16 +518,16 @@ class _FittedQuoteText extends StatelessWidget {
         final maxH = constraints.maxHeight;
 
         bool fits(double fontSize, double height) {
-          final painter = TextPainter(
-            text: TextSpan(
-              text: quote,
-              style: TextStyle(
-                fontFamily: AsbFonts.ui,
-                fontWeight: FontWeight.w400,
-                fontSize: fontSize,
-                height: height,
-              ),
+          final span = _buildSpan(
+            TextStyle(
+              fontFamily: AsbFonts.ui,
+              fontWeight: FontWeight.w400,
+              fontSize: fontSize,
+              height: height,
             ),
+          );
+          final painter = TextPainter(
+            text: span,
             textAlign: TextAlign.start,
             textDirection: TextDirection.rtl,
             textScaler: TextScaler.noScaling,
@@ -514,18 +559,19 @@ class _FittedQuoteText extends StatelessWidget {
 
         return Align(
           alignment: AlignmentDirectional.centerStart,
-          child: Text(
-            quote,
+          child: Text.rich(
+            _buildSpan(
+              TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontWeight: FontWeight.w400,
+                fontSize: px,
+                height: lead,
+                color: color,
+              ),
+            ),
             textAlign: TextAlign.start,
             textDirection: TextDirection.rtl,
             textScaler: TextScaler.noScaling,
-            style: TextStyle(
-              fontFamily: AsbFonts.ui,
-              fontWeight: FontWeight.w400,
-              fontSize: px,
-              height: lead,
-              color: color,
-            ),
           ),
         );
       },

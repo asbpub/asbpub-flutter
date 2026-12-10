@@ -92,7 +92,10 @@ class _AuthViewState extends ConsumerState<AuthView> {
     final email = _emailController.text.trim();
     if (email.isEmpty || !email.contains('@')) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('لطفاً ایمیل معتبر وارد کنید.')),
+        const SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text('لطفاً ایمیل معتبر وارد کنید.'),
+        ),
       );
       return;
     }
@@ -105,7 +108,10 @@ class _AuthViewState extends ConsumerState<AuthView> {
     final password = _passwordController.text;
     if (password.length < 6) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('رمز عبور باید دست‌کم ۶ نویسه باشد.')),
+        const SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text('رمز عبور باید دست‌کم ۶ نویسه باشد.'),
+        ),
       );
       return;
     }

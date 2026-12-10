@@ -5,6 +5,7 @@ plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+    id("com.google.gms.google-services")
 }
 
 val keystoreProperties = Properties()
@@ -72,4 +73,25 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+configurations.all {
+    resolutionStrategy {
+        force(
+            "com.google.android.datatransport:transport-api:3.1.0",
+            "com.google.android.datatransport:transport-runtime:3.1.9",
+            "com.google.android.datatransport:transport-backend-cct:3.1.9",
+            "com.google.android.gms:play-services-basement:18.3.0",
+            "com.google.android.gms:play-services-tasks:18.1.0",
+            "com.google.android.gms:play-services-base:18.1.0",
+            "com.google.firebase:firebase-common:22.0.1",
+            "com.google.firebase:firebase-components:19.0.0",
+            "com.google.firebase:firebase-annotations:17.0.0",
+            "com.google.firebase:firebase-installations-interop:17.1.1",
+        )
+    }
+}
+
+dependencies {
+    implementation("com.google.firebase:firebase-messaging:25.0.1")
 }

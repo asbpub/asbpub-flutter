@@ -22,7 +22,7 @@ class ReaderSettings {
   const ReaderSettings({
     this.theme = ReaderThemeKind.light,
     this.font = ReaderFontKind.vazirmatn,
-    this.fontSize = 18.0,
+    this.fontSize = 18.4,
     this.lineHeight = 1.0,
   });
 
@@ -54,14 +54,67 @@ class ReaderSettingsNotifier extends Notifier<ReaderSettings> {
   }
 
   Future<void> _load() async {
+    var hasFont = false;
+    var hasSize = false;
+    var hasLineHeight = false;
     try {
       final prefs = await SharedPreferences.getInstance();
+      hasFont = prefs.containsKey(_prefTheme) || prefs.containsKey(_prefFont);
+      final explicitFont = prefs.containsKey(_prefFont);
+      hasSize = prefs.containsKey(_prefSize);
+      hasLineHeight = prefs.containsKey(_prefLineHeight);
       state = ReaderSettings(
         theme: ReaderThemeKindX.fromKey(prefs.getString(_prefTheme)),
         font: ReaderFontKindX.fromKey(prefs.getString(_prefFont)),
-        fontSize: (prefs.getDouble(_prefSize) ?? 18.0).clamp(14.0, 28.0),
+        fontSize: (prefs.getDouble(_prefSize) ?? 18.4).clamp(14.4, 28.8),
         lineHeight: _normalizeLeadingScale(prefs.getDouble(_prefLineHeight)),
       );
+      hasFont = explicitFont;
+    } catch (_) {}
+
+    // Best-effort remote pull matching `01a-reading-preferences.top.js`:
+    // adopt remote values only for keys not yet chosen locally.
+    if (hasFont && hasSize && hasLineHeight) return;
+    try {
+      final client = ref.read(supabaseClientProvider);
+      final user = client?.auth.currentUser;
+      if (client == null || user == null) return;
+      final row = await client
+          .from('user_settings')
+          .select('font_family, font_size, line_height')
+          .eq('user_id', user.id)
+          .maybeSingle();
+      if (row == null) return;
+
+      var next = state;
+      var changed = false;
+      final prefs = await SharedPreferences.getInstance();
+
+      if (!hasFont && row['font_family'] is String) {
+        final f = ReaderFontKindX.fromKey(row['font_family'] as String);
+        next = next.copyWith(font: f);
+        await prefs.setString(_prefFont, f.storageKey);
+        changed = true;
+      }
+      if (!hasSize && row['font_size'] != null) {
+        final rawSize = (row['font_size'] as num).toDouble();
+        // Web stores rem (0.9..1.8); convert rem -> px (16px baseline)
+        final px = rawSize <= 4.0
+            ? (rawSize * 16.0).clamp(14.4, 28.8)
+            : rawSize.clamp(14.4, 28.8);
+        next = next.copyWith(fontSize: px);
+        await prefs.setDouble(_prefSize, px);
+        changed = true;
+      }
+      if (!hasLineHeight && row['line_height'] != null) {
+        final lh = _normalizeLeadingScale(
+          (row['line_height'] as num).toDouble(),
+        );
+        next = next.copyWith(lineHeight: lh);
+        await prefs.setDouble(_prefLineHeight, lh);
+        changed = true;
+      }
+      if (changed) state = next;
     } catch (_) {}
   }
 
@@ -76,13 +129,13 @@ class ReaderSettingsNotifier extends Notifier<ReaderSettings> {
   }
 
   Future<void> increaseFontSize() async {
-    final next = (state.fontSize + 1.5).clamp(14.0, 28.0);
+    final next = (state.fontSize + 1.6).clamp(14.4, 28.8);
     state = state.copyWith(fontSize: next);
     await _persist();
   }
 
   Future<void> decreaseFontSize() async {
-    final next = (state.fontSize - 1.5).clamp(14.0, 28.0);
+    final next = (state.fontSize - 1.6).clamp(14.4, 28.8);
     state = state.copyWith(fontSize: next);
     await _persist();
   }
@@ -101,20 +154,25 @@ class ReaderSettingsNotifier extends Notifier<ReaderSettings> {
       await prefs.setDouble(_prefLineHeight, state.lineHeight);
     } catch (_) {}
 
-    // Best-effort cloud sync to Supabase `user_settings` when signed in
+    // Best-effort cloud sync to Supabase `user_settings` when signed in.
+    // Website stores `font_size` in rem (`0.9..1.8`) on 16px root baseline.
     try {
       final client = ref.read(supabaseClientProvider);
       final user = client?.auth.currentUser;
       if (client != null && user != null) {
-        await client.from('user_settings').upsert({
-          'user_id': user.id,
-          'theme': state.theme == ReaderThemeKind.dark
-              ? 'night'
-              : state.theme.name,
-          'font_family': state.font.storageKey,
-          'font_size': state.fontSize.round(),
-          'line_height': state.lineHeight,
-        });
+        final rem = double.parse(
+          (state.fontSize / 16.0).clamp(0.9, 1.8).toStringAsFixed(2),
+        );
+        await client.from('user_settings').upsert(
+          {
+            'user_id': user.id,
+            'font_family': state.font.storageKey,
+            'font_size': rem,
+            'line_height': state.lineHeight,
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+          },
+          onConflict: 'user_id',
+        );
       }
     } catch (_) {}
   }

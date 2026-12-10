@@ -82,47 +82,66 @@ class AsbFootnotePopoverController {
   OverlayEntry? _entry;
   String? _activeId;
   BuildContext? _activeAnchorContext;
+  Rect? _activeAnchorRect;
+  VoidCallback? _onDismissed;
 
   bool get isOpen => _entry != null;
 
   void dismiss() {
+    final cb = _onDismissed;
+    _onDismissed = null;
     _entry?.remove();
     _entry = null;
     _activeId = null;
     _activeAnchorContext = null;
+    _activeAnchorRect = null;
+    cb?.call();
   }
 
   void toggle({
     required BuildContext context,
-    required BuildContext anchorContext,
+    BuildContext? anchorContext,
+    Rect? anchorRect,
     required ReaderFootnote note,
     required int totalCount,
+    ReaderThemeKind? readerTheme,
     VoidCallback? onOpenIndex,
     ValueChanged<String>? onOpenHref,
+    VoidCallback? onDismissed,
   }) {
-    if (_entry != null &&
-        _activeId == note.id &&
-        _activeAnchorContext == anchorContext) {
+    assert(anchorContext != null || anchorRect != null);
+    final sameAnchor = anchorRect != null
+        ? _activeAnchorRect == anchorRect
+        : _activeAnchorContext == anchorContext;
+    if (_entry != null && _activeId == note.id && sameAnchor) {
       dismiss();
       return;
     }
 
     dismiss();
 
-    final renderObj = anchorContext.findRenderObject();
-    if (renderObj is! RenderBox || !renderObj.attached) return;
-    final anchorRect = renderObj.localToGlobal(Offset.zero) & renderObj.size;
+    Rect? resolvedRect = anchorRect;
+    if (resolvedRect == null && anchorContext != null) {
+      final renderObj = anchorContext.findRenderObject();
+      if (renderObj is RenderBox && renderObj.attached) {
+        resolvedRect = renderObj.localToGlobal(Offset.zero) & renderObj.size;
+      }
+    }
+    if (resolvedRect == null) return;
 
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null) return;
 
     _activeId = note.id;
     _activeAnchorContext = anchorContext;
+    _activeAnchorRect = anchorRect;
+    _onDismissed = onDismissed;
     _entry = OverlayEntry(
       builder: (overlayCtx) => _AsbFootnoteOverlay(
-        anchorRect: anchorRect,
+        anchorRect: resolvedRect!,
         note: note,
         totalCount: totalCount,
+        readerTheme: readerTheme,
         onDismiss: dismiss,
         onOpenIndex: onOpenIndex == null
             ? null
@@ -142,6 +161,7 @@ class _AsbFootnoteOverlay extends StatefulWidget {
     required this.anchorRect,
     required this.note,
     required this.totalCount,
+    this.readerTheme,
     required this.onDismiss,
     this.onOpenIndex,
     this.onOpenHref,
@@ -150,6 +170,7 @@ class _AsbFootnoteOverlay extends StatefulWidget {
   final Rect anchorRect;
   final ReaderFootnote note;
   final int totalCount;
+  final ReaderThemeKind? readerTheme;
   final VoidCallback onDismiss;
   final VoidCallback? onOpenIndex;
   final ValueChanged<String>? onOpenHref;
@@ -211,7 +232,14 @@ class _AsbFootnoteOverlayState extends State<_AsbFootnoteOverlay>
     _recognizers.clear();
 
     final palette = context.asb;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final readerTheme = widget.readerTheme;
+    final cardSurface = readerTheme?.cardSurface ?? palette.surface;
+    final cardBorder = readerTheme?.border ?? palette.border;
+    final cardTextPrimary = readerTheme?.textPrimary ?? palette.textPrimary;
+    final cardTextSecondary = readerTheme?.textSecondary ?? palette.textSecondary;
+    final isDark = readerTheme != null
+        ? readerTheme == ReaderThemeKind.dark
+        : Theme.of(context).brightness == Brightness.dark;
     final mq = MediaQuery.of(context);
     final screenWidth = mq.size.width;
     final safeTop = mq.padding.top + _edge;
@@ -275,9 +303,9 @@ class _AsbFootnoteOverlayState extends State<_AsbFootnoteOverlay>
                       Container(
                         width: cardWidth,
                         decoration: BoxDecoration(
-                          color: palette.surface,
+                          color: cardSurface,
                           borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: palette.border),
+                          border: Border.all(color: cardBorder),
                           boxShadow: [
                             BoxShadow(
                               color: isDark
@@ -306,7 +334,7 @@ class _AsbFootnoteOverlayState extends State<_AsbFootnoteOverlay>
                                   ),
                                   decoration: BoxDecoration(
                                     border: Border(
-                                      bottom: BorderSide(color: palette.border),
+                                      bottom: BorderSide(color: cardBorder),
                                     ),
                                   ),
                                   child: Text(
@@ -332,7 +360,7 @@ class _AsbFootnoteOverlayState extends State<_AsbFootnoteOverlay>
                                         child: AsbSvgIcon(
                                           AsbIcons.close,
                                           size: 14,
-                                          color: palette.textSecondary,
+                                          color: cardTextSecondary,
                                         ),
                                       ),
                                     ),
@@ -361,7 +389,7 @@ class _AsbFootnoteOverlayState extends State<_AsbFootnoteOverlay>
                                           fontFamily: AsbFonts.primary,
                                           fontSize: 13.92,
                                           height: 2.05,
-                                          color: palette.textPrimary,
+                                          color: cardTextPrimary,
                                         ),
                                         recognizers: _recognizers,
                                         onOpenHref: widget.onOpenHref,
@@ -386,7 +414,7 @@ class _AsbFootnoteOverlayState extends State<_AsbFootnoteOverlay>
                                 ),
                                 decoration: BoxDecoration(
                                   border: Border(
-                                    top: BorderSide(color: palette.border),
+                                    top: BorderSide(color: cardBorder),
                                   ),
                                 ),
                                 child: Center(
@@ -426,10 +454,10 @@ class _AsbFootnoteOverlayState extends State<_AsbFootnoteOverlay>
                             width: 12,
                             height: 12,
                             decoration: BoxDecoration(
-                              color: palette.surface,
+                              color: cardSurface,
                               border: Border(
-                                right: BorderSide(color: palette.border),
-                                bottom: BorderSide(color: palette.border),
+                                right: BorderSide(color: cardBorder),
+                                bottom: BorderSide(color: cardBorder),
                               ),
                             ),
                           ),

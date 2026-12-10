@@ -8,6 +8,7 @@ import 'package:asbpub_app/features/reader/reader_html_parser.dart';
 import 'package:asbpub_app/features/reader/reader_models.dart';
 import 'package:asbpub_app/features/work/work_detail_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -353,10 +354,20 @@ void main() {
 
     // Tap superscript footnote marker and verify floating `.fn-card` popover opens
     // alongside the bottom footnote section without dimming/modal sheet.
-    await tester.ensureVisible(find.text('۱'));
+    final bodyRichFinder = find.textContaining(
+      'گفت‌وگویی است با',
+      findRichText: true,
+    );
+    await tester.ensureVisible(bodyRichFinder);
     await tester.pumpAndSettle();
     expect(find.text('پانویس'), findsOneWidget); // bottom section heading
-    await tester.tap(find.text('۱'));
+    final ro1 = tester.renderObject<RenderParagraph>(bodyRichFinder);
+    final fnIdx1 = ro1.text.toPlainText().indexOf('۱');
+    expect(fnIdx1, greaterThan(0));
+    final fnBoxes1 = ro1.getBoxesForSelection(
+      TextSelection(baseOffset: fnIdx1, extentOffset: fnIdx1 + 1),
+    );
+    await tester.tapAt(ro1.localToGlobal(fnBoxes1.first.toRect().center));
     await tester.pumpAndSettle();
     expect(find.text('پانویس'), findsNWidgets(2)); // popover header + bottom heading
     expect(find.text('توضیح نخست'), findsAtLeastNWidgets(1));
@@ -441,9 +452,19 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('۱'));
+    final richFinder = find.textContaining('والتر بنیامین', findRichText: true);
+    await tester.ensureVisible(richFinder);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('۱'));
+    final ro = tester.renderObject<RenderParagraph>(richFinder);
+    final plain = ro.text.toPlainText();
+    final fnIdx = plain.indexOf('۱');
+    expect(fnIdx, greaterThan(0));
+    final fnBoxes = ro.getBoxesForSelection(
+      TextSelection(baseOffset: fnIdx, extentOffset: fnIdx + 1),
+    );
+    expect(fnBoxes, isNotEmpty);
+    expect(find.byType(CustomPaint), findsWidgets);
+    await tester.tapAt(ro.localToGlobal(fnBoxes.first.toRect().center));
     await tester.pumpAndSettle();
 
     expect(find.text('پانویس ۱ از ۲'), findsOneWidget);

@@ -91,7 +91,7 @@ abstract final class AsbImageCacheManager {
   static Future<void> prefetchUrls(
     Iterable<String> rawUrls, {
     int concurrency = 4,
-    int maxUrls = 120,
+    int maxUrls = 300,
   }) async {
     if (_prefetchRunning) return;
     _prefetchRunning = true;

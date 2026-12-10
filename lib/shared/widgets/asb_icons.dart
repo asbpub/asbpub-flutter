@@ -87,10 +87,28 @@ abstract final class AsbIcons {
       '<polyline points="10 2 10 10 13 7 16 10 16 2"/>'
       '</svg>';
 
-  static const String novel =
+  static const String seriesStack =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M2 16V4a2 2 0 0 1 2-2h11"/>'
+      '<path d="M5 14H4a2 2 0 1 0 0 4h1"/>'
+      '<path d="M22 18H11a2 2 0 1 0 0 4h10.5a.5.5 0 0 0 .5-.5v-15a.5.5 0 0 0-.5-.5H11a2 2 0 0 0-2 2v12"/>'
+      '</svg>';
+
+  static const String myBooks =
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
       '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>'
       '<path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>'
+      '</svg>';
+
+  static const String novel =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M5 3.5h12.5A2.5 2.5 0 0 1 20 6v13.5a1.5 1.5 0 0 1-1.5 1.5H6a2 2 0 0 1-2-2V5.5a2 2 0 0 1 1-2z"/>'
+      '<path d="M8.5 3.5V17.5"/>'
+      '<path d="M4 17.5h16"/>'
+      '<line x1="4" y1="8" x2="8.5" y2="8"/>'
+      '<line x1="4" y1="13" x2="8.5" y2="13"/>'
+      '<line x1="11.5" y1="9" x2="16.5" y2="9"/>'
+      '<line x1="12.5" y1="12.5" x2="15.5" y2="12.5"/>'
       '</svg>';
 
   static const String nonFiction =
@@ -518,6 +536,12 @@ abstract final class AsbIcons {
   static const String streakFlame =
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
       '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>'
+      '</svg>';
+
+  /// Custom backref arrow matching `css/src/25-footnotes.css:205` (flipped in RTL).
+  static const String footnoteBackref =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M18 5v7a4 4 0 0 1-4 4H6m0 0 3-3m-3 3 3 3"/>'
       '</svg>';
 }
 

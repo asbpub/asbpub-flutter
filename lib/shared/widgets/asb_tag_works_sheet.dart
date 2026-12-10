@@ -32,6 +32,7 @@ void showAsbTagWorksSheet(
 
   showModalBottomSheet<void>(
     context: context,
+    useRootNavigator: true,
     backgroundColor: Colors.transparent,
     builder: (sheetCtx) {
       final palette = sheetCtx.asb;

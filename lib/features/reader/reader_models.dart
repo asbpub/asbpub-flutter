@@ -112,6 +112,10 @@ enum ReaderBlockType {
   paragraph,
   blockquote,
   divider,
+  horizontalRule,
+  editorialNote,
+  admonition,
+  details,
   pullquote,
   poem,
   figure,
@@ -125,6 +129,11 @@ class ReaderInlineSpan {
     this.bold = false,
     this.italic = false,
     this.href,
+    this.colorClass,
+    this.isSceneStart = false,
+    this.isMark = false,
+    this.isStrike = false,
+    this.isSub = false,
   });
 
   final int start;
@@ -132,6 +141,11 @@ class ReaderInlineSpan {
   final bool bold;
   final bool italic;
   final String? href;
+  final String? colorClass;
+  final bool isSceneStart;
+  final bool isMark;
+  final bool isStrike;
+  final bool isSub;
 }
 
 class ReaderFootnoteRef {
@@ -160,6 +174,10 @@ class ReaderBlock {
     this.isLtr = false,
     this.isFirstProseParagraph = false,
     this.isColophon = false,
+    this.isSmall = false,
+    this.tightTop = false,
+    this.boxTitle,
+    this.boxTone,
     this.textAlign,
   });
 
@@ -175,6 +193,10 @@ class ReaderBlock {
   final bool isLtr;
   final bool isFirstProseParagraph;
   final bool isColophon;
+  final bool isSmall;
+  final bool tightTop;
+  final String? boxTitle;
+  final String? boxTone;
   final TextAlign? textAlign;
 
   bool get isHeading =>

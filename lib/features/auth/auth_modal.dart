@@ -22,6 +22,7 @@ Future<bool> showAsbAuthModal(
 }) async {
   final res = await showGeneralDialog<bool>(
     context: context,
+    useRootNavigator: true,
     barrierDismissible: true,
     barrierLabel: 'بستن',
     barrierColor: Colors.black.withValues(alpha: 0.55),
@@ -410,14 +411,17 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      effectiveTitle,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: AsbFonts.display,
-                        fontSize: 24,
-                        fontWeight: FontWeight.w700,
-                        color: palette.textPrimary,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 28),
+                      child: Text(
+                        effectiveTitle,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.display,
+                          fontSize: 24,
+                          fontWeight: FontWeight.w700,
+                          color: palette.textPrimary,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -433,36 +437,38 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
                     ),
                     const SizedBox(height: 24),
 
-                    // Underline tabs matching `34-phone-login.css`
-                    Container(
-                      decoration: BoxDecoration(
-                        border: Border(
-                          bottom: BorderSide(color: palette.border, width: 1),
+                    // Underline tabs matching `34-phone-login.css` (hidden on OTP step 2)
+                    if (!_onCodeStep) ...[
+                      Container(
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(color: palette.border, width: 1),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _UnderlineAuthTab(
+                                label: 'ایمیل',
+                                hint: 'تمام کاربران',
+                                selected: _channel == AsbAuthChannel.email,
+                                onTap: () => _switchChannel(AsbAuthChannel.email),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: _UnderlineAuthTab(
+                                label: 'شماره‌ی همراه',
+                                hint: 'فقط ایران',
+                                selected: _channel == AsbAuthChannel.phone,
+                                onTap: () => _switchChannel(AsbAuthChannel.phone),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: _UnderlineAuthTab(
-                              label: 'ایمیل',
-                              hint: 'تمام کاربران',
-                              selected: _channel == AsbAuthChannel.email,
-                              onTap: () => _switchChannel(AsbAuthChannel.email),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: _UnderlineAuthTab(
-                              label: 'شماره‌ی همراه',
-                              hint: 'فقط ایران',
-                              selected: _channel == AsbAuthChannel.phone,
-                              onTap: () => _switchChannel(AsbAuthChannel.phone),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
+                      const SizedBox(height: 16),
+                    ],
 
                     if (!_onCodeStep) ...[
                       if (_channel == AsbAuthChannel.email)

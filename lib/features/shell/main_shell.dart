@@ -6,13 +6,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/services/push_notification_service.dart';
 import '../../core/services/update_service.dart';
+import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
+import '../../core/theme/theme_controller.dart';
+import '../../core/utils/orientation_helper.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
 import '../auth/turnstile_service.dart';
+import '../library/library_tab_screen.dart';
 import '../search/search_overlay.dart';
 import 'categories_drawer.dart';
 import 'launch_horse_overlay.dart';
@@ -59,20 +64,27 @@ class AsbPersistentShell extends ConsumerStatefulWidget {
 
 class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
   static bool _updatePromptedThisSession = false;
+  static bool _pushPromptedThisSession = false;
 
   final GlobalKey _searchHorseKey = GlobalKey();
   bool _searchOpen = false;
   bool _hideSearchHorse = false;
   Timer? _updateTimer;
   Timer? _turnstileWarmTimer;
+  Timer? _pushPromptTimer;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      _ensureNonReaderSystemUi();
       if (!_updatePromptedThisSession) {
         _updateTimer = Timer(const Duration(seconds: 2), _maybePromptUpdate);
+      }
+      if (!_pushPromptedThisSession) {
+        _pushPromptTimer =
+            Timer(const Duration(seconds: 4), _maybePromptFirstRunPush);
       }
       _turnstileWarmTimer = Timer(const Duration(milliseconds: 1500), () {
         if (!mounted) return;
@@ -92,7 +104,88 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
   void dispose() {
     _updateTimer?.cancel();
     _turnstileWarmTimer?.cancel();
+    _pushPromptTimer?.cancel();
     super.dispose();
+  }
+
+  Future<void> _maybePromptFirstRunPush() async {
+    if (!mounted || _pushPromptedThisSession) return;
+    if (!ref.read(authProvider).isLoggedIn) return;
+    final push = ref.read(pushNotificationServiceProvider);
+    final shouldShow = await push.shouldShowFirstRunPrompt();
+    if (!mounted || !shouldShow || _pushPromptedThisSession) return;
+    _pushPromptedThisSession = true;
+    await push.markFirstRunPromptShown();
+    if (!mounted) return;
+
+    final palette = context.asb;
+    final accepted = await showDialog<bool>(
+      context: context,
+      useRootNavigator: true,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          backgroundColor: palette.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: BorderSide(color: palette.border),
+          ),
+          title: Text(
+            'با روشن کردن اعلان‌های اسب، خبرهای نشر را زودتر به شما می‌رسانیم. 💛',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: AsbFonts.primary,
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: palette.textPrimary,
+              height: 1.7,
+            ),
+          ),
+          actionsAlignment: MainAxisAlignment.center,
+          actions: [
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: palette.textSecondary,
+                side: BorderSide(color: palette.border),
+              ),
+              child: const Text(
+                'خیر',
+                style: TextStyle(fontFamily: AsbFonts.ui),
+              ),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: FilledButton.styleFrom(
+                backgroundColor: AsbColors.ochre,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text(
+                'بله، روشن کن',
+                style: TextStyle(fontFamily: AsbFonts.ui),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (accepted == true && mounted) {
+      final res = await push.subscribe();
+      if (mounted && res.message.isNotEmpty) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              behavior: SnackBarBehavior.floating,
+              backgroundColor: res.ok ? null : AsbColors.highlightRed,
+              content: Text(
+                res.message,
+                style: const TextStyle(fontFamily: AsbFonts.ui),
+              ),
+            ),
+          );
+      }
+    }
   }
 
   Future<void> _maybePromptUpdate() async {
@@ -104,6 +197,7 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
     final palette = context.asb;
     final accepted = await showDialog<bool>(
       context: context,
+      useRootNavigator: true,
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
@@ -176,9 +270,22 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
   @override
   void didUpdateWidget(covariant AsbPersistentShell oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.location != oldWidget.location && _searchOpen) {
-      _searchOpen = false;
+    if (widget.location != oldWidget.location) {
+      if (_searchOpen) {
+        _searchOpen = false;
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _ensureNonReaderSystemUi();
+      });
     }
+  }
+
+  void _ensureNonReaderSystemUi() {
+    if (ref.read(readerImmersiveProvider)) {
+      ref.read(readerImmersiveProvider.notifier).setImmersive(false);
+    }
+    unawaited(AsbTheme.setImmersive(false));
+    unawaited(AsbOrientation.applyAppDefault());
   }
 
   void _goRoute(String target) {
@@ -202,9 +309,29 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
     final current = resolveAsbBottomNavTabIndex(widget.location);
     final headerBottom = MediaQuery.paddingOf(context).top + 64.0;
 
-    return Stack(
-      children: [
-        Scaffold(
+    final inLibrarySubView = widget.location.startsWith('/library') &&
+        ref.watch(libraryActiveSubViewProvider);
+    final canExitApp = !_searchOpen && widget.location == '/';
+
+    return PopScope(
+      canPop: canExitApp,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_searchOpen) {
+          setState(() => _searchOpen = false);
+          return;
+        }
+        if (inLibrarySubView) {
+          ref.read(libraryResetToHomeTickProvider.notifier).state++;
+          return;
+        }
+        if (widget.location != '/') {
+          context.go('/');
+        }
+      },
+      child: Stack(
+        children: [
+          Scaffold(
           body: Stack(
             children: [
               widget.child,
@@ -334,12 +461,13 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
             }
           },
         ),
-      ],
+        ],
+      ),
     );
   }
 }
 
-class MainShell extends StatelessWidget {
+class MainShell extends ConsumerWidget {
   const MainShell({
     super.key,
     required this.navigationShell,
@@ -348,10 +476,20 @@ class MainShell extends StatelessWidget {
   final StatefulNavigationShell navigationShell;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final inLibrarySubView = navigationShell.currentIndex == 3 &&
+        ref.watch(libraryActiveSubViewProvider);
+    final showBack = navigationShell.currentIndex != 0;
     return Scaffold(
       appBar: AsbWordmarkHeader(
-        showBack: false,
+        showBack: showBack,
+        onBack: () {
+          if (inLibrarySubView) {
+            ref.read(libraryResetToHomeTickProvider.notifier).state++;
+          } else {
+            navigationShell.goBranch(0);
+          }
+        },
         onLogoTap: () => navigationShell.goBranch(0, initialLocation: true),
       ),
       body: navigationShell,
@@ -487,8 +625,8 @@ class _RaisedHorseCircle extends StatelessWidget {
           alignment: Alignment.center,
           child: Opacity(
             opacity: hideHorse ? 0.0 : 1.0,
-            child: SvgPicture.asset(
-              'assets/images/favicon.svg',
+            child: SvgPicture.string(
+              kAsbBottomNavHorseSvg,
               key: horseKey,
               width: 32,
               height: 32,
@@ -500,6 +638,14 @@ class _RaisedHorseCircle extends StatelessWidget {
     );
   }
 }
+
+/// Exact bottom-nav horse SVG from `asbpub/templates/_footer.html:286`
+/// (`viewBox="0 0 1024 1024"`), preserving the website's natural optical framing
+/// inside the raised 56x56 search circle.
+const String kAsbBottomNavHorseSvg =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">'
+    '<path fill="currentColor" d="M378 172.1c-46.5 5.2-97.7 22.5-133.7 45.2-4.6 2.8-8.3 5.4-8.3 5.7s2.2 1.6 4.8 3.1c5.2 2.8 38.5 21.9 39.1 22.5.2.1-1.5 4.5-3.7 9.6-8.7 20.4-13.7 42.7-14.8 66.9-1.1 23.8 1.4 41.8 11.1 80.9 10.2 41.1 14.8 70.3 16.4 105.3 1.2 24.4 1.8 26 12.9 34.8 17.5 14 27.9 19.5 34.5 18.5 7.4-1.2 35.7-20.4 40.4-27.4 3-4.6 4.3-11.6 4.3-23.7 0-27.1 6-45.4 19.5-59.1 5.9-6.1 8.9-8.1 19.4-13.4 20.1-10 27.7-19.9 32.3-41.6 4.3-21.1 0-55.1-9.4-73.7-3.5-7-1.1-5 4.9 4 11.5 17.1 17.2 29.7 21.4 46.4 2 8 2.3 11.9 2.3 25.9 0 17.5-1.3 24.8-8 46.9-7.9 25.9-25.5 56.6-56.5 98.1-37.2 50-56.3 85.3-69.2 128-9.1 29.9-12 51.7-12.1 91l-.1 29.5 2.8 5.7c3.4 6.9 9.2 12 16.2 14.2 4.6 1.5 24.2 1.6 219 1.4l214-.3 5.1-2.7c5.3-2.8 10.1-7.6 13.1-13.1 1.6-2.9 1.8-6.4 1.7-34.7-.1-41.1-2.5-72.6-8.5-113.9-3.7-25.1-11.5-65.5-13.6-69.8-2.7-5.7-6.6-6.7-23.3-5.9-56.7 2.6-120.5 17.1-175.2 40-45.9 19.1-89.6 46.2-126.7 78.2-17.6 15.3-19.3 16.5-9.6 6.5 11.3-11.6 28.3-26.9 43.1-38.7C551 608.5 644.1 570.5 744.5 556c17.2-2.5 20.2-3.2 21.8-5.1.9-1.2 1.7-3 1.7-4 0-2.6-9.5-31.1-18.1-54-50.2-135-106.9-218-185.3-271.4-43.2-29.4-85.2-44.8-135.1-49.5-12.7-1.2-40.6-1.1-51.5.1"/>'
+    '</svg>';
 
 /// Draws ONLY the upper 180-degree hairline arc (`box-shadow: 0 -1px 0 0`) so
 /// the raised circle merges cleanly into the bottom navigation bar.

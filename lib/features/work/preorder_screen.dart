@@ -192,6 +192,7 @@ class PreorderScreen extends ConsumerWidget {
     }
     await showModalBottomSheet<bool>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: context.asb.surface,
       shape: const RoundedRectangleBorder(

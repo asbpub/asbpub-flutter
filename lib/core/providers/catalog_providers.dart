@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/network/asb_image_cache.dart';
+import '../../core/network/asb_work_detail_cache.dart';
 import '../../features/auth/auth_provider.dart';
 import '../config/app_config.dart';
 import '../database/app_database.dart';
@@ -21,6 +22,7 @@ const _workSnippetsCacheKey = 'asb_work_snippets_v1';
 const _preorderCacheKey = 'asb_preorder_cache_v1';
 const _seriesCacheKey = 'asb_series_cache_v1';
 const _creatorsCacheKey = 'asb_creators_cache_v1';
+const _searchIndexCacheKey = 'asb_search_index_v1';
 const _ownedSlugsPrefix = 'asb_owned_slugs_v1_';
 const _isAdminPrefix = 'asb_is_admin_v1_';
 const _cloudProgressPrefix = 'asb_cloud_progress_v1_';
@@ -438,6 +440,7 @@ final workSnippetProvider =
 
   try {
     final detail = await ref.read(apiClientProvider).fetchWorkDetail(slug);
+    unawaited(AsbWorkDetailCache.put(slug, detail));
     final fresh = WorkSnippet(
       summary: detail.summary,
       hook: detail.hook,
@@ -445,6 +448,9 @@ final workSnippetProvider =
       image: detail.image.isNotEmpty ? detail.image : detail.cover,
       tags: detail.tags,
     );
+    if (fresh.fullImageUrl.isNotEmpty) {
+      unawaited(AsbImageCacheManager.cacheSingleUrl(fresh.fullImageUrl));
+    }
     try {
       cacheMap[slug] = fresh.toJson();
       await prefs?.setString(_workSnippetsCacheKey, jsonEncode(cacheMap));
@@ -455,14 +461,40 @@ final workSnippetProvider =
   }
 });
 
-/// Unique Persian topic tags extracted from `/search.json`.
-final searchIndexTagsProvider = FutureProvider<List<String>>((ref) async {
+Future<List<dynamic>> _loadSearchIndexJson(Ref ref) async {
+  SharedPreferences? prefs;
+  List<dynamic>? cached;
+  try {
+    prefs = await SharedPreferences.getInstance();
+    final cachedRaw = prefs.getString(_searchIndexCacheKey);
+    if (cachedRaw != null && cachedRaw.isNotEmpty) {
+      final decoded = jsonDecode(cachedRaw);
+      if (decoded is List) {
+        cached = decoded;
+      }
+    }
+  } catch (_) {}
+
   try {
     final res = await ref.read(apiClientProvider).dio.get<dynamic>(
           AppConfig.searchJsonUrl,
         );
     final raw = res.data is String ? jsonDecode(res.data as String) : res.data;
-    if (raw is! List) return const [];
+    if (raw is List) {
+      try {
+        await prefs?.setString(_searchIndexCacheKey, jsonEncode(raw));
+      } catch (_) {}
+      return raw;
+    }
+  } catch (_) {}
+
+  return cached ?? const [];
+}
+
+/// Unique Persian topic tags extracted from `/search.json` (with offline cache).
+final searchIndexTagsProvider = FutureProvider<List<String>>((ref) async {
+  try {
+    final raw = await _loadSearchIndexJson(ref);
     final seen = <String>{};
     final ordered = <String>[];
     for (final entry in raw.whereType<Map<String, dynamic>>()) {
@@ -482,15 +514,11 @@ final searchIndexTagsProvider = FutureProvider<List<String>>((ref) async {
   }
 });
 
-/// Map of work slug -> list of normalized tags extracted from `/search.json`.
+/// Map of work slug -> list of normalized tags extracted from `/search.json` (with offline cache).
 final searchIndexBySlugTagsProvider =
     FutureProvider<Map<String, List<String>>>((ref) async {
   try {
-    final res = await ref.read(apiClientProvider).dio.get<dynamic>(
-          AppConfig.searchJsonUrl,
-        );
-    final raw = res.data is String ? jsonDecode(res.data as String) : res.data;
-    if (raw is! List) return const {};
+    final raw = await _loadSearchIndexJson(ref);
     final map = <String, List<String>>{};
     for (final entry in raw.whereType<Map<String, dynamic>>()) {
       final url = (entry['url'] ?? '').toString();

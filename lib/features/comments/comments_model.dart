@@ -1,3 +1,52 @@
+/// Persian role labels matching `ROLE_META` and `CHIP_ROLE_WORD` in
+/// `asbpub/js/src/09-interactive-comments-system.js:30-41`.
+class AsbCommentRoleCopy {
+  const AsbCommentRoleCopy({
+    required this.headerLabel,
+    required this.replyTarget,
+    required this.chipLabel,
+  });
+
+  final String headerLabel;
+  final String replyTarget;
+  final String chipLabel;
+
+  static const admin = AsbCommentRoleCopy(
+    headerLabel: 'پاسخ نشر اسب',
+    replyTarget: 'نشر اسب',
+    chipLabel: 'نشر اسب پاسخ داده',
+  );
+
+  static const author = AsbCommentRoleCopy(
+    headerLabel: 'پاسخ نویسنده‌ی اثر',
+    replyTarget: 'نویسنده‌ی اثر',
+    chipLabel: 'نویسنده پاسخ داده',
+  );
+
+  static const translator = AsbCommentRoleCopy(
+    headerLabel: 'پاسخ مترجم اثر',
+    replyTarget: 'مترجم اثر',
+    chipLabel: 'مترجم پاسخ داده',
+  );
+
+  static const editor = AsbCommentRoleCopy(
+    headerLabel: 'پاسخ ویراستار اثر',
+    replyTarget: 'ویراستار اثر',
+    chipLabel: 'ویراستار پاسخ داده',
+  );
+
+  static AsbCommentRoleCopy? fromRawRole(String? rawRole) {
+    final key = (rawRole ?? '').trim().toLowerCase();
+    return switch (key) {
+      'admin' || 'مدیر' => admin,
+      'author' || 'نویسنده' => author,
+      'translator' || 'مترجم' => translator,
+      'editor' || 'ویراستار' => editor,
+      _ => null,
+    };
+  }
+}
+
 class WorkComment {
   const WorkComment({
     required this.id,
@@ -21,7 +70,16 @@ class WorkComment {
   final int likes;
   final String? role;
 
-  bool get isCreatorReply => role != null && role!.isNotEmpty;
+  AsbCommentRoleCopy? get roleCopy => AsbCommentRoleCopy.fromRawRole(role);
+
+  bool get isCreatorReply => role != null && role!.trim().isNotEmpty;
+
+  /// Comment card heading: official role label (e.g. `پاسخ مترجم اثر`) for
+  /// staff/creator replies, reader display name otherwise. Never leaks raw English role keys.
+  String get displayAuthorLabel => roleCopy?.headerLabel ?? name;
+
+  /// Quoted-parent / reply-to name (e.g. `مترجم اثر`) for staff/creator replies.
+  String get displayTargetName => roleCopy?.replyTarget ?? name;
 
   WorkComment copyWith({int? likes}) => WorkComment(
         id: id,

@@ -1,6 +1,14 @@
 import 'package:flutter/material.dart';
 
+import '../../core/utils/persian_utils.dart';
 import 'reader_models.dart';
+
+/// Exact placeholder text emitted inside `RichText` for an inline footnote
+/// reference: U+2068 (FSI) + Persian digits + U+2069 (PDI), mirroring CSS
+/// `unicode-bidi: isolate` while keeping inline glyph ordering inside a single
+/// `TextSpan` run (avoiding Flutter's RTL `WidgetSpan` line reversal).
+String footnoteSpanText(int number) =>
+    '\u2068${PersianUtils.toPersianDigits(number)}\u2069';
 
 /// Character class mirroring `14-e-reader-engine.js` `WORD_CHAR`:
 /// letters (including Persian), combining marks/diacritics, digits, and ZWNJ.
@@ -36,22 +44,49 @@ final RegExp _kWordCharRe = RegExp(r'[\p{L}\p{M}\p{N}\u200C]', unicode: true);
 }
 
 /// Converts a plain-text UTF-16 offset in [block] into the rendered `RichText`
-/// inline-span offset (accounting for `\u2003\u2003` indent and footnote `WidgetSpan`s).
+/// inline-span offset (accounting for the leading 1-char indent `WidgetSpan`
+/// and inline footnote `WidgetSpan`s).
 int plainOffsetToSpanOffset(ReaderBlock block, int plainOffset) {
   final clamped = plainOffset.clamp(0, block.plainText.length);
-  var extra = block.indentFirstLine ? 2 : 0;
+  var extra = block.indentFirstLine ? 1 : 0;
   for (final fn in block.footnoteRefs) {
     if (fn.offset <= clamped) {
-      extra += 1;
+      extra += footnoteSpanText(fn.number).length;
     }
   }
   return clamped + extra;
 }
 
+/// Returns the rendered `[start, end)` `RichText` span range for [target] inside
+/// [block], accounting for leading indent and preceding footnotes.
+({int start, int end}) footnoteSpanRange(
+  ReaderBlock block,
+  ReaderFootnoteRef target,
+) {
+  final baseOffset = target.offset.clamp(0, block.plainText.length);
+  var cursor = block.indentFirstLine ? 1 : 0;
+  final sorted = block.footnoteRefs.toList()
+    ..sort((a, b) => a.offset.compareTo(b.offset));
+  var prevOffset = 0;
+  for (final fn in sorted) {
+    final fnOff = fn.offset.clamp(0, block.plainText.length);
+    cursor += fnOff - prevOffset;
+    prevOffset = fnOff;
+    final len = footnoteSpanText(fn.number).length;
+    if (fn.id == target.id || fn.number == target.number) {
+      return (start: cursor, end: cursor + len);
+    }
+    cursor += len;
+  }
+  final fallback = plainOffsetToSpanOffset(block, baseOffset);
+  final len = footnoteSpanText(target.number).length;
+  return (start: (fallback - len).clamp(0, fallback), end: fallback);
+}
+
 /// Converts a `TextPosition.offset` reported by `RenderParagraph` back to a
 /// plain-text UTF-16 offset inside `block.plainText`.
 int spanOffsetToPlainOffset(ReaderBlock block, int spanOffset) {
-  final indentShift = block.indentFirstLine ? 2 : 0;
+  final indentShift = block.indentFirstLine ? 1 : 0;
   if (spanOffset <= indentShift) return 0;
 
   final footnotes = block.footnoteRefs.toList()
@@ -67,8 +102,9 @@ int spanOffsetToPlainOffset(ReaderBlock block, int spanOffset) {
     }
     remaining -= gap;
     consumedPlain = targetPlain;
-    if (remaining > 0) {
-      remaining -= 1; // skip the footnote placeholder (\uFFFC)
+    final fnLen = footnoteSpanText(fn.number).length;
+    if (remaining > fnLen) {
+      remaining -= fnLen; // skip inline footnote placeholder run
     } else {
       return consumedPlain.clamp(0, block.plainText.length);
     }

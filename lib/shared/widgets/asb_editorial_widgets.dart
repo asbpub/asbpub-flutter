@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/models/work_summary.dart';
 import '../../core/theme/asb_theme.dart';
@@ -51,7 +52,15 @@ class AsbWordmarkHeader extends ConsumerWidget implements PreferredSizeWidget {
       leading: showBack
           ? IconButton(
               tooltip: 'بازگشت',
-              onPressed: onBack ?? () => Navigator.of(context).maybePop(),
+              onPressed: onBack ??
+                  () {
+                    final nav = Navigator.of(context);
+                    if (nav.canPop()) {
+                      nav.pop();
+                    } else {
+                      GoRouter.maybeOf(context)?.go('/');
+                    }
+                  },
               icon: AsbSvgIcon(
                 AsbIcons.backArrow,
                 size: 22,

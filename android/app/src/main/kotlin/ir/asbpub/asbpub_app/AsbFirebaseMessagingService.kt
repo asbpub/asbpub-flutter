@@ -1,0 +1,86 @@
+package ir.asbpub.asbpub_app
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.google.firebase.messaging.FirebaseMessagingService
+import com.google.firebase.messaging.RemoteMessage
+
+class AsbFirebaseMessagingService : FirebaseMessagingService() {
+    companion object {
+        const val CHANNEL_ID = "asb_notifications"
+        const val EXTRA_PUSH_LINK = "asb_push_link"
+
+        fun ensureChannel(context: Context) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "اعلان‌های نشر اسب",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = "اطلاع‌رسانی آثار تازه، پاسخ دیدگاه‌ها و خبرهای نشر اسب"
+            }
+            manager.createNotificationChannel(channel)
+        }
+    }
+
+    override fun onNewToken(token: String) {
+        super.onNewToken(token)
+        MainActivity.onFcmTokenRefresh(token)
+    }
+
+    override fun onMessageReceived(message: RemoteMessage) {
+        super.onMessageReceived(message)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+
+        val title = message.notification?.title?.takeIf { it.isNotBlank() }
+            ?: message.data["title"]?.takeIf { it.isNotBlank() }
+            ?: "نشر اسب"
+        val body = message.notification?.body?.takeIf { it.isNotBlank() }
+            ?: message.data["body"]
+            ?: ""
+        val link = (message.data["link"] ?: message.data["url"] ?: "").trim()
+
+        ensureChannel(this)
+
+        val tapIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            if (link.isNotEmpty()) {
+                putExtra(EXTRA_PUSH_LINK, link)
+            }
+        }
+        val reqCode = (message.messageId ?: "${System.currentTimeMillis()}").hashCode()
+        val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val pendingIntent = PendingIntent.getActivity(this, reqCode, tapIntent, pendingFlags)
+
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_asb)
+            .setColor(0xFFD49A00.toInt())
+            .setContentTitle(title)
+            .setContentText(body)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(pendingIntent)
+
+        if (body.isNotEmpty()) {
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText(body))
+        }
+
+        NotificationManagerCompat.from(this).notify(reqCode, builder.build())
+    }
+}

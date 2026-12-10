@@ -46,218 +46,38 @@ class _LibraryGiftsViewState extends ConsumerState<LibraryGiftsView> {
   }
 
   Future<void> _openRedeemDialog({String initialCode = ''}) async {
-    final codeCtrl = TextEditingController(text: initialCode);
-    String? errMsg;
-    var busy = false;
-
-    await showDialog<void>(
+    final msg = await showDialog<String>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlgState) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: AlertDialog(
-            title: const Text(
-              'دریافت هدیه',
-              style: TextStyle(fontFamily: AsbFonts.display, fontSize: 19),
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'کد هدیه‌تان را بنویسید تا این اثر در کتابخانه‌تان قرار بگیرد.',
-                  style: TextStyle(fontFamily: AsbFonts.primary, height: 1.7),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: codeCtrl,
-                  textDirection: TextDirection.ltr,
-                  textAlign: TextAlign.center,
-                  textCapitalization: TextCapitalization.characters,
-                  decoration: const InputDecoration(
-                    hintText: 'GIFT-XXXX-XXXX',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                if (errMsg != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    errMsg!,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontFamily: AsbFonts.ui,
-                      fontSize: 12,
-                      color: AsbColors.danger,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: busy ? null : () => Navigator.of(ctx).pop(),
-                child: const Text('بستن'),
-              ),
-              FilledButton(
-                onPressed: busy
-                    ? null
-                    : () async {
-                        final code = codeCtrl.text.trim().toUpperCase();
-                        if (code.isEmpty) {
-                          setDlgState(
-                            () => errMsg = 'لطفاً کد هدیه را وارد کنید.',
-                          );
-                          return;
-                        }
-                        setDlgState(() {
-                          busy = true;
-                          errMsg = null;
-                        });
-                        final res = await ref
-                            .read(libraryServiceProvider)
-                            .redeemGiftCode(code);
-                        if (!ctx.mounted) return;
-                        if (res.ok) {
-                          Navigator.of(ctx).pop();
-                          await ref
-                              .read(librarySnapshotProvider.notifier)
-                              .refresh();
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                behavior: SnackBarBehavior.floating,
-                                content: Text(
-                                  res.message,
-                                  style: const TextStyle(fontFamily: AsbFonts.ui),
-                                ),
-                              ),
-                            );
-                          }
-                        } else {
-                          setDlgState(() {
-                            busy = false;
-                            errMsg = res.message;
-                          });
-                        }
-                      },
-                style: FilledButton.styleFrom(
-                  backgroundColor: AsbColors.ochre,
-                  foregroundColor: const Color(0xFF100F0D),
-                ),
-                child: Text(busy ? 'در حال دریافت…' : 'ثبت کد هدیه'),
-              ),
-            ],
-          ),
-        ),
-      ),
+      useRootNavigator: true,
+      builder: (_) => _RedeemGiftDialog(initialCode: initialCode),
     );
-    codeCtrl.dispose();
+    if (msg != null && msg.isNotEmpty && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text(msg, style: const TextStyle(fontFamily: AsbFonts.ui)),
+        ),
+      );
+    }
   }
 
   Future<void> _openEditGiftDialog(LibraryGiftItem gift) async {
-    final nameCtrl = TextEditingController(text: gift.recipientName);
-    final msgCtrl = TextEditingController(text: gift.message);
-    var theme = gift.cardTheme.isNotEmpty ? gift.cardTheme : 'night';
-    var saving = false;
-
-    await showDialog<void>(
+    final msg = await showDialog<String>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlgState) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: AlertDialog(
-            title: const Text(
-              'ویرایش کارت هدیه',
-              style: TextStyle(fontFamily: AsbFonts.display, fontSize: 19),
-            ),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextField(
-                    controller: nameCtrl,
-                    maxLength: 60,
-                    decoration: const InputDecoration(
-                      labelText: 'نام گیرنده',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: msgCtrl,
-                    maxLines: 3,
-                    maxLength: 140,
-                    decoration: const InputDecoration(
-                      labelText: 'یادداشت برای گیرنده (اختیاری)',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      for (final p in GiftCardPalette.all)
-                        ChoiceChip(
-                          label: Text(p.label),
-                          selected: theme == p.id,
-                          onSelected: (_) => setDlgState(() => theme = p.id),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: saving ? null : () => Navigator.of(ctx).pop(),
-                child: const Text('انصراف'),
-              ),
-              FilledButton(
-                onPressed: saving
-                    ? null
-                    : () async {
-                        if (nameCtrl.text.trim().isEmpty) return;
-                        setDlgState(() => saving = true);
-                        final res =
-                            await ref.read(libraryServiceProvider).updateGift(
-                                  code: gift.code,
-                                  recipientName: nameCtrl.text,
-                                  message: msgCtrl.text,
-                                  cardTheme: theme,
-                                );
-                        if (!ctx.mounted) return;
-                        Navigator.of(ctx).pop();
-                        await ref
-                            .read(librarySnapshotProvider.notifier)
-                            .refresh();
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              behavior: SnackBarBehavior.floating,
-                              content: Text(res.message),
-                            ),
-                          );
-                        }
-                      },
-                style: FilledButton.styleFrom(
-                  backgroundColor: AsbColors.ochre,
-                  foregroundColor: const Color(0xFF100F0D),
-                ),
-                child: Text(saving ? 'در حال ذخیره…' : 'ذخیره'),
-              ),
-            ],
-          ),
-        ),
-      ),
+      useRootNavigator: true,
+      builder: (_) => _EditGiftDialog(gift: gift),
     );
-    nameCtrl.dispose();
-    msgCtrl.dispose();
+    if (msg != null && msg.isNotEmpty && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(behavior: SnackBarBehavior.floating, content: Text(msg)),
+      );
+    }
   }
 
   Future<void> _confirmRevoke(LibraryGiftItem gift) async {
     final yes = await showDialog<bool>(
       context: context,
+      useRootNavigator: true,
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
@@ -883,6 +703,264 @@ class _GiftRowTile extends StatelessWidget {
               ],
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+class _RedeemGiftDialog extends ConsumerStatefulWidget {
+  const _RedeemGiftDialog({required this.initialCode});
+
+  final String initialCode;
+
+  @override
+  ConsumerState<_RedeemGiftDialog> createState() => _RedeemGiftDialogState();
+}
+
+class _RedeemGiftDialogState extends ConsumerState<_RedeemGiftDialog> {
+  late final TextEditingController _codeCtrl;
+  String? _errMsg;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _codeCtrl = TextEditingController(text: widget.initialCode);
+  }
+
+  @override
+  void dispose() {
+    _codeCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: AlertDialog(
+        title: const Text(
+          'دریافت هدیه',
+          style: TextStyle(fontFamily: AsbFonts.display, fontSize: 19),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'کد هدیه‌تان را بنویسید تا این اثر در کتابخانه‌تان قرار بگیرد.',
+              style: TextStyle(fontFamily: AsbFonts.primary, height: 1.7),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _codeCtrl,
+              textDirection: TextDirection.ltr,
+              textAlign: TextAlign.center,
+              textCapitalization: TextCapitalization.characters,
+              decoration: const InputDecoration(
+                hintText: 'GIFT-XXXX-XXXX',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            if (_errMsg != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _errMsg!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 12,
+                  color: AsbColors.danger,
+                ),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: _busy ? null : () => Navigator.of(context).pop(),
+            child: const Text('بستن'),
+          ),
+          FilledButton(
+            onPressed: _busy
+                ? null
+                : () async {
+                    final code = _codeCtrl.text.trim().toUpperCase();
+                    if (code.isEmpty) {
+                      setState(() => _errMsg = 'لطفاً کد هدیه را وارد کنید.');
+                      return;
+                    }
+                    setState(() {
+                      _busy = true;
+                      _errMsg = null;
+                    });
+                    final res = await ref
+                        .read(libraryServiceProvider)
+                        .redeemGiftCode(code);
+                    if (!mounted) return;
+                    if (res.ok) {
+                      await ref
+                          .read(librarySnapshotProvider.notifier)
+                          .refresh();
+                      if (context.mounted) {
+                        Navigator.of(context).pop(res.message);
+                      }
+                    } else {
+                      setState(() {
+                        _busy = false;
+                        _errMsg = res.message;
+                      });
+                    }
+                  },
+            style: FilledButton.styleFrom(
+              backgroundColor: AsbColors.ochre,
+              foregroundColor: const Color(0xFF100F0D),
+            ),
+            child: Text(_busy ? 'در حال دریافت…' : 'ثبت کد هدیه'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EditGiftDialog extends ConsumerStatefulWidget {
+  const _EditGiftDialog({required this.gift});
+
+  final LibraryGiftItem gift;
+
+  @override
+  ConsumerState<_EditGiftDialog> createState() => _EditGiftDialogState();
+}
+
+class _EditGiftDialogState extends ConsumerState<_EditGiftDialog> {
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _msgCtrl;
+  late String _theme;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(text: widget.gift.recipientName);
+    _msgCtrl = TextEditingController(text: widget.gift.message);
+    _theme = widget.gift.cardTheme.isNotEmpty ? widget.gift.cardTheme : 'night';
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _msgCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: AlertDialog(
+        title: const Text(
+          'ویرایش کارت هدیه',
+          style: TextStyle(fontFamily: AsbFonts.display, fontSize: 19),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: _nameCtrl,
+                maxLength: 60,
+                buildCounter: (
+                  context, {
+                  required currentLength,
+                  required isFocused,
+                  required maxLength,
+                }) =>
+                    Text(
+                  '${PersianUtils.toPersianDigits(currentLength)} از ${PersianUtils.toPersianDigits(maxLength ?? 60)}',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 11.5,
+                    color: palette.textSecondary.withValues(alpha: 0.72),
+                  ),
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'نام گیرنده',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _msgCtrl,
+                maxLines: 3,
+                maxLength: 140,
+                buildCounter: (
+                  context, {
+                  required currentLength,
+                  required isFocused,
+                  required maxLength,
+                }) =>
+                    Text(
+                  '${PersianUtils.toPersianDigits(currentLength)} از ${PersianUtils.toPersianDigits(maxLength ?? 140)}',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 11.5,
+                    color: palette.textSecondary.withValues(alpha: 0.72),
+                  ),
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'یادداشت برای گیرنده (اختیاری)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final p in GiftCardPalette.all)
+                    ChoiceChip(
+                      label: Text(p.label),
+                      selected: _theme == p.id,
+                      onSelected: (_) => setState(() => _theme = p.id),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: _saving ? null : () => Navigator.of(context).pop(),
+            child: const Text('انصراف'),
+          ),
+          FilledButton(
+            onPressed: _saving
+                ? null
+                : () async {
+                    if (_nameCtrl.text.trim().isEmpty) return;
+                    setState(() => _saving = true);
+                    final res =
+                        await ref.read(libraryServiceProvider).updateGift(
+                              code: widget.gift.code,
+                              recipientName: _nameCtrl.text,
+                              message: _msgCtrl.text,
+                              cardTheme: _theme,
+                            );
+                    if (!mounted) return;
+                    await ref.read(librarySnapshotProvider.notifier).refresh();
+                    if (context.mounted) {
+                      Navigator.of(context).pop(res.message);
+                    }
+                  },
+            style: FilledButton.styleFrom(
+              backgroundColor: AsbColors.ochre,
+              foregroundColor: const Color(0xFF100F0D),
+            ),
+            child: Text(_saving ? 'در حال ذخیره…' : 'ذخیره'),
+          ),
         ],
       ),
     );

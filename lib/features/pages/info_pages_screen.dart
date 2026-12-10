@@ -1,11 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../core/config/app_config.dart';
 import '../../core/providers/core_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
@@ -710,67 +712,350 @@ class _AboutPage extends StatelessWidget {
   }
 }
 
-class _SupportInfoPage extends StatelessWidget {
+class _SupportInfoPage extends StatefulWidget {
   const _SupportInfoPage();
+
+  @override
+  State<_SupportInfoPage> createState() => _SupportInfoPageState();
+}
+
+class _SupportInfoPageState extends State<_SupportInfoPage> {
+  static const _darametUrl = 'https://daramet.com/asbpub';
+  static const _usdtAddress = '0xda3602315A5d363d41B646913Af5D193128171B7';
+  static const _trustWalletUrl =
+      'https://link.trustwallet.com/send?coin=20000714&address=0xda3602315A5d363d41B646913Af5D193128171B7&token_id=0x55d398326f99059fF775485246999027B3197955';
+
+  bool _copyBusy = false;
+  bool _copied = false;
+  bool _copyFailed = false;
+  Timer? _copyResetTimer;
+
+  @override
+  void dispose() {
+    _copyResetTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copyUsdtAddress() async {
+    if (_copyBusy) return;
+    _copyBusy = true;
+    var ok = true;
+    try {
+      await Clipboard.setData(const ClipboardData(text: _usdtAddress));
+    } catch (_) {
+      ok = false;
+    }
+    if (!mounted) return;
+    setState(() {
+      _copied = ok;
+      _copyFailed = !ok;
+    });
+    _copyResetTimer?.cancel();
+    _copyResetTimer = Timer(const Duration(seconds: 2), () {
+      _copyBusy = false;
+      if (mounted) {
+        setState(() {
+          _copied = false;
+          _copyFailed = false;
+        });
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    return Scaffold(
-      appBar: const AsbWordmarkHeader(showBack: true),
-      body: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 48),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'حمایت از نشر اسب',
-                  style: TextStyle(
-                    fontFamily: AsbFonts.display,
-                    fontSize: 25,
-                    fontWeight: FontWeight.w700,
-                    color: palette.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Container(height: 2, color: AsbColors.ochre),
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: palette.surface,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: palette.border),
-                  ),
-                  child: Text(
-                    'نشر اسب به‌صورت مستقل و با همراهی خوانندگانش پیش می‌رود. خرید آثار، هدیه دادن کتاب به دوستان و حمایت مالی مستقیم، امکان ادامه‌ی ترجمه، ویراستاری و انتشار آثار تازه را فراهم می‌کند.',
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                          fontFamily: AsbFonts.primary,
-                          height: 1.95,
-                        ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  onPressed: () {
-                    final uri = Uri.parse(AppConfig.resolveSiteUrl('/support'));
-                    launchUrl(uri, mode: LaunchMode.externalApplication);
-                  },
-                  icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                  label: const Text('مشاهده‌ی صفحه‌ی کامل در وبگاه'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AsbColors.ochre,
-                    side: const BorderSide(color: AsbColors.ochre),
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                  ),
-                ),
+    final compact = MediaQuery.sizeOf(context).width <= 600;
+    final qrSize = compact ? 168.0 : 150.0;
+    const highlightStyle = TextStyle(
+      fontWeight: FontWeight.w700,
+      color: AsbColors.ochre,
+    );
+
+    final copyLabel = _copied
+        ? 'برداشته شد'
+        : (_copyFailed ? 'برداشته نشد' : 'برداشتن نشانی');
+
+    final darametCard = Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
+        onTap: () => launchUrl(
+          Uri.parse(_darametUrl),
+          mode: LaunchMode.externalApplication,
+        ),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
+            border: Border.all(
+              color: AsbColors.ochre.withValues(alpha: 0.45),
+            ),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                AsbColors.ochre.withValues(alpha: 0.07),
+                AsbColors.ochre.withValues(alpha: 0.02),
               ],
             ),
           ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.start,
+            children: [
+              _SupportQrBox(
+                assetPath: 'assets/images/donate_daramet.svg',
+                size: qrSize,
+              ),
+              const SizedBox(height: 18),
+              Text(
+                'حمایت ریالی',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: AsbFonts.primary,
+                  fontSize: 18.4,
+                  fontWeight: FontWeight.w700,
+                  color: palette.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'از راه دارمت، با کارت بانکی ایرانی',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: AsbFonts.primary,
+                  fontSize: 14.08,
+                  color: palette.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 26,
+                  vertical: 11,
+                ),
+                decoration: BoxDecoration(
+                  color: AsbColors.ochre,
+                  borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
+                ),
+                child: const Text(
+                  'حمایت از راه دارمت',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.primary,
+                    fontSize: 14.72,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    final usdtCard = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.start,
+        children: [
+          _SupportQrBox(
+            assetPath: 'assets/images/donate_usdt.svg',
+            size: qrSize,
+          ),
+          const SizedBox(height: 18),
+          Text(
+            'حمایت با تتر (USDT)',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: AsbFonts.primary,
+              fontSize: 16.32,
+              fontWeight: FontWeight.w700,
+              color: palette.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'شبکه‌ی BEP20',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: AsbFonts.primary,
+              fontSize: 14.08,
+              color: palette.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: palette.border),
+            ),
+            child: SelectableText(
+              _usdtAddress,
+              textDirection: TextDirection.ltr,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 11.52,
+                color: palette.textSecondary,
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          OutlinedButton(
+            onPressed: _copyUsdtAddress,
+            style: OutlinedButton.styleFrom(
+              backgroundColor: _copied ? AsbColors.ochre : Colors.transparent,
+              foregroundColor: _copied ? Colors.white : palette.textPrimary,
+              side: BorderSide(
+                color: _copied ? AsbColors.ochre : palette.border,
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 11),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
+              ),
+            ),
+            child: Text(
+              copyLabel,
+              style: const TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontSize: 14.4,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: () => launchUrl(
+              Uri.parse(_trustWalletUrl),
+              mode: LaunchMode.externalApplication,
+            ),
+            style: TextButton.styleFrom(
+              foregroundColor: palette.textSecondary,
+              minimumSize: Size.zero,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: const Text(
+              'گشودن در تراست‌ولت',
+              style: TextStyle(
+                fontFamily: AsbFonts.primary,
+                fontSize: 13.12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
         ],
+      ),
+    );
+
+    return _NarrowInfoScaffold(
+      iconSvg: AsbIcons.heart,
+      title: 'حمایت از نشر اسب',
+      children: [
+        const _ProseParagraph(
+          text:
+              'هر نوشته‌ای که این‌جا می‌خوانید راهی طولانی را پشت‌سر گذاشته‌است: از انتخاب میان ده‌ها اثر تا متنی که سطربه‌سطر سنجیده و بارها ویرایش شده و جلدی که اختصاصاً برای همان اثر طراحی شده‌است.',
+        ),
+        const _ProseParagraph(
+          text:
+              'نشر اسب هیچ حامی مالی یا سرمایه‌گذاری ندارد؛ دارایی ما وقت و دل‌بستگی چند نفر است و البته خوانندگانی که برای ادبیات مستقل ارزش قائل‌اند.',
+        ),
+        const _ProseParagraph(
+          spans: [
+            TextSpan(text: 'اگر از خواندن در '),
+            TextSpan(text: 'نشر اسب', style: highlightStyle),
+            TextSpan(
+              text:
+                  ' بهره‌ای برده‌اید، حمایت شما انتشار اثر بعدی را ممکن می‌سازد.',
+            ),
+          ],
+          bottomMargin: 0,
+        ),
+        const SizedBox(height: 22),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.maxWidth >= 600) {
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: darametCard),
+                    const SizedBox(width: 24),
+                    Expanded(child: usdtCard),
+                  ],
+                ),
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                darametCard,
+                const SizedBox(height: 24),
+                usdtCard,
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 32),
+        Container(
+          padding: const EdgeInsets.only(top: 24),
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: palette.border)),
+          ),
+          child: Text(
+            'در کنار حمایت مالی، خواندن، به اشتراک گذاشتن و معرفی آثار هم راهی برای همراهی با اسب است.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: AsbFonts.primary,
+              fontSize: 14.72,
+              height: 2.0,
+              color: palette.textSecondary,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SupportQrBox extends StatelessWidget {
+  const _SupportQrBox({
+    required this.assetPath,
+    required this.size,
+  });
+
+  final String assetPath;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(6),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0D000000),
+            blurRadius: 8,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: SvgPicture.asset(
+        assetPath,
+        fit: BoxFit.contain,
       ),
     );
   }

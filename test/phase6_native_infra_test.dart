@@ -32,7 +32,14 @@ void main() {
     expect(paid?.routePath, '/short-story/fredric-brown/dont-look-behind-you');
     expect(paid?.refreshOwnership, isTrue);
     expect(paid?.toastIsError, isFalse);
-    expect(paid?.toastMessage, contains('تأیید شد'));
+    expect(paid?.showPurchaseThanks, isTrue);
+
+    final tip = AsbAppLinkHandler.resolveUri(
+      Uri.parse('https://www.asbpub.ir/?tip=thanks'),
+    );
+    expect(tip?.routePath, '/');
+    expect(tip?.toastIsError, isFalse);
+    expect(tip?.showTipThanks, isTrue);
 
     final failed = AsbAppLinkHandler.resolveUri(
       Uri.parse('https://www.asbpub.ir/library?payment=failed'),

@@ -1172,6 +1172,7 @@ class LibraryService {
     required bool finished,
   }) async {
     final normalized = normalizeWorkSlug(slug);
+    if (normalized.isEmpty) return;
     final now = DateTime.now();
     await db.upsertProgress(
       LocalProgressCompanion.insert(
@@ -1182,6 +1183,15 @@ class LibraryService {
         synced: const Value(false),
       ),
     );
+    if (finished) {
+      final want = List<String>.from(await loadWantSlugs());
+      if (want.remove(normalized)) {
+        final shelves = await loadShelves();
+        await _saveAllLocalShelves(customShelves: shelves, wantSlugs: want);
+        await _pushShelvesToSupabase(customShelves: shelves, wantSlugs: want);
+      }
+      await ensureWorkSavedInLibrary(normalized);
+    }
     final user = supabase?.auth.currentUser;
     if (supabase != null && user != null) {
       try {
@@ -1189,7 +1199,7 @@ class LibraryService {
           {
             'user_id': user.id,
             'content_slug': normalized,
-            'chunk_key': 'main',
+            'chunk_key': 'full',
             'percentage': finished ? 100 : 0,
             'is_completed': finished,
             'updated_at': now.toUtc().toIso8601String(),
@@ -1198,6 +1208,144 @@ class LibraryService {
         );
       } catch (_) {}
     }
+  }
+
+  Future<void> ensureWorkSavedInLibrary(String slug) async {
+    final normalized = normalizeWorkSlug(slug);
+    if (normalized.isEmpty) return;
+    final user = supabase?.auth.currentUser;
+    if (supabase == null || user == null) return;
+    try {
+      await supabase!.from('entitlements').insert({
+        'user_id': user.id,
+        'content_slug': normalized,
+        'access_type': 'saved',
+      });
+    } catch (_) {}
+  }
+
+  Future<List<ReadingShelf>> createShelfWithWork(
+    String name,
+    String slug,
+  ) async {
+    final clean = name.trim();
+    if (clean.isEmpty) return loadShelves();
+    final safeName = clean.length > 60 ? clean.substring(0, 60) : clean;
+    final normalized = normalizeWorkSlug(slug);
+    final current = await loadShelves();
+    final next = [
+      ...current,
+      ReadingShelf(
+        id: 'shelf-${DateTime.now().millisecondsSinceEpoch}',
+        name: safeName,
+        bookSlugs: normalized.isEmpty ? const [] : <String>[normalized],
+        createdAt: DateTime.now().toUtc().toIso8601String(),
+      ),
+    ];
+    await saveShelves(next);
+    if (normalized.isNotEmpty) {
+      await ensureWorkSavedInLibrary(normalized);
+    }
+    return next;
+  }
+
+  Future<
+      ({
+        bool isCompleted,
+        double percentage,
+        bool inWant,
+        bool inCustomShelf,
+      })> getWorkStatus(String slug) async {
+    final normalized = normalizeWorkSlug(slug);
+    if (normalized.isEmpty) {
+      return (
+        isCompleted: false,
+        percentage: 0.0,
+        inWant: false,
+        inCustomShelf: false,
+      );
+    }
+
+    var shelves = await loadShelves();
+    var wantSlugs = await loadWantSlugs();
+    final localProg = await db.getProgress(normalized);
+    var pct = localProg?.scrollPercent ?? 0.0;
+    var isCompleted = pct >= 99.5;
+    var bestMs = localProg?.updatedAt.millisecondsSinceEpoch ?? 0;
+
+    final user = supabase?.auth.currentUser;
+    if (supabase != null && user != null) {
+      try {
+        final results = await Future.wait<Object?>([
+          supabase!
+              .from('reading_progress')
+              .select('chunk_key, percentage, is_completed, updated_at')
+              .eq('user_id', user.id)
+              .eq('content_slug', normalized)
+              .limit(1)
+              .then<Object?>((v) => v)
+              .catchError((_) => null),
+          supabase!
+              .from('library_shelves')
+              .select('shelves')
+              .eq('user_id', user.id)
+              .limit(1)
+              .then<Object?>((v) => v)
+              .catchError((_) => null),
+        ]).timeout(const Duration(seconds: 4));
+
+        final progRows = results[0] as List<dynamic>?;
+        if (progRows != null && progRows.isNotEmpty) {
+          final row = progRows.first as Map<String, dynamic>;
+          final isSample = row['chunk_key']?.toString() == 'sample';
+          if (!isSample) {
+            final rDone = row['is_completed'] == true;
+            final rPct = (row['percentage'] as num?)?.toDouble() ??
+                (rDone ? 100.0 : 0.0);
+            final rMs =
+                DateTime.tryParse((row['updated_at'] ?? '').toString())
+                        ?.millisecondsSinceEpoch ??
+                    0;
+            if (bestMs == 0 || rMs >= bestMs) {
+              isCompleted = rDone || rPct >= 99.5;
+              pct = isCompleted ? 100.0 : rPct;
+            }
+          }
+        }
+
+        final shelfRows = results[1] as List<dynamic>?;
+        if (shelfRows != null && shelfRows.isNotEmpty) {
+          final row = shelfRows.first as Map<String, dynamic>;
+          if (row['shelves'] is List) {
+            final parsed = (row['shelves'] as List<dynamic>)
+                .whereType<Map<String, dynamic>>()
+                .map(ReadingShelf.fromJson)
+                .toList(growable: false);
+            final wantRow =
+                parsed.where((s) => s.id == kWantShelfId).firstOrNull;
+            wantSlugs = wantRow?.bookSlugs ?? const [];
+            shelves =
+                parsed.where((s) => s.id != kWantShelfId).toList(growable: false);
+            await _saveAllLocalShelves(
+              customShelves: shelves,
+              wantSlugs: wantSlugs,
+              seeded: wantRow?.seeded ?? false,
+            );
+          }
+        }
+      } catch (_) {}
+    }
+
+    final inCustom =
+        shelves.any((s) => s.bookSlugs.contains(normalized));
+    final inWant =
+        !isCompleted && pct <= 0 && wantSlugs.contains(normalized);
+    return (
+      isCompleted: isCompleted,
+      percentage: pct,
+      inWant: inWant,
+      inCustomShelf: inCustom,
+    );
   }
 
   Future<void> removeSavedWorkFromLibrary(String slug) async {

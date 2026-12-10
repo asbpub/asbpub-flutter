@@ -400,7 +400,7 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                                       const SizedBox(width: 8),
                                       Expanded(
                                         child: Text(
-                                          'پاسخ به ${_replyTarget!.name}: ${_replyTarget!.text}',
+                                          'پاسخ به ${_replyTarget!.displayTargetName}: ${_replyTarget!.text}',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
@@ -598,7 +598,7 @@ class _SheetMessageBlock extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    parentQuote!.name,
+                    parentQuote!.displayTargetName,
                     style: TextStyle(
                       fontFamily: AsbFonts.ui,
                       fontSize: 12,
@@ -626,9 +626,7 @@ class _SheetMessageBlock extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      comment.isCreatorReply
-                          ? '${comment.name} · ${comment.role}'
-                          : comment.name,
+                      comment.displayAuthorLabel,
                       style: TextStyle(
                         fontFamily: AsbFonts.primary,
                         fontSize: isRoot ? 16 : 14.5,

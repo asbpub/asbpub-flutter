@@ -124,7 +124,7 @@ class _AsbLaunchHorseOverlayState extends State<AsbLaunchHorseOverlay>
       );
       final targetLocal = overlayObj.globalToLocal(targetGlobal);
       delta = targetLocal - startCenter;
-      final targetHorseH = targetObj.size.height * (647.0 / 874.0);
+      final targetHorseH = targetObj.size.height * (647.0 / 1024.0);
       scale = (targetHorseH / _kHorseH).clamp(0.25, 1.0);
     }
 

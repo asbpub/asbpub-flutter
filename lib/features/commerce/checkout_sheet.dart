@@ -1,11 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import 'payment_celebrations.dart';
 import 'payment_service.dart';
+import 'vpn_notice_dialog.dart';
+
+const String kPendingPaymentLastSlugKey = 'asb_pending_payment_last_slug';
+String pendingPaymentCodeKey(String slug) => 'asb_pending_payment_$slug';
 
 enum _PaymentMethod { bitpay, telegram, paypal }
 
@@ -18,6 +26,7 @@ class CheckoutSheet extends ConsumerStatefulWidget {
     this.specialPrice = 0,
     this.hasPaypal = false,
     this.paypalPrice,
+    this.returnTo,
     this.onUnlocked,
   });
 
@@ -27,6 +36,7 @@ class CheckoutSheet extends ConsumerStatefulWidget {
   final int specialPrice;
   final bool hasPaypal;
   final double? paypalPrice;
+  final String? returnTo;
   final VoidCallback? onUnlocked;
 
   @override
@@ -49,6 +59,10 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
   }
 
   Future<void> _startPayment() async {
+    if (_method == _PaymentMethod.bitpay) {
+      final proceed = await showVpnOffBeforeGatewayDialog(context);
+      if (!proceed || !mounted) return;
+    }
     setState(() {
       _busy = true;
       _message = null;
@@ -65,6 +79,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
             type: type,
             tier: _specialTier ? 'special' : 'standard',
             buyerName: _buyerNameController.text,
+            returnTo: widget.returnTo ?? '/work/${widget.slug}',
           );
       if (result.error != null && result.error!.isNotEmpty) {
         setState(() {
@@ -73,6 +88,18 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
           _message = result.error;
         });
         return;
+      }
+      if (_method == _PaymentMethod.bitpay &&
+          result.trackingCode != null &&
+          result.trackingCode!.isNotEmpty) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString(kPendingPaymentLastSlugKey, widget.slug);
+          await prefs.setString(
+            pendingPaymentCodeKey(widget.slug),
+            result.trackingCode!,
+          );
+        } catch (_) {}
       }
       setState(() {
         _busy = false;
@@ -104,9 +131,18 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
     try {
       final res = await ref.read(paymentServiceProvider).verifyPayment(code);
       if (res['success'] == true || res['status'] == 'approved') {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.remove(kPendingPaymentLastSlugKey);
+          await prefs.remove(pendingPaymentCodeKey(widget.slug));
+        } catch (_) {}
         if (mounted) {
+          final rootCtx = Navigator.of(context, rootNavigator: true).context;
           widget.onUnlocked?.call();
           Navigator.of(context).pop(true);
+          if (rootCtx.mounted) {
+            unawaited(showAsbPurchaseThanksDialog(rootCtx));
+          }
         }
       } else {
         setState(() {

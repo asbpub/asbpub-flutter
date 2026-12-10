@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "621572527391",
+    "project_id": "asb-pub",
+    "storage_bucket": "asb-pub.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:621572527391:android:53b00d67c0851edd84cc2a",
+        "android_client_info": {
+          "package_name": "ir.asbpub.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCemNHJEkdI5HQI0UgLWKNbNzz_E_aJc38"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

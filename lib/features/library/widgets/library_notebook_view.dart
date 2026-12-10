@@ -57,20 +57,38 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
   }
 
   Future<void> _confirmDelete(LibraryAnnotationItem item) async {
+    if (!item.isNote) {
+      await ref.read(libraryServiceProvider).deleteAnnotation(item);
+      await ref.read(librarySnapshotProvider.notifier).refresh();
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              behavior: SnackBarBehavior.floating,
+              content: Text(
+                'برجسته‌سازی برداشته شد.',
+                style: TextStyle(fontFamily: AsbFonts.ui),
+              ),
+            ),
+          );
+      }
+      return;
+    }
+
     final confirm = await showDialog<bool>(
       context: context,
+      useRootNavigator: true,
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
-          title: Text(
-            item.isNote ? 'حذف یادداشت' : 'حذف برجسته',
-            style: const TextStyle(fontFamily: AsbFonts.display, fontSize: 18),
+          title: const Text(
+            'حذف یادداشت',
+            style: TextStyle(fontFamily: AsbFonts.display, fontSize: 18),
           ),
-          content: Text(
-            item.isNote
-                ? 'آیا مطمئن هستید که می‌خواهید این یادداشت را حذف کنید؟'
-                : 'آیا مطمئن هستید که می‌خواهید این برجسته‌سازی را حذف کنید؟',
-            style: const TextStyle(fontFamily: AsbFonts.primary),
+          content: const Text(
+            'آیا از حذف این یادداشت اطمینان دارید؟',
+            style: TextStyle(fontFamily: AsbFonts.primary),
           ),
           actions: [
             TextButton(
@@ -92,6 +110,19 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
     if (confirm != true) return;
     await ref.read(libraryServiceProvider).deleteAnnotation(item);
     await ref.read(librarySnapshotProvider.notifier).refresh();
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Text(
+              'یادداشت حذف شد.',
+              style: TextStyle(fontFamily: AsbFonts.ui),
+            ),
+          ),
+        );
+    }
   }
 
   @override
