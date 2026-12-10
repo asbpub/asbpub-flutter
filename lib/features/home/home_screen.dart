@@ -14,6 +14,7 @@ import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../../shared/widgets/asb_site_footer.dart';
 import '../../shared/widgets/asb_support_animations.dart';
 import '../../shared/widgets/work_card.dart';
@@ -214,15 +215,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     return Stack(
       children: [
-        RefreshIndicator(
-          color: AsbColors.ochre,
-            onRefresh: () async {
+        AsbPullToRefresh(
+          onRefresh: () async {
             await ref.read(catalogProvider.notifier).refresh();
             ref.invalidate(preorderProvider);
             ref.invalidate(homeTopStatsProvider);
             ref.invalidate(continueReadingProvider);
           },
           child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
             controller: _scrollController,
             padding: EdgeInsets.zero,
             children: [

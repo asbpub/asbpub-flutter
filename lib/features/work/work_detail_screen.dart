@@ -22,6 +22,7 @@ import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_footnote_popover.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../../shared/widgets/asb_support_animations.dart';
 import '../../shared/widgets/asb_tag_works_sheet.dart';
 import '../auth/auth_modal.dart';
@@ -813,13 +814,19 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
 
     return Scaffold(
       appBar: const AsbWordmarkHeader(showBack: true),
-      body: NotificationListener<ScrollStartNotification>(
-        onNotification: (_) {
-          if (_footnotePopover.isOpen) _footnotePopover.dismiss();
-          return false;
+      body: AsbPullToRefresh(
+        onRefresh: () async {
+          ref.invalidate(ownedSlugsProvider);
+          await _loadAll();
         },
-        child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
+        child: NotificationListener<ScrollStartNotification>(
+          onNotification: (_) {
+            if (_footnotePopover.isOpen) _footnotePopover.dismiss();
+            return false;
+          },
+          child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
         children: [
                 if (isMagazine) ...[
                   // Magazine Article Header (`templates/magazine_template.html:144-266`, `34-content-pages.css:178-257`)
@@ -2565,6 +2572,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
             ),
           ),
         ],
+        ),
         ),
       ),
     );

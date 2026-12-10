@@ -6,8 +6,11 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/services/update_service.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../core/providers/catalog_providers.dart';
+import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
 import '../library/library_service.dart';
@@ -209,8 +212,11 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
 
     if (!auth.isLoggedIn) {
       _loadedExtras = false;
-      return ListView(
-        padding: EdgeInsets.zero,
+      return AsbPullToRefresh(
+        onRefresh: () => ref.read(catalogProvider.notifier).refresh(),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.zero,
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 72, 24, 56),
@@ -263,6 +269,7 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
             ),
           ),
         ],
+        ),
       );
     }
 
@@ -275,8 +282,15 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
     final email = user.email?.trim() ?? '';
     final joinedRaw = user.createdAt.split('T').first;
 
-    return ListView(
-      padding: EdgeInsets.zero,
+    return AsbPullToRefresh(
+      onRefresh: () async {
+        _loadedExtras = false;
+        await _loadExtras();
+        await ref.read(catalogProvider.notifier).refresh();
+      },
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.zero,
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
@@ -625,10 +639,70 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
             ),
           ],
         ),
+        const SizedBox(height: 18),
+        Text(
+          'نسخه‌ی $kCurrentAppVersionLabel',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontFamily: AsbFonts.ui,
+            fontSize: 12,
+            color: palette.textSecondary,
+          ),
+        ),
+        Consumer(
+          builder: (context, ref, _) {
+            final update = ref.watch(availableUpdateProvider).valueOrNull;
+            if (update == null) return const SizedBox.shrink();
+            return Center(
+              child: TextButton.icon(
+                onPressed: () async {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      behavior: SnackBarBehavior.floating,
+                      content: Text(
+                        'در حال دریافت نسخه‌ی جدید…',
+                        style: TextStyle(fontFamily: AsbFonts.ui),
+                      ),
+                    ),
+                  );
+                  final err = await ref
+                      .read(updateServiceProvider)
+                      .installUpdate(update);
+                  if (err != null && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        behavior: SnackBarBehavior.floating,
+                        content: Text(
+                          err,
+                          style: const TextStyle(fontFamily: AsbFonts.ui),
+                        ),
+                      ),
+                    );
+                  }
+                },
+                icon: const Icon(
+                  Icons.download_rounded,
+                  size: 16,
+                  color: AsbColors.ochre,
+                ),
+                label: Text(
+                  'نسخه‌ی جدیدی در دسترس است (${PersianUtils.toPersianDigits(update.versionName)})',
+                  style: const TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: AsbColors.ochre,
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
             ],
           ),
         ),
       ],
+      ),
     );
   }
 }

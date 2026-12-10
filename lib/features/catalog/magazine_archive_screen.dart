@@ -10,6 +10,7 @@ import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../../shared/widgets/asb_tag_works_sheet.dart';
 
 final _htmlTagStripRe = RegExp(r'<[^>]+>');
@@ -419,15 +420,15 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
         showBack: true,
         onLogoTap: () => context.go('/'),
       ),
-      body: RefreshIndicator(
+      body: AsbPullToRefresh(
         onRefresh: () => ref.read(catalogProvider.notifier).refresh(),
-        color: AsbColors.ochre,
         child: catalog.isInitialLoading && magazinePosts.isEmpty
             ? const Center(
                 child: CircularProgressIndicator(color: AsbColors.ochre),
               )
             : magazinePosts.isEmpty
                 ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
                     children: [
                       const SizedBox(height: 80),
                       Center(

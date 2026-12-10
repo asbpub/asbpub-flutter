@@ -10,6 +10,7 @@ import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../../shared/widgets/work_card.dart';
 
 enum _AccessFilter { all, free, paid }
@@ -138,8 +139,8 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
     }
   }
 
-  String _categoryTriggerLabel() {
-    final catActive = _latestCategory != 'all';
+  String _categoryTriggerLabel({required bool hasCategoryMenu}) {
+    final catActive = hasCategoryMenu && _latestCategory != 'all';
     final catLabel = catActive ? PersianUtils.categoryLabel(_latestCategory) : '';
     final accessText = switch (_filter) {
       _AccessFilter.all => '',
@@ -153,9 +154,108 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
       return catLabel;
     }
     if (accessText.isNotEmpty) {
-      return 'دسته‌بندی · $accessText';
+      return hasCategoryMenu ? 'دسته‌بندی · $accessText' : accessText;
     }
     return 'دسته‌بندی';
+  }
+
+  Future<void> _showAccessPopover(
+    BuildContext anchorContext,
+    List<WorkSummary> baseItems,
+  ) async {
+    setState(() => _openPicker = 'access');
+    final palette = context.asb;
+    final freeCount = baseItems.where((b) => !b.isUpcoming && !b.isPremium).length;
+    final paidCount = baseItems.where((b) => !b.isUpcoming && b.isPremium).length;
+    try {
+      await _showAnchoredArchiveDialog<void>(
+        context: context,
+        anchorContext: anchorContext,
+        alignRightEdge: true,
+        minWidth: 210.0,
+        maxWidthCap: 280.0,
+        builder: (dialogCtx) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'دسته‌بندی و دسترسی',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: palette.textMuted,
+                      ),
+                    ),
+                  ),
+                  if (_filter != _AccessFilter.all) ...[
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      onTap: () {
+                        if (mounted) {
+                          setState(() => _filter = _AccessFilter.all);
+                        }
+                        Navigator.of(dialogCtx).pop();
+                      },
+                      child: const Text(
+                        'پاک کردن',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: AsbColors.ochre,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            Divider(height: 1, color: palette.border),
+            const SizedBox(height: 4),
+            for (final opt in [
+              (
+                val: _AccessFilter.all,
+                label: 'همه',
+                count: baseItems.length,
+              ),
+              (
+                val: _AccessFilter.free,
+                label: 'رایگان',
+                count: freeCount,
+              ),
+              (
+                val: _AccessFilter.paid,
+                label: 'فروشی',
+                count: paidCount,
+              ),
+            ])
+              _ArchiveOptionTile(
+                label: opt.label,
+                count: opt.count,
+                selected: _filter == opt.val,
+                onTap: () {
+                  if (mounted) {
+                    setState(() => _filter = opt.val);
+                  }
+                  Navigator.of(dialogCtx).pop();
+                },
+              ),
+          ],
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _openPicker = null);
+      }
+    }
   }
 
   Future<void> _showLatestCategoryPopover(
@@ -405,8 +505,11 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
 
     return Scaffold(
       appBar: const AsbWordmarkHeader(showBack: true),
-      body: CustomScrollView(
-        slivers: [
+      body: AsbPullToRefresh(
+        onRefresh: () => ref.read(catalogProvider.notifier).refresh(),
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 18, 16, 10),
@@ -462,7 +565,7 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        if (showCategoryMenu)
+                        if (showCategoryMenu || showAccessFilter)
                           Flexible(
                             child: Builder(
                               builder: (catBtnCtx) => _ArchivePickerTrigger(
@@ -470,61 +573,22 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
                                   'archive_cat_picker_btn',
                                 ),
                                 leadingSvg: _kCategoryGridSvg,
-                                label: _categoryTriggerLabel(),
-                                isActive: _latestCategory != 'all' ||
-                                    _filter != _AccessFilter.all,
-                                isOpen: _openPicker == 'category',
-                                onTap: () => _showLatestCategoryPopover(
-                                  catBtnCtx,
-                                  baseItems,
-                                  latestCats,
-                                  showAccessFilter,
+                                label: _categoryTriggerLabel(
+                                  hasCategoryMenu: showCategoryMenu,
                                 ),
-                              ),
-                            ),
-                          )
-                        else if (showAccessFilter)
-                          Flexible(
-                            child: Container(
-                              key: const ValueKey<String>(
-                                'archive_access_filter',
-                              ),
-                              height: _kControlHeight,
-                              padding: const EdgeInsets.all(3),
-                              decoration: BoxDecoration(
-                                color: palette.surfaceHover,
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(color: palette.border),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  _SegmentPillItem(
-                                    label: 'همه',
-                                    compact: true,
-                                    selected: _filter == _AccessFilter.all,
-                                    onTap: () => setState(
-                                      () => _filter = _AccessFilter.all,
-                                    ),
-                                  ),
-                                  _SegmentPillItem(
-                                    label: 'رایگان',
-                                    compact: true,
-                                    selected: _filter == _AccessFilter.free,
-                                    onTap: () => setState(
-                                      () => _filter = _AccessFilter.free,
-                                    ),
-                                  ),
-                                  _SegmentPillItem(
-                                    label: 'فروشی',
-                                    compact: true,
-                                    selected: _filter == _AccessFilter.paid,
-                                    onTap: () => setState(
-                                      () => _filter = _AccessFilter.paid,
-                                    ),
-                                  ),
-                                ],
+                                isActive: (showCategoryMenu &&
+                                        _latestCategory != 'all') ||
+                                    _filter != _AccessFilter.all,
+                                isOpen: _openPicker == 'category' ||
+                                    _openPicker == 'access',
+                                onTap: () => showCategoryMenu
+                                    ? _showLatestCategoryPopover(
+                                        catBtnCtx,
+                                        baseItems,
+                                        latestCats,
+                                        showAccessFilter,
+                                      )
+                                    : _showAccessPopover(catBtnCtx, baseItems),
                               ),
                             ),
                           )
@@ -670,6 +734,7 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
               },
             ),
         ],
+      ),
       ),
     );
   }

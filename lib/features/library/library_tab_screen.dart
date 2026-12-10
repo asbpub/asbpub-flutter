@@ -8,6 +8,7 @@ import '../../core/models/work_summary.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
 import '../gift/gift_card_widget.dart';
@@ -158,8 +159,11 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
     final palette = context.asb;
 
     if (!auth.isLoggedIn && _snapshot.offlineWorks.isEmpty) {
-      return ListView(
-        padding: EdgeInsets.zero,
+      return AsbPullToRefresh(
+        onRefresh: _load,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.zero,
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 72, 24, 56),
@@ -227,6 +231,7 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
             ),
           ),
         ],
+        ),
       );
     }
 
@@ -242,10 +247,10 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
         .where((r) => r.scrollPercent > 0 && r.scrollPercent < 99.5)
         .toList(growable: false);
 
-    return RefreshIndicator(
-      color: AsbColors.ochre,
+    return AsbPullToRefresh(
       onRefresh: _load,
       child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.zero,
         children: [
           Padding(

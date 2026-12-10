@@ -6,6 +6,7 @@ import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../shell/categories_drawer.dart';
 
 class CategoriesScreen extends ConsumerWidget {
@@ -16,8 +17,11 @@ class CategoriesScreen extends ConsumerWidget {
     final catalog = ref.watch(catalogProvider);
     final palette = context.asb;
 
-    return ListView(
-      padding: EdgeInsets.zero,
+    return AsbPullToRefresh(
+      onRefresh: () => ref.read(catalogProvider.notifier).refresh(),
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.zero,
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
@@ -172,6 +176,7 @@ class CategoriesScreen extends ConsumerWidget {
           ),
         ),
       ],
+      ),
     );
   }
 }

@@ -8,6 +8,7 @@ import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
+import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../../shared/widgets/work_card.dart';
 
 class SeriesScreen extends ConsumerWidget {
@@ -30,15 +31,24 @@ class SeriesScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: const AsbWordmarkHeader(showBack: true),
-      body: series == null
-          ? Center(
-              child: Text(
-                'مجموعه‌ی مورد نظر پیدا نشد.',
-                style: TextStyle(color: palette.textMuted),
-              ),
-            )
-          : CustomScrollView(
-              slivers: [
+      body: AsbPullToRefresh(
+        onRefresh: () => ref.read(catalogProvider.notifier).refresh(),
+        child: series == null
+            ? ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: [
+                  const SizedBox(height: 140),
+                  Center(
+                    child: Text(
+                      'مجموعه‌ی مورد نظر پیدا نشد.',
+                      style: TextStyle(color: palette.textMuted),
+                    ),
+                  ),
+                ],
+              )
+            : CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
@@ -128,6 +138,7 @@ class SeriesScreen extends ConsumerWidget {
                 ),
               ],
             ),
+      ),
     );
   }
 }

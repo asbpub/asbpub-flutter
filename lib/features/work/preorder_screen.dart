@@ -10,6 +10,7 @@ import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
+import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
 import '../commerce/checkout_sheet.dart';
@@ -246,8 +247,14 @@ class PreorderScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: bgNight,
       appBar: const AsbWordmarkHeader(showBack: true),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 20, 16, 48),
+      body: AsbPullToRefresh(
+        onRefresh: () async {
+          ref.invalidate(preorderProvider);
+          await ref.read(catalogProvider.notifier).refresh();
+        },
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 48),
         children: [
           Center(
             child: Container(
@@ -531,6 +538,7 @@ class PreorderScreen extends ConsumerWidget {
             AsbExcerptDeck(workTitle: item.title, items: item.excerpts),
           ],
         ],
+        ),
       ),
     );
   }

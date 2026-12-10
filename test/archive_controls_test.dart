@@ -171,4 +171,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('خروجی غربی'), findsOneWidget);
   });
+
+  testWidgets('category archive uses unified single-row دسته‌بندی and تازه‌ترین bar when mixed access',
+      (tester) async {
+    final books = [
+      _book(slug: 's1', title: 'تالار آینه', author: 'فردریک براون', category: 'short-story/single', isPremium: true, price: 100000),
+      _book(slug: 's2', title: 'نامه‌ی رایگان', author: 'فردریک براون', category: 'short-story/single', isPremium: false),
+      _book(slug: 's3', title: 'پشت‌سرت', author: 'فردریک براون', category: 'short-story/single', isPremium: true, price: 60000),
+    ];
+    await tester.pumpWidget(_wrapArchive('short-story', books));
+    await tester.pump();
+
+    final catRect = tester.getRect(find.byKey(const ValueKey<String>('archive_cat_picker_btn')));
+    final sortRect = tester.getRect(find.byKey(const ValueKey<String>('archive_sort_picker_btn')));
+    expect(catRect.height, 36.0);
+    expect(sortRect.height, 36.0);
+    expect(catRect.top, sortRect.top);
+    expect(find.text('دسته‌بندی'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey<String>('archive_cat_picker_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('دسته‌بندی و دسترسی'), findsOneWidget);
+
+    await tester.tap(find.text('رایگان'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('نامه‌ی رایگان'), findsOneWidget);
+    expect(find.text('تالار آینه'), findsNothing);
+    expect(find.text('رایگان'), findsOneWidget);
+  });
 }
