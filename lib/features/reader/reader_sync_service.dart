@@ -269,6 +269,30 @@ class ReaderSyncService {
     }
   }
 
+  Future<void> deleteNote(ReaderNoteItem item) async {
+    await _db.upsertNote(
+      LocalNotesCompanion.insert(
+        id: item.id,
+        remoteId: Value(item.remoteId),
+        contentSlug: item.contentSlug,
+        paragraphId: item.paragraphId,
+        startOffset: Value(item.startOffset),
+        endOffset: Value(item.endOffset),
+        selectedText: Value(item.selectedText),
+        noteText: item.noteText,
+        updatedAt: Value(DateTime.now()),
+        deletedAt: Value(DateTime.now()),
+        synced: const Value(false),
+      ),
+    );
+    final client = _supabase;
+    if (client != null && client.auth.currentUser != null && item.remoteId != null) {
+      try {
+        await client.from('notes').delete().eq('id', item.remoteId!);
+      } catch (_) {}
+    }
+  }
+
   Future<void> toggleBookmark({
     required String contentSlug,
     required String paragraphId,

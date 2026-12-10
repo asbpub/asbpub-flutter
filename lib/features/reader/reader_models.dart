@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../core/theme/asb_tokens.dart';
@@ -23,11 +25,33 @@ extension ReaderFontKindX on ReaderFontKind {
 
   String get storageKey => name;
 
+  double get readingScale => switch (this) {
+        ReaderFontKind.vazirmatn => 1.0,
+        ReaderFontKind.arad => 0.99,
+        ReaderFontKind.lotus => 1.1,
+        ReaderFontKind.nazanin => 1.12,
+      };
+
+  double get desktopLeading => switch (this) {
+        ReaderFontKind.vazirmatn => 2.2,
+        ReaderFontKind.arad => 2.15,
+        ReaderFontKind.lotus => 1.95,
+        ReaderFontKind.nazanin => 1.9,
+      };
+
+  double effectiveFontSize(double baseSize, {bool isMobile = true}) =>
+      baseSize * readingScale * (isMobile ? 0.94 : 1.0);
+
+  double effectiveLineHeight(double leadingScale, {bool isMobile = true}) =>
+      isMobile
+          ? math.max(1.7, 1.95 * leadingScale)
+          : math.max(1.75, desktopLeading * leadingScale);
+
   static ReaderFontKind fromKey(String? key) {
     for (final v in ReaderFontKind.values) {
       if (v.name == key) return v;
     }
-    return ReaderFontKind.arad;
+    return ReaderFontKind.vazirmatn;
   }
 }
 
@@ -60,6 +84,16 @@ extension ReaderThemeKindX on ReaderThemeKind {
         ReaderThemeKind.light => AsbColors.lightTextSecondary,
         ReaderThemeKind.sepia => AsbColors.sepiaTextSecondary,
         ReaderThemeKind.dark => AsbColors.darkTextSecondary,
+      };
+
+  Color get pillBg => this == ReaderThemeKind.dark
+      ? const Color(0xFF444444)
+      : const Color(0xFF222222);
+
+  Color get sheetBorder => switch (this) {
+        ReaderThemeKind.light => const Color(0xFFE6E2D6),
+        ReaderThemeKind.sepia => AsbColors.sepiaBorder,
+        ReaderThemeKind.dark => AsbColors.darkBorder,
       };
 
   double get watermarkOpacity => this == ReaderThemeKind.dark ? 0.03 : 0.015;
@@ -220,9 +254,16 @@ class ReaderHighlightItem {
       'red' => AsbColors.highlightRed.withValues(alpha: isDark ? 0.34 : 0.24),
       'blue' => AsbColors.highlightBlue.withValues(alpha: isDark ? 0.34 : 0.24),
       'pink' => AsbColors.highlightPink.withValues(alpha: isDark ? 0.28 : 0.16),
-      _ => AsbColors.ochre.withValues(alpha: isDark ? 0.34 : 0.28),
+      _ => AsbColors.ochre.withValues(alpha: isDark ? 0.34 : 0.25),
     };
   }
+
+  Color get swatchColor => switch (color) {
+        'red' => AsbColors.highlightRed,
+        'blue' => AsbColors.highlightBlue,
+        'pink' => AsbColors.highlightPink,
+        _ => AsbColors.ochre,
+      };
 }
 
 class ReaderNoteItem {

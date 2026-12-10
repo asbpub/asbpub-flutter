@@ -79,3 +79,17 @@ final themeModeProvider = NotifierProvider<ThemeModeNotifier, ThemeMode>(
 );
 
 final readerBarColorOverrideProvider = StateProvider<Color?>((_) => null);
+
+class ReaderImmersiveNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void setImmersive(bool on) {
+    if (state != on) state = on;
+  }
+}
+
+final readerImmersiveProvider =
+    NotifierProvider<ReaderImmersiveNotifier, bool>(
+  ReaderImmersiveNotifier.new,
+);

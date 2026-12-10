@@ -1,14 +1,23 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/models/work_summary.dart';
 import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../shared/widgets/asb_editorial_widgets.dart';
+import '../../shared/widgets/asb_footnote_popover.dart';
 import 'quote_card_sheet.dart';
 import 'reader_html_parser.dart';
 import 'reader_models.dart';
@@ -34,48 +43,59 @@ class ReaderScreen extends ConsumerStatefulWidget {
 
 class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   final _scrollController = ScrollController();
+  final _footnotePopover = AsbFootnotePopoverController();
   final Map<int, GlobalKey> _blockKeys = {};
+
+  Timer? _progressDebounce;
+  Timer? _flashTimer;
 
   ParsedReaderDocument? _doc;
   LoadedReaderContent? _loaded;
   bool _loading = true;
   String? _error;
 
-  bool _chromeVisible = true;
+  // Starts hidden (`controls-hidden`) matching website 1:1; tapping prose toggles.
+  bool _chromeVisible = false;
+  bool _sheetOpen = false;
   double _scrollPercent = 0.0;
+  String _lastParagraphId = '';
+  String _activeTocId = '';
+  String? _flashedBlockId;
   bool _isOfflineSaved = false;
-  ThemeMode _savedAppThemeMode = ThemeMode.system;
+  ReaderImmersiveNotifier? _immersiveNotifier;
 
   List<ReaderHighlightItem> _highlights = const [];
   List<ReaderNoteItem> _notes = const [];
   List<ReaderBookmarkItem> _bookmarks = const [];
 
-  // Active selection state for the floating black action pill
-  String? _selectedParagraphId;
-  int _selStart = 0;
-  int _selEnd = 0;
-  String _selectedText = '';
-
-  // Active floating cards
-  ReaderFootnote? _activeFootnote;
   ReaderNoteItem? _activeNote;
 
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _immersiveNotifier = ref.read(readerImmersiveProvider.notifier);
+      _immersiveNotifier?.setImmersive(true);
+      unawaited(AsbTheme.setImmersive(true));
+    });
     Future.microtask(_load);
   }
 
   @override
   void dispose() {
+    _progressDebounce?.cancel();
+    _flashTimer?.cancel();
+    _footnotePopover.dismiss();
+    _persistProgressNow();
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
-    final isDark = _savedAppThemeMode == ThemeMode.dark;
-    AsbTheme.applySystemBars(
-      isDark ? const Color(0xFF171717) : AsbColors.lightBody,
-      darkIcons: !isDark,
-    );
+    final immersive = _immersiveNotifier;
+    if (immersive != null) {
+      Future.microtask(() => immersive.setImmersive(false));
+    }
+    unawaited(AsbTheme.setImmersive(false));
     super.dispose();
   }
 
@@ -114,8 +134,25 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           _notes = annotations.notes;
           _bookmarks = annotations.bookmarks;
           _scrollPercent = annotations.scrollPercent;
+          _lastParagraphId = annotations.lastParagraphId;
+          if (parsed.toc.isNotEmpty) {
+            _activeTocId = parsed.toc.first.id;
+          }
           _loading = false;
         });
+
+        if (annotations.scrollPercent > 1.0) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || !_scrollController.hasClients) return;
+            final maxExtent = _scrollController.position.maxScrollExtent;
+            if (maxExtent > 0) {
+              _scrollController.jumpTo(
+                ((annotations.scrollPercent / 100.0) * maxExtent)
+                    .clamp(0.0, maxExtent),
+              );
+            }
+          });
+        }
       }
     } catch (_) {
       if (mounted) {
@@ -128,24 +165,85 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     }
   }
 
+  void _handleProseTap() {
+    if (_footnotePopover.isOpen) {
+      _footnotePopover.dismiss();
+      return;
+    }
+    if (_activeNote != null) {
+      setState(() => _activeNote = null);
+      return;
+    }
+    setState(() => _chromeVisible = !_chromeVisible);
+  }
+
   void _onScroll() {
+    if (_footnotePopover.isOpen) {
+      _footnotePopover.dismiss();
+    }
     if (!_scrollController.hasClients) return;
     final max = _scrollController.position.maxScrollExtent;
     if (max <= 0) return;
     final pct = (_scrollController.offset / max * 100.0).clamp(0.0, 100.0);
-    if ((pct - _scrollPercent).abs() >= 1.0) {
+
+    final doc = _doc;
+    if (doc != null && doc.blocks.isNotEmpty) {
+      final approxIdx = ((pct / 100.0) * (doc.blocks.length - 1))
+          .round()
+          .clamp(0, doc.blocks.length - 1);
+      final blockId = doc.blocks[approxIdx].id;
+      if (blockId.isNotEmpty) {
+        _lastParagraphId = blockId;
+      }
+      var nextTocId = _activeTocId;
+      for (final entry in doc.toc) {
+        if (!entry.isLocked && entry.blockIndex <= approxIdx) {
+          nextTocId = entry.id;
+        }
+      }
+      if ((pct - _scrollPercent).abs() >= 0.8 || nextTocId != _activeTocId) {
+        setState(() {
+          _scrollPercent = pct;
+          _activeTocId = nextTocId;
+        });
+      }
+    } else if ((pct - _scrollPercent).abs() >= 0.8) {
       setState(() => _scrollPercent = pct);
     }
+
+    if (widget.initialHtmlOverride == null) {
+      _progressDebounce?.cancel();
+      _progressDebounce = Timer(
+        const Duration(milliseconds: 900),
+        _persistProgressNow,
+      );
+    }
+  }
+
+  void _persistProgressNow() {
+    if (widget.initialHtmlOverride != null || _doc == null) return;
+    final fallbackId = _doc!.blocks.isNotEmpty ? _doc!.blocks.first.id : '';
+    final pId = _lastParagraphId.isNotEmpty ? _lastParagraphId : fallbackId;
+    unawaited(
+      ref.read(readerSyncServiceProvider).saveProgress(
+            contentSlug: widget.slug,
+            paragraphId: pId,
+            scrollPercent: _scrollPercent,
+          ),
+    );
   }
 
   void _seekToPercent(double pct) {
     if (!_scrollController.hasClients) return;
     final max = _scrollController.position.maxScrollExtent;
-    _scrollController.jumpTo((pct / 100.0) * max);
+    _scrollController.jumpTo(((pct / 100.0) * max).clamp(0.0, max));
     setState(() => _scrollPercent = pct);
   }
 
   void _jumpToBlock(int index) {
+    final doc = _doc;
+    if (doc == null || index < 0 || index >= doc.blocks.length) return;
+    final targetId = doc.blocks[index].id;
     final key = _blockKeys[index];
     final ctx = key?.currentContext;
     if (ctx != null) {
@@ -153,9 +251,54 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         ctx,
         duration: const Duration(milliseconds: 350),
         curve: Curves.easeOutCubic,
-        alignment: 0.15,
+        alignment: 0.14,
+      );
+    } else if (_scrollController.hasClients && doc.blocks.length > 1) {
+      final frac = index / (doc.blocks.length - 1);
+      final max = _scrollController.position.maxScrollExtent;
+      _scrollController.animateTo(
+        (frac * max).clamp(0.0, max),
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeOutCubic,
       );
     }
+    _flashTimer?.cancel();
+    setState(() => _flashedBlockId = targetId);
+    _flashTimer = Timer(const Duration(milliseconds: 1200), () {
+      if (mounted) setState(() => _flashedBlockId = null);
+    });
+  }
+
+  void _jumpToParagraphId(String paragraphId) {
+    final doc = _doc;
+    if (doc == null) return;
+    final idx = doc.blocks.indexWhere((b) => b.id == paragraphId);
+    if (idx >= 0) _jumpToBlock(idx);
+  }
+
+  void _jumpToFootnote(ReaderFootnote note) {
+    final doc = _doc;
+    if (doc == null) return;
+    final idx = doc.blocks.indexWhere(
+      (b) => b.footnoteRefs.any((r) => r.id == note.id || r.number == note.number),
+    );
+    if (idx >= 0) _jumpToBlock(idx);
+  }
+
+  void _showToast(String message, {SnackBarAction? action}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text(
+            message,
+            style: const TextStyle(fontFamily: AsbFonts.ui),
+          ),
+          action: action,
+        ),
+      );
   }
 
   Future<void> _toggleOffline() async {
@@ -166,9 +309,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       await sync.removeOffline(widget.slug);
       if (mounted) {
         setState(() => _isOfflineSaved = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('نسخه‌ی آفلاین حذف شد.')),
-        );
+        _showToast('نسخه‌ی آفلاین حذف شد.');
       }
     } else if (_loaded != null && _loaded!.html.isNotEmpty) {
       await sync.saveForOffline(
@@ -183,70 +324,151 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       );
       if (mounted) {
         setState(() => _isOfflineSaved = true);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('اثر برای مطالعه‌ی کاملاً آفلاین ذخیره شد.'),
-          ),
-        );
+        _showToast('اثر برای مطالعه‌ی کاملاً آفلاین ذخیره شد.');
       }
     }
   }
 
-  Future<void> _applyHighlight(String color) async {
-    final pId = _selectedParagraphId;
-    if (pId == null || _selectedText.trim().isEmpty) return;
+  Future<void> _applyHighlight({
+    required String paragraphId,
+    required int startOffset,
+    required int endOffset,
+    required String selectedText,
+    required String color,
+  }) async {
+    if (selectedText.trim().isEmpty || endOffset <= startOffset) return;
+    final overlaps = _highlights.any(
+      (h) =>
+          h.paragraphId == paragraphId &&
+          startOffset < h.endOffset &&
+          endOffset > h.startOffset,
+    );
+    if (overlaps) {
+      _showToast(
+        'این بخش پیش‌تر برجسته شده است (برای حذف روی آن ضربه بزنید).',
+      );
+      return;
+    }
     final item = ReaderHighlightItem(
       id: 'hl_${DateTime.now().microsecondsSinceEpoch}',
       contentSlug: widget.slug,
-      paragraphId: pId,
-      startOffset: _selStart,
-      endOffset: _selEnd,
-      selectedText: _selectedText,
+      paragraphId: paragraphId,
+      startOffset: startOffset,
+      endOffset: endOffset,
+      selectedText: selectedText,
       color: color,
       updatedAt: DateTime.now(),
     );
-    setState(() {
-      _highlights = [..._highlights, item];
-      _selectedParagraphId = null;
-      _selectedText = '';
-    });
+    setState(() => _highlights = [..._highlights, item]);
     await ref.read(readerSyncServiceProvider).saveHighlight(item);
   }
 
-  Future<void> _openNoteEditor({ReaderNoteItem? existing}) async {
-    final controller = TextEditingController(text: existing?.noteText ?? '');
-    final pId = existing?.paragraphId ?? _selectedParagraphId;
+  Future<void> _removeHighlight(
+    ReaderHighlightItem item, {
+    bool allowUndo = true,
+  }) async {
+    setState(() {
+      _highlights = _highlights.where((h) => h.id != item.id).toList();
+    });
+    await ref.read(readerSyncServiceProvider).deleteHighlight(item);
+    _showToast(
+      'برجسته‌سازی حذف شد.',
+      action: allowUndo
+          ? SnackBarAction(
+              label: 'بازگردانی',
+              textColor: AsbColors.ochre,
+              onPressed: () {
+                if (!mounted) return;
+                setState(() => _highlights = [..._highlights, item]);
+                unawaited(
+                  ref.read(readerSyncServiceProvider).saveHighlight(item),
+                );
+              },
+            )
+          : null,
+    );
+  }
+
+  Future<void> _openNoteEditor({
+    ReaderNoteItem? existing,
+    String? paragraphId,
+    int? startOffset,
+    int? endOffset,
+    String selectedText = '',
+  }) async {
+    final pId = existing?.paragraphId ?? paragraphId;
     if (pId == null) return;
+    final settings = ref.read(readerSettingsProvider);
+    final t = settings.theme;
+    final controller = TextEditingController(text: existing?.noteText ?? '');
     final savedText = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          existing == null ? 'افزودن یادداشت' : 'ویرایش یادداشت',
-          style: const TextStyle(fontFamily: AsbFonts.reading),
-        ),
-        content: TextField(
-          controller: controller,
-          maxLines: 4,
-          autofocus: true,
-          decoration: const InputDecoration(
-            hintText: 'یادداشت خود را بنویسید…',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('انصراف'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-            style: FilledButton.styleFrom(
-              backgroundColor: AsbColors.ochre,
-              foregroundColor: Colors.white,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          backgroundColor: t.cardSurface,
+          title: Text(
+            existing == null ? 'افزودن یادداشت' : 'ویرایش یادداشت',
+            style: TextStyle(
+              fontFamily: AsbFonts.ui,
+              color: t.textPrimary,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
             ),
-            child: const Text('ذخیره'),
           ),
-        ],
+          content: TextField(
+            controller: controller,
+            maxLines: 4,
+            autofocus: true,
+            textDirection: TextDirection.rtl,
+            style: TextStyle(
+              fontFamily: AsbFonts.primary,
+              color: t.textPrimary,
+              fontSize: 14.5,
+              height: 1.7,
+            ),
+            decoration: InputDecoration(
+              hintText: 'یادداشت خود را بنویسید…',
+              hintStyle: TextStyle(
+                fontFamily: AsbFonts.ui,
+                color: t.textSecondary,
+              ),
+              filled: true,
+              fillColor: t.background,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: BorderSide(color: t.border),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: const BorderSide(color: AsbColors.ochre),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(
+                'انصراف',
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  color: t.textSecondary,
+                ),
+              ),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
+              style: FilledButton.styleFrom(
+                backgroundColor: AsbColors.ochre,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text(
+                'ذخیره',
+                style: TextStyle(fontFamily: AsbFonts.ui),
+              ),
+            ),
+          ],
+        ),
       ),
     );
     controller.dispose();
@@ -257,77 +479,93 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       remoteId: existing?.remoteId,
       contentSlug: widget.slug,
       paragraphId: pId,
-      startOffset: existing?.startOffset ?? _selStart,
-      endOffset: existing?.endOffset ?? _selEnd,
-      selectedText: existing?.selectedText ?? _selectedText,
+      startOffset: existing?.startOffset ?? startOffset,
+      endOffset: existing?.endOffset ?? endOffset,
+      selectedText:
+          existing != null ? existing.selectedText : selectedText,
       noteText: savedText,
       updatedAt: DateTime.now(),
     );
 
     setState(() {
-      _notes = [
-        ..._notes.where((n) => n.id != note.id),
-        note,
-      ];
+      _notes = [..._notes.where((n) => n.id != note.id), note];
       _activeNote = note;
-      _selectedParagraphId = null;
-      _selectedText = '';
     });
     await ref.read(readerSyncServiceProvider).saveNote(note);
   }
 
-  Future<void> _toggleBookmarkForSelected() async {
-    final pId = _selectedParagraphId;
-    if (pId == null) return;
+  Future<void> _deleteNote(ReaderNoteItem note) async {
+    setState(() {
+      _notes = _notes.where((n) => n.id != note.id).toList();
+      if (_activeNote?.id == note.id) _activeNote = null;
+    });
+    await ref.read(readerSyncServiceProvider).deleteNote(note);
+    _showToast('یادداشت حذف شد.');
+  }
+
+  Future<void> _toggleBookmark({
+    required String paragraphId,
+    required String snippet,
+  }) async {
     ReaderBookmarkItem? existing;
     for (final b in _bookmarks) {
-      if (b.paragraphId == pId) {
+      if (b.paragraphId == paragraphId) {
         existing = b;
         break;
       }
     }
-    final snippet = _selectedText;
     setState(() {
       if (existing != null) {
-        _bookmarks = _bookmarks.where((b) => b.paragraphId != pId).toList();
+        _bookmarks =
+            _bookmarks.where((b) => b.paragraphId != paragraphId).toList();
       } else {
         _bookmarks = [
           ..._bookmarks,
           ReaderBookmarkItem(
-            id: 'bm_${widget.slug}_$pId',
+            id: 'bm_${widget.slug}_$paragraphId',
             contentSlug: widget.slug,
-            paragraphId: pId,
+            paragraphId: paragraphId,
             snippet: snippet,
             updatedAt: DateTime.now(),
           ),
         ];
       }
-      _selectedParagraphId = null;
-      _selectedText = '';
     });
     await ref.read(readerSyncServiceProvider).toggleBookmark(
           contentSlug: widget.slug,
-          paragraphId: pId,
+          paragraphId: paragraphId,
           snippet: snippet,
           existing: existing,
         );
+    _showToast(existing != null ? 'نشانک حذف شد.' : 'نشانک ثبت شد.');
   }
 
-  void _openQuoteCard(ReaderSettings settings) {
-    final quote = _selectedText.trim();
+  Future<T?> _showReaderSheet<T>(WidgetBuilder builder) async {
+    _footnotePopover.dismiss();
+    setState(() => _sheetOpen = true);
+    try {
+      return await showModalBottomSheet<T>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        barrierColor: Colors.black.withValues(alpha: 0.45),
+        builder: builder,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _sheetOpen = false);
+      }
+    }
+  }
+
+  void _openQuoteCard(String rawQuote, ReaderSettings settings) {
+    final quote = rawQuote.trim();
     if (quote.isEmpty) return;
     final title =
         _loaded?.detail?.title ?? widget.initialWork?.title ?? 'نشر اسب';
     final author = _loaded?.detail?.author ?? widget.initialWork?.author ?? '';
-    setState(() {
-      _selectedParagraphId = null;
-      _selectedText = '';
-    });
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => QuoteCardSheet(
+    _showReaderSheet<void>(
+      (_) => QuoteCardSheet(
         quote: quote,
         bookTitle: title,
         author: author,
@@ -336,23 +574,45 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     );
   }
 
-  void _openSettingsSheet(ReaderSettings settings) {
+  void _openSettingsSheet() {
     final notifier = ref.read(readerSettingsProvider.notifier);
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => Consumer(
+    _showReaderSheet<void>(
+      (_) => Consumer(
         builder: (context, ref, _) {
           final current = ref.watch(readerSettingsProvider);
           return ReaderSettingsSheet(
             settings: current,
-            onThemeChanged: notifier.setTheme,
-            onFontChanged: notifier.setFont,
-            onIncreaseSize: notifier.increaseFontSize,
-            onDecreaseSize: notifier.decreaseFontSize,
-            onLineHeightChanged: notifier.setLineHeight,
+            onTheme: notifier.setTheme,
+            onFont: notifier.setFont,
+            onDecreaseFont: notifier.decreaseFontSize,
+            onIncreaseFont: notifier.increaseFontSize,
+            onLineHeight: notifier.setLineHeight,
           );
+        },
+      ),
+    );
+  }
+
+  void _openTocSheet(ReaderSettings settings) {
+    final doc = _doc;
+    if (doc == null) return;
+    _showReaderSheet<void>(
+      (ctx) => ReaderTocSheet(
+        theme: settings.theme,
+        toc: doc.toc,
+        activeTocId: _activeTocId,
+        footnotesCount: doc.footnotes.length,
+        onJumpToBlock: (blockIndex) {
+          Navigator.of(ctx).pop();
+          _jumpToBlock(blockIndex);
+        },
+        onLockedTap: () {
+          Navigator.of(ctx).pop();
+          _showToast('برای مطالعه‌ی بخش‌های قفل، نسخه‌ی کامل اثر را تهیه کنید.');
+        },
+        onOpenFootnotes: () {
+          Navigator.of(ctx).pop();
+          _openFootnotesSheet(settings);
         },
       ),
     );
@@ -361,169 +621,90 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   void _openSearchSheet(ReaderSettings settings) {
     final doc = _doc;
     if (doc == null) return;
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => ReaderSearchSheet(
-        blocks: doc.blocks,
+    _showReaderSheet<void>(
+      (ctx) => ReaderSearchSheet(
         theme: settings.theme,
-        onSelectMatch: (blockIndex, _) => _jumpToBlock(blockIndex),
+        blocks: doc.blocks,
+        onJumpToBlock: (blockIndex) {
+          Navigator.of(ctx).pop();
+          _jumpToBlock(blockIndex);
+        },
       ),
     );
   }
 
-  void _openTocAndFootnotesSheet(ReaderSettings settings,
-      {int initialTab = 0}) {
+  void _openNotebookSheet(ReaderSettings settings, {int initialTab = 0}) {
     final doc = _doc;
     if (doc == null) return;
-    final t = settings.theme;
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => DefaultTabController(
-        length: 3,
-        initialIndex: initialTab,
-        child: Container(
-          height: MediaQuery.of(context).size.height * 0.68,
-          decoration: BoxDecoration(
-            color: t.cardSurface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-          ),
-          child: Column(
-            children: [
-              const SizedBox(height: 10),
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: t.border,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-              ),
-              TabBar(
-                labelColor: AsbColors.ochre,
-                unselectedLabelColor: t.textSecondary,
-                indicatorColor: AsbColors.ochre,
-                tabs: [
-                  const Tab(text: 'فهرست'),
-                  Tab(
-                    text:
-                        'پانویس‌ها (${PersianUtils.toPersianDigits(doc.footnotes.length)})',
-                  ),
-                  Tab(
-                    text:
-                        'نشانک‌ها (${PersianUtils.toPersianDigits(_bookmarks.length)})',
-                  ),
-                ],
-              ),
-              Expanded(
-                child: TabBarView(
-                  children: [
-                    doc.toc.isEmpty
-                        ? Center(
-                            child: Text(
-                              'این اثر سرفصل جداگانه ندارد.',
-                              style: TextStyle(color: t.textSecondary),
-                            ),
-                          )
-                        : ListView.builder(
-                            itemCount: doc.toc.length,
-                            itemBuilder: (_, i) {
-                              final entry = doc.toc[i];
-                              return ListTile(
-                                enabled: !entry.isLocked,
-                                leading: entry.isLocked
-                                    ? const Icon(Icons.lock_outline, size: 18)
-                                    : null,
-                                title: Text(
-                                  entry.title,
-                                  style: TextStyle(
-                                    color: entry.isLocked
-                                        ? t.textSecondary
-                                        : t.textPrimary,
-                                  ),
-                                ),
-                                onTap: entry.isLocked
-                                    ? null
-                                    : () {
-                                        Navigator.of(ctx).pop();
-                                        _jumpToBlock(entry.blockIndex);
-                                      },
-                              );
-                            },
-                          ),
-                    doc.footnotes.isEmpty
-                        ? Center(
-                            child: Text(
-                              'پانویسی در این اثر وجود ندارد.',
-                              style: TextStyle(color: t.textSecondary),
-                            ),
-                          )
-                        : ListView.separated(
-                            padding: const EdgeInsets.all(16),
-                            itemCount: doc.footnotes.length,
-                            separatorBuilder: (_, _) =>
-                                Divider(color: t.border),
-                            itemBuilder: (_, i) {
-                              final f = doc.footnotes[i];
-                              return Text(
-                                '${PersianUtils.toPersianDigits(f.number)}. ${f.text}',
-                                style: TextStyle(
-                                  color: t.textPrimary,
-                                  height: 1.75,
-                                ),
-                              );
-                            },
-                          ),
-                    _bookmarks.isEmpty
-                        ? Center(
-                            child: Text(
-                              'هنوز نشانکی ثبت نکرده‌اید.',
-                              style: TextStyle(color: t.textSecondary),
-                            ),
-                          )
-                        : ListView.builder(
-                            itemCount: _bookmarks.length,
-                            itemBuilder: (_, i) {
-                              final bm = _bookmarks[i];
-                              return ListTile(
-                                leading: const Icon(
-                                  Icons.bookmark_rounded,
-                                  color: AsbColors.ochre,
-                                ),
-                                title: Text(
-                                  bm.snippet.isNotEmpty
-                                      ? bm.snippet
-                                      : bm.paragraphId,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(color: t.textPrimary),
-                                ),
-                                onTap: () {
-                                  Navigator.of(ctx).pop();
-                                  final idx = doc.blocks.indexWhere(
-                                    (b) => b.id == bm.paragraphId,
-                                  );
-                                  if (idx >= 0) _jumpToBlock(idx);
-                                },
-                              );
-                            },
-                          ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
+    _showReaderSheet<void>(
+      (ctx) => ReaderNotebookSheet(
+        theme: settings.theme,
+        highlights: _highlights,
+        notes: _notes,
+        bookmarks: _bookmarks,
+        footnotesCount: doc.footnotes.length,
+        initialTab: initialTab,
+        onJumpToParagraph: (paragraphId) {
+          Navigator.of(ctx).pop();
+          _jumpToParagraphId(paragraphId);
+        },
+        onDeleteHighlight: (h) {
+          Navigator.of(ctx).pop();
+          _removeHighlight(h);
+        },
+        onEditNote: (n) {
+          Navigator.of(ctx).pop();
+          _openNoteEditor(existing: n);
+        },
+        onDeleteNote: (n) {
+          Navigator.of(ctx).pop();
+          _deleteNote(n);
+        },
+        onDeleteBookmark: (b) {
+          Navigator.of(ctx).pop();
+          _toggleBookmark(paragraphId: b.paragraphId, snippet: b.snippet);
+        },
+        onOpenFootnotes: () {
+          Navigator.of(ctx).pop();
+          _openFootnotesSheet(settings);
+        },
       ),
     );
+  }
+
+  void _openFootnotesSheet(ReaderSettings settings) {
+    final doc = _doc;
+    if (doc == null) return;
+    _showReaderSheet<void>(
+      (ctx) => ReaderFootnotesSheet(
+        theme: settings.theme,
+        footnotes: doc.footnotes,
+        onJumpToFootnote: (fn) {
+          Navigator.of(ctx).pop();
+          _jumpToFootnote(fn);
+        },
+        onOpenHref: _handleFootnoteLink,
+      ),
+    );
+  }
+
+  void _handleFootnoteLink(String href) {
+    final trimmed = href.trim();
+    if (trimmed.isEmpty) return;
+    if (trimmed.startsWith('/work/')) {
+      _footnotePopover.dismiss();
+      context.push(trimmed);
+      return;
+    }
+    final resolved = AppConfig.resolveSiteUrl(trimmed);
+    final uri = Uri.tryParse(resolved);
+    if (uri != null) {
+      unawaited(launchUrl(uri, mode: LaunchMode.externalApplication));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    _savedAppThemeMode = ref.watch(themeModeProvider);
     final settings = ref.watch(readerSettingsProvider);
     final t = settings.theme;
     final detail = _loaded?.detail;
@@ -531,6 +712,16 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final title = detail?.title ?? summary?.title ?? 'کتاب‌خوان نشر اسب';
     final author = detail?.author ?? summary?.author ?? '';
     final translator = detail?.translator ?? summary?.translator ?? '';
+    final coverPath = detail?.cover ?? summary?.cover ?? '';
+    final coverUrl =
+        coverPath.isNotEmpty ? AppConfig.resolveSiteUrl(coverPath) : '';
+
+    final media = MediaQuery.of(context);
+    final topInset = math.max(media.padding.top, 16.0);
+    final bottomInset = math.max(media.padding.bottom, 12.0);
+    final isMobile = media.size.width <= 768;
+    final gutter = isMobile ? 26.0 : 20.0;
+    final showBars = _chromeVisible && !_sheetOpen;
 
     final readerBarColor = t == ReaderThemeKind.dark
         ? const Color(0xFF171717)
@@ -540,214 +731,234 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: AsbTheme.overlayStyleFor(readerBarColor, darkIcons: darkIcons),
-      child: Scaffold(
-        backgroundColor: t.background,
-        body: Stack(
-          children: [
-            // Centered Asb horse watermark matching 16-reader-core.css (0.015 light / 0.03 dark)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: Center(
-                  child: Opacity(
-                    opacity: t.watermarkOpacity,
-                    child: SvgPicture.asset(
-                      'assets/images/favicon.svg',
-                      width: MediaQuery.of(context).size.shortestSide * 0.6,
-                      colorFilter: ColorFilter.mode(
-                        t.textPrimary,
-                        BlendMode.srcIn,
+      child: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          backgroundColor: t.background,
+          body: Stack(
+            children: [
+              // Centered Asb horse watermark (0.015 light / 0.03 dark)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Center(
+                    child: Opacity(
+                      opacity: t.watermarkOpacity,
+                      child: SvgPicture.asset(
+                        'assets/images/favicon.svg',
+                        width: media.size.shortestSide * 0.6,
+                        colorFilter: ColorFilter.mode(
+                          t.textPrimary,
+                          BlendMode.srcIn,
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
 
-            // Main reading scroll view
-            if (_loading)
-              const Center(
-                child: CircularProgressIndicator(color: AsbColors.ochre),
-              )
-            else if (_error != null)
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(
-                    _error!,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: t.textPrimary),
+              // Main reading scroll view
+              if (_loading)
+                const Center(
+                  child: CircularProgressIndicator(color: AsbColors.ochre),
+                )
+              else if (_error != null)
+                Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      _error!,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        color: t.textPrimary,
+                      ),
+                    ),
+                  ),
+                )
+              else if (_doc != null)
+                GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onTap: _handleProseTap,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 700),
+                      child: ListView.builder(
+                        controller: _scrollController,
+                        padding: EdgeInsets.fromLTRB(
+                          gutter,
+                          topInset + 26,
+                          gutter,
+                          bottomInset + 104,
+                        ),
+                        itemCount: _doc!.blocks.length + 1,
+                        itemBuilder: (context, index) {
+                          if (index == 0) {
+                            return _ReaderCoverHeader(
+                              title: title,
+                              author: author,
+                              translator: translator,
+                              editor: detail?.editor ?? '',
+                              designer: detail?.designer ?? '',
+                              formattedDate: detail?.formattedDate ?? '',
+                              readingTime: detail?.readingTime ?? 0,
+                              coverUrl: coverUrl,
+                              isMobile: isMobile,
+                              theme: t,
+                            );
+                          }
+                          final blockIdx = index - 1;
+                          final block = _doc!.blocks[blockIdx];
+                          final key = _blockKeys.putIfAbsent(
+                            blockIdx,
+                            () => GlobalKey(),
+                          );
+                          return KeyedSubtree(
+                            key: key,
+                            child: _buildBlock(
+                              block,
+                              settings,
+                              isMobile: isMobile,
+                            ),
+                          );
+                        },
+                      ),
+                    ),
                   ),
                 ),
-              )
-            else if (_doc != null)
-              GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onTap: () {
-                  setState(() {
-                    if (_activeFootnote != null || _activeNote != null) {
-                      _activeFootnote = null;
-                      _activeNote = null;
-                    } else {
-                      _chromeVisible = !_chromeVisible;
-                    }
-                  });
-                },
-                child: ListView.builder(
-                  controller: _scrollController,
-                  padding: const EdgeInsets.fromLTRB(22, 88, 22, 110),
-                  itemCount: _doc!.blocks.length + 1,
-                  itemBuilder: (context, index) {
-                    if (index == 0) {
-                      return _ReaderCoverHeader(
-                        title: title,
-                        author: author,
-                        translator: translator,
-                        editor: detail?.editor ?? '',
-                        designer: detail?.designer ?? '',
-                        formattedDate: detail?.formattedDate ?? '',
-                        readingTime: detail?.readingTime ?? 0,
-                        theme: t,
-                      );
-                    }
-                    final blockIdx = index - 1;
-                    final block = _doc!.blocks[blockIdx];
-                    final key = _blockKeys.putIfAbsent(
-                      blockIdx,
-                      () => GlobalKey(),
-                    );
-                    return KeyedSubtree(
-                      key: key,
-                      child: _buildBlock(block, settings),
-                    );
-                  },
-                ),
-              ),
 
-            // Floating Top Charcoal Pill
-            AnimatedPositioned(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOutCubic,
-              top: _chromeVisible ? MediaQuery.of(context).padding.top + 10 : -80,
-              left: 0,
-              right: 0,
-              child: Center(
-                child: ReaderTopBarPill(
-                  isOfflineSaved: _isOfflineSaved,
-                  onClose: () => Navigator.of(context).pop(),
-                  onSettings: () => _openSettingsSheet(settings),
-                  onToc: () => _openTocAndFootnotesSheet(settings, initialTab: 0),
-                  onSearch: () => _openSearchSheet(settings),
-                  onFootnotes: () =>
-                      _openTocAndFootnotesSheet(settings, initialTab: 1),
-                  onToggleOffline: _toggleOffline,
+              // Hidden-chrome thin 2px bottom progress edge + muted percentage
+              if (!_loading && _error == null && !showBars && !_sheetOpen)
+                ReaderHiddenProgressEdge(
+                  theme: t,
+                  progressPercent: _scrollPercent,
+                  bottomSafeInset: bottomInset,
                 ),
-              ),
-            ),
 
-            // Floating Black Selection Pill
-            if (_selectedParagraphId != null && _selectedText.trim().isNotEmpty)
-              Positioned(
-                top: MediaQuery.of(context).padding.top + 74,
+              // Floating Top Charcoal Pill (hidden on open, revealed on tap)
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                top: showBars ? topInset + 14 : -92,
                 left: 0,
                 right: 0,
-                child: Center(
-                  child: ReaderSelectionPill(
-                    onHighlight: _applyHighlight,
-                    onNote: () => _openNoteEditor(),
-                    onBookmark: _toggleBookmarkForSelected,
-                    onShareQuote: () => _openQuoteCard(settings),
-                    onDismiss: () => setState(() {
-                      _selectedParagraphId = null;
-                      _selectedText = '';
-                    }),
+                child: AnimatedOpacity(
+                  duration: const Duration(milliseconds: 180),
+                  opacity: showBars ? 1.0 : 0.0,
+                  child: IgnorePointer(
+                    ignoring: !showBars,
+                    child: Center(
+                      child: ReaderTopBarPill(
+                        theme: t,
+                        isOfflineSaved: _isOfflineSaved,
+                        onClose: () {
+                          unawaited(AsbTheme.setImmersive(false));
+                          final router = GoRouter.maybeOf(context);
+                          if (router != null) {
+                            if (router.canPop()) {
+                              router.pop();
+                            } else {
+                              router.go('/');
+                            }
+                          } else {
+                            Navigator.of(context).maybePop();
+                          }
+                        },
+                        onSettings: _openSettingsSheet,
+                        onToc: () => _openTocSheet(settings),
+                        onSearch: () => _openSearchSheet(settings),
+                        onNotebook: () => _openNotebookSheet(settings),
+                        onToggleOffline: _toggleOffline,
+                      ),
+                    ),
                   ),
                 ),
               ),
 
-            // Floating Footnote Card
-            if (_activeFootnote != null && _doc != null)
-              Positioned(
-                top: MediaQuery.of(context).padding.top + 96,
-                left: 20,
-                right: 20,
-                child: Center(
-                  child: ReaderFootnoteCard(
-                    footnote: _activeFootnote!,
-                    totalFootnotes: _doc!.footnotes.length,
-                    theme: t,
-                    onClose: () => setState(() => _activeFootnote = null),
-                    onOpenAllFootnotes: () {
-                      setState(() => _activeFootnote = null);
-                      _openTocAndFootnotesSheet(settings, initialTab: 1);
-                    },
+              // Non-modal Floating RTL Note Card
+              if (_activeNote != null)
+                Positioned(
+                  bottom: bottomInset + (showBars ? 84 : 34),
+                  left: 16,
+                  right: 16,
+                  child: Center(
+                    child: ReaderNoteFloatingCard(
+                      note: _activeNote!,
+                      theme: t,
+                      onEdit: () => _openNoteEditor(existing: _activeNote),
+                      onClose: () => setState(() => _activeNote = null),
+                    ),
+                  ),
+                ),
+
+              // Floating Bottom Progress Pill (hidden on open, revealed on tap)
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                bottom: showBars ? bottomInset + 20 : -92,
+                left: 0,
+                right: 0,
+                child: AnimatedOpacity(
+                  duration: const Duration(milliseconds: 180),
+                  opacity: showBars ? 1.0 : 0.0,
+                  child: IgnorePointer(
+                    ignoring: !showBars,
+                    child: Center(
+                      child: ReaderBottomProgressPill(
+                        theme: t,
+                        progressPercent: _scrollPercent,
+                        onSeekPercent: _seekToPercent,
+                      ),
+                    ),
                   ),
                 ),
               ),
-
-            // Floating RTL Note Card (above bottom pill)
-            if (_activeNote != null)
-              Positioned(
-                bottom: MediaQuery.of(context).padding.bottom + 80,
-                left: 18,
-                right: 18,
-                child: ReaderNoteFloatingCard(
-                  note: _activeNote!,
-                  theme: t,
-                  onEdit: () => _openNoteEditor(existing: _activeNote),
-                  onClose: () => setState(() => _activeNote = null),
-                ),
-              ),
-
-            // Floating Bottom Progress Pill
-            AnimatedPositioned(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOutCubic,
-              bottom: _chromeVisible
-                  ? MediaQuery.of(context).padding.bottom + 14
-                  : -80,
-              left: 0,
-              right: 0,
-              child: Center(
-                child: ReaderBottomProgressPill(
-                  percent: _scrollPercent,
-                  onSeek: _seekToPercent,
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildBlock(ReaderBlock block, ReaderSettings settings) {
+  Widget _buildBlock(
+    ReaderBlock block,
+    ReaderSettings settings, {
+    required bool isMobile,
+  }) {
     final t = settings.theme;
+    final effectiveSize =
+        settings.font.effectiveFontSize(settings.fontSize, isMobile: isMobile);
+    final effectiveHeight =
+        settings.font.effectiveLineHeight(settings.lineHeight, isMobile: isMobile);
+
     if (block.type == ReaderBlockType.divider) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 22),
-        child: Center(
-          child: SizedBox(
-            width: 80,
-            child: Divider(color: t.border),
-          ),
-        ),
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 28),
+        child: Center(child: AsbThreeDotRule(width: 220)),
       );
     }
 
     if (block.isHeading) {
       final size = switch (block.type) {
-        ReaderBlockType.heading2 => settings.fontSize + 5,
-        ReaderBlockType.heading3 => settings.fontSize + 3,
-        _ => settings.fontSize + 1.5,
+        ReaderBlockType.heading2 => effectiveSize + 5,
+        ReaderBlockType.heading3 => effectiveSize + 3,
+        _ => effectiveSize + 1.5,
       };
-      return Padding(
+      final flashed = _flashedBlockId == block.id;
+      return AnimatedContainer(
+        duration: const Duration(milliseconds: 300),
         padding: const EdgeInsets.only(top: 24, bottom: 12),
+        decoration: flashed
+            ? BoxDecoration(
+                color: AsbColors.ochre.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(8),
+              )
+            : null,
         child: Text(
           block.plainText,
           style: TextStyle(
             fontFamily: settings.font.fontFamily,
             fontSize: size,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w700,
             color: t.textPrimary,
             height: 1.5,
           ),
@@ -756,15 +967,21 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     }
 
     if (block.type == ReaderBlockType.figure) {
+      final imgUrl = block.imageUrl.isNotEmpty
+          ? AppConfig.resolveSiteUrl(block.imageUrl)
+          : '';
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (block.imageUrl.isNotEmpty)
+            if (imgUrl.isNotEmpty)
               ClipRRect(
                 borderRadius: BorderRadius.circular(8),
-                child: Image.network(block.imageUrl, fit: BoxFit.contain),
+                child: CachedNetworkImage(
+                  imageUrl: imgUrl,
+                  fit: BoxFit.contain,
+                ),
               ),
             if (block.plainText.isNotEmpty) ...[
               const SizedBox(height: 8),
@@ -773,7 +990,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontFamily: AsbFonts.ui,
-                  fontSize: (settings.fontSize - 3).clamp(11.0, 15.0),
+                  fontSize: (effectiveSize - 3).clamp(11.0, 15.0),
                   color: t.textSecondary,
                 ),
               ),
@@ -799,7 +1016,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           textAlign: TextAlign.center,
           style: TextStyle(
             fontFamily: AsbFonts.display,
-            fontSize: settings.fontSize + 2,
+            fontSize: effectiveSize + 2,
             fontWeight: FontWeight.w700,
             color: t.textPrimary,
             height: 1.8,
@@ -821,10 +1038,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           textAlign: TextAlign.center,
           style: TextStyle(
             fontFamily: settings.font.fontFamily,
-            fontSize: settings.fontSize,
+            fontSize: effectiveSize,
             fontStyle: FontStyle.italic,
             color: t.textPrimary,
-            height: 2.2,
+            height: effectiveHeight,
           ),
         ),
       );
@@ -842,7 +1059,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                 block.listMarker,
                 style: TextStyle(
                   fontFamily: settings.font.fontFamily,
-                  fontSize: settings.fontSize - 1,
+                  fontSize: effectiveSize - 1,
                   color: t.textSecondary,
                 ),
               ),
@@ -852,9 +1069,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                   block.plainText,
                   style: TextStyle(
                     fontFamily: settings.font.fontFamily,
-                    fontSize: settings.fontSize - 1,
+                    fontSize: effectiveSize - 1,
                     color: t.textPrimary,
-                    height: settings.lineHeight,
+                    height: effectiveHeight,
                   ),
                 ),
               ),
@@ -866,109 +1083,165 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
     final baseStyle = TextStyle(
       fontFamily: settings.font.fontFamily,
-      fontSize: settings.fontSize,
-      height: settings.lineHeight,
+      fontSize: effectiveSize,
+      height: effectiveHeight,
       color: t.textPrimary,
     );
 
     final blockHighlights = _highlights
         .where((h) => h.paragraphId == block.id)
         .toList(growable: false);
-    final blockNotes = _notes
-        .where((n) => n.paragraphId == block.id)
-        .toList(growable: false);
+    final blockNotes =
+        _notes.where((n) => n.paragraphId == block.id).toList(growable: false);
     final hasBookmark = _bookmarks.any((b) => b.paragraphId == block.id);
+    final flashed = _flashedBlockId == block.id;
 
-    final span = _buildRichParagraphSpan(
+    return _ReaderSelectableParagraph(
       block: block,
       baseStyle: baseStyle,
       theme: t,
       highlights: blockHighlights,
       notes: blockNotes,
-    );
-
-    Widget child = SelectableText.rich(
-      span,
-      textAlign: TextAlign.justify,
-      textDirection: TextDirection.rtl,
-      onSelectionChanged: (selection, cause) {
-        if (!selection.isValid || selection.isCollapsed) return;
-        // Adjust for optional leading indent WidgetSpan (1 char in TextSpan tree)
-        final offsetShift = block.indentFirstLine ? 1 : 0;
-        final rawStart = (selection.start - offsetShift).clamp(
-          0,
-          block.plainText.length,
-        );
-        final rawEnd = (selection.end - offsetShift).clamp(
-          0,
-          block.plainText.length,
-        );
-        if (rawEnd <= rawStart) return;
-        final picked = block.plainText.substring(rawStart, rawEnd);
-        if (picked.trim().isNotEmpty) {
-          setState(() {
-            _selectedParagraphId = block.id;
-            _selStart = rawStart;
-            _selEnd = rawEnd;
-            _selectedText = picked;
-          });
-        }
-      },
-    );
-
-    if (block.type == ReaderBlockType.blockquote) {
-      child = Container(
-        margin: const EdgeInsets.symmetric(vertical: 12),
-        padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
-        decoration: BoxDecoration(
-          border: const Border(
-            right: BorderSide(color: AsbColors.ochre, width: 3),
-          ),
-          color: t.cardSurface.withValues(alpha: 0.55),
-        ),
-        child: child,
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          child,
-          if (hasBookmark)
-            const Positioned(
-              top: 4,
-              left: -18,
-              child: Icon(
-                Icons.bookmark_rounded,
-                size: 16,
-                color: AsbColors.ochre,
-              ),
-            ),
-        ],
+      hasBookmark: hasBookmark,
+      flashed: flashed,
+      onTapProse: _handleProseTap,
+      onTapHighlight: _removeHighlight,
+      onTapNote: (note) => setState(() {
+        _footnotePopover.dismiss();
+        _activeNote = note;
+      }),
+      onTapBookmarkRibbon: () => _toggleBookmark(
+        paragraphId: block.id,
+        snippet: block.plainText,
       ),
+      onTapFootnoteRef: (anchorCtx, refItem) {
+        final doc = _doc;
+        if (doc == null) return;
+        ReaderFootnote? found;
+        for (final fn in doc.footnotes) {
+          if (fn.id == refItem.id || fn.number == refItem.number) {
+            found = fn;
+            break;
+          }
+        }
+        if (found == null) return;
+        setState(() => _activeNote = null);
+        _footnotePopover.toggle(
+          context: context,
+          anchorContext: anchorCtx,
+          note: found,
+          totalCount: doc.footnotes.length,
+          onOpenIndex: () => _openFootnotesSheet(settings),
+          onOpenHref: _handleFootnoteLink,
+        );
+      },
+      onHighlightAction: (start, end, text, color) => _applyHighlight(
+        paragraphId: block.id,
+        startOffset: start,
+        endOffset: end,
+        selectedText: text,
+        color: color,
+      ),
+      onNoteAction: (start, end, text) => _openNoteEditor(
+        paragraphId: block.id,
+        startOffset: start,
+        endOffset: end,
+        selectedText: text,
+      ),
+      onBookmarkAction: (text) => _toggleBookmark(
+        paragraphId: block.id,
+        snippet: text.isNotEmpty ? text : block.plainText,
+      ),
+      onShareAction: (text) => _openQuoteCard(text, settings),
     );
   }
+}
 
-  TextSpan _buildRichParagraphSpan({
-    required ReaderBlock block,
-    required TextStyle baseStyle,
-    required ReaderThemeKind theme,
-    required List<ReaderHighlightItem> highlights,
-    required List<ReaderNoteItem> notes,
-  }) {
+class _ReaderSelectableParagraph extends StatefulWidget {
+  const _ReaderSelectableParagraph({
+    required this.block,
+    required this.baseStyle,
+    required this.theme,
+    required this.highlights,
+    required this.notes,
+    required this.hasBookmark,
+    required this.flashed,
+    required this.onTapProse,
+    required this.onTapHighlight,
+    required this.onTapNote,
+    required this.onTapBookmarkRibbon,
+    required this.onTapFootnoteRef,
+    required this.onHighlightAction,
+    required this.onNoteAction,
+    required this.onBookmarkAction,
+    required this.onShareAction,
+  });
+
+  final ReaderBlock block;
+  final TextStyle baseStyle;
+  final ReaderThemeKind theme;
+  final List<ReaderHighlightItem> highlights;
+  final List<ReaderNoteItem> notes;
+  final bool hasBookmark;
+  final bool flashed;
+  final VoidCallback onTapProse;
+  final ValueChanged<ReaderHighlightItem> onTapHighlight;
+  final ValueChanged<ReaderNoteItem> onTapNote;
+  final VoidCallback onTapBookmarkRibbon;
+  final void Function(BuildContext anchorCtx, ReaderFootnoteRef refItem)
+      onTapFootnoteRef;
+  final void Function(int start, int end, String text, String color)
+      onHighlightAction;
+  final void Function(int start, int end, String text) onNoteAction;
+  final ValueChanged<String> onBookmarkAction;
+  final ValueChanged<String> onShareAction;
+
+  @override
+  State<_ReaderSelectableParagraph> createState() =>
+      _ReaderSelectableParagraphState();
+}
+
+class _ReaderSelectableParagraphState
+    extends State<_ReaderSelectableParagraph> {
+  final List<TapGestureRecognizer> _recognizers = [];
+
+  @override
+  void dispose() {
+    _clearRecognizers();
+    super.dispose();
+  }
+
+  void _clearRecognizers() {
+    for (final r in _recognizers) {
+      r.dispose();
+    }
+    _recognizers.clear();
+  }
+
+  TextSpan _buildParagraphSpan() {
+    _clearRecognizers();
+
+    final block = widget.block;
     final text = block.plainText;
+    final baseStyle = widget.baseStyle;
     final cuts = <int>{0, text.length};
+
+    int firstLeadEnd = 0;
+    if (block.isFirstProseParagraph && text.isNotEmpty) {
+      final firstChar = text.characters.first;
+      firstLeadEnd = firstChar.length.clamp(0, text.length);
+      if (firstLeadEnd > 0) cuts.add(firstLeadEnd);
+    }
+
     for (final s in block.inlineSpans) {
       cuts.add(s.start.clamp(0, text.length));
       cuts.add(s.end.clamp(0, text.length));
     }
-    for (final h in highlights) {
+    for (final h in widget.highlights) {
       cuts.add(h.startOffset.clamp(0, text.length));
       cuts.add(h.endOffset.clamp(0, text.length));
     }
-    for (final n in notes) {
+    for (final n in widget.notes) {
       if (n.startOffset != null && n.endOffset != null) {
         cuts.add(n.startOffset!.clamp(0, text.length));
         cuts.add(n.endOffset!.clamp(0, text.length));
@@ -982,28 +1255,32 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final children = <InlineSpan>[];
 
     if (block.indentFirstLine) {
-      children.add(
-        WidgetSpan(
-          child: SizedBox(width: baseStyle.fontSize! * 2.0),
-        ),
-      );
+      // Pure text em-spaces avoid combining a leading WidgetSpan with inline
+      // footnote WidgetSpans under RTL TextAlign.justify.
+      children.add(const TextSpan(text: '\u2003\u2003'));
     }
 
     for (var i = 0; i < sortedCuts.length - 1; i++) {
       final start = sortedCuts[i];
       final end = sortedCuts[i + 1];
 
-      // Insert any footnote marker positioned exactly at `start`
       for (final f in block.footnoteRefs) {
         if (f.offset == start) {
-          children.add(_footnoteMarkerSpan(f, baseStyle.fontSize ?? 18.0));
+          children.add(_footnoteRefSpan(f, baseStyle.fontSize ?? 18.0));
         }
       }
 
       if (end <= start) continue;
       final segment = text.substring(start, end);
-
       var style = baseStyle;
+
+      if (firstLeadEnd > 0 && start == 0 && end <= firstLeadEnd) {
+        style = style.copyWith(
+          fontWeight: FontWeight.w700,
+          color: AsbColors.ochre,
+        );
+      }
+
       for (final s in block.inlineSpans) {
         if (s.start <= start && s.end >= end) {
           style = style.copyWith(
@@ -1012,14 +1289,17 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           );
         }
       }
-      for (final h in highlights) {
+
+      ReaderHighlightItem? matchedHighlight;
+      for (final h in widget.highlights) {
         if (h.startOffset <= start && h.endOffset >= end) {
-          style = style.copyWith(backgroundColor: h.highlightFill(theme));
+          matchedHighlight = h;
+          style = style.copyWith(backgroundColor: h.highlightFill(widget.theme));
         }
       }
 
       ReaderNoteItem? matchedNote;
-      for (final n in notes) {
+      for (final n in widget.notes) {
         if (n.startOffset != null &&
             n.endOffset != null &&
             n.startOffset! <= start &&
@@ -1035,76 +1315,240 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         }
       }
 
+      TapGestureRecognizer? recognizer;
+      if (matchedNote != null) {
+        final targetNote = matchedNote;
+        recognizer = TapGestureRecognizer()
+          ..onTap = () => widget.onTapNote(targetNote);
+        _recognizers.add(recognizer);
+      } else if (matchedHighlight != null) {
+        final targetHighlight = matchedHighlight;
+        recognizer = TapGestureRecognizer()
+          ..onTap = () => widget.onTapHighlight(targetHighlight);
+        _recognizers.add(recognizer);
+      }
+
       children.add(
         TextSpan(
           text: segment,
           style: style,
-          recognizer: matchedNote != null
-              ? (TapGestureRecognizer()
-                ..onTap = () => setState(() => _activeNote = matchedNote))
-              : null,
+          recognizer: recognizer,
         ),
       );
     }
 
-    // Trailing footnote markers at end of paragraph
     for (final f in block.footnoteRefs) {
       if (f.offset == text.length) {
-        children.add(_footnoteMarkerSpan(f, baseStyle.fontSize ?? 18.0));
+        children.add(_footnoteRefSpan(f, baseStyle.fontSize ?? 18.0));
       }
     }
 
     return TextSpan(style: baseStyle, children: children);
   }
 
-  InlineSpan _footnoteMarkerSpan(
+  InlineSpan _footnoteRefSpan(
     ReaderFootnoteRef refItem,
     double baseFontSize,
   ) {
     return WidgetSpan(
       alignment: PlaceholderAlignment.aboveBaseline,
       baseline: TextBaseline.alphabetic,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          final doc = _doc;
-          if (doc == null) return;
-          ReaderFootnote? found;
-          for (final fn in doc.footnotes) {
-            if (fn.id == refItem.id || fn.number == refItem.number) {
-              found = fn;
-              break;
-            }
-          }
-          if (found != null) {
-            setState(() {
-              _activeNote = null;
-              _activeFootnote = found;
-            });
-          }
-        },
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            4,
-            2,
-            4,
-            (baseFontSize * 0.36).clamp(4.0, 8.0),
-          ),
-          child: Text(
-            PersianUtils.toPersianDigits(refItem.number),
-            style: TextStyle(
-              fontFamily: AsbFonts.ui,
-              fontSize: (baseFontSize * 0.72).clamp(10.0, 14.0),
-              fontWeight: FontWeight.w500,
-              color: AsbColors.ochre,
-              height: 1.0,
-              decoration: TextDecoration.none,
+      child: Builder(
+        builder: (anchorCtx) => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => widget.onTapFootnoteRef(anchorCtx, refItem),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              2,
+              0,
+              2,
+              (baseFontSize * 0.34).clamp(4.0, 7.0),
+            ),
+            child: Text(
+              PersianUtils.toPersianDigits(refItem.number),
+              style: TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontSize: (baseFontSize * 0.72).clamp(10.0, 14.0),
+                fontWeight: FontWeight.w500,
+                color: AsbColors.ochre,
+                height: 1.0,
+                decoration: TextDecoration.none,
+              ),
             ),
           ),
         ),
       ),
     );
   }
+
+  void _dismissSelection(EditableTextState editableTextState) {
+    editableTextState.hideToolbar();
+    editableTextState.userUpdateTextEditingValue(
+      TextEditingValue(
+        text: editableTextState.textEditingValue.text,
+        selection: const TextSelection.collapsed(offset: -1),
+      ),
+      SelectionChangedCause.toolbar,
+    );
+    FocusManager.instance.primaryFocus?.unfocus();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final block = widget.block;
+    final offsetShift = block.indentFirstLine ? 2 : 0;
+    final align = block.textAlign ??
+        (block.isColophon ? TextAlign.center : TextAlign.justify);
+    final dir = block.isLtr ? TextDirection.ltr : TextDirection.rtl;
+
+    Widget prose = SelectableText.rich(
+      _buildParagraphSpan(),
+      textAlign: align,
+      textDirection: dir,
+      onTap: widget.onTapProse,
+      contextMenuBuilder: (menuCtx, editableTextState) {
+        final sel = editableTextState.textEditingValue.selection;
+        if (!sel.isValid || sel.isCollapsed) {
+          return const SizedBox.shrink();
+        }
+        final rawStart = (sel.start - offsetShift).clamp(
+          0,
+          block.plainText.length,
+        );
+        final rawEnd = (sel.end - offsetShift).clamp(
+          0,
+          block.plainText.length,
+        );
+        if (rawEnd <= rawStart) return const SizedBox.shrink();
+        final picked = block.plainText.substring(rawStart, rawEnd).trim();
+        if (picked.isEmpty) return const SizedBox.shrink();
+
+        final anchors = editableTextState.contextMenuAnchors;
+        final media = MediaQuery.of(menuCtx);
+
+        return CustomSingleChildLayout(
+          delegate: _SelectionPillPositionDelegate(
+            primaryAnchor: anchors.primaryAnchor,
+            secondaryAnchor: anchors.secondaryAnchor ?? anchors.primaryAnchor,
+            safeTop: media.padding.top,
+            screenSize: media.size,
+          ),
+          child: ReaderSelectionPill(
+            theme: widget.theme,
+            isBookmarked: widget.hasBookmark,
+            onHighlight: (color) {
+              _dismissSelection(editableTextState);
+              widget.onHighlightAction(rawStart, rawEnd, picked, color);
+            },
+            onAddNote: () {
+              _dismissSelection(editableTextState);
+              widget.onNoteAction(rawStart, rawEnd, picked);
+            },
+            onToggleBookmark: () {
+              _dismissSelection(editableTextState);
+              widget.onBookmarkAction(picked);
+            },
+            onShareQuote: () {
+              _dismissSelection(editableTextState);
+              widget.onShareAction(picked);
+            },
+          ),
+        );
+      },
+    );
+
+    if (block.type == ReaderBlockType.blockquote) {
+      prose = Container(
+        margin: const EdgeInsets.symmetric(vertical: 12),
+        padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
+        decoration: BoxDecoration(
+          border: const BorderDirectional(
+            start: BorderSide(color: AsbColors.ochre, width: 3),
+          ),
+          color: widget.theme.cardSurface.withValues(alpha: 0.55),
+        ),
+        child: prose,
+      );
+    }
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 300),
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: widget.flashed
+          ? BoxDecoration(
+              color: AsbColors.ochre.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(8),
+            )
+          : null,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          prose,
+          if (widget.hasBookmark)
+            PositionedDirectional(
+              top: 4,
+              start: -21,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onTapBookmarkRibbon,
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: SvgPicture.string(
+                    ReaderOverlaySvgs.bookmarkFilled,
+                    width: 12,
+                    height: 16,
+                    colorFilter: const ColorFilter.mode(
+                      AsbColors.ochre,
+                      BlendMode.srcIn,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SelectionPillPositionDelegate extends SingleChildLayoutDelegate {
+  const _SelectionPillPositionDelegate({
+    required this.primaryAnchor,
+    required this.secondaryAnchor,
+    required this.safeTop,
+    required this.screenSize,
+  });
+
+  final Offset primaryAnchor;
+  final Offset secondaryAnchor;
+  final double safeTop;
+  final Size screenSize;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      BoxConstraints(
+        maxWidth: math.min(screenSize.width * 0.92, 352.0),
+        maxHeight: constraints.maxHeight,
+      );
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final maxX = math.max(12.0, size.width - childSize.width - 12.0);
+    final x = (primaryAnchor.dx - childSize.width / 2).clamp(12.0, maxX);
+    var y = primaryAnchor.dy - childSize.height - 24.0;
+    if (y < safeTop + 8.0) {
+      y = (secondaryAnchor.dy + 18.0)
+          .clamp(safeTop + 8.0, size.height - childSize.height - 24.0);
+    }
+    return Offset(x, y);
+  }
+
+  @override
+  bool shouldRelayout(_SelectionPillPositionDelegate oldDelegate) =>
+      oldDelegate.primaryAnchor != primaryAnchor ||
+      oldDelegate.secondaryAnchor != secondaryAnchor ||
+      oldDelegate.safeTop != safeTop ||
+      oldDelegate.screenSize != screenSize;
 }
 
 class _ReaderCoverHeader extends StatelessWidget {
@@ -1116,6 +1560,8 @@ class _ReaderCoverHeader extends StatelessWidget {
     required this.designer,
     required this.formattedDate,
     required this.readingTime,
+    required this.coverUrl,
+    required this.isMobile,
     required this.theme,
   });
 
@@ -1126,6 +1572,8 @@ class _ReaderCoverHeader extends StatelessWidget {
   final String designer;
   final String formattedDate;
   final int readingTime;
+  final String coverUrl;
+  final bool isMobile;
   final ReaderThemeKind theme;
 
   @override
@@ -1134,24 +1582,50 @@ class _ReaderCoverHeader extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 34),
       child: Column(
         children: [
+          if (coverUrl.isNotEmpty) ...[
+            Container(
+              width: isMobile ? 168 : 200,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(6),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x2E000000),
+                    blurRadius: 20,
+                    offset: Offset(0, 8),
+                  ),
+                ],
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: AspectRatio(
+                aspectRatio: 3 / 4,
+                child: CachedNetworkImage(
+                  imageUrl: coverUrl,
+                  fit: BoxFit.cover,
+                  errorWidget: (_, _, _) => const SizedBox.shrink(),
+                ),
+              ),
+            ),
+            const SizedBox(height: 22),
+          ],
           Text(
             title,
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontFamily: AsbFonts.reading,
-              fontSize: 26,
-              fontWeight: FontWeight.w600,
+              fontFamily: AsbFonts.display,
+              fontSize: isMobile ? 28 : 34,
+              fontWeight: FontWeight.w700,
+              height: 1.35,
               color: theme.textPrimary,
             ),
           ),
           if (author.isNotEmpty) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             Text(
               author,
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontFamily: AsbFonts.ui,
-                fontSize: 16,
+                fontSize: 16.5,
                 fontWeight: FontWeight.w600,
                 color: AsbColors.ochre,
               ),
@@ -1162,7 +1636,13 @@ class _ReaderCoverHeader extends StatelessWidget {
             Text(
               'ترجمه‌ی $translator',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 14, color: theme.textSecondary),
+              style: TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontSize: 14.5,
+                fontWeight: FontWeight.w500,
+                height: 1.85,
+                color: theme.textSecondary,
+              ),
             ),
           ],
           if (editor.isNotEmpty) ...[
@@ -1170,7 +1650,13 @@ class _ReaderCoverHeader extends StatelessWidget {
             Text(
               'ویراسته‌ی $editor',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13.5, color: theme.textSecondary),
+              style: TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                height: 1.85,
+                color: theme.textSecondary,
+              ),
             ),
           ],
           if (designer.isNotEmpty) ...[
@@ -1178,7 +1664,13 @@ class _ReaderCoverHeader extends StatelessWidget {
             Text(
               'طراحی $designer',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13.5, color: theme.textSecondary),
+              style: TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                height: 1.85,
+                color: theme.textSecondary,
+              ),
             ),
           ],
           if (formattedDate.isNotEmpty) ...[
@@ -1186,7 +1678,12 @@ class _ReaderCoverHeader extends StatelessWidget {
             Text(
               formattedDate,
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: theme.textSecondary),
+              style: TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontSize: 13.5,
+                height: 1.85,
+                color: theme.textSecondary,
+              ),
             ),
           ],
           if (readingTime > 0) ...[
@@ -1194,9 +1691,16 @@ class _ReaderCoverHeader extends StatelessWidget {
             Text(
               'زمان مطالعه: ${PersianUtils.toPersianDigits(readingTime)} دقیقه',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: theme.textSecondary),
+              style: TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontSize: 13.5,
+                height: 1.85,
+                color: theme.textSecondary,
+              ),
             ),
           ],
+          const SizedBox(height: 26),
+          const AsbThreeDotRule(width: 220),
         ],
       ),
     );

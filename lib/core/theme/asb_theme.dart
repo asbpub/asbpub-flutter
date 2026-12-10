@@ -245,6 +245,14 @@ abstract final class AsbTheme {
         .catchError((_) {});
   }
 
+  static Future<void> setImmersive(bool on) async {
+    try {
+      await _barsChannel.invokeMethod<void>('setImmersive', {'on': on});
+    } catch (_) {
+      // Ignore in widget tests / non-Android embedders.
+    }
+  }
+
   static ThemeData light() => _build(Brightness.light, AsbPalette.light);
   static ThemeData dark() => _build(Brightness.dark, AsbPalette.dark);
 

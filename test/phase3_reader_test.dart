@@ -1,10 +1,12 @@
 import 'package:asbpub_app/core/models/work_detail.dart';
 import 'package:asbpub_app/core/theme/asb_theme.dart';
+import 'package:asbpub_app/core/theme/theme_controller.dart';
 import 'package:asbpub_app/features/reader/quote_card_sheet.dart';
 import 'package:asbpub_app/features/reader/reader_html_parser.dart';
 import 'package:asbpub_app/features/reader/reader_models.dart';
 import 'package:asbpub_app/features/reader/reader_overlays.dart';
 import 'package:asbpub_app/features/reader/reader_screen.dart';
+import 'package:asbpub_app/features/reader/reader_settings_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -56,7 +58,8 @@ void main() {
     expect(doc.toc[1].isLocked, isTrue);
   });
 
-  testWidgets('ReaderScreen renders RTL story, settings sheet, footnote card, and note card',
+  testWidgets(
+      'ReaderScreen starts with hidden chrome, reveals bars on tap, opens Settings/TOC/Search/Notebook & floating fn-card',
       (tester) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -75,10 +78,25 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('فصل اول'), findsOneWidget);
-    expect(find.byType(ReaderTopBarPill), findsOneWidget);
-    expect(find.byType(ReaderBottomProgressPill), findsOneWidget);
+    // Initial entry matches website `controls-hidden`: quiet 2px edge + muted % visible, pills hidden (opacity 0).
+    expect(find.byType(ReaderHiddenProgressEdge), findsOneWidget);
+    final initialOpacities = tester
+        .widgetList<AnimatedOpacity>(find.byType(AnimatedOpacity))
+        .map((w) => w.opacity)
+        .toList();
+    expect(initialOpacities, everyElement(0.0));
 
-    // Tap settings gear -> verify 4 fonts & theme controls match screenshot
+    // Tap reading area to reveal floating top & bottom pills
+    await tester.tap(find.text('فصل اول'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ReaderHiddenProgressEdge), findsNothing);
+    final revealedOpacities = tester
+        .widgetList<AnimatedOpacity>(find.byType(AnimatedOpacity))
+        .map((w) => w.opacity)
+        .toList();
+    expect(revealedOpacities, everyElement(1.0));
+
+    // Tap settings gear -> verify 4 groups (theme, 4 fonts defaulting to Vazirmatn, font size, 4 leading presets)
     await tester.tap(find.byTooltip('تنظیمات مطالعه'));
     await tester.pumpAndSettle();
     expect(find.text('رنگ زمینه'), findsOneWidget);
@@ -89,6 +107,43 @@ void main() {
     expect(find.text('نازنین'), findsOneWidget);
     expect(find.text('اندازه‌ی قلم'), findsOneWidget);
     expect(find.text('فاصله‌ی سطرها'), findsOneWidget);
+    expect(readerLineHeightPresets, [0.9, 1.0, 1.12, 1.26]);
+
+    // Dismiss settings sheet -> bars reveal again
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+
+    // Open TOC sheet
+    await tester.tap(find.byTooltip('فهرست مطالب'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ReaderTocSheet), findsOneWidget);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+
+    // Open Notebook 3-tab sheet (`دفترچه‌ی من`)
+    await tester.tap(find.byTooltip('دفترچه‌ی من'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ReaderNotebookSheet), findsOneWidget);
+    expect(find.textContaining('برجسته‌ها'), findsOneWidget);
+    expect(find.textContaining('یادداشت‌ها'), findsOneWidget);
+    expect(find.textContaining('نشان‌ها'), findsOneWidget);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+
+    // Open Search sheet & verify live normalized search
+    await tester.tap(find.byTooltip('جست‌وجو در متن'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ReaderSearchSheet), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'رونالد');
+    await tester.pumpAndSettle();
+    expect(find.text('۱ نتیجه'), findsOneWidget);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+
+    // Tap inline superscript `۱` -> opens floating `.fn-card` popover
+    await tester.tap(find.text('۱'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Ronald Colman'), findsOneWidget);
   });
 
   testWidgets('ReaderNoteFloatingCard enforces RTL prose and QuoteCardSheet renders 6 themes',
@@ -135,5 +190,59 @@ void main() {
     );
     expect(find.text('کارت نقل‌قول'), findsOneWidget);
     expect(QuoteCardThemeSpec.all, hasLength(6));
+  });
+
+  testWidgets('Closing ReaderScreen resets readerImmersiveProvider safely without lifecycle assertions',
+      (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: Consumer(
+          builder: (context, ref, _) {
+            final isImmersive = ref.watch(readerImmersiveProvider);
+            return MaterialApp(
+              theme: AsbTheme.light(),
+              home: Scaffold(
+                body: Builder(
+                  builder: (navCtx) => Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('immersive:$isImmersive'),
+                        ElevatedButton(
+                          onPressed: () {
+                            Navigator.of(navCtx).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const ReaderScreen(
+                                  slug: 'dont-look-behind-you',
+                                  initialHtmlOverride: _sampleStoryHtml,
+                                ),
+                              ),
+                            );
+                          },
+                          child: const Text('باز کردن'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('immersive:false'), findsOneWidget);
+
+    await tester.tap(find.text('باز کردن'));
+    await tester.pumpAndSettle();
+
+    // Tap prose to reveal bars, then tap exit button
+    await tester.tap(find.text('فصل اول'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('خروج از حالت مطالعه'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('immersive:false'), findsOneWidget);
   });
 }

@@ -9,14 +9,21 @@ const _prefFont = 'asb_reader_font';
 const _prefSize = 'asb_reader_size';
 const _prefLineHeight = 'asb_reader_line_height';
 
-const readerLineHeightPresets = [1.65, 1.85, 2.1, 2.35];
+const readerLineHeightPresets = [0.9, 1.0, 1.12, 1.26];
+
+double _normalizeLeadingScale(double? raw) {
+  if (raw == null) return 1.0;
+  // Migrate legacy absolute Flutter line-height values (e.g. 1.65..2.35).
+  if (raw >= 1.5) return 1.0;
+  return raw.clamp(0.85, 1.35);
+}
 
 class ReaderSettings {
   const ReaderSettings({
     this.theme = ReaderThemeKind.light,
-    this.font = ReaderFontKind.arad,
+    this.font = ReaderFontKind.vazirmatn,
     this.fontSize = 18.0,
-    this.lineHeight = 1.85,
+    this.lineHeight = 1.0,
   });
 
   final ReaderThemeKind theme;
@@ -53,7 +60,7 @@ class ReaderSettingsNotifier extends Notifier<ReaderSettings> {
         theme: ReaderThemeKindX.fromKey(prefs.getString(_prefTheme)),
         font: ReaderFontKindX.fromKey(prefs.getString(_prefFont)),
         fontSize: (prefs.getDouble(_prefSize) ?? 18.0).clamp(14.0, 28.0),
-        lineHeight: (prefs.getDouble(_prefLineHeight) ?? 1.85).clamp(1.5, 2.6),
+        lineHeight: _normalizeLeadingScale(prefs.getDouble(_prefLineHeight)),
       );
     } catch (_) {}
   }
@@ -81,7 +88,7 @@ class ReaderSettingsNotifier extends Notifier<ReaderSettings> {
   }
 
   Future<void> setLineHeight(double value) async {
-    state = state.copyWith(lineHeight: value.clamp(1.5, 2.6));
+    state = state.copyWith(lineHeight: value.clamp(0.85, 1.35));
     await _persist();
   }
 
