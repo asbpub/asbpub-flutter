@@ -398,6 +398,44 @@ final searchIndexTagsProvider = FutureProvider<List<String>>((ref) async {
   }
 });
 
+/// Map of work slug -> list of normalized tags extracted from `/search.json`.
+final searchIndexBySlugTagsProvider =
+    FutureProvider<Map<String, List<String>>>((ref) async {
+  try {
+    final res = await ref.read(apiClientProvider).dio.get<dynamic>(
+          AppConfig.searchJsonUrl,
+        );
+    final raw = res.data is String ? jsonDecode(res.data as String) : res.data;
+    if (raw is! List) return const {};
+    final map = <String, List<String>>{};
+    for (final entry in raw.whereType<Map<String, dynamic>>()) {
+      final url = (entry['url'] ?? '').toString();
+      final slug = (entry['slug'] ?? '').toString().trim().isNotEmpty
+          ? (entry['slug'] ?? '').toString().trim()
+          : (url
+                  .split('/')
+                  .where((s) => s.isNotEmpty)
+                  .lastOrNull
+                  ?.replaceAll('.html', '') ??
+              '');
+      if (slug.isEmpty) continue;
+      final tagsRaw = entry['tags'];
+      if (tagsRaw is List) {
+        final tags = tagsRaw
+            .map((t) => t.toString().trim())
+            .where((t) => t.isNotEmpty)
+            .toList(growable: false);
+        if (tags.isNotEmpty) {
+          map[slug] = tags;
+        }
+      }
+    }
+    return map;
+  } catch (_) {
+    return const {};
+  }
+});
+
 /// Owned slugs for the currently authenticated user (for `✓ دسترسی فعال` pills).
 final ownedSlugsProvider = FutureProvider<Set<String>>((ref) async {
   final auth = ref.watch(authProvider);

@@ -1,0 +1,501 @@
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+
+import '../../core/theme/asb_tokens.dart';
+import '../../core/utils/persian_utils.dart';
+import '../../features/reader/reader_models.dart';
+import 'asb_icons.dart';
+
+final _persianScriptRe = RegExp(
+  r'[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]',
+);
+
+bool isAsbRtlText(String text) => _persianScriptRe.hasMatch(text);
+
+/// Builds a rich text span for a [ReaderFootnote] preserving `<em>`, `<strong>`,
+/// and tappable `<a href="...">` links, collecting any [TapGestureRecognizer]s
+/// in [recognizers] for clean disposal.
+List<InlineSpan> buildAsbFootnoteSpans({
+  required ReaderFootnote note,
+  required TextStyle baseStyle,
+  required List<TapGestureRecognizer> recognizers,
+  ValueChanged<String>? onOpenHref,
+}) {
+  final text = note.text;
+  if (note.inlineSpans.isEmpty) {
+    return [TextSpan(text: text, style: baseStyle)];
+  }
+  final breaks = <int>{0, text.length};
+  for (final s in note.inlineSpans) {
+    breaks.add(s.start.clamp(0, text.length));
+    breaks.add(s.end.clamp(0, text.length));
+  }
+  final sorted = breaks.toList()..sort();
+  final spans = <InlineSpan>[];
+
+  for (var i = 0; i < sorted.length - 1; i++) {
+    final start = sorted[i];
+    final end = sorted[i + 1];
+    if (end <= start) continue;
+
+    var bold = false;
+    var italic = false;
+    String? href;
+    for (final s in note.inlineSpans) {
+      if (s.start <= start && s.end >= end) {
+        if (s.bold) bold = true;
+        if (s.italic) italic = true;
+        if (s.href != null && s.href!.isNotEmpty) href = s.href;
+      }
+    }
+
+    TapGestureRecognizer? recognizer;
+    if (href != null && onOpenHref != null) {
+      final linkTarget = href;
+      recognizer = TapGestureRecognizer()..onTap = () => onOpenHref(linkTarget);
+      recognizers.add(recognizer);
+    }
+
+    spans.add(
+      TextSpan(
+        text: text.substring(start, end),
+        recognizer: recognizer,
+        style: baseStyle.copyWith(
+          fontWeight: bold ? FontWeight.w700 : baseStyle.fontWeight,
+          fontStyle: italic ? FontStyle.italic : baseStyle.fontStyle,
+          color: href != null ? AsbColors.ochre : baseStyle.color,
+          decoration: href != null ? TextDecoration.underline : null,
+          decorationColor:
+              href != null ? AsbColors.ochre.withValues(alpha: 0.6) : null,
+        ),
+      ),
+    );
+  }
+  return spans;
+}
+
+/// Manages one non-modal anchored floating `.fn-card` footnote popover mirrored
+/// 1:1 from `asbpub/js/src/11-footnote-card.js` & `25-footnotes.css:329-475`.
+class AsbFootnotePopoverController {
+  OverlayEntry? _entry;
+  String? _activeId;
+  BuildContext? _activeAnchorContext;
+
+  bool get isOpen => _entry != null;
+
+  void dismiss() {
+    _entry?.remove();
+    _entry = null;
+    _activeId = null;
+    _activeAnchorContext = null;
+  }
+
+  void toggle({
+    required BuildContext context,
+    required BuildContext anchorContext,
+    required ReaderFootnote note,
+    required int totalCount,
+    VoidCallback? onOpenIndex,
+    ValueChanged<String>? onOpenHref,
+  }) {
+    if (_entry != null &&
+        _activeId == note.id &&
+        _activeAnchorContext == anchorContext) {
+      dismiss();
+      return;
+    }
+
+    dismiss();
+
+    final renderObj = anchorContext.findRenderObject();
+    if (renderObj is! RenderBox || !renderObj.attached) return;
+    final anchorRect = renderObj.localToGlobal(Offset.zero) & renderObj.size;
+
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
+
+    _activeId = note.id;
+    _activeAnchorContext = anchorContext;
+    _entry = OverlayEntry(
+      builder: (overlayCtx) => _AsbFootnoteOverlay(
+        anchorRect: anchorRect,
+        note: note,
+        totalCount: totalCount,
+        onDismiss: dismiss,
+        onOpenIndex: onOpenIndex == null
+            ? null
+            : () {
+                dismiss();
+                onOpenIndex();
+              },
+        onOpenHref: onOpenHref,
+      ),
+    );
+    overlay.insert(_entry!);
+  }
+}
+
+class _AsbFootnoteOverlay extends StatefulWidget {
+  const _AsbFootnoteOverlay({
+    required this.anchorRect,
+    required this.note,
+    required this.totalCount,
+    required this.onDismiss,
+    this.onOpenIndex,
+    this.onOpenHref,
+  });
+
+  final Rect anchorRect;
+  final ReaderFootnote note;
+  final int totalCount;
+  final VoidCallback onDismiss;
+  final VoidCallback? onOpenIndex;
+  final ValueChanged<String>? onOpenHref;
+
+  @override
+  State<_AsbFootnoteOverlay> createState() => _AsbFootnoteOverlayState();
+}
+
+class _AsbFootnoteOverlayState extends State<_AsbFootnoteOverlay>
+    with SingleTickerProviderStateMixin {
+  static const double _edge = 8.0;
+  static const double _gap = 12.0;
+
+  late final AnimationController _animCtrl;
+  final List<TapGestureRecognizer> _recognizers = [];
+
+  bool _placeBelow = false;
+  double? _cardLeft;
+
+  @override
+  void initState() {
+    super.initState();
+    _animCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+    )..forward();
+  }
+
+  @override
+  void dispose() {
+    _animCtrl.dispose();
+    for (final r in _recognizers) {
+      r.dispose();
+    }
+    super.dispose();
+  }
+
+  void _handleLayoutResolved(Offset pos, Size childSize, double viewportWidth, double safeTop) {
+    final nextBelow = (widget.anchorRect.top - childSize.height - _gap) < safeTop;
+    final clampedLeft = (widget.anchorRect.center.dx - childSize.width / 2)
+        .clamp(_edge, math.max(_edge, viewportWidth - childSize.width - _edge))
+        .toDouble();
+    if (_placeBelow != nextBelow || _cardLeft != clampedLeft) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() {
+          _placeBelow = nextBelow;
+          _cardLeft = clampedLeft;
+        });
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    for (final r in _recognizers) {
+      r.dispose();
+    }
+    _recognizers.clear();
+
+    final palette = context.asb;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final mq = MediaQuery.of(context);
+    final screenWidth = mq.size.width;
+    final safeTop = mq.padding.top + _edge;
+    final safeBottom = mq.padding.bottom + _edge;
+    final cardWidth = math.min(288.0, screenWidth - 24.0);
+
+    final showMultiMeta = widget.totalCount >= 2;
+    final title = showMultiMeta
+        ? 'پانویس ${PersianUtils.toPersianDigits(widget.note.number)} از ${PersianUtils.toPersianDigits(widget.totalCount)}'
+        : 'پانویس';
+    final isRtl = isAsbRtlText(widget.note.text);
+
+    final initialLeft = _cardLeft ??
+        (widget.anchorRect.center.dx - cardWidth / 2)
+            .clamp(_edge, math.max(_edge, screenWidth - cardWidth - _edge))
+            .toDouble();
+    final caretLeft =
+        (widget.anchorRect.center.dx - initialLeft).clamp(18.0, cardWidth - 18.0).toDouble() -
+            6.0;
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: widget.onDismiss,
+              child: const SizedBox.expand(),
+            ),
+          ),
+          CustomSingleChildLayout(
+            delegate: _FnCardLayoutDelegate(
+              anchorRect: widget.anchorRect,
+              edge: _edge,
+              gap: _gap,
+              safeTop: safeTop,
+              safeBottom: safeBottom,
+              onLayout: (pos, childSize, totalSize) =>
+                  _handleLayoutResolved(pos, childSize, totalSize.width, safeTop),
+            ),
+            child: AnimatedBuilder(
+              animation: _animCtrl,
+              builder: (context, child) {
+                final curved = Curves.easeOut.transform(_animCtrl.value);
+                return Opacity(
+                  opacity: curved,
+                  child: Transform.translate(
+                    offset: Offset(0, 6.0 * (1.0 - curved)),
+                    child: child,
+                  ),
+                );
+              },
+              child: Material(
+                type: MaterialType.transparency,
+                child: SizedBox(
+                  width: cardWidth,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Container(
+                        width: cardWidth,
+                        decoration: BoxDecoration(
+                          color: palette.surface,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: palette.border),
+                          boxShadow: [
+                            BoxShadow(
+                              color: isDark
+                                  ? const Color(0x8C000000)
+                                  : const Color(0x382D200C),
+                              blurRadius: 34,
+                              offset: const Offset(0, 14),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // Header (`.fn-card-head`)
+                            Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.fromLTRB(
+                                    40,
+                                    10,
+                                    40,
+                                    9,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    border: Border(
+                                      bottom: BorderSide(color: palette.border),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    title,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      fontFamily: AsbFonts.ui,
+                                      fontSize: 12.8,
+                                      fontWeight: FontWeight.w700,
+                                      color: AsbColors.ochre,
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  left: 7,
+                                  child: InkWell(
+                                    onTap: widget.onDismiss,
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: SizedBox(
+                                      width: 26,
+                                      height: 26,
+                                      child: Center(
+                                        child: AsbSvgIcon(
+                                          AsbIcons.close,
+                                          size: 14,
+                                          color: palette.textSecondary,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+
+                            // Body (`.fn-card-body`)
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxHeight: 132),
+                              child: SingleChildScrollView(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14.4,
+                                  vertical: 12.8,
+                                ),
+                                child: Directionality(
+                                  textDirection: isRtl
+                                      ? TextDirection.rtl
+                                      : TextDirection.ltr,
+                                  child: Text.rich(
+                                    TextSpan(
+                                      children: buildAsbFootnoteSpans(
+                                        note: widget.note,
+                                        baseStyle: TextStyle(
+                                          fontFamily: AsbFonts.primary,
+                                          fontSize: 13.92,
+                                          height: 2.05,
+                                          color: palette.textPrimary,
+                                        ),
+                                        recognizers: _recognizers,
+                                        onOpenHref: widget.onOpenHref,
+                                      ),
+                                    ),
+                                    textAlign: isRtl
+                                        ? TextAlign.justify
+                                        : TextAlign.left,
+                                  ),
+                                ),
+                              ),
+                            ),
+
+                            // Footer (`.fn-card-foot`)
+                            if (showMultiMeta && widget.onOpenIndex != null)
+                              Container(
+                                padding: const EdgeInsets.fromLTRB(
+                                  10,
+                                  6.7,
+                                  10,
+                                  9.3,
+                                ),
+                                decoration: BoxDecoration(
+                                  border: Border(
+                                    top: BorderSide(color: palette.border),
+                                  ),
+                                ),
+                                child: Center(
+                                  child: InkWell(
+                                    onTap: widget.onOpenIndex,
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: const Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 2.4,
+                                      ),
+                                      child: Text(
+                                        'فهرست پانویس‌ها',
+                                        style: TextStyle(
+                                          fontFamily: AsbFonts.ui,
+                                          fontSize: 12.16,
+                                          fontWeight: FontWeight.w500,
+                                          color: AsbColors.ochre,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+
+                      // Diamond caret pointing directly at the superscript number
+                      Positioned(
+                        left: caretLeft,
+                        top: _placeBelow ? -6 : null,
+                        bottom: _placeBelow ? null : -6,
+                        child: Transform.rotate(
+                          angle: _placeBelow ? (5 * math.pi / 4) : (math.pi / 4),
+                          child: Container(
+                            width: 12,
+                            height: 12,
+                            decoration: BoxDecoration(
+                              color: palette.surface,
+                              border: Border(
+                                right: BorderSide(color: palette.border),
+                                bottom: BorderSide(color: palette.border),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FnCardLayoutDelegate extends SingleChildLayoutDelegate {
+  const _FnCardLayoutDelegate({
+    required this.anchorRect,
+    required this.edge,
+    required this.gap,
+    required this.safeTop,
+    required this.safeBottom,
+    required this.onLayout,
+  });
+
+  final Rect anchorRect;
+  final double edge;
+  final double gap;
+  final double safeTop;
+  final double safeBottom;
+  final void Function(Offset pos, Size childSize, Size totalSize) onLayout;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
+    return BoxConstraints(
+      maxWidth: math.min(288.0, constraints.maxWidth - 24.0),
+      maxHeight: constraints.maxHeight,
+    );
+  }
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    var top = anchorRect.top - childSize.height - gap;
+    if (top < safeTop) {
+      top = anchorRect.bottom + gap;
+    }
+    top = top
+        .clamp(
+          safeTop,
+          math.max(safeTop, size.height - safeBottom - childSize.height),
+        )
+        .toDouble();
+    final left = (anchorRect.center.dx - childSize.width / 2)
+        .clamp(edge, math.max(edge, size.width - childSize.width - edge))
+        .toDouble();
+    final offset = Offset(left, top);
+    onLayout(offset, childSize, size);
+    return offset;
+  }
+
+  @override
+  bool shouldRelayout(covariant _FnCardLayoutDelegate oldDelegate) {
+    return oldDelegate.anchorRect != anchorRect ||
+        oldDelegate.safeTop != safeTop ||
+        oldDelegate.safeBottom != safeBottom;
+  }
+}

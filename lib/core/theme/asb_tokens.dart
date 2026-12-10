@@ -33,6 +33,8 @@ abstract final class AsbColors {
   static const Color lightBorder = Color(0xFFDCD3BC);
   static const Color lightTextPrimary = Color(0xFF1A1A1A);
   static const Color lightTextSecondary = Color(0xFF555555);
+  static const Color lightGlassBg = Color(0x99FFFDF8);
+  static const Color lightGlassBorder = Color(0xA6FFFFFF);
 
   // Dark theme surfaces
   static const Color darkBody = Color(0xFF121212);
@@ -41,6 +43,8 @@ abstract final class AsbColors {
   static const Color darkBorder = Color(0xFF333333);
   static const Color darkTextPrimary = Color(0xFFEAEAEA);
   static const Color darkTextSecondary = Color(0xFFA0A0A0);
+  static const Color darkGlassBg = Color(0x8C282828);
+  static const Color darkGlassBorder = Color(0x14FFFFFF);
 
   // Reader sepia surfaces
   static const Color sepiaBody = Color(0xFFEAE1C9);

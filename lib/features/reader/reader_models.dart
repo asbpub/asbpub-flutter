@@ -78,6 +78,10 @@ enum ReaderBlockType {
   paragraph,
   blockquote,
   divider,
+  pullquote,
+  poem,
+  figure,
+  listItem,
 }
 
 class ReaderInlineSpan {
@@ -86,12 +90,14 @@ class ReaderInlineSpan {
     required this.end,
     this.bold = false,
     this.italic = false,
+    this.href,
   });
 
   final int start;
   final int end;
   final bool bold;
   final bool italic;
+  final String? href;
 }
 
 class ReaderFootnoteRef {
@@ -114,6 +120,13 @@ class ReaderBlock {
     this.inlineSpans = const [],
     this.footnoteRefs = const [],
     this.indentFirstLine = false,
+    this.imageUrl = '',
+    this.imageAlt = '',
+    this.listMarker = '',
+    this.isLtr = false,
+    this.isFirstProseParagraph = false,
+    this.isColophon = false,
+    this.textAlign,
   });
 
   final String id;
@@ -122,6 +135,13 @@ class ReaderBlock {
   final List<ReaderInlineSpan> inlineSpans;
   final List<ReaderFootnoteRef> footnoteRefs;
   final bool indentFirstLine;
+  final String imageUrl;
+  final String imageAlt;
+  final String listMarker;
+  final bool isLtr;
+  final bool isFirstProseParagraph;
+  final bool isColophon;
+  final TextAlign? textAlign;
 
   bool get isHeading =>
       type == ReaderBlockType.heading2 ||
@@ -134,11 +154,13 @@ class ReaderFootnote {
     required this.number,
     required this.id,
     required this.text,
+    this.inlineSpans = const [],
   });
 
   final int number;
   final String id;
   final String text;
+  final List<ReaderInlineSpan> inlineSpans;
 }
 
 class ReaderTocEntry {

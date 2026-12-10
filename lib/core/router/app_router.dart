@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/catalog/categories_screen.dart';
 import '../../features/catalog/category_archive_screen.dart';
 import '../../features/catalog/creators_screen.dart';
+import '../../features/catalog/magazine_archive_screen.dart';
 import '../../features/catalog/series_screen.dart';
 import '../../features/gift/gift_redeem_screen.dart';
 import '../../features/home/home_screen.dart';
@@ -89,9 +90,18 @@ GoRouter createAsbRouter() {
           GoRoute(
             path: '/category/:slug',
             parentNavigatorKey: _shellNavigatorKey,
-            builder: (context, state) => CategoryArchiveScreen(
-              categorySlug: state.pathParameters['slug'] ?? '',
-            ),
+            builder: (context, state) {
+              final slug = state.pathParameters['slug'] ?? '';
+              if (slug == 'magazine') {
+                return const MagazineArchiveScreen();
+              }
+              return CategoryArchiveScreen(categorySlug: slug);
+            },
+          ),
+          GoRoute(
+            path: '/magazine',
+            parentNavigatorKey: _shellNavigatorKey,
+            builder: (_, _) => const MagazineArchiveScreen(),
           ),
           for (final sectionSlug in const [
             'short-story',
@@ -99,7 +109,6 @@ GoRouter createAsbRouter() {
             'novelette',
             'novel',
             'non-fiction',
-            'magazine',
           ])
             GoRoute(
               path: '/$sectionSlug',
@@ -179,20 +188,28 @@ GoRouter createAsbRouter() {
           GoRoute(
             path: '/work/:slug',
             parentNavigatorKey: _shellNavigatorKey,
-            builder: (context, state) => WorkDetailScreen(
-              slug: state.pathParameters['slug'] ?? '',
-              initialWork: state.extra is WorkSummary
-                  ? state.extra as WorkSummary
-                  : null,
-            ),
+            builder: (context, state) {
+              final slug = state.pathParameters['slug'] ?? '';
+              return WorkDetailScreen(
+                key: ValueKey('work-$slug'),
+                slug: slug,
+                initialWork: state.extra is WorkSummary
+                    ? state.extra as WorkSummary
+                    : null,
+              );
+            },
           ),
           // App Links compatibility for canonical site work URLs: /:section/:creator/:slug
           GoRoute(
             path: '/:section/:creator/:slug',
             parentNavigatorKey: _shellNavigatorKey,
-            builder: (context, state) => WorkDetailScreen(
-              slug: state.pathParameters['slug'] ?? '',
-            ),
+            builder: (context, state) {
+              final slug = state.pathParameters['slug'] ?? '';
+              return WorkDetailScreen(
+                key: ValueKey('work-$slug'),
+                slug: slug,
+              );
+            },
           ),
         ],
       ),

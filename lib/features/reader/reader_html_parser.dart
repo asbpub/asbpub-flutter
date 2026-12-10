@@ -1,4 +1,8 @@
+import 'package:flutter/material.dart' show TextAlign;
+
+import '../../core/config/app_config.dart';
 import '../../core/models/work_detail.dart';
+import '../../core/utils/persian_utils.dart';
 import 'reader_models.dart';
 
 /// Deterministic HTML-to-ReaderBlock parser tailored to `build.py`'s frozen
@@ -8,7 +12,7 @@ import 'reader_models.dart';
 /// notes stay 100% compatible with the web reader in Supabase.
 abstract final class ReaderHtmlParser {
   static final _footnoteSectionRe = RegExp(
-    r'<div[^>]*class="[^"]*footnote[^"]*"[^>]*>([\s\S]*?)</div>\s*$',
+    r'<div[^>]*class="[^"]*\bfootnote\b[^"]*"[^>]*>([\s\S]*?)</div>',
     caseSensitive: false,
   );
   static final _footnoteLiRe = RegExp(
@@ -16,13 +20,34 @@ abstract final class ReaderHtmlParser {
     caseSensitive: false,
   );
   static final _blockRe = RegExp(
-    r'<(h[234]|p|blockquote|hr)\b([^>]*)>(?:([\s\S]*?)</\1>)?',
+    r'(<figure\b([^>]*)>([\s\S]*?)</figure>)|'
+    r'(<(ol|ul)\b([^>]*)>([\s\S]*?)</\5>)|'
+    r'(<(h[234]|p|blockquote|hr)\b([^>]*)>(?:([\s\S]*?)</\9>)?)',
     caseSensitive: false,
   );
   static final _idAttrRe = RegExp(r'\bid="([^"]+)"', caseSensitive: false);
   static final _classAttrRe = RegExp(r'\bclass="([^"]+)"', caseSensitive: false);
+  static final _dirAttrRe = RegExp(r'\bdir="([^"]+)"', caseSensitive: false);
+  static final _imgRe = RegExp(
+    r'<img\b([^>]*)>',
+    caseSensitive: false,
+  );
+  static final _srcAttrRe = RegExp(r'\bsrc="([^"]+)"', caseSensitive: false);
+  static final _altAttrRe = RegExp(r'\balt="([^"]*)"', caseSensitive: false);
+  static final _figcaptionRe = RegExp(
+    r'<figcaption\b[^>]*>([\s\S]*?)</figcaption>',
+    caseSensitive: false,
+  );
+  static final _liRe = RegExp(
+    r'<li\b([^>]*)>([\s\S]*?)</li>',
+    caseSensitive: false,
+  );
   static final _fnRefRe = RegExp(
-    r'<sup[^>]*id="fnref:([^"]+)"[^>]*>[\s\S]*?</sup>',
+    r'<sup[^>]*id="fnref\d*[:-]([^"]+)"[^>]*>[\s\S]*?</sup>',
+    caseSensitive: false,
+  );
+  static final _tooltipAttrRe = RegExp(
+    r'\bdata-tooltip="([^"]+)"',
     caseSensitive: false,
   );
 
@@ -33,38 +58,121 @@ abstract final class ReaderHtmlParser {
     var working = html.trim();
     final footnotes = <ReaderFootnote>[];
 
-    // 1. Extract trailing footnote block if present
+    // 1. Extract footnote block anywhere in the document (e.g. before
+    // `.sources-container`) without dropping trailing source lists.
     final fnSectionMatch = _footnoteSectionRe.firstMatch(working);
     if (fnSectionMatch != null) {
       final fnHtml = fnSectionMatch.group(1) ?? '';
-      working = working.substring(0, fnSectionMatch.start).trim();
+      working = (working.substring(0, fnSectionMatch.start) +
+              working.substring(fnSectionMatch.end))
+          .trim();
       var num = 1;
       for (final m in _footnoteLiRe.allMatches(fnHtml)) {
         final rawId = m.group(1) ?? 'fn:$num';
-        final rawBody = (m.group(2) ?? '')
-            .replaceAll(
-              RegExp(r'<a[^>]*class="[^"]*footnote-backref[^"]*"[^>]*>[\s\S]*?</a>',
-                  caseSensitive: false),
-              '',
-            );
-        final text = _decodeEntities(_stripTags(rawBody)).trim();
-        if (text.isNotEmpty) {
-          footnotes.add(ReaderFootnote(number: num, id: rawId, text: text));
+        final rawBody = (m.group(2) ?? '').replaceAll(
+          RegExp(
+            r'<a[^>]*class="[^"]*footnote-backref[^"]*"[^>]*>[\s\S]*?</a>',
+            caseSensitive: false,
+          ),
+          '',
+        );
+        final parsedFn = _parseInline(rawBody, const []);
+        if (parsedFn.plainText.isNotEmpty) {
+          footnotes.add(
+            ReaderFootnote(
+              number: num,
+              id: rawId,
+              text: parsedFn.plainText,
+              inlineSpans: parsedFn.spans,
+            ),
+          );
           num += 1;
         }
       }
     }
 
-    // 2. Parse blocks preserving exact #p-* IDs and UTF-16 offsets
+    // 2. Parse blocks in exact document order preserving #p-* IDs and UTF-16 offsets
     final blocks = <ReaderBlock>[];
     final toc = <ReaderTocEntry>[];
     var prevWasParagraph = false;
+    var seenFirstProse = false;
     var autoIdx = 0;
 
     for (final m in _blockRe.allMatches(working)) {
-      final tag = (m.group(1) ?? '').toLowerCase();
-      final attrs = m.group(2) ?? '';
-      final inner = m.group(3) ?? '';
+      if (m.group(1) != null) {
+        // <figure ...>...</figure>
+        final attrs = m.group(2) ?? '';
+        final inner = m.group(3) ?? '';
+        final imgMatch = _imgRe.firstMatch(inner);
+        final imgAttrs = imgMatch?.group(1) ?? '';
+        final rawSrc = _srcAttrRe.firstMatch(imgAttrs)?.group(1) ?? '';
+        final rawAlt = _altAttrRe.firstMatch(imgAttrs)?.group(1) ?? '';
+        final resolvedUrl =
+            rawSrc.isNotEmpty ? AppConfig.resolveSiteUrl(rawSrc) : '';
+        final figCapRaw = _figcaptionRe.firstMatch(inner)?.group(1) ?? '';
+        final captionParsed = _parseInline(figCapRaw, footnotes);
+        if (resolvedUrl.isNotEmpty || captionParsed.plainText.isNotEmpty) {
+          final id =
+              _idAttrRe.firstMatch(attrs)?.group(1) ?? 'fig-${autoIdx++}';
+          blocks.add(
+            ReaderBlock(
+              id: id,
+              type: ReaderBlockType.figure,
+              plainText: captionParsed.plainText,
+              inlineSpans: captionParsed.spans,
+              footnoteRefs: captionParsed.fnRefs,
+              imageUrl: resolvedUrl,
+              imageAlt: _decodeEntities(rawAlt),
+            ),
+          );
+          // Matches `.story-body figure+p` indent in `31-magazine-pages.css:483`
+          prevWasParagraph = true;
+        }
+        continue;
+      }
+
+      if (m.group(4) != null) {
+        // <ol> or <ul> list
+        final listTag = (m.group(5) ?? 'ul').toLowerCase();
+        final listAttrs = m.group(6) ?? '';
+        final listInner = m.group(7) ?? '';
+        final listDir =
+            _dirAttrRe.firstMatch(listAttrs)?.group(1)?.toLowerCase();
+        var itemIdx = 0;
+        for (final li in _liRe.allMatches(listInner)) {
+          itemIdx += 1;
+          final liAttrs = li.group(1) ?? '';
+          final liInner = li.group(2) ?? '';
+          final liDir = _dirAttrRe.firstMatch(liAttrs)?.group(1)?.toLowerCase();
+          final isLtr = (liDir ?? listDir) == 'ltr';
+          final parsed = _parseInline(liInner, footnotes);
+          if (parsed.plainText.isEmpty) continue;
+          final marker = listTag == 'ol'
+              ? (isLtr
+                  ? '$itemIdx.'
+                  : '${PersianUtils.toPersianDigits(itemIdx)}.')
+              : '•';
+          blocks.add(
+            ReaderBlock(
+              id: _idAttrRe.firstMatch(liAttrs)?.group(1) ??
+                  'li-${autoIdx++}',
+              type: ReaderBlockType.listItem,
+              plainText: parsed.plainText,
+              inlineSpans: parsed.spans,
+              footnoteRefs: parsed.fnRefs,
+              listMarker: marker,
+              isLtr: isLtr,
+            ),
+          );
+        }
+        prevWasParagraph = false;
+        continue;
+      }
+
+      // <(h2|h3|h4|p|blockquote|hr) ...>
+      final tag = (m.group(9) ?? '').toLowerCase();
+      final attrs = m.group(10) ?? '';
+      final inner = m.group(11) ?? '';
 
       if (tag == 'hr') {
         blocks.add(
@@ -83,7 +191,40 @@ abstract final class ReaderHtmlParser {
       if (cls.contains('soft-paywall-cta')) continue;
 
       final id = _idAttrRe.firstMatch(attrs)?.group(1) ?? 'p-auto-${autoIdx++}';
-      final parsed = _parseInline(inner, footnotes);
+      final dir = _dirAttrRe.firstMatch(attrs)?.group(1)?.toLowerCase();
+      final isLtr = dir == 'ltr';
+
+      // Image-only <p><img ...></p> without figcaption
+      if (tag == 'p') {
+        final imgMatch = _imgRe.firstMatch(inner);
+        if (imgMatch != null) {
+          final withoutImg = _stripTags(inner.replaceAll(_imgRe, '')).trim();
+          if (withoutImg.isEmpty) {
+            final imgAttrs = imgMatch.group(1) ?? '';
+            final rawSrc = _srcAttrRe.firstMatch(imgAttrs)?.group(1) ?? '';
+            final rawAlt = _altAttrRe.firstMatch(imgAttrs)?.group(1) ?? '';
+            final resolvedUrl =
+                rawSrc.isNotEmpty ? AppConfig.resolveSiteUrl(rawSrc) : '';
+            if (resolvedUrl.isNotEmpty) {
+              blocks.add(
+                ReaderBlock(
+                  id: id,
+                  type: ReaderBlockType.figure,
+                  plainText: '',
+                  imageUrl: resolvedUrl,
+                  imageAlt: _decodeEntities(rawAlt),
+                ),
+              );
+              prevWasParagraph = true;
+              continue;
+            }
+          }
+        }
+      }
+
+      final isPoem = tag == 'p' && cls.contains('poem');
+      final isPullquote = tag == 'p' && cls.contains('pullquote');
+      final parsed = _parseInline(inner, footnotes, preserveNewlines: isPoem);
       if (parsed.plainText.isEmpty) continue;
 
       final type = switch (tag) {
@@ -91,11 +232,37 @@ abstract final class ReaderHtmlParser {
         'h3' => ReaderBlockType.heading3,
         'h4' => ReaderBlockType.heading4,
         'blockquote' => ReaderBlockType.blockquote,
+        _ when isPullquote => ReaderBlockType.pullquote,
+        _ when isPoem => ReaderBlockType.poem,
         _ => ReaderBlockType.paragraph,
       };
 
+      final isColophon = cls.contains('colophon');
+      final hasNoIndentClass = cls.contains('no-indent') ||
+          cls.contains('text-center') ||
+          cls.contains('text-end') ||
+          cls.contains('text-start') ||
+          isColophon;
+      final TextAlign? blockAlign = cls.contains('text-center')
+          ? TextAlign.center
+          : (cls.contains('text-end') || isColophon)
+              ? TextAlign.end
+              : cls.contains('text-start')
+                  ? TextAlign.start
+                  : null;
+
       final shouldIndent = type == ReaderBlockType.paragraph &&
+          !hasNoIndentClass &&
           (prevWasParagraph || cls.contains('cont-para'));
+
+      var isFirstProseParagraph = false;
+      if (type == ReaderBlockType.paragraph &&
+          !seenFirstProse &&
+          !isColophon &&
+          !hasNoIndentClass) {
+        isFirstProseParagraph = true;
+        seenFirstProse = true;
+      }
 
       final blockIndex = blocks.length;
       blocks.add(
@@ -106,6 +273,10 @@ abstract final class ReaderHtmlParser {
           inlineSpans: parsed.spans,
           footnoteRefs: parsed.fnRefs,
           indentFirstLine: shouldIndent,
+          isLtr: isLtr,
+          isFirstProseParagraph: isFirstProseParagraph,
+          isColophon: isColophon,
+          textAlign: blockAlign,
         ),
       );
 
@@ -121,8 +292,10 @@ abstract final class ReaderHtmlParser {
           ),
         );
         prevWasParagraph = false;
+      } else if (type == ReaderBlockType.paragraph) {
+        prevWasParagraph = true;
       } else {
-        prevWasParagraph = type == ReaderBlockType.paragraph;
+        prevWasParagraph = false;
       }
     }
 
@@ -151,36 +324,52 @@ abstract final class ReaderHtmlParser {
     String plainText,
     List<ReaderInlineSpan> spans,
     List<ReaderFootnoteRef> fnRefs,
-  }) _parseInline(String rawHtml, List<ReaderFootnote> footnotes) {
+  }) _parseInline(
+    String rawHtml,
+    List<ReaderFootnote> footnotes, {
+    bool preserveNewlines = false,
+  }) {
     final buffer = StringBuffer();
     final spans = <ReaderInlineSpan>[];
     final fnRefs = <ReaderFootnoteRef>[];
 
-    // Replace footnote <sup> markers with a sentinel so we know exact UTF-16 offsets
     var cursor = 0;
     final tokenRe = RegExp(
-      r'(<sup[^>]*id="fnref:([^"]+)"[^>]*>[\s\S]*?</sup>)|(</?(?:strong|b|em|i|br)\b[^>]*>)|(<[^>]+>)',
+      r'(<sup[^>]*id="fnref\d*([:-])([^"]+)"[^>]*>([\s\S]*?)</sup>)|'
+      r'(<a\b[^>]*href="([^"]+)"[^>]*>)|'
+      r'(</a>)|'
+      r'(</?(?:strong|b|em|i|br)\b[^>]*>)|'
+      r'(<[^>]+>)',
       caseSensitive: false,
     );
 
     var boldDepth = 0;
     var italicDepth = 0;
+    String? currentHref;
 
     void appendText(String rawSegment) {
       if (rawSegment.isEmpty) return;
-      final decoded = _decodeEntities(rawSegment)
-          .replaceAll(RegExp(r'[ \t\r\n]+'), ' ');
+      var decoded = _decodeEntities(rawSegment);
+      if (preserveNewlines) {
+        decoded = decoded
+            .replaceAll('\r\n', '\n')
+            .replaceAll('\r', '\n')
+            .replaceAll(RegExp(r'[ \t]+'), ' ');
+      } else {
+        decoded = decoded.replaceAll(RegExp(r'[ \t\r\n]+'), ' ');
+      }
       if (decoded.isEmpty) return;
       final start = buffer.length;
       buffer.write(decoded);
       final end = buffer.length;
-      if (boldDepth > 0 || italicDepth > 0) {
+      if (boldDepth > 0 || italicDepth > 0 || currentHref != null) {
         spans.add(
           ReaderInlineSpan(
             start: start,
             end: end,
             bold: boldDepth > 0,
             italic: italicDepth > 0,
+            href: currentHref,
           ),
         );
       }
@@ -192,14 +381,40 @@ abstract final class ReaderHtmlParser {
       }
 
       if (m.group(1) != null) {
-        // Footnote superscript marker
-        final refKey = m.group(2) ?? '';
-        final fnId = 'fn:$refKey';
-        var number = int.tryParse(refKey) ?? (fnRefs.length + 1);
+        // Footnote superscript marker (supports `fnref-1`, `fnref:1`, and `fnref2-1`)
+        final sep = m.group(2) ?? '-';
+        final refKey = m.group(3) ?? '';
+        final supInner = m.group(4) ?? '';
+        ReaderFootnote? matched;
         for (final f in footnotes) {
-          if (f.id == fnId) {
-            number = f.number;
+          if (f.id == 'fn-$refKey' ||
+              f.id == 'fn:$refKey' ||
+              f.id == 'fn$sep$refKey') {
+            matched = f;
             break;
+          }
+        }
+        final innerDigits = int.tryParse(
+          PersianUtils.toLatinDigits(_stripTags(supInner)).trim(),
+        );
+        final number = matched?.number ??
+            int.tryParse(refKey) ??
+            innerDigits ??
+            (fnRefs.length + 1);
+        final fnId = matched?.id ?? 'fn$sep$refKey';
+        if (matched == null) {
+          final rawTooltip = _tooltipAttrRe.firstMatch(supInner)?.group(1);
+          if (rawTooltip != null) {
+            final tooltipText = _decodeEntities(rawTooltip).trim();
+            if (tooltipText.isNotEmpty) {
+              footnotes.add(
+                ReaderFootnote(
+                  number: number,
+                  id: fnId,
+                  text: tooltipText,
+                ),
+              );
+            }
           }
         }
         fnRefs.add(
@@ -209,8 +424,13 @@ abstract final class ReaderHtmlParser {
             offset: buffer.length,
           ),
         );
-      } else if (m.group(3) != null) {
-        final tag = m.group(3)!.toLowerCase();
+      } else if (m.group(5) != null) {
+        currentHref = _decodeEntities(m.group(6) ?? '').trim();
+        if (currentHref.isEmpty) currentHref = null;
+      } else if (m.group(7) != null) {
+        currentHref = null;
+      } else if (m.group(8) != null) {
+        final tag = m.group(8)!.toLowerCase();
         if (tag.startsWith('<br')) {
           buffer.write('\n');
         } else if (tag.startsWith('<strong') || tag.startsWith('<b')) {
@@ -230,7 +450,7 @@ abstract final class ReaderHtmlParser {
       appendText(rawHtml.substring(cursor));
     }
 
-    // Trim leading/trailing spaces while adjusting offsets cleanly
+    // Trim leading/trailing whitespace while adjusting offsets cleanly
     final raw = buffer.toString();
     final trimmedLeft = raw.trimLeft();
     final leftShift = raw.length - trimmedLeft.length;
@@ -247,6 +467,7 @@ abstract final class ReaderHtmlParser {
             end: ne,
             bold: s.bold,
             italic: s.italic,
+            href: s.href,
           ),
         );
       }

@@ -21,6 +21,8 @@ class AsbPalette extends ThemeExtension<AsbPalette> {
     required this.badgeLoginBg,
     required this.badgePaid,
     required this.badgePaidBg,
+    this.glassBg = AsbColors.lightGlassBg,
+    this.glassBorder = AsbColors.lightGlassBorder,
   });
 
   final Color body;
@@ -38,6 +40,8 @@ class AsbPalette extends ThemeExtension<AsbPalette> {
   final Color badgeLoginBg;
   final Color badgePaid;
   final Color badgePaidBg;
+  final Color glassBg;
+  final Color glassBorder;
 
   Color get surfaceAlt => surfaceHover;
   Color get textMain => textPrimary;
@@ -59,6 +63,8 @@ class AsbPalette extends ThemeExtension<AsbPalette> {
     badgeLoginBg: AsbColors.badgeLoginBgLight,
     badgePaid: AsbColors.badgePaidLight,
     badgePaidBg: AsbColors.badgePaidBgLight,
+    glassBg: AsbColors.lightGlassBg,
+    glassBorder: AsbColors.lightGlassBorder,
   );
 
   static const AsbPalette dark = AsbPalette(
@@ -77,6 +83,8 @@ class AsbPalette extends ThemeExtension<AsbPalette> {
     badgeLoginBg: AsbColors.badgeLoginBgDark,
     badgePaid: AsbColors.badgePaidDark,
     badgePaidBg: AsbColors.badgePaidBgDark,
+    glassBg: AsbColors.darkGlassBg,
+    glassBorder: AsbColors.darkGlassBorder,
   );
 
   static const AsbPalette sepia = AsbPalette(
@@ -95,6 +103,8 @@ class AsbPalette extends ThemeExtension<AsbPalette> {
     badgeLoginBg: AsbColors.badgeLoginBgLight,
     badgePaid: AsbColors.badgePaidLight,
     badgePaidBg: AsbColors.badgePaidBgLight,
+    glassBg: AsbColors.lightGlassBg,
+    glassBorder: AsbColors.lightGlassBorder,
   );
 
   @override
@@ -114,6 +124,8 @@ class AsbPalette extends ThemeExtension<AsbPalette> {
     Color? badgeLoginBg,
     Color? badgePaid,
     Color? badgePaidBg,
+    Color? glassBg,
+    Color? glassBorder,
   }) {
     return AsbPalette(
       body: body ?? this.body,
@@ -131,6 +143,8 @@ class AsbPalette extends ThemeExtension<AsbPalette> {
       badgeLoginBg: badgeLoginBg ?? this.badgeLoginBg,
       badgePaid: badgePaid ?? this.badgePaid,
       badgePaidBg: badgePaidBg ?? this.badgePaidBg,
+      glassBg: glassBg ?? this.glassBg,
+      glassBorder: glassBorder ?? this.glassBorder,
     );
   }
 
@@ -153,6 +167,8 @@ class AsbPalette extends ThemeExtension<AsbPalette> {
       badgeLoginBg: Color.lerp(badgeLoginBg, other.badgeLoginBg, t)!,
       badgePaid: Color.lerp(badgePaid, other.badgePaid, t)!,
       badgePaidBg: Color.lerp(badgePaidBg, other.badgePaidBg, t)!,
+      glassBg: Color.lerp(glassBg, other.glassBg, t)!,
+      glassBorder: Color.lerp(glassBorder, other.glassBorder, t)!,
     );
   }
 }

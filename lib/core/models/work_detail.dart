@@ -1,4 +1,5 @@
 import '../config/app_config.dart';
+import '../utils/persian_utils.dart';
 
 class WorkExcerpt {
   const WorkExcerpt({required this.text, this.source = ''});
@@ -54,7 +55,9 @@ class WorkDetail {
     required this.dateIso,
     required this.formattedDate,
     required this.readingTime,
+    this.readingTimeText = '',
     required this.cover,
+    this.coverCaption = '',
     required this.image,
     required this.url,
     required this.key,
@@ -127,7 +130,9 @@ class WorkDetail {
   final String dateIso;
   final String formattedDate;
   final int readingTime;
+  final String readingTimeText;
   final String cover;
+  final String coverCaption;
   final String image;
   final String url;
   final String key;
@@ -176,9 +181,27 @@ class WorkDetail {
 
   String get fullCoverUrl => AppConfig.resolveSiteUrl(cover);
 
+  String get formattedReadingTime {
+    if (readingTimeText.isNotEmpty) return readingTimeText;
+    if (readingTime > 0) {
+      return '${PersianUtils.toPersianDigits(readingTime)} دقیقه';
+    }
+    return '';
+  }
+
   factory WorkDetail.fromJson(Map<String, dynamic> json) {
     final parsedExcerpts = _parseExcerptItems(json['excerpts']);
     final parsedQuotes = _parseExcerptItems(json['quotes']);
+    final rawRt = json['reading_time'];
+    var rtText = '';
+    if (rawRt is String) {
+      rtText = rawRt
+          .replaceFirst(RegExp(r'^زمان مطالعه\s*[:：]?\s*'), '')
+          .trim();
+    }
+    final rtInt = rawRt is String
+        ? (int.tryParse(PersianUtils.toLatinDigits(rtText).trim()) ?? 0)
+        : _int(rawRt);
     return WorkDetail(
       bookId: _str(json['book_id']),
       slug: _str(json['slug']),
@@ -204,8 +227,10 @@ class WorkDetail {
       date: _str(json['date']),
       dateIso: _str(json['date_iso']),
       formattedDate: _str(json['formatted_date']),
-      readingTime: _int(json['reading_time']),
+      readingTime: rtInt,
+      readingTimeText: rtText,
       cover: _str(json['cover']),
+      coverCaption: _str(json['cover_caption']),
       image: _str(json['image']),
       url: _str(json['url']),
       key: _str(json['key']),

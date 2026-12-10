@@ -4,6 +4,7 @@ import 'dart:ui';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,8 +20,10 @@ import '../../core/providers/core_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
+import '../../shared/widgets/asb_footnote_popover.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_support_animations.dart';
+import '../../shared/widgets/asb_tag_works_sheet.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
 import '../comments/comments_model.dart';
@@ -84,6 +87,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
   bool _shareBusy = false;
   final TextEditingController _commentNameCtrl = TextEditingController();
   final TextEditingController _commentTextCtrl = TextEditingController();
+  final AsbFootnotePopoverController _footnotePopover =
+      AsbFootnotePopoverController();
 
   Future<Uint8List?> _ensureShareCardPrepared({
     required String title,
@@ -190,7 +195,31 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
   }
 
   @override
+  void didUpdateWidget(covariant WorkDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.slug != widget.slug) {
+      _footnotePopover.dismiss();
+      setState(() {
+        _detail = widget.initialDetailOverride;
+        _ownership = const OwnershipStatus();
+        _stats = const WorkEngagementStats();
+        _comments = const [];
+        _unlockedInlineHtml = null;
+        _commentFormOpen = false;
+        _commentStatusText = null;
+        _showAllComments = false;
+        _shareCardCacheKey = null;
+        _shareCardBytesFuture = null;
+      });
+      if (widget.initialDetailOverride == null) {
+        Future.microtask(_loadAll);
+      }
+    }
+  }
+
+  @override
   void dispose() {
+    _footnotePopover.dismiss();
     _commentNameCtrl.dispose();
     _commentTextCtrl.dispose();
     super.dispose();
@@ -562,7 +591,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
     );
   }
 
-  Future<void> _openTip(String creatorName) async {
+  Future<void> _openTip(String creatorName, {int? initialAmount}) async {
     if (!ref.read(authProvider).isLoggedIn) {
       final ok = await showAsbAuthModal(context);
       if (!ok || !mounted) return;
@@ -570,7 +599,11 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
     if (!mounted) return;
     showModalBottomSheet<void>(
       context: context,
-      builder: (_) => TipSheet(slug: widget.slug, creatorName: creatorName),
+      builder: (_) => TipSheet(
+        slug: widget.slug,
+        creatorName: creatorName,
+        initialAmount: initialAmount,
+      ),
     );
   }
 
@@ -585,9 +618,11 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
     final title = detail?.title.isNotEmpty == true
         ? detail!.title
         : (summary?.title ?? 'اثر');
-    final author = detail?.author.isNotEmpty == true
-        ? detail!.author
-        : (summary?.author ?? '');
+    final author = detail?.authorsPlain.isNotEmpty == true
+        ? detail!.authorsPlain
+        : (detail?.author.isNotEmpty == true
+            ? detail!.author
+            : (summary?.author ?? ''));
     final translator = detail?.translator.isNotEmpty == true
         ? detail!.translator
         : (summary?.translator ?? '');
@@ -778,139 +813,289 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
 
     return Scaffold(
       appBar: const AsbWordmarkHeader(showBack: true),
-      body: ListView(
+      body: NotificationListener<ScrollStartNotification>(
+        onNotification: (_) {
+          if (_footnotePopover.isOpen) _footnotePopover.dismiss();
+          return false;
+        },
+        child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
         children: [
                 if (isMagazine) ...[
-                  // Magazine Article Header (`templates/magazine_template.html:144-266`)
-                  Container(
-                    decoration: BoxDecoration(
-                      color: palette.surface,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: palette.border),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (heroImageUrl.isNotEmpty)
-                          GestureDetector(
-                            onTap: () => _showCoverLightbox(
-                              context,
-                              heroImageUrl,
-                              title,
+                  // Magazine Article Header (`templates/magazine_template.html:144-266`, `34-content-pages.css:178-257`)
+                  Builder(
+                    builder: (context) {
+                      final screenWidth = MediaQuery.sizeOf(context).width;
+                      final isCompact = screenWidth <= 600;
+                      final heroHeight =
+                          (screenWidth * 0.34).clamp(220.0, 320.0);
+                      final glassOverlap = isCompact ? 44.0 : 56.0;
+                      final sectionLabel = detail?.section ?? '';
+                      final issueLabel = detail?.issue ?? '';
+
+                      final glassCard = ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                          child: Container(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: isCompact ? 18 : 22,
+                              vertical: isCompact ? 16 : 18,
                             ),
-                            child: AspectRatio(
-                              aspectRatio: 4 / 3,
-                              child: CachedNetworkImage(
-                                imageUrl: heroImageUrl,
-                                fit: BoxFit.cover,
-                              ),
+                            decoration: BoxDecoration(
+                              color: palette.glassBg,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: palette.glassBorder),
                             ),
-                          ),
-                        Padding(
-                          padding: const EdgeInsets.all(18),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Text(
-                                    (detail != null && detail.section.isNotEmpty)
-                                        ? detail.section
-                                        : 'مجله‌ی اسب',
-                                    style: TextStyle(
-                                      fontFamily: AsbFonts.ui,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: palette.accentHover,
-                                    ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (sectionLabel.isNotEmpty ||
+                                    issueLabel.isNotEmpty) ...[
+                                  Wrap(
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      if (sectionLabel.isNotEmpty)
+                                        Text(
+                                          sectionLabel,
+                                          style: TextStyle(
+                                            fontFamily: AsbFonts.ui,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                            color: palette.accentHover,
+                                          ),
+                                        ),
+                                      if (sectionLabel.isNotEmpty &&
+                                          issueLabel.isNotEmpty)
+                                        Container(
+                                          width: 1,
+                                          height: 11,
+                                          margin: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                          ),
+                                          color: palette.border,
+                                        ),
+                                      if (issueLabel.isNotEmpty)
+                                        Text(
+                                          'شماره‌ی $issueLabel',
+                                          style: TextStyle(
+                                            fontFamily: AsbFonts.ui,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w500,
+                                            color: palette.textSecondary,
+                                          ),
+                                        ),
+                                    ],
                                   ),
-                                  if (detail != null && detail.issue.isNotEmpty) ...[
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      '· شماره‌ی ${detail.issue}',
-                                      style: TextStyle(
-                                        fontFamily: AsbFonts.ui,
-                                        fontSize: 12,
-                                        color: palette.textSecondary,
-                                      ),
-                                    ),
-                                  ],
+                                  const SizedBox(height: 6),
                                 ],
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                title,
-                                style: TextStyle(
-                                  fontFamily: AsbFonts.display,
-                                  fontSize:
-                                      (MediaQuery.sizeOf(context).width * 0.042)
-                                          .clamp(20.0, 25.6),
-                                  fontWeight: FontWeight.w700,
-                                  color: palette.textPrimary,
-                                  height: 1.45,
+                                Text(
+                                  title,
+                                  style: TextStyle(
+                                    fontFamily: AsbFonts.display,
+                                    fontSize: (screenWidth * 0.042)
+                                        .clamp(20.0, 25.6),
+                                    fontWeight: FontWeight.w700,
+                                    color: palette.textPrimary,
+                                    height: 1.5,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 12),
-                              if (author.isNotEmpty)
-                                _CreditLine(
-                                  label: 'نویسنده',
-                                  value: author,
-                                  onTap: detail?.authorSlug.isNotEmpty == true
-                                      ? () => context.push(
-                                            '/creators/${detail!.authorSlug}',
-                                          )
-                                      : null,
-                                ),
-                              if (translator.isNotEmpty)
-                                _CreditLine(
-                                  label: 'مترجم',
-                                  value: translator,
-                                  onTap: detail?.translatorSlug.isNotEmpty == true
-                                      ? () => context.push(
-                                            '/creators/${detail!.translatorSlug}',
-                                          )
-                                      : null,
-                                ),
-                              if (detail != null && detail.editor.isNotEmpty)
-                                _CreditLine(
-                                  label: 'ویراستار',
-                                  value: detail.editor,
-                                  onTap: detail.editorSlug.isNotEmpty
-                                      ? () => context.push(
-                                            '/creators/${detail.editorSlug}',
-                                          )
-                                      : null,
-                                ),
-                              const SizedBox(height: 12),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                alignment: WrapAlignment.center,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                children: [
-                                  if (detail != null &&
-                                      detail.formattedDate.isNotEmpty)
-                                    _MetaPill(
-                                      svgIcon: AsbIcons.calendar,
-                                      label: detail.formattedDate,
-                                    ),
-                                  if (detail != null && detail.readingTime > 0)
-                                    _MetaPill(
-                                      svgIcon: AsbIcons.clock,
-                                      label:
-                                          '${PersianUtils.toPersianDigits(detail.readingTime)} دقیقه',
-                                    ),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-                              Center(child: actionCircleRow),
-                            ],
+                                const SizedBox(height: 14),
+                                if (author.isNotEmpty)
+                                  _CreditLine(
+                                    label: 'نویسنده',
+                                    value: author,
+                                    onTap: detail?.authorSlug.isNotEmpty == true
+                                        ? () => context.push(
+                                              '/creators/${detail!.authorSlug}',
+                                            )
+                                        : null,
+                                  ),
+                                if (translator.isNotEmpty)
+                                  _CreditLine(
+                                    label: 'مترجم',
+                                    value: translator,
+                                    onTap: detail?.translatorSlug.isNotEmpty ==
+                                            true
+                                        ? () => context.push(
+                                              '/creators/${detail!.translatorSlug}',
+                                            )
+                                        : null,
+                                  ),
+                                if (detail != null && detail.editor.isNotEmpty)
+                                  _CreditLine(
+                                    label: 'ویراستار',
+                                    value: detail.editor,
+                                    onTap: detail.editorSlug.isNotEmpty
+                                        ? () => context.push(
+                                              '/creators/${detail.editorSlug}',
+                                            )
+                                        : null,
+                                  ),
+                                if (detail != null &&
+                                    detail.designer.isNotEmpty)
+                                  _CreditLine(
+                                    label: 'طراح جلد',
+                                    value: detail.designer,
+                                    onTap: detail.designerSlug.isNotEmpty
+                                        ? () => context.push(
+                                              '/creators/${detail.designerSlug}',
+                                            )
+                                        : null,
+                                  ),
+                              ],
+                            ),
                           ),
                         ),
-                      ],
-                    ),
+                      );
+
+                      final metaPills = <Widget>[
+                        if (detail != null && detail.formattedDate.isNotEmpty)
+                          _MetaPill(
+                            svgIcon: AsbIcons.calendar,
+                            label: detail.formattedDate,
+                            surfaceBackground: true,
+                          ),
+                        if (detail != null &&
+                            detail.formattedReadingTime.isNotEmpty)
+                          _MetaPill(
+                            svgIcon: AsbIcons.clock,
+                            label: detail.formattedReadingTime,
+                            surfaceBackground: true,
+                          ),
+                        _MetaPill(
+                          svgIcon: AsbIcons.eye,
+                          label: PersianUtils.toPersianDigits(_stats.views),
+                          surfaceBackground: true,
+                        ),
+                        InkWell(
+                          onTap: () => _toggleLike(workKey),
+                          borderRadius: BorderRadius.circular(999),
+                          child: Container(
+                            height: 36,
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            decoration: BoxDecoration(
+                              color: palette.surface,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: _stats.isLiked
+                                    ? palette.accentHover
+                                        .withValues(alpha: 0.45)
+                                    : palette.border,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                AnimatedScale(
+                                  scale: _stats.isLiked ? 1.12 : 1.0,
+                                  duration: const Duration(milliseconds: 180),
+                                  child: AsbSvgIcon(
+                                    _stats.isLiked
+                                        ? AsbIcons.likeHeartFilled
+                                        : AsbIcons.likeHeart,
+                                    size: 15,
+                                    color: _stats.isLiked
+                                        ? palette.accentHover
+                                        : palette.textSecondary,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  PersianUtils.toPersianDigits(_stats.likes),
+                                  style: TextStyle(
+                                    fontFamily: AsbFonts.ui,
+                                    fontSize: 12.48,
+                                    color: _stats.isLiked
+                                        ? palette.accentHover
+                                        : palette.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ];
+
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (heroImageUrl.isNotEmpty)
+                            Stack(
+                              children: [
+                                GestureDetector(
+                                  onTap: () => _showCoverLightbox(
+                                    context,
+                                    heroImageUrl,
+                                    title,
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(18),
+                                    child: CachedNetworkImage(
+                                      imageUrl: heroImageUrl,
+                                      width: double.infinity,
+                                      height: heroHeight,
+                                      fit: BoxFit.cover,
+                                    ),
+                                  ),
+                                ),
+                                Padding(
+                                  padding: EdgeInsets.fromLTRB(
+                                    isCompact ? 8 : 12,
+                                    heroHeight - glassOverlap,
+                                    isCompact ? 8 : 12,
+                                    0,
+                                  ),
+                                  child: glassCard,
+                                ),
+                              ],
+                            )
+                          else
+                            glassCard,
+                          if (detail != null &&
+                              detail.coverCaption.isNotEmpty) ...[
+                            const SizedBox(height: 11),
+                            Text(
+                              detail.coverCaption,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                fontSize: 12.16,
+                                color: palette.textSecondary,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 18),
+                          if (isCompact) ...[
+                            Wrap(
+                              spacing: 10,
+                              runSpacing: 10,
+                              alignment: WrapAlignment.center,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: metaPills,
+                            ),
+                            const SizedBox(height: 12),
+                            Center(child: actionCircleRow),
+                          ] else
+                            Wrap(
+                              spacing: 12,
+                              runSpacing: 12,
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Wrap(
+                                  spacing: 10,
+                                  runSpacing: 10,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: metaPills,
+                                ),
+                                actionCircleRow,
+                              ],
+                            ),
+                        ],
+                      );
+                    },
                   ),
                 ] else ...[
                   // Story Identity Card (`.content-card`, `34-content-pages.css:30-173 & 686-700`, `step_2.png`)
@@ -1032,11 +1217,10 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                                           const SizedBox(width: 8),
                                         ],
                                         if (detail != null &&
-                                            detail.readingTime > 0)
+                                            detail.formattedReadingTime.isNotEmpty)
                                           _MetaPill(
                                             svgIcon: AsbIcons.clock,
-                                            label:
-                                                '${PersianUtils.toPersianDigits(detail.readingTime)} دقیقه',
+                                            label: detail.formattedReadingTime,
                                           ),
                                         const Spacer(),
                                         actionCircleRow,
@@ -1154,11 +1338,11 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                                       svgIcon: AsbIcons.calendar,
                                       label: detail.formattedDate,
                                     ),
-                                  if (detail != null && detail.readingTime > 0)
+                                  if (detail != null &&
+                                      detail.formattedReadingTime.isNotEmpty)
                                     _MetaPill(
                                       svgIcon: AsbIcons.clock,
-                                      label:
-                                          '${PersianUtils.toPersianDigits(detail.readingTime)} دقیقه',
+                                      label: detail.formattedReadingTime,
                                     ),
                                 ],
                               ),
@@ -1286,114 +1470,157 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
           ],
 
           // Card 4: Engagement Card (`.engagement-card`, `34-content-pages.css:1389-1618`, `step_6_shot_3.png`)
-          const SizedBox(height: 18),
-          Container(
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: palette.border),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                SizedBox(
-                  height: 46,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      AsbSvgIcon(
-                        AsbIcons.eye,
-                        size: 19,
-                        color: palette.textSecondary,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        PersianUtils.toPersianDigits(_stats.views),
-                        style: TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
+          if (!isMagazine) ...[
+            const SizedBox(height: 18),
+            Container(
+              decoration: BoxDecoration(
+                color: palette.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: palette.border),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  SizedBox(
+                    height: 46,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        AsbSvgIcon(
+                          AsbIcons.eye,
+                          size: 19,
                           color: palette.textSecondary,
                         ),
-                      ),
-                      const SizedBox(width: 32),
-                      InkWell(
-                        onTap: () => _toggleLike(workKey),
-                        borderRadius: BorderRadius.circular(8),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          child: Row(
-                            children: [
-                              AnimatedScale(
-                                scale: _stats.isLiked ? 1.12 : 1.0,
-                                duration: const Duration(milliseconds: 180),
-                                child: AsbSvgIcon(
-                                  _stats.isLiked
-                                      ? AsbIcons.likeHeartFilled
-                                      : AsbIcons.likeHeart,
-                                  size: 19,
-                                  color: _stats.isLiked
-                                      ? palette.accentHover
-                                      : palette.textSecondary,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                PersianUtils.toPersianDigits(_stats.likes),
-                                style: TextStyle(
-                                  fontFamily: AsbFonts.ui,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                  color: _stats.isLiked
-                                      ? palette.accentHover
-                                      : palette.textSecondary,
-                                ),
-                              ),
-                            ],
+                        const SizedBox(width: 6),
+                        Text(
+                          PersianUtils.toPersianDigits(_stats.views),
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: palette.textSecondary,
                           ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 32),
+                        InkWell(
+                          onTap: () => _toggleLike(workKey),
+                          borderRadius: BorderRadius.circular(8),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            child: Row(
+                              children: [
+                                AnimatedScale(
+                                  scale: _stats.isLiked ? 1.12 : 1.0,
+                                  duration: const Duration(milliseconds: 180),
+                                  child: AsbSvgIcon(
+                                    _stats.isLiked
+                                        ? AsbIcons.likeHeartFilled
+                                        : AsbIcons.likeHeart,
+                                    size: 19,
+                                    color: _stats.isLiked
+                                        ? palette.accentHover
+                                        : palette.textSecondary,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  PersianUtils.toPersianDigits(_stats.likes),
+                                  style: TextStyle(
+                                    fontFamily: AsbFonts.ui,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                    color: _stats.isLiked
+                                        ? palette.accentHover
+                                        : palette.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                Divider(height: 1, color: palette.border),
-                IntrinsicHeight(
-                  child: Row(
-                    children: [
-                      _StatusBarCell(
-                        flex: 10,
-                        svgIcon: AsbIcons.checkCircle,
-                        label: _readingStatus == 'read'
-                            ? 'مطالعه کرده‌ام'
-                            : 'مطالعه کرده‌اید؟',
-                        active: _readingStatus == 'read',
-                        onTap: () => _setReadingStatus('read'),
-                      ),
-                      VerticalDivider(width: 1, color: palette.border),
-                      _StatusBarCell(
-                        flex: 13,
-                        svgIcon: AsbIcons.bookmarkPlus,
-                        label: 'می‌خواهم مطالعه کنم',
-                        active: _readingStatus == 'want',
-                        onTap: () => _setReadingStatus('want'),
-                      ),
-                      VerticalDivider(width: 1, color: palette.border),
-                      _StatusBarCell(
-                        flex: 10,
-                        svgIcon: AsbIcons.shelfBooks,
-                        label: 'افزودن به قفسه',
-                        active: false,
-                        onTap: _openShelfPicker,
-                      ),
-                    ],
+                  Divider(height: 1, color: palette.border),
+                  IntrinsicHeight(
+                    child: Row(
+                      children: [
+                        _StatusBarCell(
+                          flex: 10,
+                          svgIcon: AsbIcons.checkCircle,
+                          label: _readingStatus == 'read'
+                              ? 'مطالعه کرده‌ام'
+                              : 'مطالعه کرده‌اید؟',
+                          active: _readingStatus == 'read',
+                          onTap: () => _setReadingStatus('read'),
+                        ),
+                        VerticalDivider(width: 1, color: palette.border),
+                        _StatusBarCell(
+                          flex: 13,
+                          svgIcon: AsbIcons.bookmarkPlus,
+                          label: 'می‌خواهم مطالعه کنم',
+                          active: _readingStatus == 'want',
+                          onTap: () => _setReadingStatus('want'),
+                        ),
+                        VerticalDivider(width: 1, color: palette.border),
+                        _StatusBarCell(
+                          flex: 10,
+                          svgIcon: AsbIcons.shelfBooks,
+                          label: 'افزودن به قفسه',
+                          active: false,
+                          onTap: _openShelfPicker,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
+          ] else if (auth.isLoggedIn) ...[
+            const SizedBox(height: 18),
+            Container(
+              decoration: BoxDecoration(
+                color: palette.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: palette.border),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: IntrinsicHeight(
+                child: Row(
+                  children: [
+                    _StatusBarCell(
+                      flex: 10,
+                      svgIcon: AsbIcons.checkCircle,
+                      label: _readingStatus == 'read'
+                          ? 'مطالعه کرده‌ام'
+                          : 'مطالعه کرده‌اید؟',
+                      active: _readingStatus == 'read',
+                      onTap: () => _setReadingStatus('read'),
+                    ),
+                    VerticalDivider(width: 1, color: palette.border),
+                    _StatusBarCell(
+                      flex: 13,
+                      svgIcon: AsbIcons.bookmarkPlus,
+                      label: 'می‌خواهم مطالعه کنم',
+                      active: _readingStatus == 'want',
+                      onTap: () => _setReadingStatus('want'),
+                    ),
+                    VerticalDivider(width: 1, color: palette.border),
+                    _StatusBarCell(
+                      flex: 10,
+                      svgIcon: AsbIcons.shelfBooks,
+                      label: 'افزودن به قفسه',
+                      active: false,
+                      onTap: _openShelfPicker,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
 
           // Reader CTAs (`template.html:407-446`, `34-content-pages.css:1571-1618`)
           const SizedBox(height: 14),
@@ -1572,33 +1799,80 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
           ] else ...[
             // Inline reading view for `flash-fiction/single` & `magazine` (`build.py:225`)
             if (parsedInlineDoc != null && parsedInlineDoc.blocks.isNotEmpty)
-              Container(
-                padding: const EdgeInsets.fromLTRB(18, 22, 18, 22),
-                decoration: BoxDecoration(
-                  color: palette.surface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: palette.border),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _InlineWorkProseBody(doc: parsedInlineDoc),
-                    if (!isPremium || _ownership.owned) ...[
-                      const SizedBox(height: 22),
-                      const Text(
-                        'پایان',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontFamily: AsbFonts.display,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: AsbColors.ochre,
+              if (isMagazine)
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 620),
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _InlineWorkProseBody(
+                            doc: parsedInlineDoc,
+                            isMagazine: true,
+                            popoverController: _footnotePopover,
+                            onImageTap: (url, alt) => _showCoverLightbox(
+                              context,
+                              url,
+                              alt.isNotEmpty ? alt : title,
+                            ),
+                          ),
+                          if (!isPremium || _ownership.owned) ...[
+                            const SizedBox(height: 18),
+                            const _StoryEndMark(),
+                          ],
+                          if (!isPremium) ...[
+                            const SizedBox(height: 22),
+                            _InlineSupportBox(
+                              title: title,
+                              onSubmitAmount: (amount) => _openTip(
+                                translator.isNotEmpty ? translator : author,
+                                initialAmount: amount,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.fromLTRB(18, 22, 18, 22),
+                  decoration: BoxDecoration(
+                    color: palette.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: palette.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _InlineWorkProseBody(
+                        doc: parsedInlineDoc,
+                        popoverController: _footnotePopover,
+                        onImageTap: (url, alt) => _showCoverLightbox(
+                          context,
+                          url,
+                          alt.isNotEmpty ? alt : title,
                         ),
                       ),
+                      if (!isPremium || _ownership.owned) ...[
+                        const SizedBox(height: 22),
+                        const Text(
+                          'پایان',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: AsbFonts.display,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: AsbColors.ochre,
+                          ),
+                        ),
+                      ],
                     ],
-                  ],
-                ),
-              )
+                  ),
+                )
             else if (detail == null)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 28),
@@ -1607,9 +1881,9 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                 ),
               ),
             if (isPremium && !_ownership.owned && !isUpcoming) ...[
-              const SizedBox(height: 16),
+              const SizedBox(height: 24),
               Container(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.all(22),
                 decoration: BoxDecoration(
                   color: palette.surface,
                   borderRadius: BorderRadius.circular(16),
@@ -1621,7 +1895,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                   children: [
                     const AsbSvgIcon(
                       AsbIcons.lock,
-                      size: 36,
+                      size: 38,
                       color: AsbColors.ochre,
                     ),
                     const SizedBox(height: 12),
@@ -1634,18 +1908,160 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                         color: palette.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 10),
                     Text(
-                      'برای خواندن ادامه‌ی این مطلب نسخه‌ی کامل را تهیه کنید.',
+                      isMagazine
+                          ? 'نشر اسب هیچ حامی مالی یا سرمایه‌گذاری ندارد؛ دارایی ما وقت و دل‌بستگی چند نفر است و البته خوانندگانی که برای ادبیات مستقل ارزش قائل‌اند: انتخاب میان ده‌ها اثر، متنی که سطربه‌سطر سنجیده و بارها ویرایش شده، و جلدی که اختصاصاً برای همان اثر طراحی شده‌است.'
+                          : 'برای خواندن ادامه‌ی این مطلب نسخه‌ی کامل را تهیه کنید.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontFamily: AsbFonts.primary,
                         fontSize: 14,
                         color: palette.textSecondary,
-                        height: 1.8,
+                        height: 1.85,
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 14),
+                    if (isMagazine && detail?.isOnSale == true) ...[
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            PersianUtils.formatToman(detail!.price),
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 13,
+                              decoration: TextDecoration.lineThrough,
+                              color: palette.textSecondary,
+                            ),
+                          ),
+                          Text(
+                            PersianUtils.formatToman(price),
+                            style: const TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: AsbColors.ochre,
+                            ),
+                          ),
+                          if (detail.salePercent > 0)
+                            Text(
+                              '${PersianUtils.toPersianDigits(detail.salePercent)}٪ تخفیف${detail.formattedSaleUntil.isNotEmpty ? ' تا ${detail.formattedSaleUntil}' : ''}',
+                              style: TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                fontSize: 12.5,
+                                color: palette.textSecondary,
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                    ] else if (isMagazine && specialPrice > 0) ...[
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: palette.body,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: palette.border),
+                              ),
+                              child: Column(
+                                children: [
+                                  Text(
+                                    'قیمت پایه',
+                                    style: TextStyle(
+                                      fontFamily: AsbFonts.ui,
+                                      fontSize: 12,
+                                      color: palette.textSecondary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    PersianUtils.formatToman(price),
+                                    style: TextStyle(
+                                      fontFamily: AsbFonts.ui,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                      color: palette.textPrimary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: palette.badgePaidBg,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: AsbColors.ochre.withValues(alpha: 0.45),
+                                ),
+                              ),
+                              child: Column(
+                                children: [
+                                  Text(
+                                    'حمایت ویژه',
+                                    style: TextStyle(
+                                      fontFamily: AsbFonts.ui,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: palette.accentHover,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    PersianUtils.formatToman(specialPrice),
+                                    style: TextStyle(
+                                      fontFamily: AsbFonts.ui,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                      color: palette.textPrimary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        '«حمایت ویژه» یعنی سهم بیش‌تری از این مبلغ مستقیماً به دست پدیدآورنده‌ی اثر می‌رسد.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 12,
+                          color: palette.textSecondary,
+                          height: 1.7,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                    ] else if (isMagazine && price > 0) ...[
+                      Text(
+                        PersianUtils.formatToman(price),
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
                     SizedBox(
                       width: double.infinity,
                       height: 48,
@@ -1663,7 +2079,9 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                           color: Colors.white,
                         ),
                         label: Text(
-                          'خرید نسخه‌ی کامل — ${PersianUtils.formatToman(price)}',
+                          isMagazine
+                              ? 'پرداخت'
+                              : 'خرید نسخه‌ی کامل — ${PersianUtils.formatToman(price)}',
                           style: const TextStyle(
                             fontFamily: AsbFonts.ui,
                             fontSize: 14.5,
@@ -1685,8 +2103,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
             ],
           ],
 
-          // Free-work creator tip link
-          if (!isPremium && (translator.isNotEmpty || author.isNotEmpty)) ...[
+          // Free-work creator tip link (non-magazine inline works; magazine uses `_InlineSupportBox`)
+          if (!isMagazine && !isPremium && (translator.isNotEmpty || author.isNotEmpty)) ...[
             const SizedBox(height: 10),
             Align(
               alignment: Alignment.centerLeft,
@@ -1720,8 +2138,12 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
               children: [
                 for (final tag in detail.tags)
                   InkWell(
-                    onTap: () =>
-                        _showTagWorksSheet(context, ref, tag, catalog.books),
+                    onTap: () => showAsbTagWorksSheet(
+                      context,
+                      ref,
+                      tag: tag,
+                      allBooks: catalog.books,
+                    ),
                     borderRadius: BorderRadius.circular(999),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
@@ -1758,6 +2180,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                       ? _NeighborWorkCard(
                           label: isMagazine ? 'مطلب قبلی' : 'اثر قبلی',
                           isPrev: true,
+                          isMagazine: isMagazine,
                           work: prevWork,
                           onTap: () => context.push(
                             '/work/${prevWork.slug}',
@@ -1772,6 +2195,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                       ? _NeighborWorkCard(
                           label: isMagazine ? 'مطلب بعدی' : 'اثر بعدی',
                           isPrev: false,
+                          isMagazine: isMagazine,
                           work: nextWork,
                           onTap: () => context.push(
                             '/work/${nextWork.slug}',
@@ -2141,6 +2565,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
             ),
           ),
         ],
+        ),
       ),
     );
   }
@@ -2197,19 +2622,24 @@ class _CreditLine extends StatelessWidget {
 }
 
 class _MetaPill extends StatelessWidget {
-  const _MetaPill({required this.svgIcon, required this.label});
+  const _MetaPill({
+    required this.svgIcon,
+    required this.label,
+    this.surfaceBackground = false,
+  });
 
   final String svgIcon;
   final String label;
+  final bool surfaceBackground;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
     return Container(
       height: 36,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: EdgeInsets.symmetric(horizontal: surfaceBackground ? 14 : 12),
       decoration: BoxDecoration(
-        color: palette.body,
+        color: surfaceBackground ? palette.surface : palette.body,
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: palette.border),
       ),
@@ -2346,12 +2776,14 @@ class _NeighborWorkCard extends StatelessWidget {
   const _NeighborWorkCard({
     required this.label,
     required this.isPrev,
+    this.isMagazine = false,
     required this.work,
     required this.onTap,
   });
 
   final String label;
   final bool isPrev;
+  final bool isMagazine;
   final WorkSummary work;
   final VoidCallback onTap;
 
@@ -2404,21 +2836,40 @@ class _NeighborWorkCard extends StatelessWidget {
                     : [labelText, const Spacer(), arrowBtn],
               ),
               const SizedBox(height: 11),
-              Container(
-                width: 72,
-                height: 96,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: palette.border),
+              if (isMagazine)
+                Container(
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: palette.border),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: AspectRatio(
+                    aspectRatio: 4 / 3,
+                    child: work.fullCoverUrl.isNotEmpty
+                        ? CachedNetworkImage(
+                            imageUrl: work.fullCoverUrl,
+                            fit: BoxFit.cover,
+                          )
+                        : ColoredBox(color: palette.surfaceAlt),
+                  ),
+                )
+              else
+                Container(
+                  width: 72,
+                  height: 96,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: palette.border),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: work.fullCoverUrl.isNotEmpty
+                      ? CachedNetworkImage(
+                          imageUrl: work.fullCoverUrl,
+                          fit: BoxFit.cover,
+                        )
+                      : ColoredBox(color: palette.surfaceAlt),
                 ),
-                clipBehavior: Clip.antiAlias,
-                child: work.fullCoverUrl.isNotEmpty
-                    ? CachedNetworkImage(
-                        imageUrl: work.fullCoverUrl,
-                        fit: BoxFit.cover,
-                      )
-                    : ColoredBox(color: palette.surfaceAlt),
-              ),
               const SizedBox(height: 11),
               Text(
                 work.title,
@@ -3064,210 +3515,369 @@ class _ShareSocialCircle extends StatelessWidget {
   }
 }
 
-void _showTagWorksSheet(
-  BuildContext context,
-  WidgetRef ref,
-  String tag,
-  List<WorkSummary> allBooks,
-) {
-  final rootRouter = GoRouter.of(context);
-  final needle = tag.trim();
-  final matches = allBooks.where((b) {
-    final snippet = ref.read(workSnippetProvider(b.slug)).valueOrNull;
-    if (snippet == null) return false;
-    return snippet.tags.any((t) => t.trim() == needle);
-  }).toList(growable: false);
+class _StoryEndMark extends StatelessWidget {
+  const _StoryEndMark();
 
-  showModalBottomSheet<void>(
-    context: context,
-    backgroundColor: Colors.transparent,
-    builder: (sheetCtx) {
-      final palette = sheetCtx.asb;
-      final bottomPad = MediaQuery.paddingOf(sheetCtx).bottom;
-      return Directionality(
-        textDirection: TextDirection.rtl,
-        child: Container(
-          padding: EdgeInsets.fromLTRB(18, 16, 18, 18 + bottomPad),
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-            border: Border.all(color: palette.border),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Text(
-                    'آثار با برچسب #$tag',
-                    style: TextStyle(
-                      fontFamily: AsbFonts.display,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      color: palette.textPrimary,
-                    ),
-                  ),
-                  const Spacer(),
-                  InkWell(
-                    onTap: () => Navigator.of(sheetCtx).pop(),
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: AsbSvgIcon(
-                        AsbIcons.close,
-                        size: 18,
-                        color: palette.textSecondary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              if (matches.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 18),
-                  child: Text(
-                    'اثر دیگری با این برچسب یافت نشد.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: AsbFonts.primary,
-                      fontSize: 14,
-                      color: palette.textSecondary,
-                    ),
-                  ),
-                )
-              else
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 340),
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: matches.length,
-                    separatorBuilder: (_, _) =>
-                        Divider(height: 1, color: palette.border),
-                    itemBuilder: (_, idx) {
-                      final w = matches[idx];
-                      return ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          w.title,
-                          style: TextStyle(
-                            fontFamily: AsbFonts.primary,
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w600,
-                            color: palette.textPrimary,
-                          ),
-                        ),
-                        subtitle: w.author.isNotEmpty
-                            ? Text(
-                                w.author,
-                                style: TextStyle(
-                                  fontFamily: AsbFonts.ui,
-                                  fontSize: 12.5,
-                                  color: palette.textSecondary,
-                                ),
-                              )
-                            : null,
-                        trailing: AsbSvgIcon(
-                          AsbIcons.chevronLeft,
-                          size: 16,
-                          color: palette.textMuted,
-                        ),
-                        onTap: () {
-                          Navigator.of(sheetCtx).pop();
-                          rootRouter.push('/work/${w.slug}', extra: w);
-                        },
-                      );
-                    },
-                  ),
-                ),
+  Widget _gradientLine() => Container(
+        width: 46,
+        height: 1,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              AsbColors.ochre.withValues(alpha: 0.0),
+              const Color(0xA6E2B02A),
+              AsbColors.ochre.withValues(alpha: 0.0),
             ],
           ),
         ),
       );
-    },
-  );
-}
 
-class _InlineWorkProseBody extends StatelessWidget {
-  const _InlineWorkProseBody({required this.doc});
-
-  final ParsedReaderDocument doc;
-
-  void _showFootnoteSheet(BuildContext context, ReaderFootnote note) {
-    final palette = context.asb;
-    final total = doc.footnotes.length;
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => SafeArea(
-        top: false,
-        child: Container(
-          margin: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: palette.border),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x28000000),
-                blurRadius: 20,
-                offset: Offset(0, 6),
-              ),
-            ],
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: Column(
+        children: [
+          _gradientLine(),
+          const SizedBox(height: 14),
+          const Text(
+            'پایان',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: AsbFonts.display,
+              fontSize: 15.2,
+              fontWeight: FontWeight.w700,
+              color: AsbColors.ochre,
+            ),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Text(
-                    total > 0
-                        ? 'پانویس ${PersianUtils.toPersianDigits(note.number)} از ${PersianUtils.toPersianDigits(total)}'
-                        : 'پانویس ${PersianUtils.toPersianDigits(note.number)}',
-                    style: const TextStyle(
-                      fontFamily: AsbFonts.ui,
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      color: AsbColors.ochre,
-                    ),
-                  ),
-                  const Spacer(),
-                  IconButton(
-                    onPressed: () => Navigator.of(ctx).pop(),
-                    icon: AsbSvgIcon(
-                      AsbIcons.close,
-                      size: 18,
-                      color: palette.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-              Divider(height: 1, color: palette.border),
-              const SizedBox(height: 12),
-              Text(
-                note.text,
-                style: TextStyle(
-                  fontFamily: AsbFonts.primary,
-                  fontSize: 14.5,
-                  height: 1.85,
-                  color: palette.textPrimary,
-                ),
-              ),
-            ],
-          ),
-        ),
+          const SizedBox(height: 14),
+          _gradientLine(),
+        ],
       ),
     );
+  }
+}
+
+class _InlineSupportBox extends StatefulWidget {
+  const _InlineSupportBox({
+    required this.title,
+    required this.onSubmitAmount,
+  });
+
+  final String title;
+  final ValueChanged<int> onSubmitAmount;
+
+  @override
+  State<_InlineSupportBox> createState() => _InlineSupportBoxState();
+}
+
+class _InlineSupportBoxState extends State<_InlineSupportBox> {
+  static const _quickAmounts = [
+    (40000, '۴۰ هزار تومان'),
+    (80000, '۸۰ هزار تومان'),
+    (120000, '۱۲۰ هزار تومان'),
+  ];
+
+  int _amount = 80000;
+  final TextEditingController _amountCtrl = TextEditingController();
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _amountCtrl.dispose();
+    super.dispose();
+  }
+
+  void _selectPreset(int amount) {
+    setState(() {
+      _amount = amount;
+      _amountCtrl.clear();
+      _errorText = null;
+    });
+  }
+
+  void _submit() {
+    final raw = PersianUtils.toLatinDigits(_amountCtrl.text)
+        .replaceAll(RegExp(r'[^0-9]'), '');
+    final chosen = raw.isNotEmpty ? (int.tryParse(raw) ?? 0) : _amount;
+    if (chosen < 20000) {
+      setState(() {
+        _errorText =
+            'حداقل مبلغ برای حمایت ${PersianUtils.toPersianDigits(20000)} تومان است.';
+      });
+      return;
+    }
+    setState(() => _errorText = null);
+    widget.onSubmitAmount(chosen);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: AsbColors.ochre.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'از خواندن «${widget.title}» لذت بردید؟',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: AsbFonts.display,
+              fontSize: 18.5,
+              fontWeight: FontWeight.w700,
+              color: palette.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'با حمایت شما چابک‌تر پیش می‌رویم.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: AsbFonts.primary,
+              fontSize: 14,
+              color: palette.textSecondary,
+              height: 1.8,
+            ),
+          ),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              for (var i = 0; i < _quickAmounts.length; i++) ...[
+                Expanded(
+                  child: InkWell(
+                    onTap: () => _selectPreset(_quickAmounts[i].$1),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: (_amount == _quickAmounts[i].$1 &&
+                                _amountCtrl.text.trim().isEmpty)
+                            ? AsbColors.ochre.withValues(alpha: 0.12)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: (_amount == _quickAmounts[i].$1 &&
+                                  _amountCtrl.text.trim().isEmpty)
+                              ? AsbColors.ochre
+                              : palette.border,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          _quickAmounts[i].$2,
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: (_amount == _quickAmounts[i].$1 &&
+                                    _amountCtrl.text.trim().isEmpty)
+                                ? AsbColors.ochre
+                                : palette.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (i < _quickAmounts.length - 1) const SizedBox(width: 8),
+              ],
+            ],
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _amountCtrl,
+            keyboardType: TextInputType.number,
+            textDirection: TextDirection.ltr,
+            textAlign: TextAlign.right,
+            onChanged: (_) {
+              if (_errorText != null) setState(() => _errorText = null);
+            },
+            style: TextStyle(
+              fontFamily: AsbFonts.primary,
+              fontSize: 14,
+              color: palette.textPrimary,
+            ),
+            decoration: InputDecoration(
+              hintText: 'مبلغ ویژه‌تر',
+              hintStyle: TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontSize: 13,
+                color: palette.textMuted,
+              ),
+              suffixIcon: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      'تومان',
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 12,
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              filled: true,
+              fillColor: palette.body,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 12,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: BorderSide(color: palette.border),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: BorderSide(color: palette.border),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: const BorderSide(color: AsbColors.ochre),
+              ),
+            ),
+          ),
+          if (_errorText != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _errorText!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontSize: 12.5,
+                color: AsbColors.highlightRed,
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 46,
+            child: FilledButton.icon(
+              onPressed: _submit,
+              icon: const AsbSvgIcon(
+                AsbIcons.heart,
+                size: 18,
+                color: Colors.white,
+              ),
+              label: const Text(
+                'حمایت از پدیدآورنده',
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              style: FilledButton.styleFrom(
+                backgroundColor: AsbColors.ochre,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InlineWorkProseBody extends StatefulWidget {
+  const _InlineWorkProseBody({
+    required this.doc,
+    this.isMagazine = false,
+    this.popoverController,
+    this.onImageTap,
+  });
+
+  final ParsedReaderDocument doc;
+  final bool isMagazine;
+  final AsbFootnotePopoverController? popoverController;
+  final void Function(String url, String alt)? onImageTap;
+
+  @override
+  State<_InlineWorkProseBody> createState() => _InlineWorkProseBodyState();
+}
+
+class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
+  final List<TapGestureRecognizer> _recognizers = [];
+  final GlobalKey _footnotesSectionKey = GlobalKey();
+  AsbFootnotePopoverController? _fallbackPopover;
+
+  AsbFootnotePopoverController get _popover =>
+      widget.popoverController ??
+      (_fallbackPopover ??= AsbFootnotePopoverController());
+
+  @override
+  void dispose() {
+    _fallbackPopover?.dismiss();
+    for (final r in _recognizers) {
+      r.dispose();
+    }
+    super.dispose();
+  }
+
+  void _scrollToFootnotes() {
+    final targetCtx = _footnotesSectionKey.currentContext;
+    if (targetCtx == null) return;
+    Scrollable.ensureVisible(
+      targetCtx,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOutCubic,
+      alignment: 0.1,
+    );
+  }
+
+  Future<void> _openHref(String href) async {
+    final trimmed = href.trim();
+    if (trimmed.isEmpty) return;
+    final uri = Uri.tryParse(trimmed);
+    if (uri != null) {
+      final path = uri.path;
+      final isInternalSite =
+          uri.host.isEmpty || uri.host.contains('asbpub.ir');
+      if (isInternalSite && path.isNotEmpty) {
+        final segs = path.split('/').where((s) => s.isNotEmpty).toList();
+        if (segs.length >= 4 && segs.first == 'main') {
+          final slug = segs.last.replaceAll('.html', '');
+          if (slug.isNotEmpty && mounted) {
+            context.push('/work/$slug');
+            return;
+          }
+        }
+      }
+      await launchUrl(
+        uri.hasScheme ? uri : Uri.parse(AppConfig.resolveSiteUrl(trimmed)),
+        mode: LaunchMode.externalApplication,
+      );
+    }
   }
 
   List<InlineSpan> _buildBlockSpans(
     BuildContext context,
     ReaderBlock block,
-    TextStyle baseStyle,
-  ) {
-    final fnMap = {for (final f in doc.footnotes) f.number: f};
+    TextStyle baseStyle, {
+    bool allowDropCap = false,
+  }) {
+    final fnByNum = {for (final f in widget.doc.footnotes) f.number: f};
+    final fnById = {for (final f in widget.doc.footnotes) f.id: f};
+    final baseFontSize = baseStyle.fontSize ?? 16.5;
     final text = block.plainText;
     final fnAtOffset = <int, List<ReaderFootnoteRef>>{};
     for (final fn in block.footnoteRefs) {
@@ -3288,26 +3898,57 @@ class _InlineWorkProseBody extends StatelessWidget {
     breaks.addAll(fnAtOffset.keys);
     final sorted = breaks.toList()..sort();
 
+    // Stand-in drop cap: opening `**word**` of first prose paragraph is ochre at 1.08em (`28-story-refinements.css:27`)
+    int? dropCapEnd;
+    if (allowDropCap && block.isFirstProseParagraph) {
+      for (final s in block.inlineSpans) {
+        if (s.start == 0 && s.bold && s.end > 0) {
+          dropCapEnd = s.end;
+          break;
+        }
+      }
+    }
+
     for (var i = 0; i < sorted.length; i++) {
       final pos = sorted[i];
       final notesHere = fnAtOffset[pos];
       if (notesHere != null) {
         for (final ref in notesHere) {
-          final fn = fnMap[ref.number];
+          final fn = fnById[ref.id] ?? fnByNum[ref.number];
           spans.add(
             WidgetSpan(
-              alignment: PlaceholderAlignment.top,
-              child: GestureDetector(
-                onTap: fn == null ? null : () => _showFootnoteSheet(context, fn),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                  child: Text(
-                    PersianUtils.toPersianDigits(ref.number),
-                    style: const TextStyle(
-                      fontFamily: AsbFonts.ui,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: AsbColors.ochre,
+              alignment: PlaceholderAlignment.aboveBaseline,
+              baseline: TextBaseline.alphabetic,
+              child: Builder(
+                builder: (anchorCtx) => GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: fn == null
+                      ? null
+                      : () => _popover.toggle(
+                            context: context,
+                            anchorContext: anchorCtx,
+                            note: fn,
+                            totalCount: widget.doc.footnotes.length,
+                            onOpenIndex: _scrollToFootnotes,
+                            onOpenHref: _openHref,
+                          ),
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      4,
+                      2,
+                      4,
+                      (baseFontSize * 0.36).clamp(4.0, 8.0),
+                    ),
+                    child: Text(
+                      PersianUtils.toPersianDigits(ref.number),
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: (baseFontSize * 0.72).clamp(10.0, 13.5),
+                        fontWeight: FontWeight.w500,
+                        color: AsbColors.ochre,
+                        height: 1.0,
+                        decoration: TextDecoration.none,
+                      ),
                     ),
                   ),
                 ),
@@ -3322,18 +3963,39 @@ class _InlineWorkProseBody extends StatelessWidget {
 
       var bold = false;
       var italic = false;
+      String? href;
       for (final s in block.inlineSpans) {
         if (s.start <= pos && s.end >= end) {
           if (s.bold) bold = true;
           if (s.italic) italic = true;
+          if (s.href != null && s.href!.isNotEmpty) href = s.href;
         }
       }
+
+      final isDropCap = dropCapEnd != null && pos == 0 && end <= dropCapEnd;
+      TapGestureRecognizer? recognizer;
+      if (href != null) {
+        final linkTarget = href;
+        recognizer = TapGestureRecognizer()..onTap = () => _openHref(linkTarget);
+        _recognizers.add(recognizer);
+      }
+
       spans.add(
         TextSpan(
           text: text.substring(pos, end),
+          recognizer: recognizer,
           style: baseStyle.copyWith(
             fontWeight: bold ? FontWeight.w700 : baseStyle.fontWeight,
             fontStyle: italic ? FontStyle.italic : baseStyle.fontStyle,
+            fontSize: isDropCap && baseStyle.fontSize != null
+                ? baseStyle.fontSize! * 1.08
+                : baseStyle.fontSize,
+            color: isDropCap || href != null
+                ? AsbColors.ochre
+                : baseStyle.color,
+            decoration: href != null ? TextDecoration.underline : null,
+            decorationColor:
+                href != null ? AsbColors.ochre.withValues(alpha: 0.55) : null,
           ),
         ),
       );
@@ -3341,13 +4003,129 @@ class _InlineWorkProseBody extends StatelessWidget {
     return spans;
   }
 
+  Widget _goldHairline() => Container(
+        height: 1,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              AsbColors.ochre.withValues(alpha: 0.0),
+              const Color(0x8CE2B02A),
+              AsbColors.ochre.withValues(alpha: 0.0),
+            ],
+          ),
+        ),
+      );
+
+  Widget _buildFootnotesSection(AsbPalette palette) {
+    final notes = widget.doc.footnotes;
+    final heading = notes.length == 1 ? 'پانویس' : 'پانویس‌ها';
+    return Container(
+      key: _footnotesSectionKey,
+      margin: const EdgeInsets.only(top: 28, bottom: 20),
+      padding: const EdgeInsets.only(top: 18),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: palette.border)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            heading,
+            style: const TextStyle(
+              fontFamily: AsbFonts.display,
+              fontSize: 17.6,
+              fontWeight: FontWeight.w700,
+              color: AsbColors.ochre,
+            ),
+          ),
+          const SizedBox(height: 14),
+          for (var i = 0; i < notes.length; i++) ...[
+            Builder(
+              builder: (context) {
+                final note = notes[i];
+                final isRtl = isAsbRtlText(note.text);
+                final marker = isRtl
+                    ? '${PersianUtils.toPersianDigits(note.number)}.'
+                    : '${note.number}.';
+                return Directionality(
+                  textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      bottom: i < notes.length - 1 ? 10 : 0,
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Text(
+                          marker,
+                          style: const TextStyle(
+                            fontFamily: AsbFonts.primary,
+                            fontSize: 14.4,
+                            fontWeight: FontWeight.w700,
+                            color: AsbColors.ochre,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text.rich(
+                            TextSpan(
+                              children: buildAsbFootnoteSpans(
+                                note: note,
+                                baseStyle: TextStyle(
+                                  fontFamily: isRtl
+                                      ? AsbFonts.primary
+                                      : null,
+                                  fontSize: 14.4,
+                                  height: 1.85,
+                                  color: palette.textSecondary,
+                                ),
+                                recognizers: _recognizers,
+                                onOpenHref: _openHref,
+                              ),
+                            ),
+                            textAlign: isRtl ? TextAlign.start : TextAlign.left,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    for (final r in _recognizers) {
+      r.dispose();
+    }
+    _recognizers.clear();
+
     final palette = context.asb;
     final widgets = <Widget>[];
+    const sourcesWords = [
+      'سرچشمه‌ها',
+      'سرچشمه',
+      'کتابنامه',
+      'کتاب‌نامه',
+      'منابع',
+    ];
+    bool footnotesInserted = false;
 
-    for (var i = 0; i < doc.blocks.length; i++) {
-      final block = doc.blocks[i];
+    for (var i = 0; i < widget.doc.blocks.length; i++) {
+      final block = widget.doc.blocks[i];
+      if (!footnotesInserted &&
+          widget.doc.footnotes.isNotEmpty &&
+          block.isHeading &&
+          sourcesWords.any((w) => block.plainText.contains(w))) {
+        widgets.add(_buildFootnotesSection(palette));
+        footnotesInserted = true;
+      }
       switch (block.type) {
         case ReaderBlockType.heading2:
         case ReaderBlockType.heading3:
@@ -3359,14 +4137,16 @@ class _InlineWorkProseBody extends StatelessWidget {
           };
           widgets.add(
             Padding(
-              padding: const EdgeInsets.only(top: 14, bottom: 8),
+              padding: const EdgeInsets.only(top: 24, bottom: 10),
               child: Text(
                 block.plainText,
                 style: TextStyle(
                   fontFamily: AsbFonts.display,
                   fontSize: size,
                   fontWeight: FontWeight.w700,
-                  color: palette.textPrimary,
+                  color: widget.isMagazine
+                      ? AsbColors.ochre
+                      : palette.textPrimary,
                   height: 1.5,
                 ),
               ),
@@ -3375,12 +4155,178 @@ class _InlineWorkProseBody extends StatelessWidget {
         case ReaderBlockType.divider:
           widgets.add(
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
+              padding: const EdgeInsets.symmetric(vertical: 18),
               child: Center(
                 child: Container(
                   width: 90,
                   height: 1,
                   color: AsbColors.ochre.withValues(alpha: 0.45),
+                ),
+              ),
+            ),
+          );
+        case ReaderBlockType.figure:
+          widgets.add(
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 22),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (block.imageUrl.isNotEmpty)
+                    GestureDetector(
+                      onTap: widget.onImageTap == null
+                          ? null
+                          : () => widget.onImageTap!(
+                                block.imageUrl,
+                                block.imageAlt.isNotEmpty
+                                    ? block.imageAlt
+                                    : block.plainText,
+                              ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
+                        child: CachedNetworkImage(
+                          imageUrl: block.imageUrl,
+                          width: double.infinity,
+                          fit: BoxFit.contain,
+                        ),
+                      ),
+                    ),
+                  if (block.plainText.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Center(
+                      child: Container(
+                        width: 42,
+                        height: 1,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [
+                              AsbColors.ochre.withValues(alpha: 0.0),
+                              const Color(0xA6E2B02A),
+                              AsbColors.ochre.withValues(alpha: 0.0),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Text.rich(
+                        TextSpan(
+                          children: _buildBlockSpans(
+                            context,
+                            block,
+                            TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 12.5,
+                              height: 1.9,
+                              color: palette.textSecondary,
+                            ),
+                          ),
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
+        case ReaderBlockType.pullquote:
+          widgets.add(
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 28),
+              child: Column(
+                children: [
+                  _goldHairline(),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 18),
+                    child: Text.rich(
+                      TextSpan(
+                        children: _buildBlockSpans(
+                          context,
+                          block,
+                          TextStyle(
+                            fontFamily: AsbFonts.display,
+                            fontSize: 18.4,
+                            fontWeight: FontWeight.w700,
+                            height: 1.8,
+                            color: palette.textPrimary,
+                          ),
+                        ),
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  _goldHairline(),
+                ],
+              ),
+            ),
+          );
+        case ReaderBlockType.poem:
+          widgets.add(
+            Container(
+              margin: const EdgeInsets.symmetric(vertical: 22),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: palette.border),
+              ),
+              child: Text.rich(
+                TextSpan(
+                  children: _buildBlockSpans(
+                    context,
+                    block,
+                    TextStyle(
+                      fontFamily: AsbFonts.primary,
+                      fontSize: 17.0,
+                      fontWeight: FontWeight.w500,
+                      fontStyle: FontStyle.italic,
+                      height: 2.2,
+                      color: palette.textPrimary,
+                    ),
+                  ),
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ),
+          );
+        case ReaderBlockType.listItem:
+          widgets.add(
+            Directionality(
+              textDirection:
+                  block.isLtr ? TextDirection.ltr : TextDirection.rtl,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      block.listMarker,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.primary,
+                        fontSize: block.isLtr ? 13.8 : 15.5,
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text.rich(
+                        TextSpan(
+                          children: _buildBlockSpans(
+                            context,
+                            block,
+                            TextStyle(
+                              fontFamily: AsbFonts.primary,
+                              fontSize: block.isLtr ? 13.8 : 15.5,
+                              height: 1.85,
+                              color: palette.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -3395,7 +4341,7 @@ class _InlineWorkProseBody extends StatelessWidget {
           );
           widgets.add(
             Container(
-              margin: const EdgeInsets.symmetric(vertical: 10),
+              margin: const EdgeInsets.symmetric(vertical: 12),
               padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
               decoration: BoxDecoration(
                 color: palette.body.withValues(alpha: 0.65),
@@ -3412,21 +4358,38 @@ class _InlineWorkProseBody extends StatelessWidget {
           );
         case ReaderBlockType.paragraph:
           final style = TextStyle(
-            fontFamily: AsbFonts.primary,
-            fontSize: 16.5,
-            height: 2.0,
-            color: palette.textPrimary,
+            fontFamily: block.isColophon ? AsbFonts.ui : AsbFonts.primary,
+            fontSize: block.isColophon
+                ? 13.0
+                : (widget.isMagazine ? 16.8 : 16.5),
+            height: block.isColophon
+                ? 1.75
+                : (widget.isMagazine ? 2.05 : 2.0),
+            color: block.isColophon
+                ? palette.textSecondary
+                : palette.textPrimary,
           );
           widgets.add(
             Padding(
-              padding: const EdgeInsets.only(bottom: 14),
+              padding: EdgeInsets.only(bottom: block.isColophon ? 6 : 14),
               child: Text.rich(
-                TextSpan(children: _buildBlockSpans(context, block, style)),
-                textAlign: TextAlign.justify,
+                TextSpan(
+                  children: _buildBlockSpans(
+                    context,
+                    block,
+                    style,
+                    allowDropCap: widget.isMagazine,
+                  ),
+                ),
+                textAlign: block.textAlign ?? TextAlign.justify,
               ),
             ),
           );
       }
+    }
+
+    if (!footnotesInserted && widget.doc.footnotes.isNotEmpty) {
+      widgets.add(_buildFootnotesSection(palette));
     }
 
     return Column(

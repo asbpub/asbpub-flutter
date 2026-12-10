@@ -755,6 +755,115 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       );
     }
 
+    if (block.type == ReaderBlockType.figure) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (block.imageUrl.isNotEmpty)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.network(block.imageUrl, fit: BoxFit.contain),
+              ),
+            if (block.plainText.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                block.plainText,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: (settings.fontSize - 3).clamp(11.0, 15.0),
+                  color: t.textSecondary,
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    if (block.type == ReaderBlockType.pullquote) {
+      return Container(
+        margin: const EdgeInsets.symmetric(vertical: 20),
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        decoration: BoxDecoration(
+          border: Border.symmetric(
+            horizontal: BorderSide(
+              color: AsbColors.ochre.withValues(alpha: 0.45),
+            ),
+          ),
+        ),
+        child: Text(
+          block.plainText,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontFamily: AsbFonts.display,
+            fontSize: settings.fontSize + 2,
+            fontWeight: FontWeight.w700,
+            color: t.textPrimary,
+            height: 1.8,
+          ),
+        ),
+      );
+    }
+
+    if (block.type == ReaderBlockType.poem) {
+      return Container(
+        margin: const EdgeInsets.symmetric(vertical: 18),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: t.border),
+        ),
+        child: Text(
+          block.plainText,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontFamily: settings.font.fontFamily,
+            fontSize: settings.fontSize,
+            fontStyle: FontStyle.italic,
+            color: t.textPrimary,
+            height: 2.2,
+          ),
+        ),
+      );
+    }
+
+    if (block.type == ReaderBlockType.listItem) {
+      return Directionality(
+        textDirection: block.isLtr ? TextDirection.ltr : TextDirection.rtl,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                block.listMarker,
+                style: TextStyle(
+                  fontFamily: settings.font.fontFamily,
+                  fontSize: settings.fontSize - 1,
+                  color: t.textSecondary,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  block.plainText,
+                  style: TextStyle(
+                    fontFamily: settings.font.fontFamily,
+                    fontSize: settings.fontSize - 1,
+                    color: t.textPrimary,
+                    height: settings.lineHeight,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     final baseStyle = TextStyle(
       fontFamily: settings.font.fontFamily,
       fontSize: settings.fontSize,
@@ -887,7 +996,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       // Insert any footnote marker positioned exactly at `start`
       for (final f in block.footnoteRefs) {
         if (f.offset == start) {
-          children.add(_footnoteMarkerSpan(f));
+          children.add(_footnoteMarkerSpan(f, baseStyle.fontSize ?? 18.0));
         }
       }
 
@@ -941,17 +1050,22 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     // Trailing footnote markers at end of paragraph
     for (final f in block.footnoteRefs) {
       if (f.offset == text.length) {
-        children.add(_footnoteMarkerSpan(f));
+        children.add(_footnoteMarkerSpan(f, baseStyle.fontSize ?? 18.0));
       }
     }
 
     return TextSpan(style: baseStyle, children: children);
   }
 
-  InlineSpan _footnoteMarkerSpan(ReaderFootnoteRef refItem) {
+  InlineSpan _footnoteMarkerSpan(
+    ReaderFootnoteRef refItem,
+    double baseFontSize,
+  ) {
     return WidgetSpan(
-      alignment: PlaceholderAlignment.top,
+      alignment: PlaceholderAlignment.aboveBaseline,
+      baseline: TextBaseline.alphabetic,
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: () {
           final doc = _doc;
           if (doc == null) return;
@@ -970,14 +1084,21 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           }
         },
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 2),
+          padding: EdgeInsets.fromLTRB(
+            4,
+            2,
+            4,
+            (baseFontSize * 0.36).clamp(4.0, 8.0),
+          ),
           child: Text(
             PersianUtils.toPersianDigits(refItem.number),
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: AsbFonts.ui,
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
+              fontSize: (baseFontSize * 0.72).clamp(10.0, 14.0),
+              fontWeight: FontWeight.w500,
               color: AsbColors.ochre,
+              height: 1.0,
+              decoration: TextDecoration.none,
             ),
           ),
         ),

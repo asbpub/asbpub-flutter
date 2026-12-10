@@ -13,19 +13,28 @@ class TipSheet extends ConsumerStatefulWidget {
     super.key,
     required this.slug,
     required this.creatorName,
+    this.initialAmount,
   });
 
   final String slug;
   final String creatorName;
+  final int? initialAmount;
 
   @override
   ConsumerState<TipSheet> createState() => _TipSheetState();
 }
 
 class _TipSheetState extends ConsumerState<TipSheet> {
-  int _selectedAmount = 50000;
+  late int _selectedAmount;
   bool _busy = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initialAmount;
+    _selectedAmount = (initial != null && initial >= 20000) ? initial : 50000;
+  }
 
   Future<void> _submitTip() async {
     setState(() {
@@ -95,7 +104,11 @@ class _TipSheetState extends ConsumerState<TipSheet> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              for (final amount in _tipPresets)
+              for (final amount in {
+                ..._tipPresets,
+                if (_selectedAmount >= 20000) _selectedAmount,
+              }.toList()
+                ..sort())
                 ChoiceChip(
                   label: Text(PersianUtils.formatToman(amount)),
                   selected: _selectedAmount == amount,
