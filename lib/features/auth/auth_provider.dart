@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -218,12 +219,14 @@ class AuthNotifier extends Notifier<AsbAuthState> {
       );
       return true;
     } on AuthException catch (e) {
+      debugPrint('[AsbAuth] sendEmailOtp AuthException: ${e.statusCode} ${e.message}');
       state = state.copyWith(
         isLoading: false,
         errorMessage: _translateAuthError(e.message),
       );
       return false;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[AsbAuth] sendEmailOtp unexpected error: $e');
       state = state.copyWith(
         isLoading: false,
         errorMessage: 'ارتباط با سرور برقرار نشد. لطفاً اتصال اینترنت خود را بررسی کنید.',
@@ -262,12 +265,14 @@ class AuthNotifier extends Notifier<AsbAuthState> {
       );
       return res.user != null;
     } on AuthException catch (e) {
+      debugPrint('[AsbAuth] verifyEmailOtp AuthException: ${e.statusCode} ${e.message}');
       state = state.copyWith(
         isLoading: false,
         errorMessage: _translateOtpVerifyError(e.message),
       );
       return false;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[AsbAuth] verifyEmailOtp unexpected error: $e');
       state = state.copyWith(
         isLoading: false,
         errorMessage: 'بررسی کد با خطا مواجه شد. لطفاً دوباره تلاش کنید.',
@@ -305,12 +310,14 @@ class AuthNotifier extends Notifier<AsbAuthState> {
       );
       return normalized;
     } on AuthException catch (e) {
+      debugPrint('[AsbAuth] sendPhoneOtp AuthException: ${e.statusCode} ${e.message}');
       state = state.copyWith(
         isLoading: false,
         errorMessage: _translateAuthError(e.message),
       );
       return null;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[AsbAuth] sendPhoneOtp unexpected error: $e');
       state = state.copyWith(
         isLoading: false,
         errorMessage: 'ارسال کد انجام نشد. لطفاً کمی بعد دوباره تلاش کنید.',
@@ -343,12 +350,14 @@ class AuthNotifier extends Notifier<AsbAuthState> {
       state = state.copyWith(user: res.user, isLoading: false);
       return res.user != null;
     } on AuthException catch (e) {
+      debugPrint('[AsbAuth] verifyPhoneOtp AuthException: ${e.statusCode} ${e.message}');
       state = state.copyWith(
         isLoading: false,
         errorMessage: _translateOtpVerifyError(e.message),
       );
       return false;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[AsbAuth] verifyPhoneOtp unexpected error: $e');
       state = state.copyWith(
         isLoading: false,
         errorMessage: 'بررسی کد با خطا مواجه شد. لطفاً دوباره تلاش کنید.',

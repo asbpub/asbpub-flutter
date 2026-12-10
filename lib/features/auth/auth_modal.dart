@@ -269,7 +269,10 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
           _statusIsSuccess = false;
         }
       });
-      if (ok) _otpFocus.requestFocus();
+      if (ok) {
+        _startResendCooldown();
+        _otpFocus.requestFocus();
+      }
     } else {
       final normalized = await notifier.sendPhoneOtp(
         _targetPhoneNormalized,
@@ -536,30 +539,28 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
                           ),
                         ),
                       ),
-                      if (_channel == AsbAuthChannel.phone) ...[
-                        const SizedBox(height: 8),
-                        Center(
-                          child: TextButton(
-                            onPressed: (_resendSeconds > 0 ||
-                                    _checkingSecurity ||
-                                    _sending)
-                                ? null
-                                : _submitTarget,
-                            child: Text(
-                              _resendSeconds > 0
-                                  ? 'ارسال دوباره تا ${PersianUtils.toPersianDigits(_resendSeconds)} ثانیه‌ی دیگر'
-                                  : 'ارسال دوباره',
-                              style: TextStyle(
-                                fontFamily: AsbFonts.ui,
-                                fontSize: 13.5,
-                                color: _resendSeconds > 0
-                                    ? palette.textSecondary
-                                    : AsbColors.ochre,
-                              ),
+                      const SizedBox(height: 8),
+                      Center(
+                        child: TextButton(
+                          onPressed: (_resendSeconds > 0 ||
+                                  _checkingSecurity ||
+                                  _sending)
+                              ? null
+                              : _submitTarget,
+                          child: Text(
+                            _resendSeconds > 0
+                                ? 'ارسال دوباره تا ${PersianUtils.toPersianDigits(_resendSeconds)} ثانیه‌ی دیگر'
+                                : 'ارسال دوباره',
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 13.5,
+                              color: _resendSeconds > 0
+                                  ? palette.textSecondary
+                                  : AsbColors.ochre,
                             ),
                           ),
                         ),
-                      ],
+                      ),
                       Center(
                         child: TextButton(
                           onPressed: () {

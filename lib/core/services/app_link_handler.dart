@@ -1,0 +1,160 @@
+import 'dart:async';
+
+import 'package:app_links/app_links.dart';
+import 'package:flutter/foundation.dart';
+
+class AsbAppLinkResult {
+  const AsbAppLinkResult({
+    required this.routePath,
+    this.toastMessage,
+    this.toastIsError = false,
+    this.refreshOwnership = false,
+  });
+
+  final String routePath;
+  final String? toastMessage;
+  final bool toastIsError;
+  final bool refreshOwnership;
+}
+
+/// Maps incoming `https://www.asbpub.ir/...` Universal / App Links and BitPay
+/// return URLs into clean in-app [GoRouter] locations + feedback toasts.
+class AsbAppLinkHandler {
+  AppLinks? _appLinks;
+  StreamSubscription<Uri>? _sub;
+
+  static const Set<String> _sectionSlugs = {
+    'short-story',
+    'flash-fiction',
+    'novelette',
+    'novel',
+    'non-fiction',
+  };
+
+  static const Set<String> _staticRoutes = {
+    '/categories',
+    '/search',
+    '/library',
+    '/profile',
+    '/latest',
+    '/magazine',
+    '/creators',
+    '/about',
+    '/collab',
+    '/support',
+    '/privacy',
+    '/contact',
+    '/gift',
+  };
+
+  static AsbAppLinkResult? resolveUri(Uri uri) {
+    final scheme = uri.scheme.toLowerCase();
+    final host = uri.host.toLowerCase();
+    if (scheme != 'https' && scheme != 'http') return null;
+    if (host != 'www.asbpub.ir' && host != 'asbpub.ir') return null;
+
+    // Normalize path: strip `.html` and trailing `/` (except root).
+    var path = uri.path.trim();
+    if (path.isEmpty) path = '/';
+    if (path.endsWith('.html')) {
+      path = path.substring(0, path.length - 5);
+    }
+    if (path.length > 1 && path.endsWith('/')) {
+      path = path.substring(0, path.length - 1);
+    }
+    if (path == '/index') path = '/';
+    if (path == '/main/latest') path = '/latest';
+
+    // Detect BitPay payment or tip return parameters.
+    final qp = uri.queryParameters;
+    final paymentParam = (qp['payment'] ?? qp['status'] ?? '').toLowerCase();
+    final tipParam = (qp['tip'] ?? '').toLowerCase();
+    String? toastMessage;
+    var toastIsError = false;
+    var refreshOwnership = false;
+
+    if (paymentParam == 'success' || paymentParam == 'paid' || paymentParam == 'ok') {
+      toastMessage = 'پرداخت با موفقیت تأیید شد. دسترسی اثر باز شد. 💛';
+      refreshOwnership = true;
+    } else if (paymentParam == 'failed' || paymentParam == 'cancel' || paymentParam == 'cancelled') {
+      toastMessage = 'پرداخت کامل نشد یا لغو شد.';
+      toastIsError = true;
+    } else if (tipParam == 'success' || tipParam == 'paid') {
+      toastMessage = 'از همراهی و حمایت شما سپاسگزاریم. 💛';
+    } else if (tipParam == 'failed' || tipParam == 'cancel' || tipParam == 'cancelled') {
+      toastMessage = 'پرداخت حمایتی کامل نشد.';
+      toastIsError = true;
+    }
+
+    // Resolve GoRouter path
+    var targetPath = '/';
+    final segs = uri.pathSegments
+        .map((s) => s.replaceAll(RegExp(r'\.html$'), ''))
+        .where((s) => s.isNotEmpty)
+        .toList(growable: false);
+
+    if (path == '/') {
+      targetPath = '/';
+    } else if (_staticRoutes.contains(path)) {
+      targetPath = path;
+    } else if (segs.length == 1 && _sectionSlugs.contains(segs.first)) {
+      targetPath = '/${segs.first}';
+    } else if (segs.length >= 2 &&
+        (segs.first == 'category' ||
+            segs.first == 'series' ||
+            segs.first == 'creators' ||
+            segs.first == 'gift' ||
+            segs.first == 'preorder' ||
+            segs.first == 'work' ||
+            segs.first == 'reader')) {
+      targetPath = '/${segs[0]}/${Uri.encodeComponent(segs[1])}';
+    } else if (segs.length >= 3 && _sectionSlugs.contains(segs.first)) {
+      // Canonical site work URL: /:section/:creator/:slug
+      targetPath =
+          '/${segs[0]}/${Uri.encodeComponent(segs[1])}/${Uri.encodeComponent(segs[2])}';
+    } else if (segs.isNotEmpty && segs.first == 'magazine' && segs.length >= 2) {
+      targetPath = '/work/${Uri.encodeComponent(segs.last)}';
+    } else if (path.startsWith('/payment')) {
+      targetPath = '/library';
+    } else if (segs.isNotEmpty && segs.first == 'support') {
+      targetPath = '/support';
+    }
+
+    // Preserve `#reader` on canonical story links by jumping straight to ReaderScreen!
+    if (uri.fragment.trim().toLowerCase() == 'reader' && segs.length >= 3) {
+      targetPath = '/reader/${Uri.encodeComponent(segs[2])}';
+    }
+
+    return AsbAppLinkResult(
+      routePath: targetPath,
+      toastMessage: toastMessage,
+      toastIsError: toastIsError,
+      refreshOwnership: refreshOwnership,
+    );
+  }
+
+  Future<void> start({
+    required void Function(AsbAppLinkResult result) onLink,
+  }) async {
+    try {
+      _appLinks = AppLinks();
+      final initial = await _appLinks!.getInitialLink();
+      if (initial != null) {
+        final resolved = resolveUri(initial);
+        if (resolved != null) onLink(resolved);
+      }
+      await _sub?.cancel();
+      _sub = _appLinks!.uriLinkStream.listen((uri) {
+        final resolved = resolveUri(uri);
+        if (resolved != null) onLink(resolved);
+      });
+    } catch (e) {
+      debugPrint('[AsbAppLinks] init skipped: $e');
+    }
+  }
+
+  Future<void> dispose() async {
+    await _sub?.cancel();
+    _sub = null;
+  }
+}

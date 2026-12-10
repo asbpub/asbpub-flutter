@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -32,16 +33,23 @@ class TurnstileService {
       }
       return token.trim();
     } on PlatformException catch (e) {
+      debugPrint('[AsbTurnstile] PlatformException code=${e.code} msg=${e.message}');
       if (e.code == 'CANCELLED') {
         throw const TurnstileException(
           'CANCELLED',
           'تأیید امنیتی لغو شد.',
         );
       }
+      if (e.code == 'SCRIPT_LOAD_FAILED') {
+        throw const TurnstileException(
+          'SCRIPT_LOAD_FAILED',
+          'اسکریپت بررسی امنیتی کلادفلر بارگذاری نشد. اتصال اینترنت یا فیلترشکن خود را بررسی کنید و دوباره تلاش کنید.',
+        );
+      }
       if (e.code == 'TIMEOUT') {
         throw const TurnstileException(
           'TIMEOUT',
-          'بررسی امنیتی بارگذاری نشد. لطفاً اتصال اینترنت خود را بررسی و صفحه را تازه کنید.',
+          'بررسی امنیتی بارگذاری نشد. لطفاً اتصال اینترنت خود را بررسی کنید و دوباره تلاش کنید.',
         );
       }
       throw const TurnstileException(

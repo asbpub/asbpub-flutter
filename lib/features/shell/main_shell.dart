@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/services/update_service.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
@@ -55,9 +57,105 @@ class AsbPersistentShell extends ConsumerStatefulWidget {
 }
 
 class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
+  static bool _updatePromptedThisSession = false;
+
   final GlobalKey _searchHorseKey = GlobalKey();
   bool _searchOpen = false;
   bool _hideSearchHorse = false;
+  Timer? _updateTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _updatePromptedThisSession) return;
+      _updateTimer = Timer(const Duration(seconds: 2), _maybePromptUpdate);
+    });
+  }
+
+  @override
+  void dispose() {
+    _updateTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _maybePromptUpdate() async {
+    if (!mounted || _updatePromptedThisSession) return;
+    final info = await ref.read(availableUpdateProvider.future);
+    if (!mounted || info == null || _updatePromptedThisSession) return;
+    _updatePromptedThisSession = true;
+
+    final palette = context.asb;
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          backgroundColor: palette.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: BorderSide(color: palette.border),
+          ),
+          title: Text(
+            'نسخه‌ی جدید برنامه‌ی نشر اسب در دسترس است. مایلید به‌روز کنید؟ 💛',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: AsbFonts.primary,
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: palette.textPrimary,
+              height: 1.7,
+            ),
+          ),
+          actionsAlignment: MainAxisAlignment.center,
+          actions: [
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: palette.textSecondary,
+                side: BorderSide(color: palette.border),
+              ),
+              child: const Text(
+                'خیر',
+                style: TextStyle(fontFamily: AsbFonts.ui),
+              ),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: FilledButton.styleFrom(
+                backgroundColor: AsbColors.ochre,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text(
+                'بله',
+                style: TextStyle(fontFamily: AsbFonts.ui),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (accepted == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text(
+            'در حال دریافت نسخه‌ی جدید…',
+            style: TextStyle(fontFamily: AsbFonts.ui),
+          ),
+        ),
+      );
+      final err = await ref.read(updateServiceProvider).installUpdate(info);
+      if (err != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Text(err, style: const TextStyle(fontFamily: AsbFonts.ui)),
+          ),
+        );
+      }
+    }
+  }
 
   @override
   void didUpdateWidget(covariant AsbPersistentShell oldWidget) {
