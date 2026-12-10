@@ -217,7 +217,7 @@ void main() {
     expect(find.byType(AsbAuthModalBox), findsOneWidget);
     expect(find.text('ایمیل'), findsOneWidget);
     expect(find.text('شماره‌ی همراه'), findsOneWidget);
-    expect(find.text('ارسال کد تأیید'), findsOneWidget);
+    expect(find.text('در حال بررسی امنیتی…'), findsOneWidget);
   });
 
   testWidgets('AsbSiteFooter renders cleanly on phone and tablet widths',

@@ -1,12 +1,10 @@
 package ir.asbpub.asbpub_app
 
 import android.annotation.SuppressLint
-import android.app.Dialog
 import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.net.http.SslError
@@ -19,7 +17,6 @@ import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
@@ -50,6 +47,14 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var turnstileChannel: MethodChannel? = null
+    private var turnstileOverlay: FrameLayout? = null
+    private var turnstileWebView: WebView? = null
+    private var turnstileLoaded = false
+    private var turnstileCachedToken = ""
+    private var turnstileCardBg: GradientDrawable? = null
+    private var turnstileTitleView: TextView? = null
+    private var turnstileCancelView: TextView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -107,15 +112,27 @@ class MainActivity : FlutterActivity() {
             }
         }
 
-        MethodChannel(
+        turnstileChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "ir.asbpub.app/turnstile"
-        ).setMethodCallHandler { call, result ->
-            if (call.method == "getToken") {
+        ).apply {
+            setMethodCallHandler { call, result ->
                 val isDark = call.argument<Boolean>("dark") ?: false
-                launchTurnstileCheck(isDark, result)
-            } else {
-                result.notImplemented()
+                when (call.method) {
+                    "prepare" -> {
+                        prepareTurnstile(isDark)
+                        result.success(true)
+                    }
+                    "reset" -> {
+                        resetTurnstile(isDark)
+                        result.success(true)
+                    }
+                    "hideInteractive" -> {
+                        setTurnstileOverlayVisible(false)
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
             }
         }
     }
@@ -311,187 +328,316 @@ class MainActivity : FlutterActivity() {
         }.start()
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun launchTurnstileCheck(isDark: Boolean, result: MethodChannel.Result) {
-        var settled = false
-        var webView: WebView? = null
-        var turnstileDialog: Dialog? = null
-        var timeoutRunnable: Runnable? = null
+    override fun onDestroy() {
+        destroyTurnstileViews()
+        super.onDestroy()
+    }
 
-        fun cleanup() {
-            timeoutRunnable?.let { mainHandler.removeCallbacks(it) }
-            timeoutRunnable = null
-            turnstileDialog?.dismiss()
-            turnstileDialog = null
-            (webView?.parent as? ViewGroup)?.removeView(webView)
-            webView?.apply {
-                stopLoading()
-                removeJavascriptInterface("AsbTurnstile")
-                destroy()
-            }
-            webView = null
-            try {
-                CookieManager.getInstance().flush()
-            } catch (_: Throwable) {}
+    private fun destroyTurnstileViews() {
+        (turnstileOverlay?.parent as? ViewGroup)?.removeView(turnstileOverlay)
+        turnstileOverlay = null
+        turnstileCardBg = null
+        turnstileTitleView = null
+        turnstileCancelView = null
+        (turnstileWebView?.parent as? ViewGroup)?.removeView(turnstileWebView)
+        turnstileWebView?.apply {
+            stopLoading()
+            removeJavascriptInterface("AsbTurnstile")
+            destroy()
         }
+        turnstileWebView = null
+        turnstileLoaded = false
+    }
 
-        fun finishSuccess(token: String) {
-            mainHandler.post {
-                if (settled) return@post
-                settled = true
-                cleanup()
-                result.success(token)
-            }
-        }
-
-        fun finishError(code: String, message: String) {
-            mainHandler.post {
-                if (settled) return@post
-                settled = true
-                cleanup()
-                result.error(code, message, null)
+    private fun setTurnstileOverlayVisible(visible: Boolean) {
+        mainHandler.post {
+            val overlay = turnstileOverlay ?: return@post
+            if (visible) {
+                overlay.visibility = View.VISIBLE
+                overlay.translationY = 0f
+                overlay.alpha = 1f
+                overlay.isClickable = true
+                overlay.isFocusable = true
+                overlay.bringToFront()
+            } else {
+                overlay.alpha = 0f
+                overlay.translationY = -10000f
+                overlay.isClickable = false
+                overlay.isFocusable = false
             }
         }
+    }
 
+    private fun updateTurnstileOverlayTheme(isDark: Boolean) {
         val density = resources.displayMetrics.density
         val bgInt = Color.parseColor(if (isDark) "#1E1E1E" else "#FBF8F0")
         val borderInt = Color.parseColor(if (isDark) "#333333" else "#DCD3BC")
         val textInt = Color.parseColor(if (isDark) "#EAEAEA" else "#1A1A1A")
         val mutedInt = Color.parseColor(if (isDark) "#A0A0A0" else "#555555")
-
-        val wv = WebView(this)
-        webView = wv
-        wv.setBackgroundColor(bgInt)
-
-        val cm = CookieManager.getInstance()
-        cm.setAcceptCookie(true)
-        cm.setAcceptThirdPartyCookies(wv, true)
-
-        wv.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            databaseEnabled = true
-            javaScriptCanOpenWindowsAutomatically = true
-            cacheMode = WebSettings.LOAD_DEFAULT
-            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            userAgentString = userAgentString
-                .replace("; wv", "")
-                .replace(Regex("Version/[\\d.]+\\s*"), "")
+        turnstileCardBg?.apply {
+            setColor(bgInt)
+            setStroke((1 * density).toInt().coerceAtLeast(1), borderInt)
         }
+        turnstileTitleView?.setTextColor(textInt)
+        turnstileCancelView?.setTextColor(mutedInt)
+        turnstileWebView?.setBackgroundColor(bgInt)
+    }
 
-        wv.webChromeClient = object : WebChromeClient() {
-            override fun onConsoleMessage(msg: ConsoleMessage): Boolean {
-                Log.d("AsbTurnstile", "${msg.messageLevel()}: ${msg.message()}")
-                return true
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun prepareTurnstile(isDark: Boolean) {
+        mainHandler.post {
+            if (isFinishing || isDestroyed) return@post
+            if (turnstileCachedToken.isNotBlank()) {
+                turnstileChannel?.invokeMethod("onToken", mapOf("token" to turnstileCachedToken))
+                return@post
             }
-        }
-        wv.webViewClient = object : WebViewClient() {
-            override fun onReceivedError(
-                view: WebView,
-                request: WebResourceRequest,
-                error: WebResourceError,
-            ) {
-                Log.w("AsbTurnstile", "HTTP/network error on ${request.url}: ${error.description}")
-                if (request.isForMainFrame) {
-                    finishError("SCRIPT_LOAD_FAILED", "بررسی امنیتی بارگذاری نشد.")
+
+            if (turnstileWebView != null) {
+                updateTurnstileOverlayTheme(isDark)
+                if (turnstileLoaded) {
+                    turnstileWebView?.evaluateJavascript(
+                        "window.asbEnsureTurnstile && window.asbEnsureTurnstile();",
+                        null,
+                    )
+                }
+                return@post
+            }
+
+            val rootContent = findViewById<ViewGroup>(android.R.id.content) ?: return@post
+            val density = resources.displayMetrics.density
+            val bgInt = Color.parseColor(if (isDark) "#1E1E1E" else "#FBF8F0")
+            val borderInt = Color.parseColor(if (isDark) "#333333" else "#DCD3BC")
+            val textInt = Color.parseColor(if (isDark) "#EAEAEA" else "#1A1A1A")
+            val mutedInt = Color.parseColor(if (isDark) "#A0A0A0" else "#555555")
+
+            val wv = WebView(this)
+            turnstileWebView = wv
+            turnstileLoaded = false
+            wv.setBackgroundColor(bgInt)
+
+            val cm = CookieManager.getInstance()
+            cm.setAcceptCookie(true)
+            cm.setAcceptThirdPartyCookies(wv, true)
+
+            wv.settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                @Suppress("DEPRECATION")
+                databaseEnabled = true
+                javaScriptCanOpenWindowsAutomatically = true
+                cacheMode = WebSettings.LOAD_DEFAULT
+                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                userAgentString = userAgentString
+                    .replace("; wv", "")
+                    .replace(Regex("Version/[\\d.]+\\s*"), "")
+            }
+
+            wv.webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(msg: ConsoleMessage): Boolean {
+                    Log.d("AsbTurnstile", "${msg.messageLevel()}: ${msg.message()}")
+                    return true
+                }
+            }
+            wv.webViewClient = object : WebViewClient() {
+                override fun onReceivedError(
+                    view: WebView,
+                    request: WebResourceRequest,
+                    error: WebResourceError,
+                ) {
+                    Log.w("AsbTurnstile", "HTTP/network error on ${request.url}: ${error.description}")
+                    if (request.isForMainFrame) {
+                        turnstileLoaded = false
+                        turnstileCachedToken = ""
+                        setTurnstileOverlayVisible(false)
+                        turnstileChannel?.invokeMethod(
+                            "onError",
+                            mapOf("code" to "SCRIPT_LOAD_FAILED"),
+                        )
+                    }
+                }
+
+                override fun onReceivedSslError(
+                    view: WebView,
+                    handler: SslErrorHandler,
+                    error: SslError,
+                ) {
+                    Log.e("AsbTurnstile", "SSL error ${error.primaryError} on ${error.url}")
+                    handler.cancel()
+                    turnstileLoaded = false
+                    turnstileCachedToken = ""
+                    setTurnstileOverlayVisible(false)
+                    turnstileChannel?.invokeMethod(
+                        "onError",
+                        mapOf("code" to "SSL_ERROR"),
+                    )
+                }
+
+                override fun onPageFinished(view: WebView, url: String?) {
+                    turnstileLoaded = true
                 }
             }
 
-            override fun onReceivedSslError(
-                view: WebView,
-                handler: SslErrorHandler,
-                error: SslError,
-            ) {
-                Log.e("AsbTurnstile", "SSL error ${error.primaryError} on ${error.url}")
-                handler.cancel()
-                finishError("TURNSTILE_ERROR", "خطای امنیتی ارتباط")
-            }
-        }
-
-        class Bridge {
-            @JavascriptInterface
-            fun onToken(token: String) {
-                if (token.isNotBlank()) finishSuccess(token)
-            }
-
-            @JavascriptInterface
-            fun onInteractive() {
-                Log.d("AsbTurnstile", "Turnstile requested interactive challenge")
-            }
-
-            @JavascriptInterface
-            fun onError(code: String) {
-                Log.w("AsbTurnstile", "Turnstile callback error: $code")
-                finishError(if (code == "SCRIPT_LOAD_FAILED") "SCRIPT_LOAD_FAILED" else "TURNSTILE_ERROR", code)
-            }
-        }
-
-        wv.addJavascriptInterface(Bridge(), "AsbTurnstile")
-
-        val cardBg = GradientDrawable().apply {
-            setColor(bgInt)
-            cornerRadius = 16 * density
-            setStroke((1 * density).toInt().coerceAtLeast(1), borderInt)
-        }
-
-        val headerRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPadding((16 * density).toInt(), (12 * density).toInt(), (16 * density).toInt(), (8 * density).toInt())
-
-            addView(
-                TextView(this@MainActivity).apply {
-                    text = "بررسی امنیتی"
-                    textSize = 15f
-                    setTextColor(textInt)
-                },
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-            )
-            addView(
-                TextView(this@MainActivity).apply {
-                    text = "انصراف"
-                    textSize = 13.5f
-                    setTextColor(mutedInt)
-                    setPadding((8 * density).toInt(), (4 * density).toInt(), (8 * density).toInt(), (4 * density).toInt())
-                    setOnClickListener {
-                        finishError("CANCELLED", "تأیید امنیتی لغو شد.")
+            class Bridge {
+                @JavascriptInterface
+                fun onToken(token: String) {
+                    mainHandler.post {
+                        if (token.isNotBlank()) {
+                            turnstileCachedToken = token
+                            setTurnstileOverlayVisible(false)
+                            try {
+                                CookieManager.getInstance().flush()
+                            } catch (_: Throwable) {}
+                            turnstileChannel?.invokeMethod("onToken", mapOf("token" to token))
+                        }
                     }
-                },
-            )
-        }
+                }
 
-        val wvWidthPx = (320 * density).toInt()
-        val wvHeightPx = (100 * density).toInt()
-        val wvWrap = FrameLayout(this).apply {
-            setPadding((10 * density).toInt(), (4 * density).toInt(), (10 * density).toInt(), (14 * density).toInt())
-            addView(wv, FrameLayout.LayoutParams(wvWidthPx, wvHeightPx, Gravity.CENTER))
-        }
+                @JavascriptInterface
+                fun onExpired() {
+                    mainHandler.post {
+                        turnstileCachedToken = ""
+                        turnstileChannel?.invokeMethod("onExpired", null)
+                    }
+                }
 
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = cardBg
-            addView(headerRow)
-            addView(wvWrap)
-        }
+                @JavascriptInterface
+                fun onError(code: String) {
+                    mainHandler.post {
+                        Log.w("AsbTurnstile", "Turnstile callback error: $code")
+                        turnstileCachedToken = ""
+                        setTurnstileOverlayVisible(false)
+                        turnstileChannel?.invokeMethod("onError", mapOf("code" to code))
+                    }
+                }
 
-        val dlg = Dialog(this).apply {
-            requestWindowFeature(Window.FEATURE_NO_TITLE)
-            window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            setContentView(card)
-            setCanceledOnTouchOutside(true)
-            setOnCancelListener {
-                finishError("CANCELLED", "تأیید امنیتی لغو شد.")
+                @JavascriptInterface
+                fun onTimeout() {
+                    mainHandler.post {
+                        Log.w("AsbTurnstile", "Turnstile timeout callback")
+                        turnstileCachedToken = ""
+                        setTurnstileOverlayVisible(false)
+                        turnstileChannel?.invokeMethod("onTimeout", null)
+                    }
+                }
+
+                @JavascriptInterface
+                fun onBeforeInteractive() {
+                    mainHandler.post {
+                        Log.d("AsbTurnstile", "Turnstile requested interactive challenge")
+                        setTurnstileOverlayVisible(true)
+                        turnstileChannel?.invokeMethod("onBeforeInteractive", null)
+                    }
+                }
+
+                @JavascriptInterface
+                fun onAfterInteractive() {
+                    mainHandler.post {
+                        Log.d("AsbTurnstile", "Turnstile completed interactive challenge")
+                        setTurnstileOverlayVisible(false)
+                        turnstileChannel?.invokeMethod("onAfterInteractive", null)
+                    }
+                }
             }
-        }
-        turnstileDialog = dlg
-        if (!isFinishing) {
-            dlg.show()
-        }
 
-        val bgCss = if (isDark) "#1E1E1E" else "#FBF8F0"
-        val tsTheme = if (isDark) "dark" else "light"
-        val html = """
+            wv.addJavascriptInterface(Bridge(), "AsbTurnstile")
+
+            val cardBg = GradientDrawable().apply {
+                setColor(bgInt)
+                cornerRadius = 16 * density
+                setStroke((1 * density).toInt().coerceAtLeast(1), borderInt)
+            }
+            turnstileCardBg = cardBg
+
+            val titleView = TextView(this).apply {
+                text = "بررسی امنیتی"
+                textSize = 15f
+                setTextColor(textInt)
+            }
+            turnstileTitleView = titleView
+
+            val cancelView = TextView(this).apply {
+                text = "انصراف"
+                textSize = 13.5f
+                setTextColor(mutedInt)
+                setPadding(
+                    (8 * density).toInt(),
+                    (4 * density).toInt(),
+                    (8 * density).toInt(),
+                    (4 * density).toInt(),
+                )
+                setOnClickListener {
+                    setTurnstileOverlayVisible(false)
+                    turnstileChannel?.invokeMethod("onInteractiveCancelled", null)
+                }
+            }
+            turnstileCancelView = cancelView
+
+            val headerRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                setPadding(
+                    (16 * density).toInt(),
+                    (12 * density).toInt(),
+                    (16 * density).toInt(),
+                    (8 * density).toInt(),
+                )
+                addView(titleView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(cancelView)
+            }
+
+            val wvWidthPx = (320 * density).toInt()
+            val wvHeightPx = (100 * density).toInt()
+            val wvWrap = FrameLayout(this).apply {
+                setPadding(
+                    (10 * density).toInt(),
+                    (4 * density).toInt(),
+                    (10 * density).toInt(),
+                    (14 * density).toInt(),
+                )
+                addView(wv, FrameLayout.LayoutParams(wvWidthPx, wvHeightPx, Gravity.CENTER))
+            }
+
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = cardBg
+                elevation = 12 * density
+                addView(headerRow)
+                addView(wvWrap)
+            }
+
+            // Stay View.VISIBLE off-screen with alpha 0 so Chromium never throttles
+            // background Turnstile execution, and never intercept touches while hidden.
+            val overlay = FrameLayout(this).apply {
+                setBackgroundColor(Color.parseColor("#88000000"))
+                visibility = View.VISIBLE
+                alpha = 0f
+                translationY = -10000f
+                isClickable = false
+                isFocusable = false
+                setOnClickListener {
+                    setTurnstileOverlayVisible(false)
+                    turnstileChannel?.invokeMethod("onInteractiveCancelled", null)
+                }
+                val cardLp = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER,
+                )
+                addView(card, cardLp)
+            }
+            turnstileOverlay = overlay
+            rootContent.addView(
+                overlay,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                ),
+            )
+
+            val bgCss = if (isDark) "#1E1E1E" else "#FBF8F0"
+            val tsTheme = if (isDark) "dark" else "light"
+            val html = """
 <!DOCTYPE html>
 <html dir="rtl" lang="fa">
 <head>
@@ -505,35 +651,83 @@ class MainActivity : FlutterActivity() {
 <body>
 <div id="ts"></div>
 <script>
-(function waitAndRender(){
-  if (typeof turnstile === 'undefined') { setTimeout(waitAndRender, 100); return; }
-  try {
-    turnstile.render('#ts', {
-      sitekey: '0x4AAAAAAD458RlLbsbXZwcg',
-      theme: '$tsTheme',
-      language: 'fa',
-      size: 'normal',
-      callback: function(token) { AsbTurnstile.onToken(token || ''); },
-      'error-callback': function(err) { AsbTurnstile.onError(String(err || 'error')); },
-      'expired-callback': function() { try { turnstile.reset(); } catch(e){} },
-      'timeout-callback': function() { AsbTurnstile.onError('TIMEOUT'); },
-      'before-interactive-callback': function() { AsbTurnstile.onInteractive(); }
-    });
-  } catch (e) {
-    AsbTurnstile.onError(String(e));
+(function(){
+  var wid = null;
+  function renderWidget() {
+    if (wid !== null || typeof turnstile === 'undefined') return;
+    try {
+      wid = turnstile.render('#ts', {
+        sitekey: '0x4AAAAAAD458RlLbsbXZwcg',
+        theme: '$tsTheme',
+        language: 'fa',
+        appearance: 'interaction-only',
+        callback: function(token) { AsbTurnstile.onToken(token || ''); },
+        'expired-callback': function() {
+          AsbTurnstile.onExpired();
+          try { if (wid !== null) turnstile.reset(wid); } catch(e){}
+        },
+        'error-callback': function(err) {
+          AsbTurnstile.onError(String(err || 'error'));
+          try { if (wid !== null) turnstile.reset(wid); } catch(e){}
+        },
+        'timeout-callback': function() {
+          AsbTurnstile.onTimeout();
+          try { if (wid !== null) turnstile.reset(wid); } catch(e){}
+        },
+        'before-interactive-callback': function() { AsbTurnstile.onBeforeInteractive(); },
+        'after-interactive-callback': function() { AsbTurnstile.onAfterInteractive(); }
+      });
+    } catch (e) {
+      AsbTurnstile.onError(String(e));
+    }
   }
+  window.asbResetTurnstile = function() {
+    if (typeof turnstile === 'undefined') return;
+    if (wid !== null) {
+      try { turnstile.reset(wid); return; } catch(e){}
+    }
+    renderWidget();
+  };
+  window.asbEnsureTurnstile = function() {
+    if (typeof turnstile === 'undefined') return;
+    if (wid === null) { renderWidget(); return; }
+    try {
+      if (!turnstile.getResponse(wid)) {
+        turnstile.reset(wid);
+      }
+    } catch(e) {
+      renderWidget();
+    }
+  };
+  (function waitAndRender(){
+    if (typeof turnstile === 'undefined') { setTimeout(waitAndRender, 100); return; }
+    renderWidget();
+  })();
 })();
 </script>
 </body>
 </html>
-        """.trimIndent()
+            """.trimIndent()
 
-        wv.loadDataWithBaseURL("https://www.asbpub.ir/", html, "text/html", "UTF-8", null)
-
-        val runnable = Runnable {
-            finishError("TIMEOUT", "تأیید امنیتی بارگذاری نشد. لطفاً اتصال اینترنت خود را بررسی کنید.")
+            wv.loadDataWithBaseURL("https://www.asbpub.ir/", html, "text/html", "UTF-8", null)
         }
-        timeoutRunnable = runnable
-        mainHandler.postDelayed(runnable, 35_000L)
+    }
+
+    private fun resetTurnstile(isDark: Boolean) {
+        mainHandler.post {
+            turnstileCachedToken = ""
+            setTurnstileOverlayVisible(false)
+            if (isFinishing || isDestroyed) return@post
+            if (turnstileLoaded && turnstileWebView != null) {
+                updateTurnstileOverlayTheme(isDark)
+                turnstileWebView?.evaluateJavascript(
+                    "window.asbResetTurnstile && window.asbResetTurnstile();",
+                    null,
+                )
+            } else {
+                destroyTurnstileViews()
+                prepareTurnstile(isDark)
+            }
+        }
     }
 }

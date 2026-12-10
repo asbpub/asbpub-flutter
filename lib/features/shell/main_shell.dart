@@ -12,6 +12,7 @@ import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
+import '../auth/turnstile_service.dart';
 import '../search/search_overlay.dart';
 import 'categories_drawer.dart';
 import 'launch_horse_overlay.dart';
@@ -63,19 +64,34 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
   bool _searchOpen = false;
   bool _hideSearchHorse = false;
   Timer? _updateTimer;
+  Timer? _turnstileWarmTimer;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _updatePromptedThisSession) return;
-      _updateTimer = Timer(const Duration(seconds: 2), _maybePromptUpdate);
+      if (!mounted) return;
+      if (!_updatePromptedThisSession) {
+        _updateTimer = Timer(const Duration(seconds: 2), _maybePromptUpdate);
+      }
+      _turnstileWarmTimer = Timer(const Duration(milliseconds: 1500), () {
+        if (!mounted) return;
+        if (!ref.read(authProvider).isLoggedIn) {
+          final isDark = Theme.of(context).brightness == Brightness.dark;
+          unawaited(
+            ref
+                .read(turnstileControllerProvider.notifier)
+                .prepare(isDark: isDark),
+          );
+        }
+      });
     });
   }
 
   @override
   void dispose() {
     _updateTimer?.cancel();
+    _turnstileWarmTimer?.cancel();
     super.dispose();
   }
 

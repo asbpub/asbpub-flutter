@@ -3,8 +3,12 @@ import 'dart:async';
 import 'package:asbpub_app/core/services/app_link_handler.dart';
 import 'package:asbpub_app/core/services/update_service.dart';
 import 'package:asbpub_app/core/theme/asb_theme.dart';
+import 'package:asbpub_app/features/auth/auth_modal.dart';
+import 'package:asbpub_app/features/auth/turnstile_service.dart';
 import 'package:asbpub_app/shared/widgets/asb_pull_to_refresh.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -91,5 +95,139 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     expect(find.byType(AsbLoadingDots), findsNothing);
+  });
+
+  testWidgets(
+      'TurnstileController silently arms, receives token, and resets when consumed',
+      (tester) async {
+    const channel = MethodChannel('ir.asbpub.app/turnstile');
+    const codec = StandardMethodCodec();
+    final calls = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return true;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final ctrl = container.read(turnstileControllerProvider.notifier);
+    await ctrl.prepare(isDark: false);
+
+    var state = container.read(turnstileControllerProvider);
+    expect(calls, ['prepare']);
+    expect(state.hasToken, isFalse);
+    expect(state.canSubmit, isFalse);
+
+    // Simulate native silent Turnstile callback firing `onToken`.
+    await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .handlePlatformMessage(
+      channel.name,
+      codec.encodeMethodCall(
+        const MethodCall('onToken', {'token': 'silent-tok-123'}),
+      ),
+      (_) {},
+    );
+
+    state = container.read(turnstileControllerProvider);
+    expect(state.hasToken, isTrue);
+    expect(state.canSubmit, isTrue);
+    expect(state.token, 'silent-tok-123');
+    expect(state.noticeMessage, isNull);
+
+    await ctrl.consumeTokenAndReset(isDark: false);
+    state = container.read(turnstileControllerProvider);
+    expect(calls, ['prepare', 'reset']);
+    expect(state.hasToken, isFalse);
+    expect(state.canSubmit, isFalse);
+
+    // Drain 10s/45s timers before teardown.
+    await tester.pump(kTurnstileFailWait);
+  });
+
+  testWidgets(
+      'TurnstileController matches website 10s slow notice and 45s fail give-up',
+      (tester) async {
+    const channel = MethodChannel('ir.asbpub.app/turnstile');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async => true);
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final ctrl = container.read(turnstileControllerProvider.notifier);
+    await ctrl.prepare(isDark: false);
+
+    expect(container.read(turnstileControllerProvider).noticeMessage, isNull);
+
+    await tester.pump(kTurnstileSlowWait);
+    var state = container.read(turnstileControllerProvider);
+    expect(state.slowReached, isTrue);
+    expect(state.gaveUp, isFalse);
+    expect(state.noticeMessage, kTurnstileSlowMsg);
+    expect(state.noticeIsError, isFalse);
+    expect(state.canSubmit, isFalse);
+
+    await tester.pump(kTurnstileFailWait - kTurnstileSlowWait);
+    state = container.read(turnstileControllerProvider);
+    expect(state.gaveUp, isTrue);
+    expect(state.noticeMessage, kTurnstileFailedMsg);
+    expect(state.noticeIsError, isTrue);
+    expect(state.canSubmit, isTrue);
+  });
+
+  testWidgets(
+      'AsbAuthModalBox disables submit while Turnstile checks silently and enables on token',
+      (tester) async {
+    const channel = MethodChannel('ir.asbpub.app/turnstile');
+    const codec = StandardMethodCodec();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async => true);
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: const Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(
+              body: SingleChildScrollView(child: AsbAuthModalBox()),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('در حال بررسی امنیتی…'), findsOneWidget);
+    final disabledBtn = tester.widget<FilledButton>(find.byType(FilledButton));
+    expect(disabledBtn.onPressed, isNull);
+
+    await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .handlePlatformMessage(
+      channel.name,
+      codec.encodeMethodCall(
+        const MethodCall('onToken', {'token': 'ready-token'}),
+      ),
+      (_) {},
+    );
+    await tester.pump();
+
+    expect(find.text('ارسال کد تأیید'), findsOneWidget);
+    final enabledBtn = tester.widget<FilledButton>(find.byType(FilledButton));
+    expect(enabledBtn.onPressed, isNotNull);
   });
 }

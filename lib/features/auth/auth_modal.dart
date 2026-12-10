@@ -82,9 +82,10 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
 
   AsbAuthChannel _channel = AsbAuthChannel.email;
   bool _onCodeStep = false;
-  bool _checkingSecurity = false;
+  bool _waitingToken = false;
   bool _sending = false;
   bool _verifying = false;
+  TurnstileController? _turnstileCtrl;
 
   final _emailCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
@@ -103,6 +104,12 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _turnstileCtrl = ref.read(turnstileControllerProvider.notifier);
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+      unawaited(_turnstileCtrl!.prepare(isDark: isDark, forceRetryIfGaveUp: true));
+    });
     _emailCtrl.addListener(() {
       if (mounted) setState(() {});
     });
@@ -119,6 +126,7 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
 
   @override
   void dispose() {
+    unawaited(_turnstileCtrl?.hideInteractive());
     _resendTimer?.cancel();
     _emailCtrl.dispose();
     _phoneCtrl.dispose();
@@ -161,7 +169,7 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
   }
 
   Future<void> _submitTarget() async {
-    if (_checkingSecurity || _sending) return;
+    if (_waitingToken || _sending) return;
 
     final validEmail = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$');
     if (_channel == AsbAuthChannel.email) {
@@ -207,41 +215,31 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
       _targetPhoneNormalized = normalized;
     }
 
-    setState(() {
-      _clearStatus();
-      _checkingSecurity = true;
-    });
-
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    String token;
-    try {
-      token = await ref.read(turnstileServiceProvider).getToken(isDark: isDark);
-    } on TurnstileException catch (e) {
-      if (mounted) {
+    final turnstileCtrl = ref.read(turnstileControllerProvider.notifier);
+    var token = ref.read(turnstileControllerProvider).token;
+
+    if (token.isEmpty) {
+      setState(() {
+        _clearStatus();
+        _waitingToken = true;
+      });
+      token = await turnstileCtrl.waitForToken(isDark: isDark);
+      if (!mounted) return;
+      if (token.isEmpty) {
         setState(() {
-          _checkingSecurity = false;
-          _statusMsg = e.message;
+          _waitingToken = false;
+          _statusMsg = kTurnstileFailedMsg;
           _statusIsError = true;
           _statusIsSuccess = false;
         });
+        return;
       }
-      return;
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _checkingSecurity = false;
-          _statusMsg =
-              'تأیید امنیتی بارگذاری نشد. لطفاً اتصال اینترنت خود را بررسی کنید.';
-          _statusIsError = true;
-          _statusIsSuccess = false;
-        });
-      }
-      return;
     }
 
-    if (!mounted) return;
     setState(() {
-      _checkingSecurity = false;
+      _clearStatus();
+      _waitingToken = false;
       _sending = true;
     });
 
@@ -251,6 +249,7 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
         email: _targetEmail,
         captchaToken: token,
       );
+      unawaited(turnstileCtrl.consumeTokenAndReset(isDark: isDark));
       final authState = ref.read(authProvider);
       if (!mounted) return;
       setState(() {
@@ -278,6 +277,7 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
         _targetPhoneNormalized,
         captchaToken: token,
       );
+      unawaited(turnstileCtrl.consumeTokenAndReset(isDark: isDark));
       final authState = ref.read(authProvider);
       if (!mounted) return;
       setState(() {
@@ -352,6 +352,7 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
+    final ts = ref.watch(turnstileControllerProvider);
     final screenW = MediaQuery.sizeOf(context).width;
     final isVeryNarrow = screenW <= 360;
     final isSmall = screenW <= 480;
@@ -369,9 +370,19 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
                 ? 'برای ورود یا ثبت‌نام ایمیل خود را وارد کنید تا کد تأیید برایتان ارسال شود.'
                 : 'برای ورود یا ثبت‌نام شماره‌ی همراه خود را وارد کنید تا کد تأیید برایتان ارسال شود.'));
 
-    final step1Label = _checkingSecurity
-        ? 'در حال بررسی امنیتی…'
-        : (_sending ? 'در حال ارسال…' : 'ارسال کد تأیید');
+    final step1CanSubmit = !_sending && !_waitingToken && ts.canSubmit;
+    final step1Label = _sending
+        ? 'در حال ارسال…'
+        : ((!ts.canSubmit || _waitingToken)
+            ? 'در حال بررسی امنیتی…'
+            : 'ارسال کد تأیید');
+    final effectiveStatus = _statusMsg.isNotEmpty
+        ? _statusMsg
+        : (!_onCodeStep ? (ts.noticeMessage ?? '') : '');
+    final effectiveStatusIsError = _statusMsg.isNotEmpty
+        ? _statusIsError
+        : (!_onCodeStep && ts.noticeIsError);
+    final effectiveStatusIsSuccess = _statusMsg.isNotEmpty && _statusIsSuccess;
 
     return Material(
       color: Colors.transparent,
@@ -490,9 +501,7 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
                       SizedBox(
                         height: 48,
                         child: FilledButton(
-                          onPressed: (_checkingSecurity || _sending)
-                              ? null
-                              : _submitTarget,
+                          onPressed: step1CanSubmit ? _submitTarget : null,
                           style: FilledButton.styleFrom(
                             backgroundColor: AsbColors.ochre,
                             foregroundColor: Colors.white,
@@ -543,7 +552,7 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
                       Center(
                         child: TextButton(
                           onPressed: (_resendSeconds > 0 ||
-                                  _checkingSecurity ||
+                                  _waitingToken ||
                                   _sending)
                               ? null
                               : _submitTarget,
@@ -585,18 +594,18 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
                       ),
                     ],
 
-                    if (_statusMsg.isNotEmpty) ...[
+                    if (effectiveStatus.isNotEmpty) ...[
                       const SizedBox(height: 14),
                       Text(
-                        _statusMsg,
+                        effectiveStatus,
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontFamily: AsbFonts.ui,
                           fontSize: 13.5,
                           fontWeight: FontWeight.w500,
-                          color: _statusIsError
+                          color: effectiveStatusIsError
                               ? const Color(0xFFD32F2F)
-                              : (_statusIsSuccess
+                              : (effectiveStatusIsSuccess
                                   ? const Color(0xFF2E7D32)
                                   : palette.textSecondary),
                           height: 1.5,
