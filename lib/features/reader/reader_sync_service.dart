@@ -1,12 +1,15 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/database/app_database.dart';
 import '../../core/models/work_detail.dart';
 import '../../core/network/api_client.dart';
+import '../../core/network/asb_image_cache.dart';
 import '../../core/providers/core_providers.dart';
 import 'reader_models.dart';
 
@@ -125,10 +128,17 @@ class ReaderSyncService {
     String cover = '',
     String category = '',
     bool isPremium = false,
+    WorkDetail? detail,
   }) {
+    final fullCover = AppConfig.resolveSiteUrl(cover);
+    if (fullCover.isNotEmpty) {
+      unawaited(AsbImageCacheManager.cacheSingleUrl(fullCover));
+    }
+    final metadataJson = detail != null ? jsonEncode(detail.toJson()) : '{}';
     return _db.saveOfflineWork(
       OfflineWorksCompanion.insert(
         slug: slug,
+        bookId: Value(detail?.bookId ?? ''),
         title: title,
         author: Value(author),
         translator: Value(translator),
@@ -136,6 +146,7 @@ class ReaderSyncService {
         category: Value(category),
         isPremium: Value(isPremium),
         contentHtml: html,
+        metadataJson: Value(metadataJson),
       ),
     );
   }
@@ -380,6 +391,8 @@ class ReaderSyncService {
             'content_slug': contentSlug,
             'chunk_key': 'main',
             'paragraph_id': paragraphId,
+            'percentage': scrollPercent.round().clamp(0, 100),
+            'is_completed': scrollPercent >= 99.5,
             'updated_at': DateTime.now().toUtc().toIso8601String(),
           },
           onConflict: 'user_id,content_slug',

@@ -442,6 +442,83 @@ abstract final class AsbIcons {
       '<path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7"/>'
       '<rect x="2" y="4" width="20" height="16" rx="2"/>'
       '</svg>';
+
+  // Exact library tile & account icons from `templates/library_template.html`
+  // and `templates/profile_template.html`.
+  static const String libTileBooks =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+      '<rect x="3.5" y="4" width="4" height="16" rx="1"/>'
+      '<rect x="9.5" y="4" width="4" height="16" rx="1"/>'
+      '<path d="M15.6 5.3l3.4-.9 3.6 14.4-3.4.9z"/>'
+      '</svg>';
+
+  static const String libTileStats =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+      '<line x1="18" y1="20" x2="18" y2="10"/>'
+      '<line x1="12" y1="20" x2="12" y2="4"/>'
+      '<line x1="6" y1="20" x2="6" y2="14"/>'
+      '</svg>';
+
+  static const String libTileGifts =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+      '<polyline points="20 12 20 20 4 20 4 12"/>'
+      '<rect x="2" y="7" width="20" height="5"/>'
+      '<line x1="12" y1="22" x2="12" y2="7"/>'
+      '<path d="M12 7H4V4.5a2 2 0 0 1 3.5-1.3L12 7z"/>'
+      '<path d="M12 7h8V4.5a2 2 0 0 0-3.5-1.3L12 7z"/>'
+      '</svg>';
+
+  static const String libTileOffline =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+      '<polyline points="8 17 12 21 16 17"/>'
+      '<line x1="12" y1="12" x2="12" y2="21"/>'
+      '<path d="M20.88 18.09A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.29"/>'
+      '</svg>';
+
+  static const String libTileRead =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>'
+      '<polyline points="22 4 12 14.01 9 11.01"/>'
+      '</svg>';
+
+  static const String accountPhone =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>'
+      '</svg>';
+
+  static const String accountBell =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>'
+      '<path d="M13.73 21a2 2 0 0 1-3.46 0"/>'
+      '</svg>';
+
+  static const String accountFilterLines =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+      '<line x1="4" y1="6" x2="20" y2="6"/>'
+      '<line x1="4" y1="12" x2="20" y2="12"/>'
+      '<line x1="4" y1="18" x2="20" y2="18"/>'
+      '<circle cx="9" cy="6" r="2"/>'
+      '<circle cx="15" cy="12" r="2"/>'
+      '<circle cx="8" cy="18" r="2"/>'
+      '</svg>';
+
+  static const String accountLogout =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>'
+      '<polyline points="16 17 21 12 16 7"/>'
+      '<line x1="21" y1="12" x2="9" y2="12"/>'
+      '</svg>';
+
+  static const String giftCardOutline =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+      '<rect x="2" y="5" width="20" height="14" rx="2"/>'
+      '<line x1="2" y1="10" x2="22" y2="10"/>'
+      '</svg>';
+
+  static const String streakFlame =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>'
+      '</svg>';
 }
 
 class AsbSvgIcon extends StatelessWidget {

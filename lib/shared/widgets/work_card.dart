@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/models/work_summary.dart';
+import '../../core/network/asb_image_cache.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import 'asb_editorial_widgets.dart';
@@ -90,7 +91,7 @@ AsbBookGridMetrics computeAsbBookGridMetrics({
   final cols =
       ((innerWidth + colGap) ~/ (minCardW + colGap)).clamp(minCols, maxCols);
   final colW = (innerWidth - colGap * (cols - 1)) / cols;
-  final coverH = colW * (4 / 3);
+  final coverH = colW / AsbSpacing.bookCoverAspectRatio;
   final compact = maxWidth < 600;
   final titleSize = compact ? 13.5 : 14.5;
   final authorSize = compact ? 11.2 : 12.0;
@@ -113,7 +114,7 @@ AsbBookGridMetrics computeAsbBookGridMetrics({
 
 /// Pure editorial book cover card matching `06-cards-carousels.css:108-279`.
 ///
-/// Covers sit completely unobstructed (`aspectRatio: 3/4`, `borderRadius: 8`,
+/// Covers sit completely unobstructed (`aspectRatio: 1529/2048`, `borderRadius: 8`,
 /// 1px border, subtle shadow); title is set in regular `Vazirmatn` so diacritics
 /// stay open, author in muted `Arad`, and `AsbAccessPill` cleanly below.
 class WorkCard extends StatelessWidget {
@@ -127,7 +128,7 @@ class WorkCard extends StatelessWidget {
     this.showCategoryBadge = false,
     this.orderBadge,
     this.pinPillToBottom = false,
-    this.coverAspectRatio = 3 / 4,
+    this.coverAspectRatio = AsbSpacing.bookCoverAspectRatio,
   });
 
   final WorkSummary work;
@@ -228,6 +229,7 @@ class WorkCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(AsbSpacing.radiusMd - 1),
                 child: work.fullCoverUrl.isNotEmpty
                     ? CachedNetworkImage(
+                        cacheManager: AsbImageCacheManager.instance,
                         imageUrl: work.fullCoverUrl,
                         fit: BoxFit.cover,
                         placeholder: (_, _) => ColoredBox(

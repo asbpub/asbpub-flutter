@@ -31,7 +31,7 @@ void main() {
     });
 
     expect(order.slug, 'exit-west');
-    expect(order.statusLabel, 'تأییدشده');
+    expect(order.statusLabel, 'پرداخت موفق');
     expect(order.totalAmount, 90000);
   });
 

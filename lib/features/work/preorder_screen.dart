@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/models/preorder_model.dart';
+import '../../core/network/asb_image_cache.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
@@ -330,8 +331,9 @@ class PreorderScreen extends ConsumerWidget {
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: AspectRatio(
-                  aspectRatio: 3 / 4,
+                  aspectRatio: AsbSpacing.bookCoverAspectRatio,
                   child: CachedNetworkImage(
+                    cacheManager: AsbImageCacheManager.instance,
                     imageUrl: item.fullCoverUrl,
                     fit: BoxFit.cover,
                   ),

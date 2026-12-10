@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/network/asb_image_cache.dart';
 import '../../core/theme/asb_tokens.dart';
 
 /// Builds the localized promotional sentence used by `54-work-share-card.js`.
@@ -667,7 +668,10 @@ abstract final class WorkShareCardService {
       final cleanUrl = coverUrl.trim();
       if (cleanUrl.isNotEmpty) {
         final completer = Completer<ImageInfo?>();
-        final provider = CachedNetworkImageProvider(cleanUrl);
+        final provider = CachedNetworkImageProvider(
+          cleanUrl,
+          cacheManager: AsbImageCacheManager.instance,
+        );
         stream = provider.resolve(ImageConfiguration.empty);
         listener = ImageStreamListener(
           (ImageInfo info, bool _) {

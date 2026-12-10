@@ -12,12 +12,14 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/models/work_summary.dart';
+import '../../core/network/asb_image_cache.dart';
 import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_footnote_popover.dart';
+import '../library/library_service.dart';
 import 'quote_card_sheet.dart';
 import 'reader_html_parser.dart';
 import 'reader_models.dart';
@@ -307,6 +309,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final summary = widget.initialWork;
     if (_isOfflineSaved) {
       await sync.removeOffline(widget.slug);
+      ref.invalidate(librarySnapshotProvider);
       if (mounted) {
         setState(() => _isOfflineSaved = false);
         _showToast('نسخه‌ی آفلاین حذف شد.');
@@ -321,7 +324,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         category: detail?.category ?? summary?.category ?? '',
         isPremium: detail?.isPremium ?? summary?.isPremium ?? false,
         html: _loaded!.html,
+        detail: detail,
       );
+      ref.invalidate(librarySnapshotProvider);
       if (mounted) {
         setState(() => _isOfflineSaved = true);
         _showToast('اثر برای مطالعه‌ی کاملاً آفلاین ذخیره شد.');
@@ -979,6 +984,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               ClipRRect(
                 borderRadius: BorderRadius.circular(8),
                 child: CachedNetworkImage(
+                  cacheManager: AsbImageCacheManager.instance,
                   imageUrl: imgUrl,
                   fit: BoxFit.contain,
                 ),
@@ -1228,8 +1234,12 @@ class _ReaderSelectableParagraphState
 
     int firstLeadEnd = 0;
     if (block.isFirstProseParagraph && text.isNotEmpty) {
-      final firstChar = text.characters.first;
-      firstLeadEnd = firstChar.length.clamp(0, text.length);
+      for (final s in block.inlineSpans) {
+        if (s.start == 0 && s.bold && s.end > 0) {
+          firstLeadEnd = s.end.clamp(0, text.length);
+          break;
+        }
+      }
       if (firstLeadEnd > 0) cuts.add(firstLeadEnd);
     }
 
@@ -1274,9 +1284,12 @@ class _ReaderSelectableParagraphState
       final segment = text.substring(start, end);
       var style = baseStyle;
 
-      if (firstLeadEnd > 0 && start == 0 && end <= firstLeadEnd) {
+      final isFirstLead = firstLeadEnd > 0 && end <= firstLeadEnd;
+      if (isFirstLead) {
         style = style.copyWith(
           fontWeight: FontWeight.w700,
+          fontSize:
+              baseStyle.fontSize != null ? baseStyle.fontSize! * 1.08 : null,
           color: AsbColors.ochre,
         );
       }
@@ -1284,7 +1297,9 @@ class _ReaderSelectableParagraphState
       for (final s in block.inlineSpans) {
         if (s.start <= start && s.end >= end) {
           style = style.copyWith(
-            fontWeight: s.bold ? FontWeight.w600 : style.fontWeight,
+            fontWeight: s.bold
+                ? (isFirstLead ? FontWeight.w700 : FontWeight.w600)
+                : style.fontWeight,
             fontStyle: s.italic ? FontStyle.italic : style.fontStyle,
           );
         }
@@ -1597,8 +1612,9 @@ class _ReaderCoverHeader extends StatelessWidget {
               ),
               clipBehavior: Clip.antiAlias,
               child: AspectRatio(
-                aspectRatio: 3 / 4,
+                aspectRatio: AsbSpacing.bookCoverAspectRatio,
                 child: CachedNetworkImage(
+                  cacheManager: AsbImageCacheManager.instance,
                   imageUrl: coverUrl,
                   fit: BoxFit.cover,
                   errorWidget: (_, _, _) => const SizedBox.shrink(),

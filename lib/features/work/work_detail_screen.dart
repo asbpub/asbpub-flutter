@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'dart:ui';
@@ -15,6 +16,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/config/app_config.dart';
 import '../../core/models/work_detail.dart';
 import '../../core/models/work_summary.dart';
+import '../../core/network/asb_image_cache.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/providers/core_providers.dart';
 import '../../core/theme/asb_tokens.dart';
@@ -254,7 +256,37 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
     try {
       final detail = await api.fetchWorkDetail(widget.slug);
       if (mounted) setState(() => _detail = detail);
-    } catch (_) {}
+    } catch (_) {
+      // Offline fallback: decode saved metadataJson from OfflineWorks or
+      // synthesize a WorkDetail from cached catalog entry so offline works
+      // open smoothly without network.
+      try {
+        final offline =
+            await ref.read(appDatabaseProvider).getOfflineWork(widget.slug);
+        WorkDetail? fallbackDetail;
+        if (offline != null && offline.metadataJson.isNotEmpty) {
+          final decoded = jsonDecode(offline.metadataJson);
+          if (decoded is Map<String, dynamic> && decoded.isNotEmpty) {
+            fallbackDetail = WorkDetail.fromJson(decoded);
+          }
+        }
+        if (fallbackDetail == null && summary != null) {
+          fallbackDetail = WorkDetail.fromSummaryFallback(
+            summary,
+            contentHtml: offline?.contentHtml ?? '',
+          );
+        }
+        if (fallbackDetail != null && mounted) {
+          setState(() {
+            _detail = fallbackDetail;
+            if (offline != null) {
+              _ownership =
+                  const OwnershipStatus(owned: true, accessType: 'offline');
+            }
+          });
+        }
+      } catch (_) {}
+    }
 
     final workKey = _detail?.key.isNotEmpty == true
         ? _detail!.key
@@ -522,6 +554,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                                   s,
                             ];
                             await lib.saveShelves(shelves);
+                            ref.invalidate(librarySnapshotProvider);
                             setSheetState(() {});
                           },
                         ),
@@ -735,9 +768,10 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
         ),
         clipBehavior: Clip.antiAlias,
         child: AspectRatio(
-          aspectRatio: 3 / 4,
+          aspectRatio: AsbSpacing.bookCoverAspectRatio,
           child: coverUrl.isNotEmpty
               ? CachedNetworkImage(
+                  cacheManager: AsbImageCacheManager.instance,
                   imageUrl: coverUrl,
                   fit: BoxFit.cover,
                 )
@@ -1040,6 +1074,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                                   child: ClipRRect(
                                     borderRadius: BorderRadius.circular(18),
                                     child: CachedNetworkImage(
+                                      cacheManager: AsbImageCacheManager.instance,
                                       imageUrl: heroImageUrl,
                                       width: double.infinity,
                                       height: heroHeight,
@@ -2856,6 +2891,7 @@ class _NeighborWorkCard extends StatelessWidget {
                     aspectRatio: 4 / 3,
                     child: work.fullCoverUrl.isNotEmpty
                         ? CachedNetworkImage(
+                            cacheManager: AsbImageCacheManager.instance,
                             imageUrl: work.fullCoverUrl,
                             fit: BoxFit.cover,
                           )
@@ -2873,6 +2909,7 @@ class _NeighborWorkCard extends StatelessWidget {
                   clipBehavior: Clip.antiAlias,
                   child: work.fullCoverUrl.isNotEmpty
                       ? CachedNetworkImage(
+                          cacheManager: AsbImageCacheManager.instance,
                           imageUrl: work.fullCoverUrl,
                           fit: BoxFit.cover,
                         )
@@ -3156,6 +3193,7 @@ void _showCoverLightbox(BuildContext context, String imageUrl, String title) {
                             minScale: 1.0,
                             maxScale: 3.5,
                             child: CachedNetworkImage(
+                              cacheManager: AsbImageCacheManager.instance,
                               imageUrl: imageUrl,
                               fit: BoxFit.contain,
                             ),
@@ -4193,6 +4231,7 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
                         child: CachedNetworkImage(
+                          cacheManager: AsbImageCacheManager.instance,
                           imageUrl: block.imageUrl,
                           width: double.infinity,
                           fit: BoxFit.contain,

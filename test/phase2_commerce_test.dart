@@ -64,9 +64,9 @@ void main() {
         ),
       );
 
-      expect(find.text('خروجی غربی'), findsOneWidget);
+      expect(find.text('«خروجی غربی»'), findsOneWidget);
       expect(find.text('GIFT-1234-ABCD'), findsOneWidget);
-      expect(find.text('هدیه‌ی نشر اسب'), findsOneWidget);
+      expect(find.text('نشر اسب | هدیه‌ی کتابی'), findsOneWidget);
     }
   });
 

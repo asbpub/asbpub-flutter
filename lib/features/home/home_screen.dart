@@ -9,6 +9,7 @@ import '../../core/database/app_database.dart';
 import '../../core/models/creator_model.dart';
 import '../../core/models/preorder_model.dart';
 import '../../core/models/work_summary.dart';
+import '../../core/network/asb_image_cache.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
@@ -411,7 +412,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
                 const SizedBox(height: 14),
                 SizedBox(
-                  height: 100,
+                  height: 112,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -681,7 +682,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         ),
                         const SizedBox(height: 18),
                         SizedBox(
-                          height: shelfCardW / 0.75 + 114,
+                          height: shelfCardW / AsbSpacing.bookCoverAspectRatio +
+                              114,
                           child: ListView.separated(
                             scrollDirection: Axis.horizontal,
                             padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -896,6 +898,7 @@ class _HeroObsidianSlide extends ConsumerWidget {
               clipBehavior: Clip.antiAlias,
               child: work.fullCoverUrl.isNotEmpty
                   ? CachedNetworkImage(
+                      cacheManager: AsbImageCacheManager.instance,
                       imageUrl: work.fullCoverUrl,
                       fit: BoxFit.cover,
                     )
@@ -1036,6 +1039,7 @@ class _ContinueReadingCard extends StatelessWidget {
                 height: 64,
                 child: work != null && work!.fullCoverUrl.isNotEmpty
                     ? CachedNetworkImage(
+                        cacheManager: AsbImageCacheManager.instance,
                         imageUrl: work!.fullCoverUrl,
                         fit: BoxFit.cover,
                       )
@@ -1085,6 +1089,8 @@ class _ContinueReadingCard extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     '${PersianUtils.toPersianDigits(pct.round())}٪ مطالعه کرده‌اید',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontFamily: AsbFonts.ui,
                       fontSize: 11.5,
@@ -1140,6 +1146,7 @@ class _LatestStoryRow extends ConsumerWidget {
           clipBehavior: Clip.antiAlias,
           child: work.fullCoverUrl.isNotEmpty
               ? CachedNetworkImage(
+                  cacheManager: AsbImageCacheManager.instance,
                   imageUrl: work.fullCoverUrl,
                   fit: BoxFit.cover,
                 )
@@ -1378,6 +1385,7 @@ class _RankedListCard extends StatelessWidget {
                         height: 50.6,
                         child: items[i].fullCoverUrl.isNotEmpty
                             ? CachedNetworkImage(
+                                cacheManager: AsbImageCacheManager.instance,
                                 imageUrl: items[i].fullCoverUrl,
                                 fit: BoxFit.cover,
                               )
@@ -1471,6 +1479,7 @@ class _MagazineDarkFeatureBox extends ConsumerWidget {
                   child: Container(
                     color: Colors.white.withValues(alpha: 0.05),
                     child: CachedNetworkImage(
+                      cacheManager: AsbImageCacheManager.instance,
                       imageUrl: featureImg,
                       fit: BoxFit.cover,
                     ),
@@ -1745,6 +1754,7 @@ class _AsbCreatorsStageState extends State<_AsbCreatorsStage> {
                     child: ClipOval(
                       child: creator.fullImageUrl.isNotEmpty
                           ? CachedNetworkImage(
+                              cacheManager: AsbImageCacheManager.instance,
                               imageUrl: creator.fullImageUrl,
                               fit: BoxFit.cover,
                             )
@@ -2033,6 +2043,7 @@ class _PreorderBandCard extends StatelessWidget {
                   height: 112,
                   child: item.fullCoverUrl.isNotEmpty
                       ? CachedNetworkImage(
+                          cacheManager: AsbImageCacheManager.instance,
                           imageUrl: item.fullCoverUrl,
                           fit: BoxFit.cover,
                         )

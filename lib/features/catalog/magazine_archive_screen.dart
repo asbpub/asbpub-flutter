@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/models/work_summary.dart';
+import '../../core/network/asb_image_cache.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
@@ -143,6 +144,7 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
                       curve: Curves.ease,
                       child: imageFor(featured[i]).isNotEmpty
                           ? CachedNetworkImage(
+                              cacheManager: AsbImageCacheManager.instance,
                               imageUrl: imageFor(featured[i]),
                               fit: BoxFit.cover,
                             )
@@ -336,6 +338,7 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
                                 child: Container(
                                   color: palette.surface,
                                   child: CachedNetworkImage(
+                                    cacheManager: AsbImageCacheManager.instance,
                                     imageUrl: thumbUrl,
                                     fit: BoxFit.cover,
                                   ),

@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/network/asb_image_cache.dart';
 import '../../features/auth/auth_provider.dart';
 import '../config/app_config.dart';
 import '../database/app_database.dart';
@@ -17,6 +19,26 @@ import '../providers/core_providers.dart';
 const _homeTopCacheKey = 'asb_home_top_cache_v1';
 const _workSnippetsCacheKey = 'asb_work_snippets_v1';
 const _preorderCacheKey = 'asb_preorder_cache_v1';
+const _seriesCacheKey = 'asb_series_cache_v1';
+const _creatorsCacheKey = 'asb_creators_cache_v1';
+const _ownedSlugsPrefix = 'asb_owned_slugs_v1_';
+const _isAdminPrefix = 'asb_is_admin_v1_';
+const _cloudProgressPrefix = 'asb_cloud_progress_v1_';
+
+/// Normalizes a website storage key, URL, or slug to its canonical bare slug.
+String normalizeWorkSlug(String raw) {
+  var s = raw.trim();
+  if (s.isEmpty) return '';
+  s = s.split('#').first.split('?').first;
+  s = s.replaceAll(RegExp(r'^https?://[^/]+'), '');
+  s = s.replaceAll(RegExp(r'/index\.html?$', caseSensitive: false), '');
+  s = s.replaceAll(RegExp(r'\.html?$', caseSensitive: false), '');
+  s = s.replaceAll(RegExp(r'^/+|/+$'), '');
+  if (s.contains('/')) {
+    s = s.split('/').where((part) => part.isNotEmpty).lastOrNull ?? '';
+  }
+  return s;
+}
 
 /// Stale-While-Revalidate catalog state: renders cached SQLite data immediately
 /// (zero flicker/jump), then refreshes silently from `www.asbpub.ir`.
@@ -71,9 +93,39 @@ class CatalogNotifier extends Notifier<CatalogState> {
     // 1. Instant local cache load (zero network wait / zero jump)
     try {
       final cached = await _db.getAllCachedBooks();
-      if (cached.isNotEmpty) {
+      final prefs = await SharedPreferences.getInstance();
+      List<SeriesModel> cachedSeries = const [];
+      List<CreatorModel> cachedCreators = const [];
+
+      final seriesRaw = prefs.getString(_seriesCacheKey);
+      if (seriesRaw != null && seriesRaw.isNotEmpty) {
+        final decoded = jsonDecode(seriesRaw);
+        if (decoded is List) {
+          cachedSeries = decoded
+              .whereType<Map<String, dynamic>>()
+              .map(SeriesModel.fromJson)
+              .toList(growable: false);
+        }
+      }
+
+      final creatorsRaw = prefs.getString(_creatorsCacheKey);
+      if (creatorsRaw != null && creatorsRaw.isNotEmpty) {
+        final decoded = jsonDecode(creatorsRaw);
+        if (decoded is List) {
+          cachedCreators = decoded
+              .whereType<Map<String, dynamic>>()
+              .map(CreatorModel.fromJson)
+              .toList(growable: false);
+        }
+      }
+
+      if (cached.isNotEmpty ||
+          cachedSeries.isNotEmpty ||
+          cachedCreators.isNotEmpty) {
         state = state.copyWith(
           books: cached.map(_fromCachedRow).toList(growable: false),
+          series: cachedSeries,
+          creators: cachedCreators,
           isInitialLoading: false,
         );
       }
@@ -108,12 +160,23 @@ class CatalogNotifier extends Notifier<CatalogState> {
       final series = extras[0] as List<SeriesModel>?;
       final creators = extras[1] as List<CreatorModel>?;
 
+      await _persistSeriesAndCreators(series, creators);
+
       state = state.copyWith(
         series: series ?? state.series,
         creators: creators ?? state.creators,
         isInitialLoading: false,
         isRefreshing: false,
       );
+
+      // Warm persistent disk cover/portrait cache in background batches so
+      // offline launches never render blank covers.
+      final urlsToWarm = <String>[
+        for (final b in (books.isNotEmpty ? books : state.books))
+          b.fullCoverUrl,
+        for (final c in (creators ?? state.creators)) c.fullImageUrl,
+      ];
+      unawaited(AsbImageCacheManager.prefetchUrls(urlsToWarm));
     } catch (e) {
       state = state.copyWith(
         isInitialLoading: false,
@@ -123,6 +186,27 @@ class CatalogNotifier extends Notifier<CatalogState> {
             : null,
       );
     }
+  }
+
+  Future<void> _persistSeriesAndCreators(
+    List<SeriesModel>? series,
+    List<CreatorModel>? creators,
+  ) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (series != null && series.isNotEmpty) {
+        await prefs.setString(
+          _seriesCacheKey,
+          jsonEncode([for (final s in series) s.toJson()]),
+        );
+      }
+      if (creators != null && creators.isNotEmpty) {
+        await prefs.setString(
+          _creatorsCacheKey,
+          jsonEncode([for (final c in creators) c.toJson()]),
+        );
+      }
+    } catch (_) {}
   }
 
   Future<void> _persistBooks(List<WorkSummary> books) async {
@@ -436,26 +520,80 @@ final searchIndexBySlugTagsProvider =
   }
 });
 
-/// Owned slugs for the currently authenticated user (for `✓ دسترسی فعال` pills).
+/// Owned slugs for the currently authenticated user (for `✓ دسترسی فعال` pills),
+/// including admin access (`GET /api/site/admin`) and offline SharedPreferences cache.
 final ownedSlugsProvider = FutureProvider<Set<String>>((ref) async {
   final auth = ref.watch(authProvider);
   final client = ref.watch(supabaseClientProvider);
+  final books = ref.watch(catalogProvider.select((c) => c.books));
   final user = auth.user;
-  if (!auth.isLoggedIn || client == null || user == null) {
+  if (!auth.isLoggedIn || user == null) {
     return const <String>{};
   }
+
+  SharedPreferences? prefs;
+  Set<String> cached = <String>{};
+  var cachedAdmin = false;
   try {
-    final rows = await client
-        .from('entitlements')
-        .select('content_slug')
-        .eq('user_id', user.id);
-    return (rows as List<dynamic>)
-        .whereType<Map<String, dynamic>>()
-        .map((r) => (r['content_slug'] ?? '').toString())
+    prefs = await SharedPreferences.getInstance();
+    cached = (prefs.getStringList('$_ownedSlugsPrefix${user.id}') ?? const [])
+        .map(normalizeWorkSlug)
         .where((s) => s.isNotEmpty)
         .toSet();
+    cachedAdmin = prefs.getBool('$_isAdminPrefix${user.id}') ?? false;
+  } catch (_) {}
+
+  if (client == null) return cached;
+
+  try {
+    final results = await Future.wait<Object?>([
+      client
+          .from('entitlements')
+          .select('content_slug,access_type')
+          .eq('user_id', user.id),
+      ref
+          .read(apiClientProvider)
+          .getApi('/site/admin')
+          .then<Object?>((v) => v)
+          .catchError((_) => null),
+    ]).timeout(const Duration(seconds: 3));
+
+    final owned = <String>{};
+    final rows = results[0] as List<dynamic>;
+    for (final row in rows.whereType<Map<String, dynamic>>()) {
+      final type = (row['access_type'] ?? '').toString().toLowerCase();
+      if (type == 'saved') continue;
+      final slug = normalizeWorkSlug((row['content_slug'] ?? '').toString());
+      if (slug.isNotEmpty) owned.add(slug);
+    }
+
+    final adminRes = results[1] as Map<String, dynamic>?;
+    final isAdmin =
+        adminRes != null ? (adminRes['isAdmin'] == true) : cachedAdmin;
+    if (isAdmin) {
+      for (final b in books) {
+        if (b.isPremium) owned.add(b.slug);
+      }
+    }
+
+    try {
+      await prefs?.setStringList(
+        '$_ownedSlugsPrefix${user.id}',
+        owned.toList(growable: false),
+      );
+      if (adminRes != null) {
+        await prefs?.setBool('$_isAdminPrefix${user.id}', isAdmin);
+      }
+    } catch (_) {}
+
+    return owned;
   } catch (_) {
-    return const <String>{};
+    if (cachedAdmin) {
+      for (final b in books) {
+        if (b.isPremium) cached.add(b.slug);
+      }
+    }
+    return cached;
   }
 });
 
@@ -485,18 +623,122 @@ final preorderProvider = FutureProvider<PreorderData>((ref) async {
   }
 });
 
-/// In-progress reading rows stored locally in Drift for "در حال مطالعه".
-final continueReadingProvider = FutureProvider<List<LocalProgressData>>((ref) async {
-  ref.watch(authProvider);
+/// Persists merged cloud `reading_progress` rows per user for instant offline use.
+Future<void> saveCloudProgressCache(
+  String userId,
+  List<Map<String, dynamic>> rows,
+) async {
+  if (userId.isEmpty) return;
   try {
-    final db = ref.read(appDatabaseProvider);
-    final rows = await db.select(db.localProgress).get();
-    final filtered = rows
-        .where((r) => r.scrollPercent > 0 && r.scrollPercent < 99.5)
-        .toList();
-    filtered.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-    return filtered;
-  } catch (_) {
-    return const [];
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('$_cloudProgressPrefix$userId', jsonEncode(rows));
+  } catch (_) {}
+}
+
+/// In-progress reading rows merged from cloud Supabase `reading_progress` (with
+/// offline SharedPreferences cache) and local Drift `LocalProgress`.
+final continueReadingProvider = FutureProvider<List<LocalProgressData>>((ref) async {
+  final auth = ref.watch(authProvider);
+  final client = ref.watch(supabaseClientProvider);
+  final db = ref.read(appDatabaseProvider);
+
+  final bySlug = <String, LocalProgressData>{};
+
+  void mergeRow({
+    required String rawSlug,
+    required String paragraphId,
+    required double scrollPercent,
+    required int readingSeconds,
+    required DateTime updatedAt,
+    required bool synced,
+  }) {
+    final slug = normalizeWorkSlug(rawSlug);
+    if (slug.isEmpty) return;
+    final existing = bySlug[slug];
+    if (existing == null || !updatedAt.isBefore(existing.updatedAt)) {
+      bySlug[slug] = LocalProgressData(
+        contentSlug: slug,
+        paragraphId: paragraphId,
+        scrollPercent: scrollPercent,
+        readingSeconds: readingSeconds,
+        updatedAt: updatedAt,
+        synced: synced,
+      );
+    }
   }
+
+  try {
+    final localRows = await db.select(db.localProgress).get();
+    for (final r in localRows) {
+      mergeRow(
+        rawSlug: r.contentSlug,
+        paragraphId: r.paragraphId,
+        scrollPercent: r.scrollPercent,
+        readingSeconds: r.readingSeconds,
+        updatedAt: r.updatedAt,
+        synced: r.synced,
+      );
+    }
+  } catch (_) {}
+
+  final user = auth.user;
+  if (auth.isLoggedIn && user != null) {
+    List<Map<String, dynamic>> cloudRows = const [];
+    SharedPreferences? prefs;
+    try {
+      prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString('$_cloudProgressPrefix${user.id}');
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          cloudRows = decoded.whereType<Map<String, dynamic>>().toList();
+        }
+      }
+    } catch (_) {}
+
+    if (client != null) {
+      try {
+        final rows = await client
+            .from('reading_progress')
+            .select('*')
+            .eq('user_id', user.id)
+            .timeout(const Duration(seconds: 3));
+        cloudRows = (rows as List<dynamic>)
+            .whereType<Map<String, dynamic>>()
+            .toList(growable: false);
+        await saveCloudProgressCache(user.id, cloudRows);
+      } catch (_) {
+        // Offline fallback keeps cached cloudRows.
+      }
+    }
+
+    for (final row in cloudRows) {
+      final chunkKey = (row['chunk_key'] ?? '').toString();
+      if (chunkKey == 'sample') continue;
+      final isDone = row['is_completed'] == true;
+      final pctRaw = row['percentage'] ?? row['scroll_percent'];
+      final pct = pctRaw is num
+          ? pctRaw.toDouble()
+          : (double.tryParse((pctRaw ?? '').toString()) ?? (isDone ? 100.0 : 0.0));
+      final updatedRaw = (row['updated_at'] ?? '').toString();
+      final updated = DateTime.tryParse(updatedRaw) ??
+          DateTime.fromMillisecondsSinceEpoch(0);
+      mergeRow(
+        rawSlug: (row['content_slug'] ?? '').toString(),
+        paragraphId: (row['paragraph_id'] ?? '').toString(),
+        scrollPercent: isDone ? 100.0 : pct,
+        readingSeconds: row['reading_seconds'] is num
+            ? (row['reading_seconds'] as num).round()
+            : 0,
+        updatedAt: updated,
+        synced: true,
+      );
+    }
+  }
+
+  final filtered = bySlug.values
+      .where((r) => r.scrollPercent > 0 && r.scrollPercent < 99.5)
+      .toList();
+  filtered.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+  return filtered;
 });

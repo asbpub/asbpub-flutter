@@ -1,13 +1,16 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/config/app_config.dart';
+import '../../core/network/asb_image_cache.dart';
 import '../../core/theme/asb_tokens.dart';
+import '../../shared/widgets/asb_icons.dart';
 import '../library/library_service.dart';
 
 class GiftCardPalette {
@@ -48,10 +51,10 @@ class GiftCardPalette {
   static const ink = GiftCardPalette(
     id: 'ink',
     label: 'سیاه',
-    background: Color(0xFF181818),
+    background: Color(0xFF171717),
     foreground: Color(0xFFF3EFE3),
-    accent: Color(0xFFF0C24A),
-    border: Color(0xFF333333),
+    accent: Color(0xFFE0A810),
+    border: Color(0xFF2E2E2E),
   );
 
   static const forest = GiftCardPalette(
@@ -59,7 +62,7 @@ class GiftCardPalette {
     label: 'زمردی',
     background: Color(0xFF1B3B2F),
     foreground: Color(0xFFF3EFE3),
-    accent: Color(0xFFF0C24A),
+    accent: Color(0xFFE0A810),
     border: Color(0xFF2D5947),
   );
 
@@ -68,7 +71,7 @@ class GiftCardPalette {
     label: 'آبی',
     background: Color(0xFF162436),
     foreground: Color(0xFFF3EFE3),
-    accent: Color(0xFFF0C24A),
+    accent: Color(0xFFE0A810),
     border: Color(0xFF2A425E),
   );
 
@@ -77,11 +80,11 @@ class GiftCardPalette {
     label: 'سرخ',
     background: Color(0xFF3E1418),
     foreground: Color(0xFFF3EFE3),
-    accent: Color(0xFFF0C24A),
+    accent: Color(0xFFE0A810),
     border: Color(0xFF66242B),
   );
 
-  static const all = [cream, ochre, ink, forest, blue, red];
+  static const all = [ink, cream, ochre, forest, blue, red];
 
   static GiftCardPalette byId(String id) {
     final normalized = switch (id.trim().toLowerCase()) {
@@ -92,27 +95,29 @@ class GiftCardPalette {
     for (final p in all) {
       if (p.id == normalized) return p;
     }
-    return cream;
+    return ink;
   }
 }
 
-/// Native Asb Publishing gift card that renders crisply to PNG via [RepaintBoundary].
+/// Native Asb Publishing horizontal gift card matching `step_48_shot_1_gift_card_viewer.png`.
 class AsbGiftCard extends StatelessWidget {
   const AsbGiftCard({
     super.key,
     required this.bookTitle,
     this.author = '',
     this.translator = '',
+    this.coverUrl = '',
     this.recipientName = '',
     this.senderName = '',
     this.message = '',
     this.giftCode = '',
-    this.themeId = 'cream',
+    this.themeId = 'night',
   });
 
   final String bookTitle;
   final String author;
   final String translator;
+  final String coverUrl;
   final String recipientName;
   final String senderName;
   final String message;
@@ -122,127 +127,233 @@ class AsbGiftCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = GiftCardPalette.byId(themeId);
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: p.background,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: p.border, width: 1.5),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
+    final resolvedCover = coverUrl.isNotEmpty
+        ? AppConfig.resolveSiteUrl(coverUrl)
+        : '';
+    final onAccent = p.accent.computeLuminance() > 0.45
+        ? const Color(0xFF141210)
+        : Colors.white;
+    final cleanRecipient =
+        recipientName.trim().isNotEmpty ? recipientName.trim() : 'شما';
+    final cleanSender = senderName.trim();
+    final headingSentence = cleanSender.isNotEmpty
+        ? 'هدیه‌ای کتابی برای $cleanRecipient، از طرف $cleanSender.'
+        : 'هدیه‌ای کتابی برای $cleanRecipient.';
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Container(
+        decoration: BoxDecoration(
+          color: p.background,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: p.border, width: 1.2),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SvgPicture.asset(
-                'assets/images/favicon.svg',
-                width: 24,
-                height: 24,
-                colorFilter: ColorFilter.mode(p.accent, BlendMode.srcIn),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'هدیه‌ی نشر اسب',
-                style: TextStyle(
-                  fontFamily: AsbFonts.brand,
-                  fontSize: 16,
-                  color: p.accent,
+              // Right-side solid gold/accent ribbon with centered gift box icon
+              Container(
+                width: 58,
+                color: p.accent,
+                alignment: Alignment.center,
+                child: AsbSvgIcon(
+                  AsbIcons.libTileGifts,
+                  size: 28,
+                  color: onAccent,
                 ),
               ),
-              const Spacer(),
-              if (recipientName.trim().isNotEmpty)
-                Text(
-                  'برای ${recipientName.trim()}',
-                  style: TextStyle(
-                    fontFamily: AsbFonts.ui,
-                    fontSize: 12,
-                    color: p.foreground.withValues(alpha: 0.8),
+              // Main content + left cover
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'نشر اسب | هدیه‌ی کتابی',
+                              style: TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w600,
+                                color: p.accent,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              headingSentence,
+                              style: TextStyle(
+                                fontFamily: AsbFonts.primary,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                height: 1.5,
+                                color: p.foreground,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '«$bookTitle»',
+                              style: TextStyle(
+                                fontFamily: AsbFonts.display,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: p.accent,
+                              ),
+                            ),
+                            if (author.isNotEmpty || translator.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              if (author.isNotEmpty)
+                                Text(
+                                  author,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: AsbFonts.ui,
+                                    fontSize: 9.5,
+                                    color: p.foreground.withValues(alpha: 0.78),
+                                  ),
+                                ),
+                              if (translator.isNotEmpty)
+                                Text(
+                                  'ترجمه‌ی $translator',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: AsbFonts.ui,
+                                    fontSize: 9.5,
+                                    color: p.foreground.withValues(alpha: 0.72),
+                                  ),
+                                ),
+                            ],
+                            if (message.trim().isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              Text(
+                                'پیام:',
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  fontSize: 9,
+                                  color: p.foreground.withValues(alpha: 0.65),
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Container(
+                                padding: const EdgeInsetsDirectional.only(
+                                  start: 8,
+                                  top: 2,
+                                  bottom: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  border: Border(
+                                    right: BorderSide(
+                                      color: p.accent,
+                                      width: 2,
+                                    ),
+                                  ),
+                                ),
+                                child: Text(
+                                  message.trim(),
+                                  style: TextStyle(
+                                    fontFamily: AsbFonts.primary,
+                                    fontSize: 10.5,
+                                    height: 1.55,
+                                    color: p.foreground.withValues(alpha: 0.94),
+                                  ),
+                                ),
+                              ),
+                            ],
+                            if (giftCode.trim().isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'کد هدیه:',
+                                    style: TextStyle(
+                                      fontFamily: AsbFonts.ui,
+                                      fontSize: 9,
+                                      color: p.foreground.withValues(alpha: 0.7),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: p.accent.withValues(alpha: 0.8),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      giftCode.trim(),
+                                      textDirection: TextDirection.ltr,
+                                      style: TextStyle(
+                                        fontFamily: AsbFonts.ui,
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 0.8,
+                                        color: p.foreground,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'لطفاً این کد را در کتابخانه ← هدیه‌ها وارد کنید: asbpub.ir/library',
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  fontSize: 8,
+                                  color: p.foreground.withValues(alpha: 0.65),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      if (resolvedCover.isNotEmpty) ...[
+                        const SizedBox(width: 10),
+                        Container(
+                          width: 68,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(6),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.32),
+                                blurRadius: 8,
+                                offset: const Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: AspectRatio(
+                            aspectRatio: AsbSpacing.bookCoverAspectRatio,
+                            child: CachedNetworkImage(
+                              cacheManager: AsbImageCacheManager.instance,
+                              imageUrl: resolvedCover,
+                              fit: BoxFit.cover,
+                              errorWidget: (_, _, _) => ColoredBox(
+                                color: p.border,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
+              ),
             ],
           ),
-          const SizedBox(height: 16),
-          Text(
-            bookTitle,
-            style: TextStyle(
-              fontFamily: AsbFonts.reading,
-              fontSize: 20,
-              fontWeight: FontWeight.w600,
-              color: p.foreground,
-            ),
-          ),
-          if (author.isNotEmpty || translator.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              [
-                if (author.isNotEmpty) author,
-                if (translator.isNotEmpty) 'ترجمه‌ی $translator',
-              ].join(' · '),
-              style: TextStyle(
-                fontFamily: AsbFonts.ui,
-                fontSize: 12.5,
-                color: p.foreground.withValues(alpha: 0.78),
-              ),
-            ),
-          ],
-          if (message.trim().isNotEmpty) ...[
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: p.foreground.withValues(alpha: 0.06),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                message.trim(),
-                style: TextStyle(
-                  fontFamily: AsbFonts.primary,
-                  fontSize: 13.5,
-                  height: 1.7,
-                  color: p.foreground,
-                ),
-              ),
-            ),
-          ],
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              if (senderName.trim().isNotEmpty)
-                Expanded(
-                  child: Text(
-                    'از طرف ${senderName.trim()}',
-                    style: TextStyle(
-                      fontFamily: AsbFonts.ui,
-                      fontSize: 12,
-                      color: p.foreground.withValues(alpha: 0.8),
-                    ),
-                  ),
-                ),
-              if (giftCode.trim().isNotEmpty)
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: p.accent.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: p.accent.withValues(alpha: 0.5)),
-                  ),
-                  child: Text(
-                    giftCode.trim(),
-                    textDirection: TextDirection.ltr,
-                    style: TextStyle(
-                      fontFamily: AsbFonts.ui,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1,
-                      color: p.foreground,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -275,6 +386,7 @@ Future<void> shareBoundaryAsPng({
 Future<void> showAsbGiftCardPreviewSheet(
   BuildContext context, {
   required LibraryGiftItem gift,
+  String? fallbackCoverUrl,
   VoidCallback? onRedeem,
 }) {
   final boundaryKey = GlobalKey();
@@ -284,72 +396,83 @@ Future<void> showAsbGiftCardPreviewSheet(
     backgroundColor: Colors.transparent,
     builder: (ctx) {
       final palette = ctx.asb;
+      final cover = gift.cover.isNotEmpty
+          ? gift.cover
+          : (fallbackCoverUrl ?? '');
       return Directionality(
         textDirection: TextDirection.rtl,
         child: Container(
           decoration: BoxDecoration(
             color: palette.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
           ),
           padding: EdgeInsets.fromLTRB(
-            18,
-            12,
-            18,
-            MediaQuery.viewPaddingOf(ctx).bottom + 18,
+            14,
+            10,
+            14,
+            MediaQuery.viewPaddingOf(ctx).bottom + 16,
           ),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Center(
-                  child: Container(
-                    width: 38,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: palette.border,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
+                Stack(
+                  alignment: Alignment.center,
                   children: [
-                    Expanded(
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 40),
                       child: Text(
                         'کارت هدیه‌ی شما',
+                        textAlign: TextAlign.center,
                         style: TextStyle(
                           fontFamily: AsbFonts.display,
-                          fontSize: 20,
+                          fontSize: 19,
                           fontWeight: FontWeight.w700,
                           color: palette.textPrimary,
                         ),
                       ),
                     ),
-                    IconButton(
-                      onPressed: () => Navigator.of(ctx).pop(),
-                      icon: const Icon(Icons.close_rounded),
-                      tooltip: 'بستن',
+                    PositionedDirectional(
+                      end: 0,
+                      child: IconButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        icon: AsbSvgIcon(
+                          AsbIcons.close,
+                          size: 18,
+                          color: palette.textSecondary,
+                        ),
+                        tooltip: 'بستن',
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 2),
+                Text(
+                  'این کارت هدیه همیشه در کتابخانه‌ی شما می‌ماند.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 12.5,
+                    color: palette.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 14),
                 RepaintBoundary(
                   key: boundaryKey,
                   child: AsbGiftCard(
                     bookTitle: gift.workTitle,
                     author: gift.workCreator,
                     translator: gift.workTranslator,
+                    coverUrl: cover,
                     recipientName: gift.recipientName,
                     senderName: gift.senderName,
                     message: gift.message,
-                    giftCode: gift.isSent && gift.status == 'pending'
-                        ? gift.code
-                        : '',
+                    giftCode: gift.code,
                     themeId: gift.cardTheme,
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
                 if (onRedeem != null) ...[
                   FilledButton.icon(
                     onPressed: () {
@@ -358,11 +481,21 @@ Future<void> showAsbGiftCardPreviewSheet(
                     },
                     style: FilledButton.styleFrom(
                       backgroundColor: AsbColors.ochre,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      foregroundColor: const Color(0xFF100F0D),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
-                    icon: const Icon(Icons.redeem_rounded),
-                    label: const Text('دریافت هدیه'),
+                    icon: const Icon(Icons.redeem_rounded, size: 18),
+                    label: const Text(
+                      'دریافت هدیه',
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 8),
                 ],
@@ -377,9 +510,19 @@ Future<void> showAsbGiftCardPreviewSheet(
                     foregroundColor: palette.textPrimary,
                     side: BorderSide(color: palette.border),
                     padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
-                  icon: const Icon(Icons.download_outlined),
-                  label: const Text('ذخیره یا اشتراک‌گذاری کارت'),
+                  icon: const Icon(Icons.download_outlined, size: 18),
+                  label: const Text(
+                    'بارگیری تصویر کارت',
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
               ],
             ),

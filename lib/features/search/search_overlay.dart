@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/models/creator_model.dart';
 import '../../core/models/work_summary.dart';
+import '../../core/network/asb_image_cache.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
@@ -217,6 +218,7 @@ class _WorkResultTile extends StatelessWidget {
                 height: 48,
                 child: work.fullCoverUrl.isNotEmpty
                     ? CachedNetworkImage(
+                        cacheManager: AsbImageCacheManager.instance,
                         imageUrl: work.fullCoverUrl,
                         fit: BoxFit.cover,
                       )
@@ -288,7 +290,10 @@ class _CreatorResultTile extends StatelessWidget {
               radius: 18,
               backgroundColor: palette.surfaceAlt,
               backgroundImage: creator.fullImageUrl.isNotEmpty
-                  ? CachedNetworkImageProvider(creator.fullImageUrl)
+                  ? CachedNetworkImageProvider(
+                      creator.fullImageUrl,
+                      cacheManager: AsbImageCacheManager.instance,
+                    )
                   : null,
               child: creator.fullImageUrl.isEmpty
                   ? Icon(Icons.person_outline, size: 18, color: palette.textMuted)

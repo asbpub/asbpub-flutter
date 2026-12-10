@@ -68,7 +68,9 @@ GoRouter createAsbRouter() {
                 routes: [
                   GoRoute(
                     path: '/library',
-                    builder: (_, _) => const LibraryTabScreen(),
+                    builder: (_, state) => LibraryTabScreen(
+                      initialViewParam: state.uri.queryParameters['view'],
+                    ),
                   ),
                 ],
               ),

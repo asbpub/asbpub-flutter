@@ -33,6 +33,22 @@ class SeriesWorkItem {
 
   String get fullCoverUrl => AppConfig.resolveSiteUrl(cover);
 
+  Map<String, dynamic> toJson() => {
+        'book_id': bookId,
+        'slug': slug,
+        'order': order,
+        'title': title,
+        'author': author,
+        'translator': translator,
+        'url': url,
+        'key': key,
+        'cover': cover,
+        'category': category,
+        'is_premium': isPremium,
+        'price': price,
+        'reading_time': readingTime,
+      };
+
   factory SeriesWorkItem.fromJson(Map<String, dynamic> json) {
     final url = (json['url'] ?? '').toString();
     return SeriesWorkItem(
@@ -76,6 +92,18 @@ class SeriesModel {
   final String translatorSlug;
   final int translatorCount;
   final List<SeriesWorkItem> works;
+
+  Map<String, dynamic> toJson() => {
+        'slug': slug,
+        'name': name,
+        'author': author,
+        'author_slug': authorSlug,
+        'author_count': authorCount,
+        'translator': translator,
+        'translator_slug': translatorSlug,
+        'translator_count': translatorCount,
+        'works': [for (final w in works) w.toJson()],
+      };
 
   factory SeriesModel.fromJson(Map<String, dynamic> json) {
     return SeriesModel(

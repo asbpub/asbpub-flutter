@@ -82,4 +82,5 @@ abstract final class AsbSpacing {
   static const double radiusLg = 16.0;
   static const double bottomNavHeight = 64.0;
   static const double paraIndent = 40.0; // 2.5rem
+  static const double bookCoverAspectRatio = 1529 / 2048;
 }

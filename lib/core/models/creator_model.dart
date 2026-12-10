@@ -21,6 +21,16 @@ class CreatorWorkRef {
 
   String get fullCoverUrl => AppConfig.resolveSiteUrl(cover);
 
+  Map<String, dynamic> toJson() => {
+        'slug': slug,
+        'title': title,
+        'url': url,
+        'cover': cover,
+        'category': category,
+        'is_premium': isPremium,
+        'price': price,
+      };
+
   factory CreatorWorkRef.fromJson(Map<String, dynamic> json) {
     return CreatorWorkRef(
       slug: (json['slug'] ?? '').toString(),
@@ -66,6 +76,19 @@ class CreatorModel {
       translatedWorks.length +
       editedWorks.length +
       designedWorks.length;
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'slug': slug,
+        'image': image,
+        'roles': roles,
+        'socials': socials,
+        'bio_html': bioHtml,
+        'authored_works': [for (final w in authoredWorks) w.toJson()],
+        'translated_works': [for (final w in translatedWorks) w.toJson()],
+        'edited_works': [for (final w in editedWorks) w.toJson()],
+        'designed_works': [for (final w in designedWorks) w.toJson()],
+      };
 
   factory CreatorModel.fromJson(Map<String, dynamic> json) {
     final rawSocials = json['socials'] as Map<String, dynamic>? ?? const {};

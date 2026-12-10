@@ -721,7 +721,9 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
                           width: null,
                           compact: metrics.compact,
                           pinPillToBottom: true,
-                          coverAspectRatio: isMagazine ? 4 / 3 : 3 / 4,
+                          coverAspectRatio: isMagazine
+                              ? 4 / 3
+                              : AsbSpacing.bookCoverAspectRatio,
                           isUnlocked: ownedSlugs.contains(work.slug),
                           onTap: () =>
                               context.push('/work/${work.slug}', extra: work),

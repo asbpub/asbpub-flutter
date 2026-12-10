@@ -1,0 +1,624 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/models/work_summary.dart';
+import '../../../core/network/asb_image_cache.dart';
+import '../../../core/providers/catalog_providers.dart';
+import '../../../core/theme/asb_tokens.dart';
+import '../../../core/utils/persian_utils.dart';
+import '../../../shared/widgets/asb_icons.dart';
+import '../library_service.dart';
+
+enum NotebookFilter { all, highlights, notes, comments }
+
+class LibraryNotebookView extends ConsumerStatefulWidget {
+  const LibraryNotebookView({
+    super.key,
+    required this.snapshot,
+    required this.bookBySlug,
+    this.initialFilter = NotebookFilter.all,
+  });
+
+  final LibrarySnapshot snapshot;
+  final Map<String, WorkSummary> bookBySlug;
+  final NotebookFilter initialFilter;
+
+  @override
+  ConsumerState<LibraryNotebookView> createState() =>
+      _LibraryNotebookViewState();
+}
+
+class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
+  late NotebookFilter _filter;
+  final Set<String> _expandedSlugs = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _filter = widget.initialFilter;
+  }
+
+  @override
+  void didUpdateWidget(covariant LibraryNotebookView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialFilter != widget.initialFilter) {
+      _filter = widget.initialFilter;
+    }
+  }
+
+  Color _accentForColor(String colorName) {
+    return switch (colorName.toLowerCase()) {
+      'red' => AsbColors.highlightRed,
+      'blue' => AsbColors.highlightBlue,
+      _ => AsbColors.ochre,
+    };
+  }
+
+  Future<void> _confirmDelete(LibraryAnnotationItem item) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: Text(
+            item.isNote ? 'حذف یادداشت' : 'حذف برجسته',
+            style: const TextStyle(fontFamily: AsbFonts.display, fontSize: 18),
+          ),
+          content: Text(
+            item.isNote
+                ? 'آیا مطمئن هستید که می‌خواهید این یادداشت را حذف کنید؟'
+                : 'آیا مطمئن هستید که می‌خواهید این برجسته‌سازی را حذف کنید؟',
+            style: const TextStyle(fontFamily: AsbFonts.primary),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('خیر'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: FilledButton.styleFrom(
+                backgroundColor: AsbColors.danger,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('بله'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirm != true) return;
+    await ref.read(libraryServiceProvider).deleteAnnotation(item);
+    await ref.read(librarySnapshotProvider.notifier).refresh();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Filter pills (`همه`, `برجسته‌ها`, `یادداشت‌ها`, `دیدگاه‌ها`)
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final f in [
+                (NotebookFilter.all, 'همه'),
+                (NotebookFilter.highlights, 'برجسته‌ها'),
+                (NotebookFilter.notes, 'یادداشت‌ها'),
+                (NotebookFilter.comments, 'دیدگاه‌ها'),
+              ]) ...[
+                _NotebookFilterChip(
+                  label: f.$2,
+                  active: _filter == f.$1,
+                  onTap: () => setState(() => _filter = f.$1),
+                ),
+                const SizedBox(width: 8),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        if (_filter == NotebookFilter.comments)
+          _buildCommentsList(palette)
+        else
+          _buildAnnotationsList(palette),
+      ],
+    );
+  }
+
+  Widget _buildCommentsList(AsbPalette palette) {
+    final comments = widget.snapshot.myComments;
+    if (comments.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 34),
+        decoration: BoxDecoration(
+          color: palette.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: palette.border),
+        ),
+        child: Column(
+          children: [
+            AsbSvgIcon(AsbIcons.commentBubble, size: 28, color: AsbColors.ochre),
+            const SizedBox(height: 12),
+            Text(
+              'هنوز دیدگاهی ننوشته‌اید. هر دیدگاهی که بنویسید در این‌جا ذخیره می‌شود.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: AsbFonts.primary,
+                fontSize: 13.5,
+                color: palette.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final c in comments) ...[
+          Builder(
+            builder: (ctx) {
+              final url = (c['url'] ?? '').toString();
+              final slug = normalizeWorkSlug(url);
+              final work = widget.bookBySlug[slug];
+              final status = (c['status'] ?? '').toString();
+              final isApproved = status == 'approved';
+              final body =
+                  (c['text'] ?? c['comment'] ?? c['body'] ?? '').toString();
+              final dateStr =
+                  PersianUtils.formatJalaliIso((c['created_at'] ?? '').toString());
+
+              return Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: palette.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: palette.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: isApproved
+                                  ? palette.badgeFree
+                                  : AsbColors.ochre,
+                            ),
+                            color: isApproved
+                                ? palette.badgeFreeBg
+                                : AsbColors.ochre.withValues(alpha: 0.12),
+                          ),
+                          child: Text(
+                            isApproved ? 'تأییدشده' : 'در انتظار تأیید',
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: isApproved
+                                  ? palette.badgeFree
+                                  : AsbColors.ochre,
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
+                        if (dateStr.isNotEmpty)
+                          Text(
+                            dateStr,
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 11.5,
+                              color: palette.textMuted,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      work?.title ?? slug,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.display,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: palette.body.withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: palette.border),
+                      ),
+                      child: Text(
+                        body,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.primary,
+                          fontSize: 14,
+                          height: 1.75,
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: OutlinedButton(
+                        onPressed: slug.isEmpty
+                            ? null
+                            : () => context.push('/work/$slug', extra: work),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AsbColors.ochre,
+                          side: BorderSide(
+                            color: AsbColors.ochre.withValues(alpha: 0.55),
+                          ),
+                          backgroundColor:
+                              AsbColors.ochre.withValues(alpha: 0.08),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 6,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                        ),
+                        child: const Text(
+                          'رفتن به دیدگاه‌های اثر',
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildAnnotationsList(AsbPalette palette) {
+    final items = widget.snapshot.annotations.where((a) {
+      if (_filter == NotebookFilter.highlights) return !a.isNote;
+      if (_filter == NotebookFilter.notes) return a.isNote;
+      return true;
+    }).toList();
+
+    if (items.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 34),
+        decoration: BoxDecoration(
+          color: palette.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: palette.border),
+        ),
+        child: Column(
+          children: [
+            AsbSvgIcon(AsbIcons.pencil, size: 28, color: AsbColors.ochre),
+            const SizedBox(height: 12),
+            Text(
+              'دفترچه هنوز خالی است. در کتاب‌خوان می‌توانید جمله‌ها را برجسته کنید یا یادداشت بنویسید.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: AsbFonts.primary,
+                fontSize: 13.5,
+                color: palette.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Group by work slug while preserving newest-work-first order.
+    final grouped = <String, List<LibraryAnnotationItem>>{};
+    for (final item in items) {
+      grouped.putIfAbsent(item.slug, () => []).add(item);
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final entry in grouped.entries) ...[
+          _buildWorkGroup(entry.key, entry.value, palette),
+          const SizedBox(height: 10),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildWorkGroup(
+    String slug,
+    List<LibraryAnnotationItem> items,
+    AsbPalette palette,
+  ) {
+    final work = widget.bookBySlug[slug];
+    final isExpanded = _expandedSlugs.contains(slug);
+    final countNotes = items.where((i) => i.isNote).length;
+    final countHl = items.length - countNotes;
+    final subtitleParts = [
+      if (countHl > 0) '${PersianUtils.toPersianDigits(countHl)} برجسته',
+      if (countNotes > 0) '${PersianUtils.toPersianDigits(countNotes)} یادداشت',
+    ].join(' و ');
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(
+          onTap: () => setState(() {
+            if (isExpanded) {
+              _expandedSlugs.remove(slug);
+            } else {
+              _expandedSlugs.add(slug);
+            }
+          }),
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 54,
+                  decoration: BoxDecoration(
+                    color: palette.surfaceAlt,
+                    borderRadius: BorderRadius.circular(5),
+                    border: Border.all(color: palette.border),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: work != null && work.fullCoverUrl.isNotEmpty
+                      ? CachedNetworkImage(
+                          cacheManager: AsbImageCacheManager.instance,
+                          imageUrl: work.fullCoverUrl,
+                          fit: BoxFit.cover,
+                        )
+                      : Icon(Icons.menu_book_rounded,
+                          size: 16, color: palette.textMuted),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        work?.title ?? slug,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.display,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitleParts,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 12,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                AsbSvgIcon(
+                  isExpanded ? AsbIcons.chevronUp : AsbIcons.chevronDown,
+                  size: 18,
+                  color: palette.textMuted,
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (isExpanded) ...[
+          const SizedBox(height: 6),
+          for (final item in items)
+            Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: palette.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: palette.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AsbColors.ochre.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: AsbColors.ochre.withValues(alpha: 0.5),
+                          ),
+                        ),
+                        child: Text(
+                          item.isNote ? 'یادداشت' : 'برجسته',
+                          style: const TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: AsbColors.ochre,
+                          ),
+                        ),
+                      ),
+                      const Spacer(),
+                      if (item.createdAt.isNotEmpty)
+                        Text(
+                          PersianUtils.formatJalaliIso(item.createdAt),
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 11.5,
+                            color: palette.textMuted,
+                          ),
+                        ),
+                      const SizedBox(width: 6),
+                      InkWell(
+                        onTap: () => _confirmDelete(item),
+                        borderRadius: BorderRadius.circular(999),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: AsbSvgIcon(
+                            AsbIcons.privacyTrash,
+                            size: 16,
+                            color: palette.textMuted,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (item.selectedText.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsetsDirectional.only(
+                        start: 12,
+                        top: 2,
+                        bottom: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        border: Border(
+                          right: BorderSide(
+                            color: _accentForColor(item.color),
+                            width: 2.5,
+                          ),
+                        ),
+                      ),
+                      child: Text(
+                        item.selectedText,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.primary,
+                          fontSize: 14.8,
+                          height: 1.9,
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (item.noteText.trim().isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.all(11),
+                      decoration: BoxDecoration(
+                        color: palette.body.withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: palette.border),
+                      ),
+                      child: Text(
+                        item.noteText.trim(),
+                        style: TextStyle(
+                          fontFamily: AsbFonts.primary,
+                          fontSize: 13.5,
+                          height: 1.7,
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: TextButton(
+                      onPressed: () => context.push(
+                        '/reader/${item.slug}',
+                        extra: work,
+                      ),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AsbColors.ochre,
+                        backgroundColor: AsbColors.ochre.withValues(alpha: 0.1),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 6,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                      child: const Text(
+                        'رفتن به متن',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+        Divider(height: 1, color: palette.border),
+      ],
+    );
+  }
+}
+
+class _NotebookFilterChip extends StatelessWidget {
+  const _NotebookFilterChip({
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 7),
+        decoration: BoxDecoration(
+          color: active
+              ? AsbColors.ochre.withValues(alpha: 0.12)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: active ? AsbColors.ochre : palette.border,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontFamily: AsbFonts.ui,
+            fontSize: 13,
+            fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+            color: active ? AsbColors.ochre : palette.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+}

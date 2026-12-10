@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models/creator_model.dart';
 import '../../core/models/work_summary.dart';
+import '../../core/network/asb_image_cache.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
@@ -491,6 +492,7 @@ class _CreatorDirectoryCard extends StatelessWidget {
               child: ClipOval(
                 child: creator.fullImageUrl.isNotEmpty
                     ? CachedNetworkImage(
+                        cacheManager: AsbImageCacheManager.instance,
                         imageUrl: creator.fullImageUrl,
                         fit: BoxFit.cover,
                         placeholder: (_, _) => _AvatarInitialFallback(
@@ -883,6 +885,7 @@ class _CreatorHeroCard extends StatelessWidget {
       child: ClipOval(
         child: creator.fullImageUrl.isNotEmpty
             ? CachedNetworkImage(
+                cacheManager: AsbImageCacheManager.instance,
                 imageUrl: creator.fullImageUrl,
                 fit: BoxFit.cover,
                 placeholder: (_, _) => _AvatarInitialFallback(
@@ -1359,9 +1362,10 @@ class _CreatorPortfolioRowCard extends StatelessWidget {
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: AspectRatio(
-                  aspectRatio: 3 / 4,
+                  aspectRatio: AsbSpacing.bookCoverAspectRatio,
                   child: work.fullCoverUrl.isNotEmpty
                       ? CachedNetworkImage(
+                          cacheManager: AsbImageCacheManager.instance,
                           imageUrl: work.fullCoverUrl,
                           fit: BoxFit.cover,
                           placeholder: (_, _) => _BlankSpineCover(),
