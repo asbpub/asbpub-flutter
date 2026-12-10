@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -26,6 +28,15 @@ const _kSortIconSvg =
     '<path d="M3 6h18"/><path d="M7 12h10"/><path d="M10 18h4"/>'
     '</svg>';
 
+const _kCategoryGridSvg =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+    'stroke-linecap="round" stroke-linejoin="round">'
+    '<rect x="3" y="3" width="7" height="7" rx="1"/>'
+    '<rect x="14" y="3" width="7" height="7" rx="1"/>'
+    '<rect x="3" y="14" width="7" height="7" rx="1"/>'
+    '<rect x="14" y="14" width="7" height="7" rx="1"/>'
+    '</svg>';
+
 const _kChevronDownSvg =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
     'stroke-linecap="round" stroke-linejoin="round">'
@@ -52,10 +63,12 @@ class CategoryArchiveScreen extends ConsumerStatefulWidget {
 
 class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
   static const int _kLatestLimit = 40;
+  static const double _kControlHeight = 36.0;
 
   _AccessFilter _filter = _AccessFilter.all;
   _ArchiveSort _sort = _ArchiveSort.newest;
   String _latestCategory = 'all';
+  String? _openPicker;
 
   bool get _isLatest => widget.categorySlug.toLowerCase() == 'latest';
 
@@ -98,49 +111,217 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
     ];
   }
 
-  Future<void> _showSortSheet() async {
-    final chosen = await _showArchiveOptionSheet<_ArchiveSort>(
-      context: context,
-      title: 'مرتب‌سازی بر اساس',
-      options: [
-        for (final mode in _ArchiveSort.values)
-          _SheetOption<_ArchiveSort>(
-            value: mode,
-            label: _sortLabel(mode),
-            selected: mode == _sort,
-          ),
-      ],
-    );
-    if (chosen != null && mounted) {
-      setState(() => _sort = chosen);
+  Future<void> _showSortPopover(BuildContext anchorContext) async {
+    setState(() => _openPicker = 'sort');
+    try {
+      final chosen = await _showArchivePickerPopover<_ArchiveSort>(
+        context: context,
+        anchorContext: anchorContext,
+        alignStartInRtl: false,
+        title: 'مرتب‌سازی بر اساس',
+        options: [
+          for (final mode in _ArchiveSort.values)
+            _SheetOption<_ArchiveSort>(
+              value: mode,
+              label: _sortLabel(mode),
+              selected: mode == _sort,
+            ),
+        ],
+      );
+      if (chosen != null && mounted) {
+        setState(() => _sort = chosen);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _openPicker = null);
+      }
     }
   }
 
-  Future<void> _showCategorySheet(
-    int totalCount,
+  String _categoryTriggerLabel() {
+    final catActive = _latestCategory != 'all';
+    final catLabel = catActive ? PersianUtils.categoryLabel(_latestCategory) : '';
+    final accessText = switch (_filter) {
+      _AccessFilter.all => '',
+      _AccessFilter.free => 'رایگان',
+      _AccessFilter.paid => 'فروشی',
+    };
+    if (catActive && accessText.isNotEmpty) {
+      return '$catLabel · $accessText';
+    }
+    if (catActive) {
+      return catLabel;
+    }
+    if (accessText.isNotEmpty) {
+      return 'دسته‌بندی · $accessText';
+    }
+    return 'دسته‌بندی';
+  }
+
+  Future<void> _showLatestCategoryPopover(
+    BuildContext anchorContext,
+    List<WorkSummary> baseItems,
     List<({String slug, String label, int count})> categories,
+    bool showAccessFilter,
   ) async {
-    final chosen = await _showArchiveOptionSheet<String>(
-      context: context,
-      title: 'دسته‌بندی آثار',
-      options: [
-        _SheetOption<String>(
-          value: 'all',
-          label: 'همه‌ی دسته‌ها',
-          count: totalCount,
-          selected: _latestCategory == 'all',
+    setState(() => _openPicker = 'category');
+    final palette = context.asb;
+    var localCat = _latestCategory;
+    var localFilter = _filter;
+
+    void applyCategoryChoice(String slug, BuildContext dialogCtx) {
+      if (!mounted) return;
+      setState(() {
+        _latestCategory = slug;
+        if (_filter != _AccessFilter.all) {
+          final hasMatch = baseItems.any((b) {
+            final catOk = slug == 'all' ||
+                b.category.split('/').first.toLowerCase() == slug;
+            if (!catOk) return false;
+            return switch (_filter) {
+              _AccessFilter.all => true,
+              _AccessFilter.free => !b.isUpcoming && !b.isPremium,
+              _AccessFilter.paid => !b.isUpcoming && b.isPremium,
+            };
+          });
+          if (!hasMatch) {
+            _filter = _AccessFilter.all;
+          }
+        }
+      });
+      Navigator.of(dialogCtx).pop();
+    }
+
+    try {
+      await _showAnchoredArchiveDialog<void>(
+        context: context,
+        anchorContext: anchorContext,
+        alignRightEdge: true,
+        minWidth: 236.0,
+        maxWidthCap: 296.0,
+        builder: (dialogCtx) => StatefulBuilder(
+          builder: (_, setPopoverState) {
+            final hasAnyFilter =
+                localCat != 'all' || localFilter != _AccessFilter.all;
+            final options = <_SheetOption<String>>[
+              _SheetOption<String>(
+                value: 'all',
+                label: 'همه‌ی دسته‌ها',
+                count: baseItems.length,
+                selected: localCat == 'all',
+              ),
+              for (final c in categories)
+                _SheetOption<String>(
+                  value: c.slug,
+                  label: c.label,
+                  count: c.count,
+                  selected: localCat == c.slug,
+                ),
+            ];
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'دسته‌بندی و دسترسی',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: palette.textMuted,
+                          ),
+                        ),
+                      ),
+                      if (hasAnyFilter) ...[
+                        const SizedBox(width: 8),
+                        GestureDetector(
+                          onTap: () {
+                            if (mounted) {
+                              setState(() {
+                                _latestCategory = 'all';
+                                _filter = _AccessFilter.all;
+                              });
+                            }
+                            Navigator.of(dialogCtx).pop();
+                          },
+                          child: const Text(
+                            'پاک کردن',
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: AsbColors.ochre,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                Divider(height: 1, color: palette.border),
+                if (showAccessFilter) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+                    child: Container(
+                      key: const ValueKey<String>('archive_access_filter'),
+                      height: _kControlHeight,
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: palette.surfaceHover,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: palette.border),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final entry in [
+                            (val: _AccessFilter.all, label: 'همه'),
+                            (val: _AccessFilter.free, label: 'رایگان'),
+                            (val: _AccessFilter.paid, label: 'فروشی'),
+                          ])
+                            Expanded(
+                              child: _SegmentPillItem(
+                                label: entry.label,
+                                selected: localFilter == entry.val,
+                                compact: true,
+                                onTap: () {
+                                  setPopoverState(() => localFilter = entry.val);
+                                  if (mounted) {
+                                    setState(() => _filter = entry.val);
+                                  }
+                                },
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Divider(height: 1, color: palette.border),
+                ],
+                const SizedBox(height: 4),
+                for (final opt in options)
+                  _ArchiveOptionTile(
+                    label: opt.label,
+                    count: opt.count,
+                    selected: opt.selected,
+                    onTap: () => applyCategoryChoice(opt.value, dialogCtx),
+                  ),
+              ],
+            );
+          },
         ),
-        for (final c in categories)
-          _SheetOption<String>(
-            value: c.slug,
-            label: c.label,
-            count: c.count,
-            selected: _latestCategory == c.slug,
-          ),
-      ],
-    );
-    if (chosen != null && mounted) {
-      setState(() => _latestCategory = chosen);
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _openPicker = null);
+      }
     }
   }
 
@@ -181,6 +362,7 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
     final isMagazine = widget.categorySlug.toLowerCase().startsWith('magazine');
     final showControls =
         baseItems.isNotEmpty && !isMagazine && (_isLatest || baseItems.length > 2);
+    final showCategoryMenu = _isLatest && latestCats.length > 1;
 
     var items = baseItems.where((b) {
       if (_isLatest && _latestCategory != 'all') {
@@ -220,10 +402,6 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
             : PersianUtils.comparePersian(a.title, b.title);
       });
     }
-
-    final activeCatLabel = _latestCategory == 'all'
-        ? 'همه‌ی دسته‌ها'
-        : PersianUtils.categoryLabel(_latestCategory);
 
     return Scaffold(
       appBar: const AsbWordmarkHeader(showBack: true),
@@ -280,81 +458,98 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      runSpacing: 8,
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        Wrap(
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            if (_isLatest && latestCats.length > 1)
-                              _ArchivePickerTrigger(
+                        if (showCategoryMenu)
+                          Flexible(
+                            child: Builder(
+                              builder: (catBtnCtx) => _ArchivePickerTrigger(
                                 key: const ValueKey<String>(
                                   'archive_cat_picker_btn',
                                 ),
-                                label: activeCatLabel,
-                                onTap: () => _showCategorySheet(
-                                  baseItems.length,
+                                leadingSvg: _kCategoryGridSvg,
+                                label: _categoryTriggerLabel(),
+                                isActive: _latestCategory != 'all' ||
+                                    _filter != _AccessFilter.all,
+                                isOpen: _openPicker == 'category',
+                                onTap: () => _showLatestCategoryPopover(
+                                  catBtnCtx,
+                                  baseItems,
                                   latestCats,
+                                  showAccessFilter,
                                 ),
                               ),
-                            if (showAccessFilter)
-                              Container(
-                                padding: const EdgeInsets.all(3),
-                                decoration: BoxDecoration(
-                                  color: palette.surfaceHover,
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: palette.border.withValues(alpha: 0.7),
+                            ),
+                          )
+                        else if (showAccessFilter)
+                          Flexible(
+                            child: Container(
+                              key: const ValueKey<String>(
+                                'archive_access_filter',
+                              ),
+                              height: _kControlHeight,
+                              padding: const EdgeInsets.all(3),
+                              decoration: BoxDecoration(
+                                color: palette.surfaceHover,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(color: palette.border),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _SegmentPillItem(
+                                    label: 'همه',
+                                    compact: true,
+                                    selected: _filter == _AccessFilter.all,
+                                    onTap: () => setState(
+                                      () => _filter = _AccessFilter.all,
+                                    ),
                                   ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    _SegmentPillItem(
-                                      label: 'همه',
-                                      selected: _filter == _AccessFilter.all,
-                                      onTap: () => setState(
-                                        () => _filter = _AccessFilter.all,
-                                      ),
+                                  _SegmentPillItem(
+                                    label: 'رایگان',
+                                    compact: true,
+                                    selected: _filter == _AccessFilter.free,
+                                    onTap: () => setState(
+                                      () => _filter = _AccessFilter.free,
                                     ),
-                                    _SegmentPillItem(
-                                      label: 'رایگان',
-                                      selected: _filter == _AccessFilter.free,
-                                      onTap: () => setState(
-                                        () => _filter = _AccessFilter.free,
-                                      ),
+                                  ),
+                                  _SegmentPillItem(
+                                    label: 'فروشی',
+                                    compact: true,
+                                    selected: _filter == _AccessFilter.paid,
+                                    onTap: () => setState(
+                                      () => _filter = _AccessFilter.paid,
                                     ),
-                                    _SegmentPillItem(
-                                      label: 'فروشی',
-                                      selected: _filter == _AccessFilter.paid,
-                                      onTap: () => setState(
-                                        () => _filter = _AccessFilter.paid,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              )
-                            else if (!_isLatest)
-                              Text(
-                                '${PersianUtils.toPersianDigits(baseItems.length)} اثر',
-                                style: TextStyle(
-                                  fontFamily: AsbFonts.ui,
-                                  fontSize: 12.5,
-                                  color: palette.textMuted,
-                                ),
+                                  ),
+                                ],
                               ),
-                          ],
-                        ),
-                        _ArchivePickerTrigger(
-                          key: const ValueKey<String>('archive_sort_picker_btn'),
-                          leadingSvg: _kSortIconSvg,
-                          label: _sortLabel(_sort),
-                          onTap: _showSortSheet,
+                            ),
+                          )
+                        else if (!_isLatest)
+                          Text(
+                            '${PersianUtils.toPersianDigits(baseItems.length)} اثر',
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 12.5,
+                              color: palette.textMuted,
+                            ),
+                          )
+                        else
+                          const SizedBox.shrink(),
+                        const SizedBox(width: 8),
+                        Builder(
+                          builder: (sortBtnCtx) => _ArchivePickerTrigger(
+                            key: const ValueKey<String>(
+                              'archive_sort_picker_btn',
+                            ),
+                            leadingSvg: _kSortIconSvg,
+                            label: _sortLabel(_sort),
+                            isOpen: _openPicker == 'sort',
+                            onTap: () => _showSortPopover(sortBtnCtx),
+                          ),
                         ),
                       ],
                     ),
@@ -367,11 +562,71 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
           if (items.isEmpty)
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 64),
-                child: Center(
-                  child: Text(
-                    'اثری در این بخش پیدا نشد.',
-                    style: TextStyle(color: palette.textMuted),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 34,
+                  ),
+                  decoration: BoxDecoration(
+                    color: palette.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: palette.border),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _filter == _AccessFilter.free
+                            ? 'اثر رایگانی در این بخش وجود ندارد.'
+                            : _filter == _AccessFilter.paid
+                                ? 'اثر فروشی در این بخش وجود ندارد.'
+                                : 'اثری با این فیلتر پیدا نشد.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 14,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                      if (baseItems.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        OutlinedButton(
+                          onPressed: () {
+                            setState(() {
+                              _filter = _AccessFilter.all;
+                              final anyInCat = !_isLatest ||
+                                  _latestCategory == 'all' ||
+                                  baseItems.any(
+                                    (b) =>
+                                        b.category.split('/').first.toLowerCase() ==
+                                        _latestCategory,
+                                  );
+                              if (!anyInCat) {
+                                _latestCategory = 'all';
+                              }
+                            });
+                          },
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AsbColors.ochre,
+                            backgroundColor:
+                                AsbColors.ochre.withValues(alpha: 0.1),
+                            side: const BorderSide(color: AsbColors.ochre),
+                            shape: const StadiumBorder(),
+                            minimumSize: const Size(0, _kControlHeight),
+                            padding: const EdgeInsets.symmetric(horizontal: 18),
+                          ),
+                          child: const Text(
+                            'نمایش همه‌ی آثار',
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),
@@ -425,53 +680,73 @@ class _ArchivePickerTrigger extends StatelessWidget {
     super.key,
     this.leadingSvg,
     required this.label,
+    this.isActive = false,
+    required this.isOpen,
     required this.onTap,
   });
 
   final String? leadingSvg;
   final String label;
+  final bool isActive;
+  final bool isOpen;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
+    final accent = isActive ? AsbColors.ochre : palette.textSecondary;
     return Material(
-      color: palette.surface,
+      color: isActive
+          ? AsbColors.ochre.withValues(alpha: 0.1)
+          : palette.surface,
       borderRadius: BorderRadius.circular(999),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(999),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6.5),
+          height: _CategoryArchiveScreenState._kControlHeight,
+          padding: const EdgeInsets.symmetric(horizontal: 11),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: palette.border),
+            border: Border.all(
+              color: (isOpen || isActive) ? AsbColors.ochre : palette.border,
+            ),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               if (leadingSvg != null) ...[
                 AsbSvgIcon(
                   leadingSvg!,
                   size: 14,
-                  color: palette.textSecondary,
+                  color: accent,
                 ),
                 const SizedBox(width: 6),
               ],
-              Text(
-                label,
-                style: TextStyle(
-                  fontFamily: AsbFonts.ui,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: palette.textPrimary,
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 12,
+                    height: 1.0,
+                    fontWeight: FontWeight.w500,
+                    color: isActive ? AsbColors.ochre : palette.textPrimary,
+                  ),
                 ),
               ),
               const SizedBox(width: 4),
-              AsbSvgIcon(
-                _kChevronDownSvg,
-                size: 14,
-                color: palette.textSecondary,
+              AnimatedRotation(
+                turns: isOpen ? 0.5 : 0.0,
+                duration: const Duration(milliseconds: 160),
+                child: AsbSvgIcon(
+                  _kChevronDownSvg,
+                  size: 14,
+                  color: accent,
+                ),
               ),
             ],
           ),
@@ -495,125 +770,276 @@ class _SheetOption<T> {
   final bool selected;
 }
 
-Future<T?> _showArchiveOptionSheet<T>({
-  required BuildContext context,
-  required String title,
-  required List<_SheetOption<T>> options,
-}) {
-  final palette = context.asb;
-  return showModalBottomSheet<T>(
-    context: context,
-    backgroundColor: palette.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
-    builder: (sheetCtx) => Directionality(
-      textDirection: TextDirection.rtl,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: palette.border,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
+class _ArchiveOptionTile extends StatelessWidget {
+  const _ArchiveOptionTile({
+    required this.label,
+    this.count,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final int? count;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9.5),
+        decoration: BoxDecoration(
+          color: selected
+              ? AsbColors.ochre.withValues(alpha: 0.12)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 13,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: selected ? AsbColors.ochre : palette.textSecondary,
                 ),
               ),
-              const SizedBox(height: 12),
+            ),
+            if (count != null)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
+                padding: const EdgeInsets.only(left: 10),
                 child: Text(
-                  title,
+                  PersianUtils.toPersianDigits(count!),
                   style: TextStyle(
                     fontFamily: AsbFonts.ui,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
                     color: palette.textMuted,
                   ),
                 ),
               ),
-              const SizedBox(height: 6),
-              Divider(height: 1, color: palette.border),
-              const SizedBox(height: 6),
-              for (final opt in options)
-                InkWell(
-                  onTap: () => Navigator.of(sheetCtx).pop(opt.value),
-                  borderRadius: BorderRadius.circular(10),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 12,
-                    ),
-                    decoration: BoxDecoration(
-                      color: opt.selected
-                          ? AsbColors.ochre.withValues(alpha: 0.12)
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            opt.label,
-                            style: TextStyle(
-                              fontFamily: AsbFonts.ui,
-                              fontSize: 14,
-                              fontWeight: opt.selected
-                                  ? FontWeight.w600
-                                  : FontWeight.w500,
-                              color: opt.selected
-                                  ? AsbColors.ochre
-                                  : palette.textSecondary,
-                            ),
-                          ),
-                        ),
-                        if (opt.count != null)
-                          Padding(
-                            padding: const EdgeInsets.only(left: 10),
-                            child: Text(
-                              PersianUtils.toPersianDigits(opt.count!),
-                              style: TextStyle(
-                                fontFamily: AsbFonts.ui,
-                                fontSize: 12.5,
-                                color: palette.textMuted,
-                              ),
-                            ),
-                          ),
-                        if (opt.selected)
-                          const Icon(
-                            Icons.check_rounded,
-                            size: 18,
-                            color: AsbColors.ochre,
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
+            if (selected)
+              const Icon(
+                Icons.check_rounded,
+                size: 16,
+                color: AsbColors.ochre,
+              ),
+          ],
         ),
       ),
+    );
+  }
+}
+
+Future<T?> _showAnchoredArchiveDialog<T>({
+  required BuildContext context,
+  required BuildContext anchorContext,
+  required bool alignRightEdge,
+  required WidgetBuilder builder,
+  double minWidth = 210.0,
+  double maxWidthCap = 280.0,
+}) {
+  final palette = context.asb;
+  final anchorBox = anchorContext.findRenderObject() as RenderBox?;
+  final overlayBox =
+      Navigator.of(context, rootNavigator: true).overlay?.context.findRenderObject()
+          as RenderBox?;
+  final Offset origin = (anchorBox != null && anchorBox.hasSize)
+      ? anchorBox.localToGlobal(Offset.zero, ancestor: overlayBox)
+      : Offset.zero;
+  final Size anchorSize =
+      (anchorBox != null && anchorBox.hasSize) ? anchorBox.size : const Size(120, 36);
+  final Rect anchorRect = origin & anchorSize;
+
+  return showGeneralDialog<T>(
+    context: context,
+    useRootNavigator: true,
+    barrierDismissible: true,
+    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+    barrierColor: Colors.transparent,
+    transitionDuration: const Duration(milliseconds: 140),
+    pageBuilder: (dialogCtx, _, _) {
+      final mq = MediaQuery.of(dialogCtx);
+      final maxWidth = math.min(maxWidthCap, mq.size.width - 24.0);
+      final maxHeight = math.min(400.0, mq.size.height * 0.65);
+      return Material(
+        type: MaterialType.transparency,
+        child: Directionality(
+          textDirection: TextDirection.rtl,
+          child: CustomSingleChildLayout(
+            delegate: _ArchivePopoverDelegate(
+              anchorRect: anchorRect,
+              alignRightEdge: alignRightEdge,
+              safeTop: mq.padding.top,
+              safeBottom: mq.padding.bottom,
+              minWidth: minWidth,
+              maxWidth: maxWidth,
+              maxHeight: maxHeight,
+            ),
+            child: Container(
+              key: const ValueKey<String>('archive_picker_popover'),
+              constraints: BoxConstraints(
+                minWidth: minWidth,
+                maxWidth: maxWidth,
+                maxHeight: maxHeight,
+              ),
+              decoration: BoxDecoration(
+                color: palette.surface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: palette.border),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.14),
+                    blurRadius: 24,
+                    offset: const Offset(0, 10),
+                  ),
+                ],
+              ),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(6),
+                child: builder(dialogCtx),
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+    transitionBuilder: (_, animation, _, child) {
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+      );
+      return FadeTransition(
+        opacity: curved,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
+          alignment: alignRightEdge ? Alignment.topRight : Alignment.topLeft,
+          child: child,
+        ),
+      );
+    },
+  );
+}
+
+Future<T?> _showArchivePickerPopover<T>({
+  required BuildContext context,
+  required BuildContext anchorContext,
+  required bool alignStartInRtl,
+  required String title,
+  required List<_SheetOption<T>> options,
+}) {
+  final palette = context.asb;
+  return _showAnchoredArchiveDialog<T>(
+    context: context,
+    anchorContext: anchorContext,
+    alignRightEdge: alignStartInRtl,
+    builder: (dialogCtx) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+          child: Text(
+            title,
+            style: TextStyle(
+              fontFamily: AsbFonts.ui,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: palette.textMuted,
+            ),
+          ),
+        ),
+        Divider(height: 1, color: palette.border),
+        const SizedBox(height: 4),
+        for (final opt in options)
+          _ArchiveOptionTile(
+            label: opt.label,
+            count: opt.count,
+            selected: opt.selected,
+            onTap: () => Navigator.of(dialogCtx).pop(opt.value),
+          ),
+      ],
     ),
   );
+}
+
+class _ArchivePopoverDelegate extends SingleChildLayoutDelegate {
+  _ArchivePopoverDelegate({
+    required this.anchorRect,
+    required this.alignRightEdge,
+    required this.safeTop,
+    required this.safeBottom,
+    required this.minWidth,
+    required this.maxWidth,
+    required this.maxHeight,
+  });
+
+  final Rect anchorRect;
+  final bool alignRightEdge;
+  final double safeTop;
+  final double safeBottom;
+  final double minWidth;
+  final double maxWidth;
+  final double maxHeight;
+
+  static const double _gap = 8.0;
+  static const double _edge = 12.0;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
+    return BoxConstraints(
+      minWidth: math.min(minWidth, maxWidth),
+      maxWidth: maxWidth,
+      maxHeight: maxHeight,
+    );
+  }
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final desiredLeft = alignRightEdge
+        ? (anchorRect.right - childSize.width)
+        : anchorRect.left;
+    final left = desiredLeft
+        .clamp(_edge, math.max(_edge, size.width - childSize.width - _edge))
+        .toDouble();
+
+    final minTop = safeTop + 8.0;
+    final maxTop = math.max(
+      minTop,
+      size.height - safeBottom - childSize.height - 8.0,
+    );
+    var top = anchorRect.bottom + _gap;
+    if (top > maxTop && (anchorRect.top - _gap - childSize.height) >= minTop) {
+      top = anchorRect.top - _gap - childSize.height;
+    }
+    top = top.clamp(minTop, maxTop).toDouble();
+    return Offset(left, top);
+  }
+
+  @override
+  bool shouldRelayout(covariant _ArchivePopoverDelegate oldDelegate) {
+    return oldDelegate.anchorRect != anchorRect ||
+        oldDelegate.alignRightEdge != alignRightEdge ||
+        oldDelegate.safeTop != safeTop ||
+        oldDelegate.safeBottom != safeBottom;
+  }
 }
 
 class _SegmentPillItem extends StatelessWidget {
   const _SegmentPillItem({
     required this.label,
     required this.selected,
+    this.compact = false,
     required this.onTap,
   });
 
   final String label;
   final bool selected;
+  final bool compact;
   final VoidCallback onTap;
 
   @override
@@ -623,7 +1049,8 @@ class _SegmentPillItem extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+        alignment: Alignment.center,
+        padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 11),
         decoration: BoxDecoration(
           color: selected ? palette.surface : Colors.transparent,
           borderRadius: BorderRadius.circular(999),
@@ -641,7 +1068,8 @@ class _SegmentPillItem extends StatelessWidget {
           label,
           style: TextStyle(
             fontFamily: AsbFonts.ui,
-            fontSize: 11.5,
+            fontSize: 12,
+            height: 1.0,
             fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
             color: selected ? palette.textPrimary : palette.textMuted,
           ),

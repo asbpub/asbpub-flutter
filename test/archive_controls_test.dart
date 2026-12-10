@@ -124,18 +124,51 @@ void main() {
 
     expect(find.text('تازه‌های نشر'), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('archive_cat_picker_btn')), findsOneWidget);
-    expect(find.text('همه'), findsOneWidget);
-    expect(find.text('رایگان'), findsOneWidget);
-    expect(find.text('فروشی'), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('archive_sort_picker_btn')), findsOneWidget);
+    expect(find.text('دسته‌بندی'), findsOneWidget);
 
-    // Filter to Novel via category picker.
+    // Single-row layout: category and sort pills share 36dp height and identical top dy.
+    final catRect = tester.getRect(find.byKey(const ValueKey<String>('archive_cat_picker_btn')));
+    final sortRect = tester.getRect(find.byKey(const ValueKey<String>('archive_sort_picker_btn')));
+    expect(catRect.height, 36.0);
+    expect(sortRect.height, 36.0);
+    expect(catRect.top, sortRect.top);
+
+    // Open category & access popover directly below trigger pill.
     await tester.tap(find.byKey(const ValueKey<String>('archive_cat_picker_btn')));
     await tester.pumpAndSettle();
+    expect(find.text('دسته‌بندی و دسترسی'), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('archive_access_filter')), findsOneWidget);
+    final popoverTop = tester.getTopLeft(
+      find.byKey(const ValueKey<String>('archive_picker_popover')),
+    ).dy;
+    expect(popoverTop, greaterThanOrEqualTo(catRect.bottom));
+
+    // Filter to رایگان inside popover, then pick رمان -> smart auto-reset to همه so خروجی غربی shows.
+    await tester.tap(find.text('رایگان'));
+    await tester.pumpAndSettle();
+    expect(find.text('خروجی غربی'), findsNothing);
+
     await tester.tap(find.text('رمان'));
     await tester.pumpAndSettle();
 
     expect(find.text('خروجی غربی'), findsOneWidget);
     expect(find.text('نامه به ققنوس'), findsNothing);
     expect(find.text('کابوس خاکستری'), findsNothing);
+    expect(find.text('رمان'), findsOneWidget);
+
+    // Re-open popover, tap رایگان explicitly -> shows friendly empty state + reset CTA.
+    await tester.tap(find.byKey(const ValueKey<String>('archive_cat_picker_btn')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('رایگان'));
+    await tester.pumpAndSettle();
+    // Dismiss popover to interact with empty-state reset button.
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+
+    expect(find.text('اثر رایگانی در این بخش وجود ندارد.'), findsOneWidget);
+    await tester.tap(find.text('نمایش همه‌ی آثار'));
+    await tester.pumpAndSettle();
+    expect(find.text('خروجی غربی'), findsOneWidget);
   });
 }
