@@ -31,7 +31,7 @@ class AsbAuthState {
     final email = user?.email ?? '';
     if (email.contains('@')) return email.split('@').first;
     final phone = user?.phone ?? '';
-    if (phone.isNotEmpty) return PersianUtils.toPersianDigits(phone);
+    if (phone.isNotEmpty) return PersianUtils.toLocalIranPhone(phone);
     return 'حساب من';
   }
 

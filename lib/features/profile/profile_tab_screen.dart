@@ -390,7 +390,7 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                     if (phone.isNotEmpty)
                       _IdentityMetaRow(
                         icon: Icons.phone_android_rounded,
-                        value: PersianUtils.toPersianDigits(phone),
+                        value: PersianUtils.toLocalIranPhone(phone),
                         ltr: true,
                       ),
                     if (email.isNotEmpty)

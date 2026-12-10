@@ -91,6 +91,24 @@ abstract final class PersianUtils {
     return null;
   }
 
+  /// Display-only local Iranian mobile form (`09XXXXXXXXX`), matching website
+  /// `toLocalIranMobile` (`05-phone-number.js`). Storage and API calls keep E.164.
+  static String toLocalIranPhone(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return '';
+    final digits = toLatinDigits(trimmed).replaceAll(RegExp(r'[^0-9+]'), '');
+    if (RegExp(r'^\+989\d{9}$').hasMatch(digits)) {
+      return '0${digits.substring(3)}';
+    }
+    if (RegExp(r'^00989\d{9}$').hasMatch(digits)) {
+      return '0${digits.substring(4)}';
+    }
+    if (RegExp(r'^989\d{9}$').hasMatch(digits)) {
+      return '0${digits.substring(2)}';
+    }
+    return trimmed;
+  }
+
   static String categoryLabel(String category) {
     final c = category.trim().toLowerCase();
     if (c == 'latest') return 'تازه‌های نشر';

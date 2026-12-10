@@ -153,7 +153,9 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
 
   void _startResendCooldown() {
     _resendTimer?.cancel();
-    setState(() => _resendSeconds = 60);
+    setState(
+      () => _resendSeconds = _channel == AsbAuthChannel.phone ? 120 : 60,
+    );
     _resendTimer = Timer.periodic(const Duration(seconds: 1), (t) {
       if (!mounted) {
         t.cancel();
@@ -364,8 +366,8 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
     final effectiveDesc = widget.description ??
         (_onCodeStep
             ? (_channel == AsbAuthChannel.email
-                ? 'کد شش‌رقمی ارسال‌شده به $_targetEmail را وارد کنید.'
-                : 'کد شش‌رقمی به ${PersianUtils.toPersianDigits(_targetPhoneNormalized)} پیامک شد. لطفاً آن را وارد کنید.')
+                ? 'کد شش‌رقمی به \u2066$_targetEmail\u2069 فرستاده شد. لطفاً آن را وارد کنید.'
+                : 'کد شش‌رقمی به \u2066${PersianUtils.toLocalIranPhone(_targetPhoneNormalized)}\u2069 پیامک شد. لطفاً آن را وارد کنید.')
             : (_channel == AsbAuthChannel.email
                 ? 'برای ورود یا ثبت‌نام ایمیل خود را وارد کنید تا کد تأیید برایتان ارسال شود.'
                 : 'برای ورود یا ثبت‌نام شماره‌ی همراه خود را وارد کنید تا کد تأیید برایتان ارسال شود.'));

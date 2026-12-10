@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:asbpub_app/core/services/app_link_handler.dart';
 import 'package:asbpub_app/core/services/update_service.dart';
 import 'package:asbpub_app/core/theme/asb_theme.dart';
+import 'package:asbpub_app/core/utils/persian_utils.dart';
 import 'package:asbpub_app/features/auth/auth_modal.dart';
 import 'package:asbpub_app/features/auth/turnstile_service.dart';
 import 'package:asbpub_app/shared/widgets/asb_pull_to_refresh.dart';
@@ -229,5 +230,13 @@ void main() {
     expect(find.text('ارسال کد تأیید'), findsOneWidget);
     final enabledBtn = tester.widget<FilledButton>(find.byType(FilledButton));
     expect(enabledBtn.onPressed, isNotNull);
+  });
+
+  test('PersianUtils.toLocalIranPhone formats E.164 and 98 numbers as 09 mobile',
+      () {
+    expect(PersianUtils.toLocalIranPhone('+989306477741'), '09306477741');
+    expect(PersianUtils.toLocalIranPhone('989306477741'), '09306477741');
+    expect(PersianUtils.toLocalIranPhone('00989306477741'), '09306477741');
+    expect(PersianUtils.toLocalIranPhone('09306477741'), '09306477741');
   });
 }
