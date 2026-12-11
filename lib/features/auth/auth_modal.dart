@@ -26,24 +26,30 @@ Future<bool> showAsbAuthModal(
     final res = await showGeneralDialog<bool>(
       context: context,
       useRootNavigator: true,
-      barrierDismissible: true,
+      barrierDismissible: false,
       barrierLabel: 'بستن',
       barrierColor: Colors.black.withValues(alpha: 0.55),
       transitionDuration: const Duration(milliseconds: 220),
       pageBuilder: (ctx, _, _) {
-        return BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-          child: Center(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                24,
-                16,
-                MediaQuery.viewInsetsOf(ctx).bottom + 24,
-              ),
-              child: AsbAuthModalBox(
-                title: title,
-                description: description,
+        return SizedBox.expand(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {},
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    24,
+                    16,
+                    MediaQuery.viewInsetsOf(ctx).bottom + 24,
+                  ),
+                  child: AsbAuthModalBox(
+                    title: title,
+                    description: description,
+                  ),
+                ),
               ),
             ),
           ),
@@ -172,6 +178,14 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
     _otpCtrl.dispose();
     _otpFocus.dispose();
     super.dispose();
+  }
+
+  void _focusOtpAtEnd() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_onCodeStep) return;
+      _otpFocus.requestFocus();
+      _otpCtrl.selection = TextSelection.collapsed(offset: _otpCtrl.text.length);
+    });
   }
 
   void _clearStatus() {
@@ -319,7 +333,7 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
       });
       if (ok) {
         _startResendCooldown();
-        _otpFocus.requestFocus();
+        _focusOtpAtEnd();
       }
     } else {
       final normalized = await notifier.sendPhoneOtp(
@@ -347,7 +361,7 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
       if (normalized != null) {
         _startResendCooldown();
         unawaited(_startSmsConsentListener());
-        _otpFocus.requestFocus();
+        _focusOtpAtEnd();
       }
     }
   }
@@ -399,6 +413,8 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
       if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
         Navigator.of(context).pop(true);
       }
+    } else {
+      _focusOtpAtEnd();
     }
   }
 
@@ -830,6 +846,24 @@ class _AuthModalField extends StatelessWidget {
   }
 }
 
+class _OtpDigitsFormatter extends TextInputFormatter {
+  const _OtpDigitsFormatter();
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final normalized = PersianUtils.toLatinDigits(newValue.text)
+        .replaceAll(RegExp(r'[^0-9]'), '');
+    final clean = normalized.length > 6 ? normalized.substring(0, 6) : normalized;
+    return TextEditingValue(
+      text: clean,
+      selection: TextSelection.collapsed(offset: clean.length),
+    );
+  }
+}
+
 class _OtpSixBoxGrid extends StatelessWidget {
   const _OtpSixBoxGrid({
     required this.controller,
@@ -889,17 +923,26 @@ class _OtpSixBoxGrid extends StatelessWidget {
                               ]
                             : null,
                       ),
-                      child: Text(
-                        hasChar
-                            ? PersianUtils.toPersianDigits(digits[i])
-                            : '',
-                        style: TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 24,
-                          fontWeight: FontWeight.w500,
-                          color: palette.textPrimary,
-                        ),
-                      ),
+                      child: hasChar
+                          ? Text(
+                              PersianUtils.toPersianDigits(digits[i]),
+                              style: TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                fontSize: 24,
+                                fontWeight: FontWeight.w500,
+                                color: palette.textPrimary,
+                              ),
+                            )
+                          : (isActive
+                              ? Container(
+                                  width: 2,
+                                  height: 24,
+                                  decoration: BoxDecoration(
+                                    color: AsbColors.ochre,
+                                    borderRadius: BorderRadius.circular(1),
+                                  ),
+                                )
+                              : const SizedBox.shrink()),
                     ),
                   ),
                 ),
@@ -907,42 +950,62 @@ class _OtpSixBoxGrid extends StatelessWidget {
             }),
           ),
           // Interactive field overlaid without Opacity(0.0) so Android SMS Autofill sees an active focusable input.
+          // Interactive selection & handles are disabled so Android never paints a teardrop handle inside the boxes.
           Positioned.fill(
-            child: AutofillGroup(
-              child: TextField(
-                controller: controller,
-                focusNode: focusNode,
-                keyboardType: TextInputType.number,
-                autofillHints: const [AutofillHints.oneTimeCode],
-                autocorrect: false,
-                enableSuggestions: true,
-                showCursor: false,
-                cursorColor: Colors.transparent,
-                cursorWidth: 0,
-                maxLength: 6,
-                style: const TextStyle(
-                  color: Colors.transparent,
-                  fontSize: 1,
-                  height: 1,
+            child: Theme(
+              data: Theme.of(context).copyWith(
+                textSelectionTheme: const TextSelectionThemeData(
+                  cursorColor: Colors.transparent,
+                  selectionColor: Colors.transparent,
+                  selectionHandleColor: Colors.transparent,
                 ),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9۰-۹٠-٩]')),
-                ],
-                onChanged: (v) {
-                  final clean = PersianUtils.toLatinDigits(v)
-                      .replaceAll(RegExp(r'[^0-9]'), '');
-                  if (clean.length == 6) {
-                    onCompleted();
-                  }
-                },
-                decoration: const InputDecoration(
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  fillColor: Colors.transparent,
-                  filled: true,
-                  counterText: '',
-                  contentPadding: EdgeInsets.zero,
+              ),
+              child: AutofillGroup(
+                child: TextField(
+                  controller: controller,
+                  focusNode: focusNode,
+                  textDirection: TextDirection.ltr,
+                  keyboardType: TextInputType.number,
+                  autofillHints: const [AutofillHints.oneTimeCode],
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  enableIMEPersonalizedLearning: false,
+                  enableInteractiveSelection: false,
+                  selectionControls: EmptyTextSelectionControls(),
+                  contextMenuBuilder: null,
+                  showCursor: false,
+                  cursorColor: Colors.transparent,
+                  cursorWidth: 0,
+                  maxLength: 6,
+                  style: const TextStyle(
+                    color: Colors.transparent,
+                    fontSize: 1,
+                    height: 1,
+                  ),
+                  inputFormatters: const [
+                    _OtpDigitsFormatter(),
+                  ],
+                  onTap: () {
+                    focusNode.requestFocus();
+                    final len = controller.text.length;
+                    controller.selection = TextSelection.collapsed(offset: len);
+                  },
+                  onChanged: (v) {
+                    final clean = PersianUtils.toLatinDigits(v)
+                        .replaceAll(RegExp(r'[^0-9]'), '');
+                    if (clean.length == 6) {
+                      onCompleted();
+                    }
+                  },
+                  decoration: const InputDecoration(
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    fillColor: Colors.transparent,
+                    filled: true,
+                    counterText: '',
+                    contentPadding: EdgeInsets.zero,
+                  ),
                 ),
               ),
             ),

@@ -235,19 +235,17 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
       ),
     );
     if (confirmed == true && mounted) {
+      final container = ProviderScope.containerOf(context, listen: false);
+      final push = container.read(pushNotificationServiceProvider);
+      final authNotifier = container.read(authProvider.notifier);
+      context.go('/');
       try {
-        await ref
-            .read(pushNotificationServiceProvider)
-            .unsubscribe(silent: true)
-            .timeout(const Duration(seconds: 2));
+        await push.unsubscribe(silent: true).timeout(const Duration(seconds: 2));
       } catch (_) {}
-      if (mounted) {
-        await ref.read(authProvider.notifier).signOut();
-        ref.invalidate(librarySnapshotProvider);
-        ref.invalidate(profileOrdersProvider);
-        ref.invalidate(profileNewsletterProvider);
-        if (mounted) context.go('/');
-      }
+      await authNotifier.signOut();
+      container.invalidate(librarySnapshotProvider);
+      container.invalidate(profileOrdersProvider);
+      container.invalidate(profileNewsletterProvider);
     }
   }
 
@@ -267,8 +265,12 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
           ref.invalidate(profileNewsletterProvider);
         },
         onAccountDeleted: () {
-          ref.invalidate(authProvider);
+          final container = ProviderScope.containerOf(context, listen: false);
           if (mounted) context.go('/');
+          container.invalidate(authProvider);
+          container.invalidate(librarySnapshotProvider);
+          container.invalidate(profileOrdersProvider);
+          container.invalidate(profileNewsletterProvider);
         },
       ),
     );
@@ -2143,8 +2145,8 @@ class _AccountInfoModalState extends State<_AccountInfoModal> {
     try {
       await widget.profileService.deleteOwnAccount();
       if (!mounted) return;
-      Navigator.of(context).pop();
       widget.onAccountDeleted();
+      Navigator.of(context).pop();
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

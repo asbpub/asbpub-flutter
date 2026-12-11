@@ -1009,35 +1009,30 @@ class _ReadingTrendCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 10,
-            runSpacing: 10,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'روند مطالعه‌ی من',
-                    style: TextStyle(
-                      fontFamily: AsbFonts.display,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: palette.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '$summaryLabel: $summaryValue',
-                    style: TextStyle(
-                      fontFamily: AsbFonts.ui,
-                      fontSize: 12,
-                      color: palette.accentHover,
-                    ),
-                  ),
-                ],
+              Text(
+                'روند مطالعه‌ی من',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: AsbFonts.display,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: palette.textPrimary,
+                ),
               ),
+              const SizedBox(height: 4),
+              Text(
+                '$summaryLabel: $summaryValue',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 12,
+                  color: palette.accentHover,
+                ),
+              ),
+              const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(
@@ -1207,6 +1202,7 @@ class _ReadingTrendCard extends StatelessWidget {
             range == _TrendRange.daily
                 ? 'روی نقطه‌ی هر روز ضربه بزنید تا آثار و دقیقه‌های همان روز باز شود.'
                 : 'خلاصه‌ی زمان مطالعه بر حسب دقیقه در بازه‌ی انتخاب‌شده.',
+            textAlign: TextAlign.start,
             style: TextStyle(
               fontFamily: AsbFonts.ui,
               fontSize: 11.5,
@@ -1216,63 +1212,50 @@ class _ReadingTrendCard extends StatelessWidget {
           const SizedBox(height: 12),
           Divider(height: 1, color: palette.border.withValues(alpha: 0.7)),
           const SizedBox(height: 10),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Container(
-                width: 6,
-                height: 6,
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AsbColors.ochre,
+          if (peakPt != null)
+            Text.rich(
+              textAlign: TextAlign.start,
+              TextSpan(
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 12,
+                  height: 1.65,
+                  color: palette.textSecondary,
                 ),
+                children: [
+                  TextSpan(
+                    text: 'پُرمطالعه‌ترین $peakUnitLabel این بازه: ',
+                  ),
+                  TextSpan(
+                    text: peakPt.fullLabel,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: palette.textPrimary,
+                    ),
+                  ),
+                  const TextSpan(text: ' با '),
+                  TextSpan(
+                    text: formatDuration(peakPt.seconds),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: AsbColors.ochre,
+                    ),
+                  ),
+                  const TextSpan(text: '.'),
+                ],
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: peakPt != null
-                    ? Text.rich(
-                        TextSpan(
-                          style: TextStyle(
-                            fontFamily: AsbFonts.ui,
-                            fontSize: 12,
-                            height: 1.65,
-                            color: palette.textSecondary,
-                          ),
-                          children: [
-                            TextSpan(
-                              text: 'پُرمطالعه‌ترین $peakUnitLabel این بازه: ',
-                            ),
-                            TextSpan(
-                              text: peakPt.fullLabel,
-                              style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                color: palette.textPrimary,
-                              ),
-                            ),
-                            const TextSpan(text: ' با '),
-                            TextSpan(
-                              text: formatDuration(peakPt.seconds),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                                color: AsbColors.ochre,
-                              ),
-                            ),
-                            const TextSpan(text: '.'),
-                          ],
-                        ),
-                      )
-                    : Text(
-                        'در این بازه هنوز دقیقه‌ای ثبت نشده‌است؛ با چند دقیقه مطالعه نمودار جان می‌گیرد.',
-                        style: TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 12,
-                          height: 1.65,
-                          color: palette.textSecondary,
-                        ),
-                      ),
+            )
+          else
+            Text(
+              'در این بازه هنوز دقیقه‌ای ثبت نشده‌است؛ با چند دقیقه مطالعه نمودار جان می‌گیرد.',
+              textAlign: TextAlign.start,
+              style: TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontSize: 12,
+                height: 1.65,
+                color: palette.textSecondary,
               ),
-            ],
-          ),
+            ),
         ],
       ),
     );
@@ -1909,6 +1892,7 @@ class _SquareNavBtn extends StatelessWidget {
           child: Icon(
             icon,
             size: 19,
+            textDirection: TextDirection.ltr,
             color: enabled
                 ? palette.textPrimary
                 : palette.textSecondary.withValues(alpha: 0.45),

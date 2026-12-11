@@ -3,6 +3,7 @@ import 'package:asbpub_app/core/models/work_summary.dart';
 import 'package:asbpub_app/core/providers/catalog_providers.dart';
 import 'package:asbpub_app/core/services/reading_time_tracker.dart';
 import 'package:asbpub_app/core/theme/asb_theme.dart';
+import 'package:asbpub_app/features/auth/auth_modal.dart';
 import 'package:asbpub_app/features/auth/auth_provider.dart';
 import 'package:asbpub_app/features/library/library_service.dart';
 import 'package:asbpub_app/features/library/widgets/library_books_view.dart';
@@ -308,6 +309,32 @@ void main() {
       expect(find.textContaining('ریتم'), findsNothing);
       expect(find.text('کم‌تر'), findsNothing);
 
+      // Trend & calendar chevrons lock LTR so arrows match website direction in RTL
+      final prevArrows = tester
+          .widgetList<Icon>(find.byIcon(Icons.chevron_right_rounded))
+          .toList();
+      final nextArrows = tester
+          .widgetList<Icon>(find.byIcon(Icons.chevron_left_rounded))
+          .toList();
+      expect(prevArrows, hasLength(2));
+      expect(nextArrows, hasLength(2));
+      expect(
+        prevArrows.every((i) => i.textDirection == TextDirection.ltr),
+        isTrue,
+      );
+      expect(
+        nextArrows.every((i) => i.textDirection == TextDirection.ltr),
+        isTrue,
+      );
+
+      // Trend insight renders without a 6x6 yellow bullet dot
+      final sixBySixDots = find.byWidgetPredicate((w) {
+        if (w is! Container) return false;
+        final c = w.constraints;
+        return c != null && c.maxWidth == 6 && c.maxHeight == 6;
+      });
+      expect(sixBySixDots, findsNothing);
+
       // Seated-reader icon used for ongoing read activity instead of shortStory icon
       await tester.scrollUntilVisible(find.text('جمجمه'), 200);
       await tester.pumpAndSettle();
@@ -467,6 +494,44 @@ void main() {
       await tester.tap(find.text('۱ روز پیوسته'));
       await tester.pumpAndSettle();
       expect(find.text('روند مطالعه‌ی من'), findsOneWidget);
+    });
+
+    testWidgets('showAsbAuthModal locks background barrier against accidental taps',
+        (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: AsbTheme.dark(),
+            home: Builder(
+              builder: (ctx) => Directionality(
+                textDirection: TextDirection.rtl,
+                child: Scaffold(
+                  body: Center(
+                    child: ElevatedButton(
+                      onPressed: () => showAsbAuthModal(ctx),
+                      child: const Text('باز کردن'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.text('باز کردن'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AsbAuthModalBox), findsOneWidget);
+
+      // Tapping blurred backdrop outside modal must NOT dismiss or pass through
+      await tester.tapAt(const Offset(12, 12));
+      await tester.pumpAndSettle();
+      expect(find.byType(AsbAuthModalBox), findsOneWidget);
+
+      // Explicit close X still closes cleanly
+      await tester.tap(find.byKey(const ValueKey<String>('auth_close_btn')));
+      await tester.pumpAndSettle();
+      expect(find.byType(AsbAuthModalBox), findsNothing);
     });
 
     test('EmptyLibraryBooksGridView helper exists cleanly', () {
