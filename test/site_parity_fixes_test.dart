@@ -16,6 +16,7 @@ import 'package:asbpub_app/features/comments/comments_model.dart';
 import 'package:asbpub_app/features/commerce/checkout_sheet.dart';
 import 'package:asbpub_app/features/commerce/payment_celebrations.dart';
 import 'package:asbpub_app/features/commerce/payment_service.dart';
+import 'package:asbpub_app/features/commerce/paywall_tier_picker.dart';
 import 'package:asbpub_app/features/profile/profile_service.dart';
 import 'package:asbpub_app/shared/widgets/asb_support_box.dart';
 import 'package:dio/dio.dart';
@@ -1116,7 +1117,103 @@ void main() {
       ),
     );
     expect(surfaceMaterial.color, AsbPalette.light.surface);
-    expect(find.textContaining('۶.۵۰ یورو'), findsOneWidget);
+    expect(find.textContaining('۶٫۵۰ یورو'), findsWidgets);
+  });
+
+  testWidgets('AsbPaywallTierPicker displays خارج از ایران Euro and داخل ایران Toman tiers and selects Euro special',
+      (tester) async {
+    var specialPicked = false;
+    var euroPicked = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AsbTheme.light(),
+        home: Scaffold(
+          body: Directionality(
+            textDirection: TextDirection.rtl,
+            child: AsbPaywallTierPicker(
+              price: 120000,
+              specialPrice: 240000,
+              hasPaypal: true,
+              paypalPrice: 6.50,
+              specialPaypalPrice: 13.00,
+              selectedSpecial: false,
+              selectedEuro: false,
+              onChanged: ({required special, required euro}) {
+                specialPicked = special;
+                euroPicked = euro;
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('خارج از ایران'), findsOneWidget);
+    expect(find.text('داخل ایران'), findsOneWidget);
+    expect(find.text('۶٫۵۰ یورو'), findsOneWidget);
+    expect(find.text('۱۳٫۰۰ یورو'), findsOneWidget);
+    expect(find.text('۱۲۰٬۰۰۰ تومان'), findsOneWidget);
+    expect(find.text('۲۴۰٬۰۰۰ تومان'), findsOneWidget);
+
+    await tester.tap(find.text('۱۳٫۰۰ یورو'));
+    await tester.pump();
+    expect(specialPicked, isTrue);
+    expect(euroPicked, isTrue);
+  });
+
+  testWidgets('CheckoutSheet outside reader shows Euro + Toman tiers and preselects PayPal on Euro tap or preselection',
+      (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: const Scaffold(
+            body: CheckoutSheet(
+              slug: 'exit-west',
+              title: 'خروجی غربی',
+              price: 120000,
+              specialPrice: 240000,
+              hasPaypal: true,
+              paypalPrice: 6.50,
+              specialPaypalPrice: 13.00,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('خارج از ایران'), findsOneWidget);
+    expect(find.text('۶٫۵۰ یورو'), findsOneWidget);
+    expect(find.text('۱۳٫۰۰ یورو'), findsOneWidget);
+
+    await tester.tap(find.text('۱۳٫۰۰ یورو'));
+    await tester.pump();
+    expect(find.textContaining('پی‌پال (ارزی — ۱۳٫۰۰ یورو)'), findsOneWidget);
+
+    // Preselected Euro special tier hides duplicate cards and preselects PayPal at ۱۳٫۰۰ یورو.
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: const Scaffold(
+            body: CheckoutSheet(
+              slug: 'exit-west',
+              title: 'خروجی غربی',
+              price: 120000,
+              specialPrice: 240000,
+              hasPaypal: true,
+              paypalPrice: 6.50,
+              specialPaypalPrice: 13.00,
+              preselectedSpecialTier: true,
+              preselectedEuroLane: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('خارج از ایران'), findsNothing);
+    expect(find.textContaining('پی‌پال (ارزی — ۱۳٫۰۰ یورو)'), findsOneWidget);
   });
 }
 

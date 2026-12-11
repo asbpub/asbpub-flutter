@@ -24,11 +24,11 @@ import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_footnote_popover.dart';
 import '../../shared/widgets/asb_icons.dart';
-import '../../shared/widgets/asb_support_animations.dart';
 import '../../shared/widgets/asb_support_box.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
 import '../commerce/checkout_sheet.dart';
+import '../commerce/paywall_tier_picker.dart';
 import '../commerce/tip_sheet.dart';
 import '../library/library_service.dart';
 import 'quote_card_sheet.dart';
@@ -2378,11 +2378,16 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                                       child: _ReaderPaywallSection(
                                         theme: t,
                                         detail: detail,
-                                        onPurchase: (specialTier) {
+                                        onPurchase: ({
+                                          required specialTier,
+                                          required euroLane,
+                                        }) {
                                           if (detail != null) {
                                             final hasSpecial =
                                                 detail.specialPrice >
                                                     detail.activePrice;
+                                            final hasEur = detail.paypal &&
+                                                (detail.paypalPrice ?? 0) > 0;
                                             showModalBottomSheet<void>(
                                               context: context,
                                               useRootNavigator: true,
@@ -2398,10 +2403,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                                                     detail.specialPrice,
                                                 hasPaypal: detail.paypal,
                                                 paypalPrice: detail.paypalPrice,
+                                                specialPaypalPrice:
+                                                    detail.specialPaypalPrice,
                                                 preselectedSpecialTier:
                                                     hasSpecial
                                                         ? specialTier
                                                         : null,
+                                                preselectedEuroLane:
+                                                    hasEur ? euroLane : null,
                                                 onUnlocked: () {
                                                   Navigator.of(sheetCtx).pop();
                                                   unawaited(_load());
@@ -4362,7 +4371,8 @@ class _ReaderPaywallSection extends StatefulWidget {
 
   final ReaderThemeKind theme;
   final WorkDetail? detail;
-  final ValueChanged<bool> onPurchase;
+  final void Function({required bool specialTier, required bool euroLane})
+      onPurchase;
   final VoidCallback onExitToWork;
   final VoidCallback onRefresh;
 
@@ -4372,6 +4382,7 @@ class _ReaderPaywallSection extends StatefulWidget {
 
 class _ReaderPaywallSectionState extends State<_ReaderPaywallSection> {
   bool _specialTier = false;
+  bool _euroLane = false;
 
   @override
   Widget build(BuildContext context) {
@@ -4380,6 +4391,8 @@ class _ReaderPaywallSectionState extends State<_ReaderPaywallSection> {
     final price = detail?.activePrice ?? 0;
     final specialPrice = detail?.specialPrice ?? 0;
     final hasSpecial = price > 0 && specialPrice > price;
+    final hasEur =
+        (detail?.paypal ?? false) && (detail?.paypalPrice ?? 0) > 0;
     final originalPrice = detail?.price ?? 0;
     final isOnSale = detail?.isOnSale ?? false;
     final salePercent = detail?.salePercent ?? 0;
@@ -4478,123 +4491,27 @@ class _ReaderPaywallSectionState extends State<_ReaderPaywallSection> {
                           ],
                         ],
                       ),
-                    if (hasSpecial) ...[
+                    if (hasSpecial || hasEur) ...[
                       if (isOnSale && originalPrice > price)
                         const SizedBox(height: 14),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: InkWell(
-                              onTap: () => setState(() => _specialTier = false),
-                              borderRadius: BorderRadius.circular(12),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 10,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: !_specialTier
-                                      ? AsbColors.ochre.withValues(alpha: 0.12)
-                                      : theme.cardSurface,
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: !_specialTier
-                                        ? AsbColors.ochre
-                                        : theme.border,
-                                    width: !_specialTier ? 1.5 : 1,
-                                  ),
-                                ),
-                                child: Column(
-                                  children: [
-                                    Text(
-                                      'قیمت پایه',
-                                      style: TextStyle(
-                                        fontFamily: AsbFonts.ui,
-                                        fontSize: 12,
-                                        fontWeight: !_specialTier
-                                            ? FontWeight.w600
-                                            : FontWeight.w400,
-                                        color: !_specialTier
-                                            ? AsbColors.ochre
-                                            : theme.textSecondary,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      PersianUtils.formatToman(price),
-                                      style: TextStyle(
-                                        fontFamily: AsbFonts.ui,
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w700,
-                                        color: theme.textPrimary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: AsbTravelingRingBox(
-                              selected: _specialTier,
-                              borderRadius: 12,
-                              child: InkWell(
-                                onTap: () =>
-                                    setState(() => _specialTier = true),
-                                borderRadius: BorderRadius.circular(12),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 10,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: _specialTier
-                                        ? AsbColors.ochre.withValues(alpha: 0.12)
-                                        : theme.cardSurface,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Column(
-                                    children: [
-                                      Text(
-                                        'حمایت ویژه',
-                                        style: TextStyle(
-                                          fontFamily: AsbFonts.ui,
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          color: _specialTier
-                                              ? AsbColors.ochre
-                                              : theme.textSecondary,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        PersianUtils.formatToman(specialPrice),
-                                        style: TextStyle(
-                                          fontFamily: AsbFonts.ui,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w700,
-                                          color: theme.textPrimary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        '«حمایت ویژه» یعنی سهم بیش‌تری از این مبلغ مستقیماً به دست پدیدآورنده‌ی اثر می‌رسد.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 12,
-                          color: theme.textSecondary,
-                          height: 1.7,
-                        ),
+                      AsbPaywallTierPicker(
+                        price: price,
+                        specialPrice: specialPrice,
+                        hasPaypal: detail?.paypal ?? false,
+                        paypalPrice: detail?.paypalPrice,
+                        specialPaypalPrice: detail?.specialPaypalPrice,
+                        selectedSpecial: _specialTier,
+                        selectedEuro: _euroLane,
+                        cardSurface: theme.cardSurface,
+                        borderColor: theme.border,
+                        textPrimary: theme.textPrimary,
+                        textSecondary: theme.textSecondary,
+                        onChanged: ({required special, required euro}) {
+                          setState(() {
+                            _specialTier = special;
+                            _euroLane = euro;
+                          });
+                        },
                       ),
                     ] else if (!(isOnSale && originalPrice > price))
                       Text(
@@ -4610,7 +4527,10 @@ class _ReaderPaywallSectionState extends State<_ReaderPaywallSection> {
                   ],
                   const SizedBox(height: 18),
                   FilledButton(
-                    onPressed: () => widget.onPurchase(_specialTier),
+                    onPressed: () => widget.onPurchase(
+                      specialTier: _specialTier,
+                      euroLane: _euroLane,
+                    ),
                     style: FilledButton.styleFrom(
                       backgroundColor: AsbColors.ochre,
                       foregroundColor: Colors.white,

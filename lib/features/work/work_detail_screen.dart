@@ -38,6 +38,7 @@ import '../comments/comments_service.dart';
 import '../comments/comments_sheet.dart';
 import '../commerce/checkout_sheet.dart';
 import '../commerce/payment_service.dart';
+import '../commerce/paywall_tier_picker.dart';
 import '../commerce/tip_sheet.dart';
 import '../gift/gift_checkout_sheet.dart';
 import '../library/library_service.dart';
@@ -87,6 +88,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
   bool _wantBusy = false;
   bool _isSavedInLibrary = false;
   bool _paywallSpecialTier = false;
+  bool _paywallEuroLane = false;
   String? _unlockedInlineHtml;
   bool _commentFormOpen = false;
   bool _commentNameUnlocked = false;
@@ -694,7 +696,9 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
     required int specialPrice,
     required bool hasPaypal,
     double? paypalPrice,
+    double? specialPaypalPrice,
     bool? preselectedSpecialTier,
+    bool? preselectedEuroLane,
   }) async {
     if (!ref.read(authProvider).isLoggedIn) {
       final ok = await showAsbAuthModal(context);
@@ -712,7 +716,9 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
         specialPrice: specialPrice,
         hasPaypal: hasPaypal,
         paypalPrice: paypalPrice,
+        specialPaypalPrice: specialPaypalPrice,
         preselectedSpecialTier: preselectedSpecialTier,
+        preselectedEuroLane: preselectedEuroLane,
         onUnlocked: () {
           ref.invalidate(ownedSlugsProvider);
           setState(() {
@@ -1792,6 +1798,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                     specialPrice: specialPrice,
                     hasPaypal: detail?.paypal ?? false,
                     paypalPrice: detail?.paypalPrice,
+                    specialPaypalPrice: detail?.specialPaypalPrice,
                   ),
                   icon: const AsbSvgIcon(
                     AsbIcons.clock,
@@ -1863,6 +1870,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                     specialPrice: specialPrice,
                     hasPaypal: detail?.paypal ?? false,
                     paypalPrice: detail?.paypalPrice,
+                    specialPaypalPrice: detail?.specialPaypalPrice,
                   ),
                   icon: const AsbSvgIcon(
                     AsbIcons.unlock,
@@ -2137,122 +2145,24 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                         ],
                       ),
                       const SizedBox(height: 14),
-                    ] else if (isMagazine && specialPrice > 0) ...[
-                      Row(
-                        children: [
-                          Expanded(
-                            child: InkWell(
-                              onTap: () =>
-                                  setState(() => _paywallSpecialTier = false),
-                              borderRadius: BorderRadius.circular(12),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 10,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: !_paywallSpecialTier
-                                      ? palette.badgePaidBg
-                                      : palette.body,
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: !_paywallSpecialTier
-                                        ? AsbColors.ochre
-                                        : palette.border,
-                                    width: !_paywallSpecialTier ? 1.5 : 1,
-                                  ),
-                                ),
-                                child: Column(
-                                  children: [
-                                    Text(
-                                      'قیمت پایه',
-                                      style: TextStyle(
-                                        fontFamily: AsbFonts.ui,
-                                        fontSize: 12,
-                                        fontWeight: !_paywallSpecialTier
-                                            ? FontWeight.w600
-                                            : FontWeight.w400,
-                                        color: !_paywallSpecialTier
-                                            ? palette.accentHover
-                                            : palette.textSecondary,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      PersianUtils.formatToman(price),
-                                      style: TextStyle(
-                                        fontFamily: AsbFonts.ui,
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w700,
-                                        color: palette.textPrimary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: AsbTravelingRingBox(
-                              selected: _paywallSpecialTier,
-                              borderRadius: 12,
-                              child: InkWell(
-                                onTap: () =>
-                                    setState(() => _paywallSpecialTier = true),
-                                borderRadius: BorderRadius.circular(12),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 10,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: _paywallSpecialTier
-                                        ? palette.badgePaidBg
-                                        : palette.body,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Column(
-                                    children: [
-                                      Text(
-                                        'حمایت ویژه',
-                                        style: TextStyle(
-                                          fontFamily: AsbFonts.ui,
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          color: _paywallSpecialTier
-                                              ? palette.accentHover
-                                              : palette.textSecondary,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        PersianUtils.formatToman(specialPrice),
-                                        style: TextStyle(
-                                          fontFamily: AsbFonts.ui,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w700,
-                                          color: palette.textPrimary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        '«حمایت ویژه» یعنی سهم بیش‌تری از این مبلغ مستقیماً به دست پدیدآورنده‌ی اثر می‌رسد.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 12,
-                          color: palette.textSecondary,
-                          height: 1.7,
-                        ),
+                    ] else if (isMagazine &&
+                        (specialPrice > price ||
+                            ((detail?.paypal ?? false) &&
+                                (detail?.paypalPrice ?? 0) > 0))) ...[
+                      AsbPaywallTierPicker(
+                        price: price,
+                        specialPrice: specialPrice,
+                        hasPaypal: detail?.paypal ?? false,
+                        paypalPrice: detail?.paypalPrice,
+                        specialPaypalPrice: detail?.specialPaypalPrice,
+                        selectedSpecial: _paywallSpecialTier,
+                        selectedEuro: _paywallEuroLane,
+                        onChanged: ({required special, required euro}) {
+                          setState(() {
+                            _paywallSpecialTier = special;
+                            _paywallEuroLane = euro;
+                          });
+                        },
                       ),
                       const SizedBox(height: 14),
                     ] else if (isMagazine && price > 0) ...[
@@ -2277,9 +2187,14 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                           specialPrice: specialPrice,
                           hasPaypal: detail?.paypal ?? false,
                           paypalPrice: detail?.paypalPrice,
+                          specialPaypalPrice: detail?.specialPaypalPrice,
                           preselectedSpecialTier:
                               (isMagazine && specialPrice > price)
                                   ? _paywallSpecialTier
+                                  : null,
+                          preselectedEuroLane:
+                              (isMagazine && (detail?.paypal ?? false))
+                                  ? _paywallEuroLane
                                   : null,
                         ),
                         icon: const AsbSvgIcon(

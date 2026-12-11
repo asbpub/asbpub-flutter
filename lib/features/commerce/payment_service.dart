@@ -43,6 +43,8 @@ class PaymentInitResult {
     this.paymentUrl,
     this.trackingCode,
     this.amount,
+    this.amountEur,
+    this.provider,
     this.cardNumber,
     this.cardOwner,
     this.telegramUrl,
@@ -55,6 +57,8 @@ class PaymentInitResult {
   final String? paymentUrl;
   final String? trackingCode;
   final int? amount;
+  final String? amountEur;
+  final String? provider;
   final String? cardNumber;
   final String? cardOwner;
   final String? telegramUrl;
@@ -72,6 +76,8 @@ class PaymentInitResult {
       trackingCode: (json['trackingCode'] ?? json['orderCode'] ?? json['order_code'])
           ?.toString(),
       amount: json['amount'] is num ? (json['amount'] as num).round() : null,
+      amountEur: json['amountEur']?.toString(),
+      provider: json['provider']?.toString(),
       cardNumber: json['cardNumber']?.toString(),
       cardOwner: json['cardOwner']?.toString(),
       telegramUrl: json['telegramUrl']?.toString(),
