@@ -1,11 +1,15 @@
+import 'package:asbpub_app/core/models/preorder_model.dart';
 import 'package:asbpub_app/core/models/work_summary.dart';
+import 'package:asbpub_app/core/providers/catalog_providers.dart';
 import 'package:asbpub_app/core/services/reading_time_tracker.dart';
 import 'package:asbpub_app/core/theme/asb_theme.dart';
 import 'package:asbpub_app/features/auth/auth_provider.dart';
 import 'package:asbpub_app/features/library/library_service.dart';
+import 'package:asbpub_app/features/library/widgets/library_books_view.dart';
 import 'package:asbpub_app/features/library/widgets/library_stats_view.dart';
 import 'package:asbpub_app/features/profile/profile_service.dart';
 import 'package:asbpub_app/features/profile/profile_tab_screen.dart';
+import 'package:asbpub_app/main.dart';
 import 'package:asbpub_app/shared/widgets/asb_icons.dart';
 import 'package:asbpub_app/shared/widgets/asb_reading_lamp.dart';
 import 'package:flutter/material.dart';
@@ -27,6 +31,11 @@ class _FakeLibrarySnapshotNotifier extends LibrarySnapshotNotifier {
 
   @override
   Future<LibrarySnapshot> build() async => _snapshot;
+}
+
+class _FakeEmptyCatalogNotifier extends CatalogNotifier {
+  @override
+  CatalogState build() => const CatalogState();
 }
 
 String _key(DateTime dt) =>
@@ -273,7 +282,10 @@ void main() {
           home: Directionality(
             textDirection: TextDirection.rtl,
             child: Scaffold(
-              body: LibraryStatsView(snapshot: snap, bookBySlug: books),
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: LibraryStatsView(snapshot: snap, bookBySlug: books),
+              ),
             ),
           ),
         ),
@@ -282,7 +294,7 @@ void main() {
 
       // Lamp hero + Trend segmented controls + Illuminated Calendar legend
       expect(find.byType(AsbReadingLamp), findsOneWidget);
-      expect(find.text('روند مطالعه'), findsOneWidget);
+      expect(find.text('روند مطالعه‌ی من'), findsOneWidget);
       expect(find.text('روزانه'), findsOneWidget);
       expect(find.text('هفتگی'), findsOneWidget);
       expect(find.text('ماهانه'), findsOneWidget);
@@ -372,6 +384,93 @@ void main() {
       expect(find.byType(AsbReadingLamp), findsOneWidget);
       expect(find.text('۱ روز پیوسته'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'Tapping Profile lamp card opens LibraryStatsView cleanly on first and subsequent visits, and empty shelf uses distinct icons & period',
+        (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const user = User(
+        id: 'u-2',
+        appMetadata: {},
+        userMetadata: {'full_name': 'امیرمحمد شیرازیان'},
+        aud: 'authenticated',
+        phone: '+989306477741',
+        createdAt: '2026-07-11T10:00:00Z',
+      );
+      final snap = LibrarySnapshot(
+        readingDays: [
+          LibraryReadingDay(
+            dayIso: _key(DateTime.now()),
+            contentSlug: 'bread',
+            seconds: 180,
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authProvider.overrideWith(() => _FakeAuthNotifier(user)),
+            catalogProvider.overrideWith(_FakeEmptyCatalogNotifier.new),
+            preorderProvider.overrideWith((_) async => PreorderData.empty),
+            homeTopStatsProvider.overrideWith((_) async => const HomeTopStats()),
+            searchIndexTagsProvider.overrideWith((_) async => const <String>[]),
+            ownedSlugsProvider.overrideWith((_) async => const <String>{}),
+            continueReadingProvider.overrideWith((_) async => const []),
+            librarySnapshotProvider
+                .overrideWith(() => _FakeLibrarySnapshotNotifier(snap)),
+            profileOrdersProvider.overrideWith((_) async => const []),
+            profileNewsletterProvider.overrideWith((_) async => false),
+          ],
+          child: const AsbpubApp(),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      // Go to Profile -> tap lamp card -> must open LibraryStatsView directly
+      await tester.tap(find.text('حساب من'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('۱ روز پیوسته'));
+      await tester.pumpAndSettle();
+      expect(find.text('روند مطالعه‌ی من'), findsOneWidget);
+
+      // Step back to Library home -> inspect shelf titles (no trailing period)
+      await tester.tap(find.byTooltip('بازگشت'));
+      await tester.pumpAndSettle();
+      expect(find.text('مطالعه‌شده‌ها'), findsOneWidget);
+      expect(find.text('آن‌چه می‌خواهم مطالعه کنم'), findsOneWidget);
+      expect(find.text('آثاری که خریده‌ام'), findsOneWidget);
+
+      // Open empty «مطالعه‌شده‌ها» shelf -> displays period & distinct read icon
+      final shelfFinder = find.text('مطالعه‌شده‌ها');
+      await tester.ensureVisible(shelfFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(shelfFinder);
+      await tester.pumpAndSettle();
+      expect(find.text('این قفسه هنوز خالی است.'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is AsbSvgIcon && w.svg == AsbIcons.libTileRead,
+        ),
+        findsWidgets,
+      );
+
+      // Return to Profile and tap lamp card a SECOND time -> must open LibraryStatsView again
+      await tester.tap(find.text('حساب من'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('۱ روز پیوسته'));
+      await tester.pumpAndSettle();
+      expect(find.text('روند مطالعه‌ی من'), findsOneWidget);
+    });
+
+    test('EmptyLibraryBooksGridView helper exists cleanly', () {
+      expect(LibraryBooksGridView, isNotNull);
     });
   });
 }

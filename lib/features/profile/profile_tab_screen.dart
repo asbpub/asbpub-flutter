@@ -21,6 +21,8 @@ import '../../shared/widgets/persian_input_formatters.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
 import '../library/library_service.dart';
+import '../library/library_tab_screen.dart';
+import '../library/widgets/library_notebook_view.dart';
 import 'profile_service.dart';
 
 class ProfileTabScreen extends ConsumerStatefulWidget {
@@ -34,6 +36,21 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
   NotificationPrefs _notifPrefs = const NotificationPrefs();
   bool _notifTypesExpanded = false;
   bool _notifBusy = false;
+  int _navSeq = 0;
+
+  void _openLibraryView(
+    LibraryView view, {
+    NotebookFilter? filter,
+    required String route,
+  }) {
+    _navSeq += 1;
+    ref.read(libraryNavigationCommandProvider.notifier).state = (
+      view: view,
+      filter: filter,
+      seq: _navSeq,
+    );
+    context.go(route);
+  }
   bool _txExpanded = false;
   String? _txTab;
   bool _txShowAll = false;
@@ -484,8 +501,10 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                                       snapshot.ownedSlugs.length,
                                     ),
                                     label: 'کتاب‌های من',
-                                    onTap: () =>
-                                        context.go('/library?view=books'),
+                                    onTap: () => _openLibraryView(
+                                      LibraryView.books,
+                                      route: '/library?view=books',
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(width: 8.8),
@@ -496,8 +515,11 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                                       snapshot.totalMarksCount,
                                     ),
                                     label: 'یادداشت و برجسته‌ها',
-                                    onTap: () =>
-                                        context.go('/library?view=notebook'),
+                                    onTap: () => _openLibraryView(
+                                      LibraryView.notebook,
+                                      filter: NotebookFilter.all,
+                                      route: '/library?view=notebook',
+                                    ),
                                   ),
                                 ),
                               ],
@@ -512,8 +534,10 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                                       snapshot.totalGiftCount,
                                     ),
                                     label: 'هدیه‌ها',
-                                    onTap: () =>
-                                        context.go('/library?view=gifts'),
+                                    onTap: () => _openLibraryView(
+                                      LibraryView.gifts,
+                                      route: '/library?view=gifts',
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(width: 8.8),
@@ -524,8 +548,11 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                                       snapshot.myComments.length,
                                     ),
                                     label: 'دیدگاه‌ها',
-                                    onTap: () =>
-                                        context.go('/library?view=comments'),
+                                    onTap: () => _openLibraryView(
+                                      LibraryView.notebook,
+                                      filter: NotebookFilter.comments,
+                                      route: '/library?view=comments',
+                                    ),
                                   ),
                                 ),
                               ],
@@ -537,7 +564,10 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                               narrative: computeStreakNarrative(
                                 activityByDay: snapshot.activityCountByDay(),
                               ),
-                              onTap: () => context.go('/library?view=stats'),
+                              onTap: () => _openLibraryView(
+                                LibraryView.stats,
+                                route: '/library?view=stats',
+                              ),
                             ),
                             const SizedBox(height: 12),
 
@@ -3248,6 +3278,22 @@ class _ProfileStreakLampCard extends StatelessWidget {
     final isLit = narrative.streakDays > 0 && narrative.readToday;
     final isWaiting = narrative.illumination == AsbLampIllumination.waiting;
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final lampGradient = isDark
+        ? RadialGradient(
+            center: const Alignment(0, -0.1),
+            radius: 0.85,
+            colors: [
+              AsbColors.ochre.withValues(alpha: isLit ? 0.14 : 0.04),
+              const Color(0xFF23201A),
+            ],
+          )
+        : const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFFF7F0DF), Color(0xFFEDE3CA)],
+          );
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -3278,14 +3324,7 @@ class _ProfileStreakLampCard extends StatelessWidget {
                             ? AsbColors.ochre.withValues(alpha: 0.42)
                             : palette.border),
                   ),
-                  gradient: RadialGradient(
-                    center: const Alignment(0, -0.1),
-                    radius: 0.85,
-                    colors: [
-                      AsbColors.ochre.withValues(alpha: isLit ? 0.14 : 0.04),
-                      palette.body,
-                    ],
-                  ),
+                  gradient: lampGradient,
                 ),
                 alignment: Alignment.center,
                 child: AsbReadingLamp(

@@ -129,7 +129,7 @@ class _LibraryReadingPathViewState extends State<LibraryReadingPathView> {
     if (items.isEmpty) {
       return _LibraryEmptyCard(
         svgIcon: AsbIcons.continueReader,
-        title: 'اثری در حال مطالعه ندارید',
+        title: 'اثری در حال مطالعه ندارید.',
         description:
             'هر اثری را که در کتاب‌خوان باز کنید و بخوانید، این‌جا نمایش داده می‌شود.',
       );
@@ -289,6 +289,8 @@ class LibraryBooksGridView extends ConsumerStatefulWidget {
     required this.headingTitle,
     required this.slugs,
     this.customShelf,
+    this.emptyIcon = AsbIcons.libTileBooks,
+    this.emptyMessage,
     required this.onBackToHome,
   });
 
@@ -297,6 +299,8 @@ class LibraryBooksGridView extends ConsumerStatefulWidget {
   final String headingTitle;
   final List<String> slugs;
   final ReadingShelf? customShelf;
+  final String emptyIcon;
+  final String? emptyMessage;
   final VoidCallback onBackToHome;
 
   @override
@@ -694,7 +698,7 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   child: Text(
-                    'هنوز فعالیتی برای این اثر ثبت نشده است.',
+                    'هنوز فعالیتی برای این اثر ثبت نشده‌است.',
                     style: TextStyle(
                       fontFamily: AsbFonts.ui,
                       color: palette.textMuted,
@@ -872,12 +876,13 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
         const SizedBox(height: 12),
         if (filtered.isEmpty)
           _LibraryEmptyCard(
-            svgIcon: AsbIcons.libTileBooks,
+            svgIcon: widget.emptyIcon,
             title: _query.isEmpty
-                ? 'این قفسه هنوز خالی است'
-                : 'اثری با این جست‌وجو پیدا نشد',
+                ? 'این قفسه هنوز خالی است.'
+                : 'اثری با این جست‌وجو پیدا نشد.',
             description: _query.isEmpty
-                ? 'آثار مورد علاقه‌تان را می‌توانید از صفحه‌ی هر کتاب به کتابخانه یا این قفسه اضافه کنید.'
+                ? (widget.emptyMessage ??
+                    'آثار مورد علاقه‌تان را می‌توانید از صفحه‌ی هر کتاب به کتابخانه یا این قفسه اضافه کنید.')
                 : 'واژه‌ی دیگری را امتحان کنید.',
           )
         else

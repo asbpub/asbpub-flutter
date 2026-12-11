@@ -318,13 +318,14 @@ class _LibraryStatsViewState extends State<LibraryStatsView> {
           final dt = DateTime(ws.year, ws.month, ws.day + i);
           wkSec += secondsByDay[_dayKey(dt)] ?? 0;
         }
-        final we = DateTime(ws.year, ws.month, ws.day + 6);
+        final rawWe = DateTime(ws.year, ws.month, ws.day + 6);
+        final we = rawWe.isAfter(today) ? today : rawWe;
         final js = PersianUtils.toJalali(ws);
         final je = PersianUtils.toJalali(we);
         points.add(
           _TrendPoint(
             label:
-                '${PersianUtils.toPersianDigits(js.day)}-${PersianUtils.toPersianDigits(je.day)}',
+                '${PersianUtils.toPersianDigits(js.day)} تا ${PersianUtils.toPersianDigits(je.day)}',
             fullLabel:
                 '${PersianUtils.formatJalaliMonthDay(ws)} تا ${PersianUtils.formatJalaliMonthDay(we)}',
             valMin: (wkSec / 60.0).roundToDouble(),
@@ -372,12 +373,17 @@ class _LibraryStatsViewState extends State<LibraryStatsView> {
         today.day - todaySatOffset - _trendOffset * 49,
       );
       final firstWs = DateTime(endSat.year, endSat.month, endSat.day - 42);
-      final lastWe = DateTime(endSat.year, endSat.month, endSat.day + 6);
+      final rawLastWe = DateTime(endSat.year, endSat.month, endSat.day + 6);
+      final lastWe = rawLastWe.isAfter(today) ? today : rawLastWe;
       return '${PersianUtils.formatJalaliMonthDay(firstWs)} تا ${PersianUtils.formatJalaliDate(lastWe)}';
     }
     final nowJ = PersianUtils.toJalali(today);
-    final target = nowJ.year * 12 + (nowJ.month - 1) - _trendOffset * 6;
-    return PersianUtils.formatJalaliMonthYear(target ~/ 12, (target % 12) + 1);
+    final endTotal = nowJ.year * 12 + (nowJ.month - 1) - _trendOffset * 6;
+    final startTotal = endTotal - 5;
+    final firstMonth = PersianUtils.jalaliMonthNames[startTotal % 12];
+    final lastMonth =
+        PersianUtils.formatJalaliMonthYear(endTotal ~/ 12, (endTotal % 12) + 1);
+    return '$firstMonth تا $lastMonth';
   }
 
   @override
@@ -531,14 +537,8 @@ class _LibraryStatsViewState extends State<LibraryStatsView> {
     final visibleEvents =
         _timelineExpanded ? allEvents : allEvents.take(6).toList(growable: false);
 
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(
-        16,
-        16,
-        16,
-        AsbSpacing.screenBottomClearance,
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // 1. Hero Reading Lamp Banner + Always-visible 7-day weekly pill track
         _HeroLampBanner(
@@ -693,6 +693,21 @@ class _HeroLampBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final lampGradient = isDark
+        ? RadialGradient(
+            center: const Alignment(0, -0.1),
+            radius: 0.85,
+            colors: [
+              AsbColors.ochre.withValues(alpha: narrative.streakDays > 0 ? 0.14 : 0.04),
+              const Color(0xFF23201A),
+            ],
+          )
+        : const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFFF7F0DF), Color(0xFFEDE3CA)],
+          );
     final saturday = DateTime(
       today.year,
       today.month,
@@ -728,16 +743,7 @@ class _HeroLampBanner extends StatelessWidget {
                             alpha: narrative.streakDays > 0 ? 0.32 : 0.14,
                           ),
                   ),
-                  gradient: RadialGradient(
-                    center: const Alignment(0, -0.1),
-                    radius: 0.85,
-                    colors: [
-                      AsbColors.ochre.withValues(
-                        alpha: narrative.streakDays > 0 ? 0.14 : 0.04,
-                      ),
-                      palette.body.withValues(alpha: 0.45),
-                    ],
-                  ),
+                  gradient: lampGradient,
                 ),
                 alignment: Alignment.center,
                 child: AsbReadingLamp(
@@ -958,17 +964,40 @@ class _ReadingTrendCard extends StatelessWidget {
   final void Function(int index, _TrendPoint pt) onTapPoint;
   final String Function(int seconds) formatDuration;
 
+  static const List<int> _niceSteps = [
+    5,
+    10,
+    15,
+    20,
+    25,
+    30,
+    50,
+    60,
+    100,
+    120,
+    150,
+    200,
+    300,
+    500,
+  ];
+
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    final peakPt = points.isEmpty
-        ? null
-        : points.reduce((best, p) => p.seconds > best.seconds ? p : best);
+    final peakPt = (totalSeconds > 0 && points.isNotEmpty)
+        ? points.reduce((best, p) => p.seconds > best.seconds ? p : best)
+        : null;
+    final peakIndex = peakPt == null ? -1 : points.indexOf(peakPt);
     final selectedPt = (selectedIndex != null &&
             selectedIndex! >= 0 &&
             selectedIndex! < points.length)
         ? points[selectedIndex!]
         : null;
+    final peakUnitLabel = switch (range) {
+      _TrendRange.daily => 'روز',
+      _TrendRange.weekly => 'هفته‌ی',
+      _TrendRange.monthly => 'ماه',
+    };
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -990,7 +1019,7 @@ class _ReadingTrendCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'روند مطالعه',
+                    'روند مطالعه‌ی من',
                     style: TextStyle(
                       fontFamily: AsbFonts.display,
                       fontSize: 16,
@@ -1042,16 +1071,20 @@ class _ReadingTrendCard extends StatelessWidget {
           const SizedBox(height: 12),
           Row(
             children: [
-              Text(
-                periodTitle,
-                style: TextStyle(
-                  fontFamily: AsbFonts.ui,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: palette.textSecondary,
+              Expanded(
+                child: Text(
+                  periodTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: palette.textSecondary,
+                  ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               _SquareNavBtn(
                 tooltip: 'بازه‌ی قبلی',
                 icon: Icons.chevron_right_rounded,
@@ -1091,28 +1124,44 @@ class _ReadingTrendCard extends StatelessWidget {
           ],
           const SizedBox(height: 12),
           SizedBox(
-            height: 175,
+            height: 204,
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final w = constraints.maxWidth;
-                const h = 175.0;
+                const h = 204.0;
                 const padL = 16.0;
-                const padR = 38.0;
-                const padT = 16.0;
+                const padR = 44.0;
+                final plotRight = math.max(padL + 40.0, w - padR - 14.0);
+                const padT = 20.0;
                 const padB = 34.0;
-                final plotW = math.max(40.0, w - padL - padR);
+                final plotW = math.max(40.0, plotRight - padL);
                 const plotH = h - padT - padB;
+                const baseY = padT + plotH;
+
                 final rawMax = points.fold<double>(
                   10.0,
                   (m, p) => p.valMin > m ? p.valMin : m,
                 );
-                final maxMin = rawMax * 1.15;
+                final minTop = rawMax * 1.15;
+                var stepVal = 50;
+                var foundStep = false;
+                for (final candidate in _niceSteps) {
+                  if (candidate * 3 >= minTop) {
+                    stepVal = candidate;
+                    foundStep = true;
+                    break;
+                  }
+                }
+                if (!foundStep) {
+                  stepVal = (((minTop / 3) / 50).ceil()) * 50;
+                }
+                final maxMin = (stepVal * 3).toDouble();
 
                 final offsets = List<Offset>.generate(points.length, (i) {
                   final frac =
                       points.length > 1 ? i / (points.length - 1) : 0.5;
-                  final x = w - padR - frac * plotW;
-                  final y = padT + plotH - (points[i].valMin / maxMin) * plotH;
+                  final x = plotRight - frac * plotW;
+                  final y = baseY - (points[i].valMin / maxMin) * plotH;
                   return Offset(x, y);
                 });
 
@@ -1140,7 +1189,9 @@ class _ReadingTrendCard extends StatelessWidget {
                     painter: _ReadingTrendPainter(
                       points: points,
                       offsets: offsets,
+                      stepVal: stepVal,
                       maxMin: maxMin,
+                      peakIndex: peakIndex,
                       selectedIndex: selectedIndex,
                       cardBg: palette.surface,
                       hairlineColor: palette.border,
@@ -1155,32 +1206,72 @@ class _ReadingTrendCard extends StatelessWidget {
           Text(
             range == _TrendRange.daily
                 ? 'روی نقطه‌ی هر روز ضربه بزنید تا آثار و دقیقه‌های همان روز باز شود.'
-                : 'خلاصه‌ی زمان مطالعه بر حسب دقیقه در بازه‌ی انتخاب‌شده',
+                : 'خلاصه‌ی زمان مطالعه بر حسب دقیقه در بازه‌ی انتخاب‌شده.',
             style: TextStyle(
               fontFamily: AsbFonts.ui,
               fontSize: 11.5,
               color: palette.textSecondary,
             ),
           ),
+          const SizedBox(height: 12),
+          Divider(height: 1, color: palette.border.withValues(alpha: 0.7)),
           const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-            decoration: BoxDecoration(
-              color: palette.surfaceAlt.withValues(alpha: 0.7),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: palette.border),
-            ),
-            child: Text(
-              totalSeconds > 0 && peakPt != null
-                  ? 'پُرمطالعه‌ترین بخش این بازه ${peakPt.fullLabel} با ${formatDuration(peakPt.seconds)} بوده‌است.'
-                  : 'در این بازه هنوز دقیقه‌ای ثبت نشده‌است؛ با چند دقیقه مطالعه نمودار جان می‌گیرد.',
-              style: TextStyle(
-                fontFamily: AsbFonts.ui,
-                fontSize: 12,
-                height: 1.6,
-                color: palette.textPrimary,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Container(
+                width: 6,
+                height: 6,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AsbColors.ochre,
+                ),
               ),
-            ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: peakPt != null
+                    ? Text.rich(
+                        TextSpan(
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 12,
+                            height: 1.65,
+                            color: palette.textSecondary,
+                          ),
+                          children: [
+                            TextSpan(
+                              text: 'پُرمطالعه‌ترین $peakUnitLabel این بازه: ',
+                            ),
+                            TextSpan(
+                              text: peakPt.fullLabel,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: palette.textPrimary,
+                              ),
+                            ),
+                            const TextSpan(text: ' با '),
+                            TextSpan(
+                              text: formatDuration(peakPt.seconds),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: AsbColors.ochre,
+                              ),
+                            ),
+                            const TextSpan(text: '.'),
+                          ],
+                        ),
+                      )
+                    : Text(
+                        'در این بازه هنوز دقیقه‌ای ثبت نشده‌است؛ با چند دقیقه مطالعه نمودار جان می‌گیرد.',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 12,
+                          height: 1.65,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+              ),
+            ],
           ),
         ],
       ),
@@ -1234,7 +1325,9 @@ class _ReadingTrendPainter extends CustomPainter {
   const _ReadingTrendPainter({
     required this.points,
     required this.offsets,
+    required this.stepVal,
     required this.maxMin,
+    required this.peakIndex,
     required this.selectedIndex,
     required this.cardBg,
     required this.hairlineColor,
@@ -1243,32 +1336,127 @@ class _ReadingTrendPainter extends CustomPainter {
 
   final List<_TrendPoint> points;
   final List<Offset> offsets;
+  final int stepVal;
   final double maxMin;
+  final int peakIndex;
   final int? selectedIndex;
   final Color cardBg;
   final Color hairlineColor;
   final Color labelColor;
 
+  /// Fritsch-Carlson monotone cubic Hermite interpolation so curve never dips
+  /// beneath zero between points and never wobbles awkwardly.
+  static Path _buildMonotoneCubicPath(List<Offset> pts, double baseY) {
+    final path = Path()..moveTo(pts.first.dx, pts.first.dy);
+    final n = pts.length;
+    if (n == 1) return path;
+    if (n == 2) {
+      final midX = (pts[0].dx + pts[1].dx) / 2;
+      path.cubicTo(midX, pts[0].dy, midX, pts[1].dy, pts[1].dx, pts[1].dy);
+      return path;
+    }
+
+    final dx = List<double>.filled(n - 1, 0);
+    final dy = List<double>.filled(n - 1, 0);
+    final slope = List<double>.filled(n - 1, 0);
+    for (var i = 0; i < n - 1; i++) {
+      dx[i] = pts[i + 1].dx - pts[i].dx;
+      dy[i] = pts[i + 1].dy - pts[i].dy;
+      slope[i] = dx[i].abs() > 1e-6 ? dy[i] / dx[i] : 0.0;
+    }
+
+    final tan = List<double>.filled(n, 0);
+    tan[0] = slope[0];
+    tan[n - 1] = slope[n - 2];
+    for (var i = 1; i < n - 1; i++) {
+      tan[i] =
+          slope[i - 1] * slope[i] <= 0 ? 0.0 : (slope[i - 1] + slope[i]) / 2;
+    }
+
+    for (var i = 0; i < n - 1; i++) {
+      if (slope[i].abs() < 1e-6) {
+        tan[i] = 0.0;
+        tan[i + 1] = 0.0;
+      } else {
+        final a = tan[i] / slope[i];
+        final b = tan[i + 1] / slope[i];
+        final h = math.sqrt(a * a + b * b);
+        if (h > 3.0) {
+          final scale = 3.0 / h;
+          tan[i] = scale * a * slope[i];
+          tan[i + 1] = scale * b * slope[i];
+        }
+      }
+    }
+
+    for (var i = 0; i < n - 1; i++) {
+      final segX = dx[i] / 3.0;
+      final cp1y = math.min(baseY, pts[i].dy + tan[i] * segX);
+      final cp2y = math.min(baseY, pts[i + 1].dy - tan[i + 1] * segX);
+      path.cubicTo(
+        pts[i].dx + segX,
+        cp1y,
+        pts[i + 1].dx - segX,
+        cp2y,
+        pts[i + 1].dx,
+        pts[i + 1].dy,
+      );
+    }
+    return path;
+  }
+
+  static void _drawDashedLine(
+    Canvas canvas,
+    Offset start,
+    Offset end,
+    Paint paint, {
+    double dash = 3.0,
+    double gap = 4.0,
+  }) {
+    final total = (end - start).distance;
+    if (total <= 0) return;
+    final dir = (end - start) / total;
+    var walked = 0.0;
+    while (walked < total) {
+      final segEnd = math.min(total, walked + dash);
+      canvas.drawLine(start + dir * walked, start + dir * segEnd, paint);
+      walked += dash + gap;
+    }
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     if (offsets.isEmpty) return;
     const padL = 16.0;
-    const padR = 38.0;
-    const padT = 16.0;
+    const padR = 44.0;
+    const padT = 20.0;
     const padB = 34.0;
     final w = size.width;
     final h = size.height;
+    final plotRight = math.max(padL + 40.0, w - padR - 14.0);
     final plotH = h - padT - padB;
+    final baseY = padT + plotH;
 
-    final gridPaint = Paint()
-      ..color = hairlineColor.withValues(alpha: 0.55)
-      ..strokeWidth = 1;
+    final solidBasePaint = Paint()
+      ..color = hairlineColor.withValues(alpha: 0.72)
+      ..strokeWidth = 1.0;
+    final dashedGridPaint = Paint()
+      ..color = hairlineColor.withValues(alpha: 0.45)
+      ..strokeWidth = 1.0;
 
     for (var step = 0; step <= 3; step++) {
-      final y = padT + plotH - (step / 3) * plotH;
-      canvas.drawLine(Offset(padL, y), Offset(w - padR, y), gridPaint);
-      final labelVal =
-          PersianUtils.toPersianDigits(((maxMin / 3) * step).round());
+      final y = baseY - (step / 3) * plotH;
+      if (step == 0) {
+        canvas.drawLine(Offset(padL, y), Offset(plotRight, y), solidBasePaint);
+      } else {
+        _drawDashedLine(
+          canvas,
+          Offset(padL, y),
+          Offset(plotRight, y),
+          dashedGridPaint,
+        );
+      }
+      final labelVal = PersianUtils.toPersianDigits(stepVal * step);
       final tp = TextPainter(
         text: TextSpan(
           text: labelVal,
@@ -1280,26 +1468,27 @@ class _ReadingTrendPainter extends CustomPainter {
         ),
         textDirection: TextDirection.rtl,
       )..layout();
-      tp.paint(canvas, Offset(w - padR + 7, y - tp.height / 2));
+      tp.paint(canvas, Offset(w - padR + 8, y - tp.height / 2));
     }
 
-    // Smooth path across points (monotone Catmull-like cubic smoothing).
-    final linePath = Path()..moveTo(offsets.first.dx, offsets.first.dy);
-    if (offsets.length == 1) {
-      linePath.lineTo(offsets.first.dx + 1, offsets.first.dy);
-    } else {
-      for (var i = 0; i < offsets.length - 1; i++) {
-        final p0 = offsets[i];
-        final p1 = offsets[i + 1];
-        final midX = (p0.dx + p1.dx) / 2;
-        linePath.cubicTo(midX, p0.dy, midX, p1.dy, p1.dx, p1.dy);
-      }
+    if (peakIndex >= 0 && peakIndex < offsets.length) {
+      final po = offsets[peakIndex];
+      _drawDashedLine(
+        canvas,
+        po,
+        Offset(po.dx, baseY),
+        Paint()
+          ..color = AsbColors.ochre.withValues(alpha: 0.28)
+          ..strokeWidth = 1.0,
+        dash: 3.0,
+        gap: 3.0,
+      );
     }
 
-    final baseBottom = padT + plotH;
+    final linePath = _buildMonotoneCubicPath(offsets, baseY);
     final areaPath = Path.from(linePath)
-      ..lineTo(offsets.last.dx, baseBottom)
-      ..lineTo(offsets.first.dx, baseBottom)
+      ..lineTo(offsets.last.dx, baseY)
+      ..lineTo(offsets.first.dx, baseY)
       ..close();
 
     canvas.drawPath(
@@ -1307,11 +1496,13 @@ class _ReadingTrendPainter extends CustomPainter {
       Paint()
         ..shader = ui.Gradient.linear(
           const Offset(0, padT),
-          Offset(0, baseBottom),
+          Offset(0, baseY),
           [
-            AsbColors.ochre.withValues(alpha: 0.28),
+            AsbColors.ochre.withValues(alpha: 0.26),
+            AsbColors.ochre.withValues(alpha: 0.04),
             AsbColors.ochre.withValues(alpha: 0.0),
           ],
+          const [0.0, 0.85, 1.0],
         ),
     );
 
@@ -1320,21 +1511,24 @@ class _ReadingTrendPainter extends CustomPainter {
       Paint()
         ..color = AsbColors.ochre
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.5
+        ..strokeWidth = 2.4
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round,
     );
 
     for (var i = 0; i < offsets.length; i++) {
       final o = offsets[i];
-      final isNewest = i == offsets.length - 1;
+      final isPeak = i == peakIndex;
       final isSelected = i == selectedIndex;
-      final r = isSelected ? 6.0 : (isNewest ? 5.2 : 4.1);
-      if (isSelected) {
+      final r = isSelected ? 5.8 : (isPeak ? 5.0 : 4.2);
+      if (isSelected || isPeak) {
         canvas.drawCircle(
           o,
-          10,
-          Paint()..color = AsbColors.ochre.withValues(alpha: 0.2),
+          isSelected ? 10.0 : 8.5,
+          Paint()
+            ..color = AsbColors.ochre.withValues(
+              alpha: isSelected ? 0.22 : 0.14,
+            ),
         );
       }
       canvas.drawCircle(o, r, Paint()..color = cardBg);
@@ -1352,7 +1546,7 @@ class _ReadingTrendPainter extends CustomPainter {
           text: points[i].label,
           style: TextStyle(
             fontFamily: AsbFonts.ui,
-            fontSize: 10.5,
+            fontSize: 10.2,
             color: labelColor,
           ),
         ),
@@ -1365,6 +1559,8 @@ class _ReadingTrendPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _ReadingTrendPainter oldDelegate) =>
       oldDelegate.points != points ||
+      oldDelegate.stepVal != stepVal ||
+      oldDelegate.peakIndex != peakIndex ||
       oldDelegate.selectedIndex != selectedIndex ||
       oldDelegate.cardBg != cardBg;
 }

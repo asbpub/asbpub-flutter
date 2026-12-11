@@ -21,6 +21,10 @@ import 'widgets/library_stats_view.dart';
 
 final libraryActiveSubViewProvider = StateProvider<bool>((ref) => false);
 final libraryResetToHomeTickProvider = StateProvider<int>((ref) => 0);
+final libraryNavigationCommandProvider =
+    StateProvider<({LibraryView view, NotebookFilter? filter, int seq})?>(
+  (ref) => null,
+);
 
 enum LibraryView {
   home,
@@ -54,8 +58,20 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
   void initState() {
     super.initState();
     _applyInitialView(widget.initialViewParam);
+    final pendingCmd = ref.read(libraryNavigationCommandProvider);
+    if (pendingCmd != null) {
+      _view = pendingCmd.view;
+      if (pendingCmd.filter != null) {
+        _notebookFilter = pendingCmd.filter!;
+      }
+      _selectedShelfId = null;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _syncSubViewFlag();
+      if (!mounted) return;
+      _syncSubViewFlag();
+      if (pendingCmd != null) {
+        ref.read(libraryNavigationCommandProvider.notifier).state = null;
+      }
     });
   }
 
@@ -64,7 +80,10 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
     super.didUpdateWidget(oldWidget);
     if (widget.initialViewParam != oldWidget.initialViewParam &&
         widget.initialViewParam != null) {
-      _applyInitialView(widget.initialViewParam);
+      setState(() {
+        _applyInitialView(widget.initialViewParam);
+        _selectedShelfId = null;
+      });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _syncSubViewFlag();
       });
@@ -125,6 +144,24 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<({LibraryView view, NotebookFilter? filter, int seq})?>(
+      libraryNavigationCommandProvider,
+      (prev, next) {
+        if (next == null) return;
+        setState(() {
+          _view = next.view;
+          if (next.filter != null) {
+            _notebookFilter = next.filter!;
+          }
+          _selectedShelfId = null;
+        });
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          _syncSubViewFlag();
+          ref.read(libraryNavigationCommandProvider.notifier).state = null;
+        });
+      },
+    );
     final auth = ref.watch(authProvider);
     final palette = context.asb;
     final books = ref.watch(catalogProvider.select((c) => c.books));
@@ -337,6 +374,9 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
           bookBySlug: bookBySlug,
           headingTitle: 'مطالعه‌شده‌ها',
           slugs: snapshot.finishedSlugs,
+          emptyIcon: AsbIcons.libTileRead,
+          emptyMessage:
+              'قفسه‌ی شما خالی است. هر اثری را که بخوانید و به پایان برسانید در این‌جا ثبت می‌شود.',
           onBackToHome: _goHome,
         );
       case LibraryView.want:
@@ -345,6 +385,9 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
           bookBySlug: bookBySlug,
           headingTitle: 'آن‌چه می‌خواهم مطالعه کنم',
           slugs: snapshot.wantSlugs,
+          emptyIcon: AsbIcons.shelfBookmark,
+          emptyMessage:
+              'آثاری که به کتابخانه اضافه کرده‌اید، اما هنوز سراغ خواندنشان نرفته‌اید در این‌جا می‌نشینند.',
           onBackToHome: _goHome,
         );
       case LibraryView.purchased:
@@ -353,6 +396,9 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
           bookBySlug: bookBySlug,
           headingTitle: 'آثاری که خریده‌ام',
           slugs: snapshot.purchasedSlugs,
+          emptyIcon: AsbIcons.purchasedBag,
+          emptyMessage:
+              'هر اثری را که بخرید یا هدیه بگیرید در این‌جا می‌نشیند.',
           onBackToHome: _goHome,
         );
       case LibraryView.customShelf:
@@ -365,6 +411,7 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
           headingTitle: shelf?.name ?? 'قفسه',
           slugs: shelf?.bookSlugs ?? const [],
           customShelf: shelf,
+          emptyIcon: AsbIcons.shelfBooks,
           onBackToHome: _goHome,
         );
       case LibraryView.notebook:
@@ -622,6 +669,7 @@ class _LibraryHomeBody extends StatelessWidget {
           title: 'مطالعه‌شده‌ها',
           slugs: snapshot.finishedSlugs,
           bookBySlug: bookBySlug,
+          emptyIconSvg: AsbIcons.libTileRead,
           onTap: () => onOpenView(LibraryView.read),
         ),
         const SizedBox(height: 10),
@@ -629,6 +677,7 @@ class _LibraryHomeBody extends StatelessWidget {
           title: 'آن‌چه می‌خواهم مطالعه کنم',
           slugs: snapshot.wantSlugs,
           bookBySlug: bookBySlug,
+          emptyIconSvg: AsbIcons.shelfBookmark,
           onTap: () => onOpenView(LibraryView.want),
         ),
         const SizedBox(height: 10),
@@ -636,6 +685,7 @@ class _LibraryHomeBody extends StatelessWidget {
           title: 'آثاری که خریده‌ام',
           slugs: snapshot.purchasedSlugs,
           bookBySlug: bookBySlug,
+          emptyIconSvg: AsbIcons.purchasedBag,
           onTap: () => onOpenView(LibraryView.purchased),
         ),
         for (final shelf in snapshot.customShelves) ...[
@@ -644,6 +694,7 @@ class _LibraryHomeBody extends StatelessWidget {
             title: shelf.name,
             slugs: shelf.bookSlugs,
             bookBySlug: bookBySlug,
+            emptyIconSvg: AsbIcons.shelfBooks,
             onTap: () => onOpenView(
               LibraryView.customShelf,
               shelfId: shelf.id,
@@ -711,12 +762,14 @@ class _ShelfCardRow extends StatelessWidget {
     required this.slugs,
     required this.bookBySlug,
     required this.onTap,
+    this.emptyIconSvg = AsbIcons.myBooks,
   });
 
   final String title;
   final List<String> slugs;
   final Map<String, WorkSummary> bookBySlug;
   final VoidCallback onTap;
+  final String emptyIconSvg;
 
   @override
   Widget build(BuildContext context) {
@@ -778,7 +831,7 @@ class _ShelfCardRow extends StatelessWidget {
                   ),
                   alignment: Alignment.center,
                   child: AsbSvgIcon(
-                    AsbIcons.myBooks,
+                    emptyIconSvg,
                     size: 16,
                     color: palette.textMuted,
                   ),

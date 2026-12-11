@@ -120,7 +120,7 @@ class _LibraryOfflineViewState extends ConsumerState<LibraryOfflineView> {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  'هنوز اثری بارگیری نشده‌است',
+                  'هنوز اثری بارگیری نشده‌است.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: AsbFonts.display,
