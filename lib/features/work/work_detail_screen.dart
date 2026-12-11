@@ -5123,9 +5123,15 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
                 : (widget.isMagazine ? 2.05 : 2.0),
             color: blockColor,
           );
+          final topPad = block.isColophon
+              ? (block.tightTop ? 2.0 : 20.0)
+              : (block.afterColophon ? 22.0 : 0.0);
           widgets.add(
             Padding(
-              padding: EdgeInsets.only(bottom: block.isColophon ? 6 : 14),
+              padding: EdgeInsets.only(
+                top: topPad,
+                bottom: block.isColophon ? 2 : 14,
+              ),
               child: _buildInlineRichText(
                 context,
                 blockIndex: i,

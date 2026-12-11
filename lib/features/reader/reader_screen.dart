@@ -3702,7 +3702,9 @@ class _ReaderSelectableParagraphState
 
     return Container(
       margin: EdgeInsets.only(
-        top: block.isColophon ? (block.tightTop ? 2 : 34) : 0,
+        top: block.isColophon
+            ? (block.tightTop ? 2 : 34)
+            : (block.afterColophon ? (screenW <= 768 ? 22 : 28) : 0),
         bottom: block.isColophon
             ? 2
             : (block.type == ReaderBlockType.paragraph ? 0 : 10),
@@ -4061,8 +4063,21 @@ class _ReaderCoverHeader extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 28),
-            AsbThreeDotRule(width: isNarrow ? 120 : 150),
-            const SizedBox(height: 8),
+            Container(
+              width: math.min(160.0, screenWidth * 0.44),
+              height: 1,
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    Color(0x00D49A00),
+                    Color(0x8CD49A00),
+                    Color(0x00D49A00),
+                  ],
+                  stops: [0.0, 0.5, 1.0],
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
           ],
         ),
       ),

@@ -298,6 +298,7 @@ void main() {
 <p id="p-7" class="translator-note">یادداشت مترجم در پایان اثر.</p>
 <p id="p-8" class="colophon">تهران، ۱۴۰۵</p>
 <p id="p-9" class="colophon">مترجم</p>
+<p id="p-10">ادامه‌ی متن پس از کلوفون بدون تورفتگی است.</p>
 ''';
     final doc = ReaderHtmlParser.parse(richHtml);
     expect(doc.blocks[0].indentFirstLine, isFalse);
@@ -312,8 +313,13 @@ void main() {
     expect(doc.blocks[7].indentFirstLine, isFalse);
     expect(doc.blocks[8].isColophon, isTrue);
     expect(doc.blocks[8].tightTop, isFalse);
+    expect(doc.blocks[8].afterColophon, isFalse);
     expect(doc.blocks[9].isColophon, isTrue);
     expect(doc.blocks[9].tightTop, isTrue);
+    expect(doc.blocks[9].afterColophon, isFalse);
+    expect(doc.blocks[10].isColophon, isFalse);
+    expect(doc.blocks[10].indentFirstLine, isFalse);
+    expect(doc.blocks[10].afterColophon, isTrue);
   });
 
   testWidgets('Adding a personal note via ReaderSelectionPill saves cleanly without disposal crash',

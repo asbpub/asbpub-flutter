@@ -443,6 +443,7 @@ abstract final class ReaderHtmlParser {
       }
 
       final tightTop = isColophon && prevWasColophon;
+      final afterColophon = !isColophon && prevWasColophon;
       final blockIndex = blocks.length;
       blocks.add(
         ReaderBlock(
@@ -457,6 +458,7 @@ abstract final class ReaderHtmlParser {
           isColophon: isColophon,
           isSmall: isSmall,
           tightTop: tightTop,
+          afterColophon: afterColophon,
           colorClass: colorFromClass(cls),
           textAlign: blockAlign,
         ),

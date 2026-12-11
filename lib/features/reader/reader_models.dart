@@ -178,6 +178,7 @@ class ReaderBlock {
     this.isColophon = false,
     this.isSmall = false,
     this.tightTop = false,
+    this.afterColophon = false,
     this.boxTitle,
     this.boxTone,
     this.colorClass,
@@ -198,6 +199,7 @@ class ReaderBlock {
   final bool isColophon;
   final bool isSmall;
   final bool tightTop;
+  final bool afterColophon;
   final String? boxTitle;
   final String? boxTone;
   final String? colorClass;
