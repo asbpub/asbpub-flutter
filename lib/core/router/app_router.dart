@@ -18,15 +18,35 @@ import '../../features/shell/main_shell.dart';
 import '../../features/work/preorder_screen.dart';
 import '../../features/work/work_detail_screen.dart';
 import '../../core/models/preorder_model.dart';
+import '../../shared/widgets/asb_icons.dart';
 import '../models/work_summary.dart';
+import '../services/app_link_handler.dart';
+import '../theme/asb_tokens.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
 final _shellNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'shell');
 
-GoRouter createAsbRouter() {
+GoRouter createAsbRouter({String initialLocation = '/'}) {
   return GoRouter(
     navigatorKey: _rootNavigatorKey,
-    initialLocation: '/',
+    initialLocation: initialLocation,
+    redirect: (context, state) {
+      final uri = state.uri;
+      if (uri.hasScheme && (uri.scheme == 'https' || uri.scheme == 'http')) {
+        return AsbAppLinkHandler.resolveUri(uri)?.routePath ?? '/';
+      }
+      if (uri.path == '/main' || uri.path.startsWith('/main/')) {
+        final resolved = AsbAppLinkHandler.resolveUri(
+          Uri.https('www.asbpub.ir', uri.path, uri.queryParameters),
+        );
+        if (resolved != null) return resolved.routePath;
+      }
+      return null;
+    },
+    errorBuilder: (context, state) => const AsbPersistentShell(
+      location: '/',
+      child: _AsbNotFoundView(),
+    ),
     routes: [
       ShellRoute(
         navigatorKey: _shellNavigatorKey,
@@ -231,3 +251,91 @@ GoRouter createAsbRouter() {
 }
 
 final appRouterProvider = Provider<GoRouter>((ref) => createAsbRouter());
+
+class _AsbNotFoundView extends StatelessWidget {
+  const _AsbNotFoundView();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.asb;
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            24,
+            32,
+            24,
+            AsbSpacing.screenBottomClearance,
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 380),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  '۴۰۴',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.display,
+                    fontSize: 48,
+                    fontWeight: FontWeight.w700,
+                    color: AsbColors.ochre,
+                    height: 1.1,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'این صفحه پیدا نشد',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.display,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    color: p.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'نشانیِ درخواستی در برنامه‌ی نشر اسب یافت نشد یا تغییر کرده‌است.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.primary,
+                    fontSize: 14.5,
+                    height: 1.9,
+                    color: p.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    ElevatedButton.icon(
+                      onPressed: () => context.go('/'),
+                      icon: const AsbSvgIcon(
+                        AsbIcons.homeOutline,
+                        size: 18,
+                        color: Colors.white,
+                      ),
+                      label: const Text('بازگشت به خانه'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => context.go('/library'),
+                      icon: AsbSvgIcon(
+                        AsbIcons.libraryBooks,
+                        size: 18,
+                        color: p.textPrimary,
+                      ),
+                      label: const Text('رفتن به کتابخانه'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

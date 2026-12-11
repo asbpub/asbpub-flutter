@@ -57,7 +57,7 @@ class AsbAppLinkHandler {
     if (scheme != 'https' && scheme != 'http') return null;
     if (host != 'www.asbpub.ir' && host != 'asbpub.ir') return null;
 
-    // Normalize path: strip `.html` and trailing `/` (except root).
+    // Normalize path: strip `.html`, optional `/main` prefix, and trailing `/` (except root).
     var path = uri.path.trim();
     if (path.isEmpty) path = '/';
     if (path.endsWith('.html')) {
@@ -68,6 +68,11 @@ class AsbAppLinkHandler {
     }
     if (path == '/index') path = '/';
     if (path == '/main/latest') path = '/latest';
+    if (path == '/main') {
+      path = '/';
+    } else if (path.startsWith('/main/')) {
+      path = path.substring(5);
+    }
 
     // Detect BitPay payment or tip return parameters.
     final qp = uri.queryParameters;
@@ -94,13 +99,21 @@ class AsbAppLinkHandler {
 
     // Resolve GoRouter path
     var targetPath = '/';
-    final segs = uri.pathSegments
-        .map((s) => s.replaceAll(RegExp(r'\.html$'), ''))
+    final segs = path
+        .split('/')
         .where((s) => s.isNotEmpty)
+        .map(Uri.decodeComponent)
         .toList(growable: false);
+    final giftCode = (qp['code'] ?? qp['gift'] ?? '').trim();
 
     if (path == '/') {
       targetPath = '/';
+    } else if (path == '/gift' && giftCode.isNotEmpty) {
+      targetPath = '/gift/${Uri.encodeComponent(giftCode)}';
+    } else if (path == '/library' && (qp['gift'] ?? '').trim().isNotEmpty) {
+      targetPath = '/gift/${Uri.encodeComponent(qp['gift']!.trim())}';
+    } else if (path == '/library' && (qp['view'] ?? '').trim().isNotEmpty) {
+      targetPath = '/library?view=${Uri.encodeComponent(qp['view']!.trim())}';
     } else if (_staticRoutes.contains(path)) {
       targetPath = path;
     } else if (segs.length == 1 && _sectionSlugs.contains(segs.first)) {
@@ -114,10 +127,14 @@ class AsbAppLinkHandler {
             segs.first == 'work' ||
             segs.first == 'reader')) {
       targetPath = '/${segs[0]}/${Uri.encodeComponent(segs[1])}';
-    } else if (segs.length >= 3 && _sectionSlugs.contains(segs.first)) {
+    } else if (segs.length == 3 && _sectionSlugs.contains(segs.first)) {
       // Canonical site work URL: /:section/:creator/:slug
       targetPath =
           '/${segs[0]}/${Uri.encodeComponent(segs[1])}/${Uri.encodeComponent(segs[2])}';
+    } else if (segs.length >= 4 && _sectionSlugs.contains(segs.first)) {
+      // Legacy folder work URL: /:section/.../:creator/:slug
+      targetPath =
+          '/${segs.first}/${Uri.encodeComponent(segs[segs.length - 2])}/${Uri.encodeComponent(segs.last)}';
     } else if (segs.isNotEmpty && segs.first == 'magazine' && segs.length >= 2) {
       targetPath = '/work/${Uri.encodeComponent(segs.last)}';
     } else if (path.startsWith('/payment')) {
@@ -126,9 +143,14 @@ class AsbAppLinkHandler {
       targetPath = '/support';
     }
 
-    // Preserve `#reader` on canonical story links by jumping straight to ReaderScreen!
-    if (uri.fragment.trim().toLowerCase() == 'reader' && segs.length >= 3) {
-      targetPath = '/reader/${Uri.encodeComponent(segs[2])}';
+    // Preserve `#reader` on canonical or legacy story links by jumping straight to ReaderScreen!
+    if (uri.fragment.trim().toLowerCase() == 'reader') {
+      if (segs.length >= 3 && _sectionSlugs.contains(segs.first)) {
+        targetPath = '/reader/${Uri.encodeComponent(segs.last)}';
+      } else if (segs.length >= 2 &&
+          (segs.first == 'work' || segs.first == 'reader')) {
+        targetPath = '/reader/${Uri.encodeComponent(segs[1])}';
+      }
     }
 
     return AsbAppLinkResult(

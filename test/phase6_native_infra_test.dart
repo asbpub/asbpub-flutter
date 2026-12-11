@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:asbpub_app/core/providers/catalog_providers.dart';
+import 'package:asbpub_app/core/router/app_router.dart';
 import 'package:asbpub_app/core/services/app_link_handler.dart';
 import 'package:asbpub_app/core/services/update_service.dart';
 import 'package:asbpub_app/core/theme/asb_theme.dart';
@@ -46,6 +48,63 @@ void main() {
     );
     expect(failed?.routePath, '/library');
     expect(failed?.toastIsError, isTrue);
+
+    final legacyEssay = AsbAppLinkHandler.resolveUri(
+      Uri.parse(
+        'https://www.asbpub.ir/non-fiction/essay/single/alberto-manguel/adams-task-a-dictionary-story',
+      ),
+    );
+    expect(
+      legacyEssay?.routePath,
+      '/non-fiction/alberto-manguel/adams-task-a-dictionary-story',
+    );
+
+    final legacyReader = AsbAppLinkHandler.resolveUri(
+      Uri.parse(
+        'https://www.asbpub.ir/main/non-fiction/essay/single/alberto-manguel/adams-task-a-dictionary-story#reader',
+      ),
+    );
+    expect(legacyReader?.routePath, '/reader/adams-task-a-dictionary-story');
+
+    final giftQuery = AsbAppLinkHandler.resolveUri(
+      Uri.parse('https://www.asbpub.ir/gift?code=GIFT-1234'),
+    );
+    expect(giftQuery?.routePath, '/gift/GIFT-1234');
+
+    final libraryGiftQuery = AsbAppLinkHandler.resolveUri(
+      Uri.parse('https://www.asbpub.ir/library?gift=GIFT-5678'),
+    );
+    expect(libraryGiftQuery?.routePath, '/gift/GIFT-5678');
+  });
+
+  testWidgets(
+      'GoRouter unknown route renders Persian 404 screen with Home & Library actions',
+      (tester) async {
+    final router = createAsbRouter(initialLocation: '/unknown-404-path');
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          catalogProvider.overrideWith(_EmptyCatalogNotifier.new),
+        ],
+        child: MaterialApp.router(
+          theme: AsbTheme.light(),
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('این صفحه پیدا نشد'), findsOneWidget);
+    expect(find.text('بازگشت به خانه'), findsOneWidget);
+    expect(find.text('رفتن به کتابخانه'), findsOneWidget);
+    expect(find.textContaining('Page Not Found'), findsNothing);
+    expect(find.textContaining('GoException'), findsNothing);
+
+    await tester.tap(find.text('رفتن به کتابخانه'));
+    await tester.pump();
+    expect(router.routerDelegate.currentConfiguration.uri.path, '/library');
   });
 
   test('AppUpdateInfo compares against v0.7 build 12', () {
@@ -246,4 +305,12 @@ void main() {
     expect(PersianUtils.toLocalIranPhone('00989306477741'), '09306477741');
     expect(PersianUtils.toLocalIranPhone('09306477741'), '09306477741');
   });
+}
+
+class _EmptyCatalogNotifier extends CatalogNotifier {
+  @override
+  CatalogState build() => const CatalogState();
+
+  @override
+  Future<void> refresh() async {}
 }
