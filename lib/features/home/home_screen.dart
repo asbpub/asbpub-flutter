@@ -1599,7 +1599,7 @@ class _AsbCreatorsStageState extends State<_AsbCreatorsStage> {
   static const Duration _kAnim = Duration(milliseconds: 650);
   static const Curve _kCurve = Cubic(0.4, 0, 0.2, 1);
 
-  int _idx = 0;
+  int _stepIdx = 0;
   Timer? _timer;
 
   @override
@@ -1611,9 +1611,6 @@ class _AsbCreatorsStageState extends State<_AsbCreatorsStage> {
   @override
   void didUpdateWidget(covariant _AsbCreatorsStage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.creators.isNotEmpty && _idx >= widget.creators.length) {
-      _idx = 0;
-    }
     if (oldWidget.creators.length != widget.creators.length) {
       _startTimer();
     }
@@ -1624,14 +1621,14 @@ class _AsbCreatorsStageState extends State<_AsbCreatorsStage> {
     if (widget.creators.length <= 1) return;
     _timer = Timer.periodic(_kInterval, (_) {
       if (!mounted || widget.creators.length <= 1) return;
-      setState(() => _idx = (_idx + 1) % widget.creators.length);
+      setState(() => _stepIdx += 1);
     });
   }
 
   void _step(int delta) {
     final n = widget.creators.length;
     if (n <= 1) return;
-    setState(() => _idx = (_idx + delta % n + n) % n);
+    setState(() => _stepIdx += delta);
     _startTimer();
   }
 
@@ -1661,42 +1658,47 @@ class _AsbCreatorsStageState extends State<_AsbCreatorsStage> {
       onHorizontalDragEnd: (details) {
         final v = details.primaryVelocity ?? 0;
         if (v.abs() < 80) return;
-        final delta = isPhone ? (v > 0 ? -1 : 1) : (v > 0 ? 1 : -1);
-        _step(delta);
+        _step(v > 0 ? 1 : -1);
       },
       child: LayoutBuilder(
         builder: (context, constraints) {
           final centerLeft = (constraints.maxWidth - chipWidth) / 2;
-          final visibleEntries = <(int index, int lane, CreatorModel c)>[];
-          for (var i = 0; i < n; i++) {
-            var d = i - _idx;
-            if (d > n / 2) d -= n;
-            if (d < -n / 2) d += n;
-            if (d.abs() <= 2) {
-              visibleEntries.add((i, d, creators[i]));
-            }
-          }
-          // Paint outer lanes first, active center last (highest z-index).
-          visibleEntries.sort((a, b) => b.$2.abs().compareTo(a.$2.abs()));
+          final lanes = n == 1
+              ? const <int>[0]
+              : const <int>[-2, 2, -1, 1, 0];
 
           return SizedBox(
             height: stageHeight,
-            child: ClipRect(
-              child: Stack(
-                children: [
-                  for (final entry in visibleEntries)
-                    _buildChip(
-                      creator: entry.$3,
-                      lane: entry.$2,
-                      centerLeft: centerLeft,
-                      chipWidth: chipWidth,
-                      avatarSize: avatarSize,
-                      laneStep: laneStep,
-                      sideScale: sideScale,
-                      isPhone: isPhone,
-                      palette: palette,
-                    ),
+            child: ShaderMask(
+              shaderCallback: (bounds) => const LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: [
+                  Colors.transparent,
+                  Colors.white,
+                  Colors.white,
+                  Colors.transparent,
                 ],
+                stops: [0.0, 0.1, 0.9, 1.0],
+              ).createShader(bounds),
+              blendMode: BlendMode.dstIn,
+              child: ClipRect(
+                child: Stack(
+                  children: [
+                    for (final lane in lanes)
+                      _buildChip(
+                        absIdx: _stepIdx + lane,
+                        creator: creators[(((_stepIdx + lane) % n) + n) % n],
+                        lane: lane,
+                        centerLeft: centerLeft,
+                        chipWidth: chipWidth,
+                        avatarSize: avatarSize,
+                        laneStep: laneStep,
+                        sideScale: sideScale,
+                        palette: palette,
+                      ),
+                  ],
+                ),
               ),
             ),
           );
@@ -1706,6 +1708,7 @@ class _AsbCreatorsStageState extends State<_AsbCreatorsStage> {
   }
 
   Widget _buildChip({
+    required int absIdx,
     required CreatorModel creator,
     required int lane,
     required double centerLeft,
@@ -1713,17 +1716,16 @@ class _AsbCreatorsStageState extends State<_AsbCreatorsStage> {
     required double avatarSize,
     required double laneStep,
     required double sideScale,
-    required bool isPhone,
     required AsbPalette palette,
   }) {
     final active = lane == 0;
     final visible = lane.abs() <= 1;
-    final dx = isPhone ? (lane * laneStep) : (-lane * laneStep);
+    final dx = -lane * laneStep;
     final targetScale = active ? 1.0 : sideScale;
     final targetOpacity = active ? 1.0 : (visible ? 0.40 : 0.0);
 
     return AnimatedPositioned(
-      key: ValueKey<String>(creator.slug),
+      key: ValueKey<int>(absIdx),
       duration: _kAnim,
       curve: _kCurve,
       top: 12,

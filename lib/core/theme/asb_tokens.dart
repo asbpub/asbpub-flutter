@@ -14,7 +14,8 @@ abstract final class AsbFonts {
 }
 
 abstract final class AsbColors {
-  // Brand accents
+  // Brand accents & logo cream (`--bg-body` / `favicon-dark.svg`)
+  static const Color brandCream = Color(0xFFF3EFE3);
   static const Color ochre = Color(0xFFD49A00);
   static const Color ochreHover = Color(0xFFB8860B);
   static const Color foldLight = Color(0xFF8A6400);

@@ -498,7 +498,9 @@ class _AsbWelcomeBoxState extends State<_AsbWelcomeBox>
                         width: 60,
                         height: 60,
                         colorFilter: ColorFilter.mode(
-                          palette.textPrimary,
+                          Theme.of(context).brightness == Brightness.dark
+                              ? AsbColors.brandCream
+                              : palette.textPrimary,
                           BlendMode.srcIn,
                         ),
                       ),

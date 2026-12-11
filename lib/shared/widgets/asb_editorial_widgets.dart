@@ -33,7 +33,8 @@ class AsbWordmarkHeader extends ConsumerWidget implements PreferredSizeWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = context.asb;
     final themeMode = ref.watch(themeModeProvider);
-    final isDark = themeMode == ThemeMode.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark ||
+        themeMode == ThemeMode.dark;
 
     return AppBar(
       automaticallyImplyLeading: false,
@@ -80,7 +81,7 @@ class AsbWordmarkHeader extends ConsumerWidget implements PreferredSizeWidget {
               width: 72,
               height: 20,
               colorFilter: ColorFilter.mode(
-                palette.textPrimary,
+                isDark ? AsbColors.brandCream : palette.textPrimary,
                 BlendMode.srcIn,
               ),
             ),

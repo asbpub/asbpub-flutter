@@ -463,7 +463,10 @@ class _FooterBrandBlock extends StatelessWidget {
           width: 150,
           height: 42,
           fit: BoxFit.contain,
-          colorFilter: const ColorFilter.mode(Colors.white, BlendMode.srcIn),
+          colorFilter: const ColorFilter.mode(
+            AsbColors.brandCream,
+            BlendMode.srcIn,
+          ),
         ),
         const SizedBox(height: 12),
         SvgPicture.string(

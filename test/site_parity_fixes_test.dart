@@ -21,6 +21,7 @@ import 'package:asbpub_app/features/profile/profile_service.dart';
 import 'package:asbpub_app/shared/widgets/asb_support_box.dart';
 import 'package:dio/dio.dart';
 import 'package:asbpub_app/core/theme/asb_theme.dart';
+import 'package:asbpub_app/core/theme/asb_tokens.dart';
 import 'package:asbpub_app/core/utils/persian_utils.dart';
 import 'package:asbpub_app/features/auth/auth_provider.dart';
 import 'package:asbpub_app/features/library/library_service.dart';
@@ -32,6 +33,7 @@ import 'package:asbpub_app/features/reader/reader_overlays.dart';
 import 'package:asbpub_app/features/reader/reader_screen.dart';
 import 'package:asbpub_app/features/reader/reader_sync_service.dart';
 import 'package:asbpub_app/features/work/work_detail_screen.dart';
+import 'package:asbpub_app/shared/widgets/asb_editorial_widgets.dart';
 import 'package:asbpub_app/shared/widgets/asb_icons.dart';
 import 'package:asbpub_app/shared/widgets/asb_site_footer.dart';
 import 'package:asbpub_app/shared/widgets/persian_input_formatters.dart';
@@ -1266,15 +1268,17 @@ void main() {
     expect(AsbWorkDetailCache.getSync('cached-story-mem'), isNull);
   });
 
-  testWidgets('AsbSiteFooter omits پدیدآورندگان and shows نمادها و مجوزها; Telegram icon is unified',
+  testWidgets('AsbSiteFooter omits پدیدآورندگان and shows نمادها و مجوزها; Telegram & brandCream unified',
       (tester) async {
     expect(AsbIcons.contactTelegramSend, AsbIcons.telegram);
+    expect(AsbColors.brandCream, const Color(0xFFF3EFE3));
 
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
-          theme: AsbTheme.light(),
+          theme: AsbTheme.dark(),
           home: const Scaffold(
+            appBar: AsbWordmarkHeader(),
             body: SingleChildScrollView(
               child: Directionality(
                 textDirection: TextDirection.rtl,
@@ -1288,6 +1292,12 @@ void main() {
     await tester.pump();
     expect(find.text('پدیدآورندگان'), findsNothing);
     expect(find.text('نمادها و مجوزها'), findsOneWidget);
+    final creamPics = tester.widgetList<SvgPicture>(find.byType(SvgPicture)).where(
+          (w) =>
+              w.colorFilter ==
+              const ColorFilter.mode(AsbColors.brandCream, BlendMode.srcIn),
+        );
+    expect(creamPics.length, greaterThanOrEqualTo(2));
   });
 
   testWidgets('Guest paywalls render exact site copy for soft-paywall and paid magazine articles',
