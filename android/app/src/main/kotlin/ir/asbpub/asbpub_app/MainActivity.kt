@@ -376,11 +376,6 @@ class MainActivity : FlutterActivity() {
         return sb.toString()
     }
 
-    override fun onDestroy() {
-        stopSmsConsentListener()
-        super.onDestroy()
-    }
-
     private fun applyAppNightMode(mode: String) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         val target = when (mode) {
@@ -582,6 +577,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        stopSmsConsentListener()
         destroyTurnstileViews()
         super.onDestroy()
     }
