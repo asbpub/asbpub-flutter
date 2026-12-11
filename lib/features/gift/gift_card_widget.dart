@@ -1,9 +1,11 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -12,6 +14,77 @@ import '../../core/network/asb_image_cache.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../library/library_service.dart';
+
+/// Shared gift dedication word limit matching web checkout/edit forms.
+abstract final class GiftMessageWordLimit {
+  static const int maxWords = 17;
+  static const int maxChars = 130;
+
+  static int countWords(String value) {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) return 0;
+    return trimmed.split(RegExp(r'\s+')).length;
+  }
+}
+
+/// Enforces at most [maxWords] whitespace-separated words (and [maxChars]).
+class MaxWordsTextInputFormatter extends TextInputFormatter {
+  const MaxWordsTextInputFormatter({
+    this.maxWords = GiftMessageWordLimit.maxWords,
+    this.maxChars = GiftMessageWordLimit.maxChars,
+  });
+
+  final int maxWords;
+  final int maxChars;
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    var nextText = newValue.text;
+    if (nextText.length <= oldValue.text.length) {
+      return newValue;
+    }
+    if (nextText.length > maxChars) {
+      nextText = nextText.substring(0, maxChars);
+    }
+    final trimmed = nextText.trim();
+    if (trimmed.isEmpty) {
+      return newValue.copyWith(text: nextText);
+    }
+    final words = trimmed.split(RegExp(r'\s+'));
+    final oldTrimmed = oldValue.text.trim();
+    final oldWords = oldTrimmed.isEmpty ? 0 : oldTrimmed.split(RegExp(r'\s+')).length;
+    if (words.length > maxWords) {
+      if (oldWords >= maxWords) {
+        return oldValue;
+      }
+      final clamped = words.take(maxWords).join(' ');
+      return TextEditingValue(
+        text: clamped,
+        selection: TextSelection.collapsed(offset: clamped.length),
+      );
+    }
+    if (words.length == maxWords && RegExp(r'\s$').hasMatch(nextText)) {
+      if (oldWords >= maxWords && nextText.trimRight() == oldValue.text.trimRight()) {
+        return oldValue;
+      }
+      final stripped = nextText.replaceFirst(RegExp(r'\s+$'), '');
+      return TextEditingValue(
+        text: stripped,
+        selection: TextSelection.collapsed(offset: stripped.length),
+      );
+    }
+    if (nextText != newValue.text) {
+      return TextEditingValue(
+        text: nextText,
+        selection: TextSelection.collapsed(offset: nextText.length),
+      );
+    }
+    return newValue;
+  }
+}
 
 class GiftCardPalette {
   const GiftCardPalette({
@@ -137,8 +210,8 @@ class AsbGiftCard extends StatelessWidget {
         recipientName.trim().isNotEmpty ? recipientName.trim() : 'شما';
     final cleanSender = senderName.trim();
     final headingSentence = cleanSender.isNotEmpty
-        ? 'هدیه‌ای کتابی برای $cleanRecipient، از طرف $cleanSender.'
-        : 'هدیه‌ای کتابی برای $cleanRecipient.';
+        ? 'تقدیم به $cleanRecipient، از طرف $cleanSender.'
+        : 'تقدیم به $cleanRecipient.';
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -177,7 +250,7 @@ class AsbGiftCard extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              'نشر اسب | هدیه‌ی کتابی',
+                              'نشر اسب | کارت هدیه',
                               style: TextStyle(
                                 fontFamily: AsbFonts.ui,
                                 fontSize: 9.5,
@@ -283,8 +356,8 @@ class AsbGiftCard extends StatelessWidget {
                                   const SizedBox(width: 6),
                                   Container(
                                     padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 4,
+                                      horizontal: 8,
+                                      vertical: 2.5,
                                     ),
                                     decoration: BoxDecoration(
                                       borderRadius: BorderRadius.circular(999),
@@ -297,9 +370,9 @@ class AsbGiftCard extends StatelessWidget {
                                       textDirection: TextDirection.ltr,
                                       style: TextStyle(
                                         fontFamily: AsbFonts.ui,
-                                        fontSize: 10.5,
+                                        fontSize: 9.0,
                                         fontWeight: FontWeight.w700,
-                                        letterSpacing: 0.8,
+                                        letterSpacing: 0.5,
                                         color: p.foreground,
                                       ),
                                     ),
@@ -321,27 +394,76 @@ class AsbGiftCard extends StatelessWidget {
                       ),
                       if (resolvedCover.isNotEmpty) ...[
                         const SizedBox(width: 10),
-                        Container(
-                          width: 68,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(6),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.32),
-                                blurRadius: 8,
-                                offset: const Offset(0, 3),
-                              ),
-                            ],
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 3,
+                            vertical: 4,
                           ),
-                          clipBehavior: Clip.antiAlias,
-                          child: AspectRatio(
-                            aspectRatio: AsbSpacing.bookCoverAspectRatio,
-                            child: CachedNetworkImage(
-                              cacheManager: AsbImageCacheManager.instance,
-                              imageUrl: resolvedCover,
-                              fit: BoxFit.cover,
-                              errorWidget: (_, _, _) => ColoredBox(
-                                color: p.border,
+                          child: SizedBox(
+                            width: 68,
+                            child: AspectRatio(
+                              aspectRatio: AsbSpacing.bookCoverAspectRatio,
+                              child: Stack(
+                                clipBehavior: Clip.none,
+                                children: [
+                                  Positioned.fill(
+                                    child: Transform.translate(
+                                      offset: const Offset(2.5, 2.0),
+                                      child: Transform.rotate(
+                                        angle: 2.2 * math.pi / 180.0,
+                                        child: DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            color: p.background.computeLuminance() > 0.5
+                                                ? p.border
+                                                : const Color(0xFF1D1D1D),
+                                            borderRadius: BorderRadius.circular(6),
+                                            border: Border.all(
+                                              color: p.accent.withValues(alpha: 0.35),
+                                              width: 1,
+                                            ),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: Colors.black.withValues(alpha: 0.28),
+                                                blurRadius: 6,
+                                                offset: const Offset(0, 3),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  Positioned.fill(
+                                    child: Transform.rotate(
+                                      angle: -2.6 * math.pi / 180.0,
+                                      child: Container(
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(6),
+                                          border: Border.all(
+                                            color: Colors.white.withValues(alpha: 0.14),
+                                            width: 0.8,
+                                          ),
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: Colors.black.withValues(alpha: 0.38),
+                                              blurRadius: 10,
+                                              offset: const Offset(2, 5),
+                                            ),
+                                          ],
+                                        ),
+                                        clipBehavior: Clip.antiAlias,
+                                        child: CachedNetworkImage(
+                                          cacheManager: AsbImageCacheManager.instance,
+                                          imageUrl: resolvedCover,
+                                          fit: BoxFit.cover,
+                                          errorWidget: (_, _, _) => ColoredBox(
+                                            color: p.border,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),

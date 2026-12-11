@@ -896,21 +896,29 @@ class _EditGiftDialogState extends ConsumerState<_EditGiftDialog> {
               TextField(
                 controller: _msgCtrl,
                 maxLines: 3,
-                maxLength: 140,
+                maxLength: GiftMessageWordLimit.maxChars,
+                inputFormatters: const [MaxWordsTextInputFormatter()],
+                onChanged: (_) => setState(() {}),
                 buildCounter: (
                   context, {
                   required currentLength,
                   required isFocused,
                   required maxLength,
-                }) =>
-                    Text(
-                  '${PersianUtils.toPersianDigits(currentLength)} از ${PersianUtils.toPersianDigits(maxLength ?? 140)}',
-                  style: TextStyle(
-                    fontFamily: AsbFonts.ui,
-                    fontSize: 11.5,
-                    color: palette.textSecondary.withValues(alpha: 0.72),
-                  ),
-                ),
+                }) {
+                  final used = GiftMessageWordLimit.countWords(_msgCtrl.text);
+                  final isFull = used >= GiftMessageWordLimit.maxWords;
+                  return Text(
+                    '${PersianUtils.toPersianDigits(used)} از ۱۷ واژه',
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 11.5,
+                      fontWeight: isFull ? FontWeight.w700 : FontWeight.w400,
+                      color: isFull
+                          ? AsbColors.danger
+                          : palette.textSecondary.withValues(alpha: 0.72),
+                    ),
+                  );
+                },
                 decoration: const InputDecoration(
                   labelText: 'یادداشت برای گیرنده (اختیاری)',
                   border: OutlineInputBorder(),

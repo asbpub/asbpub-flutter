@@ -66,8 +66,34 @@ void main() {
 
       expect(find.text('«خروجی غربی»'), findsOneWidget);
       expect(find.text('GIFT-1234-ABCD'), findsOneWidget);
-      expect(find.text('نشر اسب | هدیه‌ی کتابی'), findsOneWidget);
+      expect(find.text('نشر اسب | کارت هدیه'), findsOneWidget);
+      expect(find.text('تقدیم به سارا، از طرف امیر.'), findsOneWidget);
     }
+  });
+
+  test('GiftMessageWordLimit and MaxWordsTextInputFormatter cap at 17 words', () {
+    const sample17 =
+        'تقدیم به ماه‌سا گیان که گیان‌ترین گیانِ دنیاست. اما حواست باشد که پشت‌سرت را هیچ‌وقت نگاه نکنی.';
+    expect(GiftMessageWordLimit.countWords(sample17), 17);
+
+    const formatter = MaxWordsTextInputFormatter();
+    final okPaste = formatter.formatEditUpdate(
+      TextEditingValue.empty,
+      const TextEditingValue(text: sample17),
+    );
+    expect(okPaste.text, sample17);
+
+    final blockedSpace = formatter.formatEditUpdate(
+      const TextEditingValue(text: sample17),
+      const TextEditingValue(text: '$sample17 '),
+    );
+    expect(blockedSpace.text, sample17);
+
+    final blockedWord18 = formatter.formatEditUpdate(
+      const TextEditingValue(text: sample17),
+      const TextEditingValue(text: '$sample17 هرگز'),
+    );
+    expect(blockedWord18.text, sample17);
   });
 
   test('GiftCardPalette maps web theme names and LibraryGiftItem parses API rows', () {

@@ -334,6 +334,30 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
               controller: _messageController,
               onChanged: (_) => setState(() {}),
               maxLines: 3,
+              maxLength: GiftMessageWordLimit.maxChars,
+              inputFormatters: const [MaxWordsTextInputFormatter()],
+              buildCounter: (
+                context, {
+                required currentLength,
+                required isFocused,
+                required maxLength,
+              }) {
+                final used = GiftMessageWordLimit.countWords(
+                  _messageController.text,
+                );
+                final isFull = used >= GiftMessageWordLimit.maxWords;
+                return Text(
+                  '${PersianUtils.toPersianDigits(used)} از ۱۷ واژه',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 11.5,
+                    fontWeight: isFull ? FontWeight.w700 : FontWeight.w400,
+                    color: isFull
+                        ? AsbColors.danger
+                        : palette.textSecondary.withValues(alpha: 0.72),
+                  ),
+                );
+              },
               decoration: const InputDecoration(
                 labelText: 'پیام شخصی روی کارت هدیه',
                 border: OutlineInputBorder(),
