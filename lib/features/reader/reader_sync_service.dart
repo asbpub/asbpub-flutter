@@ -1217,9 +1217,10 @@ class ReaderSyncService {
     bool forceCompleted = false,
     DateTime? updatedAtOverride,
   }) async {
-    final effectiveLocalPercent = isSampleLocked
-        ? 1.0
-        : (forceCompleted ? 100.0 : scrollPercent);
+    if (isSampleLocked) {
+      return updatedAtOverride ?? DateTime.now();
+    }
+    final effectiveLocalPercent = forceCompleted ? 100.0 : scrollPercent;
     final stamp = await saveLocalProgressOnly(
       contentSlug: contentSlug,
       paragraphId: paragraphId,

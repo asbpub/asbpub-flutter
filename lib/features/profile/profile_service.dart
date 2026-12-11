@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/database/app_database.dart';
 import '../../core/network/api_client.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/providers/core_providers.dart';
@@ -170,10 +171,11 @@ class NotificationPrefs {
 }
 
 class ProfileService {
-  ProfileService({required this.api, required this.supabase});
+  ProfileService({required this.api, required this.supabase, this.db});
 
   final AsbApiClient api;
   final SupabaseClient? supabase;
+  final AsbDatabase? db;
 
   Future<bool> updateDisplayName(String fullName) async {
     final client = supabase;
@@ -275,10 +277,7 @@ class ProfileService {
     final client = supabase;
     if (client == null || client.auth.currentUser == null) return false;
     await client.rpc('delete_own_account');
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.clear();
-    } catch (_) {}
+    await clearLocalAccountCaches(db);
     await client.auth.signOut();
     return true;
   }
@@ -431,6 +430,7 @@ final profileServiceProvider = Provider<ProfileService>((ref) {
   return ProfileService(
     api: ref.watch(apiClientProvider),
     supabase: ref.watch(supabaseClientProvider),
+    db: ref.watch(appDatabaseProvider),
   );
 });
 

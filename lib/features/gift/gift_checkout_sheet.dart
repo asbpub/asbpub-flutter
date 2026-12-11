@@ -217,7 +217,7 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
         return;
       }
       if (res.paymentUrl != null && res.paymentUrl!.isNotEmpty) {
-        final uri = Uri.tryParse(res.paymentUrl!);
+        final uri = PaymentService.resolveBitpayLaunchUri(res.paymentUrl!);
         if (uri != null) {
           await launchUrl(uri, mode: LaunchMode.externalApplication);
         }

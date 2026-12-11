@@ -396,3 +396,152 @@ class _AsbWigglingGiftIconState extends State<AsbWigglingGiftIcon>
     );
   }
 }
+
+/// Traveling ochre border arc matching `.paywall-tier-btn[data-tier="special"]`
+/// (`css/src/09-paywall.css:621-717`): rotates smoothly around the container
+/// while unselected, then settles to a solid ochre ring once [selected] is true.
+class AsbTravelingRingBox extends StatefulWidget {
+  const AsbTravelingRingBox({
+    super.key,
+    required this.child,
+    this.selected = false,
+    this.borderRadius = 12,
+    this.strokeWidth = 1.5,
+    this.ringColor = AsbColors.ochre,
+  });
+
+  final Widget child;
+  final bool selected;
+  final double borderRadius;
+  final double strokeWidth;
+  final Color ringColor;
+
+  @override
+  State<AsbTravelingRingBox> createState() => _AsbTravelingRingBoxState();
+}
+
+class _AsbTravelingRingBoxState extends State<AsbTravelingRingBox>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 5),
+    );
+  }
+
+  void _syncTicker() {
+    final disabled = MediaQuery.disableAnimationsOf(context);
+    if (widget.selected || disabled) {
+      if (_ctrl.isAnimating) _ctrl.stop();
+    } else if (!_ctrl.isAnimating) {
+      _ctrl.repeat();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncTicker();
+  }
+
+  @override
+  void didUpdateWidget(covariant AsbTravelingRingBox oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selected != widget.selected) {
+      _syncTicker();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final disabled = MediaQuery.disableAnimationsOf(context);
+    return RepaintBoundary(
+      child: CustomPaint(
+        foregroundPainter: _TravelingRingPainter(
+          animation: _ctrl,
+          selected: widget.selected,
+          disabled: disabled,
+          borderRadius: widget.borderRadius,
+          strokeWidth: widget.strokeWidth,
+          ringColor: widget.ringColor,
+        ),
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+class _TravelingRingPainter extends CustomPainter {
+  _TravelingRingPainter({
+    required this.animation,
+    required this.selected,
+    required this.disabled,
+    required this.borderRadius,
+    required this.strokeWidth,
+    required this.ringColor,
+  }) : super(repaint: animation);
+
+  final Animation<double> animation;
+  final bool selected;
+  final bool disabled;
+  final double borderRadius;
+  final double strokeWidth;
+  final Color ringColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final rect = Offset.zero & size;
+    final rrect = RRect.fromRectAndRadius(
+      rect.deflate(strokeWidth / 2),
+      Radius.circular(borderRadius),
+    );
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth;
+
+    if (selected) {
+      paint.color = ringColor;
+      canvas.drawRRect(rrect, paint);
+      return;
+    }
+
+    if (disabled) {
+      paint.color = ringColor.withValues(alpha: 0.45);
+      canvas.drawRRect(rrect, paint);
+      return;
+    }
+
+    final angle = animation.value * 2 * math.pi;
+    paint.shader = SweepGradient(
+      colors: [
+        ringColor.withValues(alpha: 0.0),
+        ringColor.withValues(alpha: 0.0),
+        ringColor,
+        ringColor.withValues(alpha: 0.3),
+        ringColor.withValues(alpha: 0.0),
+      ],
+      stops: const [0.0, 255 / 360, 315 / 360, 340 / 360, 1.0],
+      transform: GradientRotation(angle),
+    ).createShader(rect);
+    canvas.drawRRect(rrect, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _TravelingRingPainter oldDelegate) =>
+      oldDelegate.selected != selected ||
+      oldDelegate.disabled != disabled ||
+      oldDelegate.borderRadius != borderRadius ||
+      oldDelegate.strokeWidth != strokeWidth ||
+      oldDelegate.ringColor != ringColor;
+}

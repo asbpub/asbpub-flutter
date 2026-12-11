@@ -74,8 +74,10 @@ class MainActivity : FlutterActivity() {
     private var turnstileWebView: WebView? = null
     private var turnstileLoaded = false
     private var turnstileCachedToken = ""
+    private var turnstileInteractiveAllowed = false
     private var turnstileCardBg: GradientDrawable? = null
     private var turnstileTitleView: TextView? = null
+    private var turnstileSubtitleView: TextView? = null
     private var turnstileCancelView: TextView? = null
     private var isImmersiveMode = false
     private var allowLandscape = false
@@ -198,15 +200,22 @@ class MainActivity : FlutterActivity() {
                 val isDark = call.argument<Boolean>("dark") ?: false
                 when (call.method) {
                     "prepare" -> {
+                        turnstileInteractiveAllowed = true
                         prepareTurnstile(isDark)
                         result.success(true)
                     }
                     "reset" -> {
+                        turnstileInteractiveAllowed = true
                         resetTurnstile(isDark)
                         result.success(true)
                     }
                     "hideInteractive" -> {
+                        turnstileInteractiveAllowed = false
                         setTurnstileOverlayVisible(false)
+                        turnstileWebView?.evaluateJavascript(
+                            "window.asbSetTurnstilePaused && window.asbSetTurnstilePaused(true);",
+                            null,
+                        )
                         result.success(true)
                     }
                     else -> result.notImplemented()
@@ -516,6 +525,7 @@ class MainActivity : FlutterActivity() {
         turnstileOverlay = null
         turnstileCardBg = null
         turnstileTitleView = null
+        turnstileSubtitleView = null
         turnstileCancelView = null
         (turnstileWebView?.parent as? ViewGroup)?.removeView(turnstileWebView)
         turnstileWebView?.apply {
@@ -557,6 +567,7 @@ class MainActivity : FlutterActivity() {
             setStroke((1 * density).toInt().coerceAtLeast(1), borderInt)
         }
         turnstileTitleView?.setTextColor(textInt)
+        turnstileSubtitleView?.setTextColor(mutedInt)
         turnstileCancelView?.setTextColor(mutedInt)
         turnstileWebView?.setBackgroundColor(bgInt)
     }
@@ -574,7 +585,7 @@ class MainActivity : FlutterActivity() {
                 updateTurnstileOverlayTheme(isDark)
                 if (turnstileLoaded) {
                     turnstileWebView?.evaluateJavascript(
-                        "window.asbEnsureTurnstile && window.asbEnsureTurnstile();",
+                        "window.asbSetTurnstilePaused && window.asbSetTurnstilePaused(false); window.asbEnsureTurnstile && window.asbEnsureTurnstile();",
                         null,
                     )
                 }
@@ -701,6 +712,10 @@ class MainActivity : FlutterActivity() {
                 @JavascriptInterface
                 fun onBeforeInteractive() {
                     mainHandler.post {
+                        if (!turnstileInteractiveAllowed) {
+                            Log.d("AsbTurnstile", "Suppressed background interactive challenge while auth modal closed")
+                            return@post
+                        }
                         Log.d("AsbTurnstile", "Turnstile requested interactive challenge")
                         setTurnstileOverlayVisible(true)
                         turnstileChannel?.invokeMethod("onBeforeInteractive", null)
@@ -744,11 +759,31 @@ class MainActivity : FlutterActivity() {
                     (4 * density).toInt(),
                 )
                 setOnClickListener {
+                    turnstileInteractiveAllowed = false
                     setTurnstileOverlayVisible(false)
+                    turnstileWebView?.evaluateJavascript(
+                        "window.asbSetTurnstilePaused && window.asbSetTurnstilePaused(true);",
+                        null,
+                    )
                     turnstileChannel?.invokeMethod("onInteractiveCancelled", null)
                 }
             }
             turnstileCancelView = cancelView
+
+            val subtitleView = TextView(this).apply {
+                text = "تأیید کنید که ربات نیستید."
+                textSize = 12.5f
+                setTextColor(mutedInt)
+                setPadding(
+                    (16 * density).toInt(),
+                    0,
+                    (16 * density).toInt(),
+                    (4 * density).toInt(),
+                )
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                gravity = Gravity.START
+            }
+            turnstileSubtitleView = subtitleView
 
             val headerRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -758,7 +793,7 @@ class MainActivity : FlutterActivity() {
                     (16 * density).toInt(),
                     (12 * density).toInt(),
                     (16 * density).toInt(),
-                    (8 * density).toInt(),
+                    (4 * density).toInt(),
                 )
                 addView(titleView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(cancelView)
@@ -781,6 +816,7 @@ class MainActivity : FlutterActivity() {
                 background = cardBg
                 elevation = 12 * density
                 addView(headerRow)
+                addView(subtitleView)
                 addView(wvWrap)
             }
 
@@ -794,7 +830,12 @@ class MainActivity : FlutterActivity() {
                 isClickable = false
                 isFocusable = false
                 setOnClickListener {
+                    turnstileInteractiveAllowed = false
                     setTurnstileOverlayVisible(false)
+                    turnstileWebView?.evaluateJavascript(
+                        "window.asbSetTurnstilePaused && window.asbSetTurnstilePaused(true);",
+                        null,
+                    )
                     turnstileChannel?.invokeMethod("onInteractiveCancelled", null)
                 }
                 val cardLp = FrameLayout.LayoutParams(
@@ -831,6 +872,8 @@ class MainActivity : FlutterActivity() {
 <script>
 (function(){
   var wid = null;
+  var paused = false;
+  window.asbSetTurnstilePaused = function(p) { paused = !!p; };
   function renderWidget() {
     if (wid !== null || typeof turnstile === 'undefined') return;
     try {
@@ -842,15 +885,15 @@ class MainActivity : FlutterActivity() {
         callback: function(token) { AsbTurnstile.onToken(token || ''); },
         'expired-callback': function() {
           AsbTurnstile.onExpired();
-          try { if (wid !== null) turnstile.reset(wid); } catch(e){}
+          if (!paused) { try { if (wid !== null) turnstile.reset(wid); } catch(e){} }
         },
         'error-callback': function(err) {
           AsbTurnstile.onError(String(err || 'error'));
-          try { if (wid !== null) turnstile.reset(wid); } catch(e){}
+          if (!paused) { try { if (wid !== null) turnstile.reset(wid); } catch(e){} }
         },
         'timeout-callback': function() {
           AsbTurnstile.onTimeout();
-          try { if (wid !== null) turnstile.reset(wid); } catch(e){}
+          if (!paused) { try { if (wid !== null) turnstile.reset(wid); } catch(e){} }
         },
         'before-interactive-callback': function() { AsbTurnstile.onBeforeInteractive(); },
         'after-interactive-callback': function() { AsbTurnstile.onAfterInteractive(); }
@@ -860,6 +903,7 @@ class MainActivity : FlutterActivity() {
     }
   }
   window.asbResetTurnstile = function() {
+    paused = false;
     if (typeof turnstile === 'undefined') return;
     if (wid !== null) {
       try { turnstile.reset(wid); return; } catch(e){}
@@ -867,6 +911,7 @@ class MainActivity : FlutterActivity() {
     renderWidget();
   };
   window.asbEnsureTurnstile = function() {
+    paused = false;
     if (typeof turnstile === 'undefined') return;
     if (wid === null) { renderWidget(); return; }
     try {

@@ -20,47 +20,52 @@ Future<bool> showAsbAuthModal(
   String? title,
   String? description,
 }) async {
-  final res = await showGeneralDialog<bool>(
-    context: context,
-    useRootNavigator: true,
-    barrierDismissible: true,
-    barrierLabel: 'بستن',
-    barrierColor: Colors.black.withValues(alpha: 0.55),
-    transitionDuration: const Duration(milliseconds: 220),
-    pageBuilder: (ctx, _, _) {
-      return BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-        child: Center(
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-              16,
-              24,
-              16,
-              MediaQuery.viewInsetsOf(ctx).bottom + 24,
-            ),
-            child: AsbAuthModalBox(
-              title: title,
-              description: description,
+  AsbAuthModalBox.isOpen.value = true;
+  try {
+    final res = await showGeneralDialog<bool>(
+      context: context,
+      useRootNavigator: true,
+      barrierDismissible: true,
+      barrierLabel: 'بستن',
+      barrierColor: Colors.black.withValues(alpha: 0.55),
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (ctx, _, _) {
+        return BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+          child: Center(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                24,
+                16,
+                MediaQuery.viewInsetsOf(ctx).bottom + 24,
+              ),
+              child: AsbAuthModalBox(
+                title: title,
+                description: description,
+              ),
             ),
           ),
-        ),
-      );
-    },
-    transitionBuilder: (ctx, anim, _, child) {
-      final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
-      return FadeTransition(
-        opacity: curved,
-        child: SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(0, 0.04),
-            end: Offset.zero,
-          ).animate(curved),
-          child: child,
-        ),
-      );
-    },
-  );
-  return res == true;
+        );
+      },
+      transitionBuilder: (ctx, anim, _, child) {
+        final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
+        return FadeTransition(
+          opacity: curved,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.04),
+              end: Offset.zero,
+            ).animate(curved),
+            child: child,
+          ),
+        );
+      },
+    );
+    return res == true;
+  } finally {
+    AsbAuthModalBox.isOpen.value = false;
+  }
 }
 
 class AsbAuthModalBox extends ConsumerStatefulWidget {
@@ -69,6 +74,8 @@ class AsbAuthModalBox extends ConsumerStatefulWidget {
     this.title,
     this.description,
   });
+
+  static final ValueNotifier<bool> isOpen = ValueNotifier<bool>(false);
 
   final String? title;
   final String? description;
@@ -288,8 +295,8 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
         if (normalized != null) {
           _onCodeStep = true;
           _otpCtrl.clear();
-          _statusMsg = authState.infoMessage ?? '';
-          _statusIsSuccess = true;
+          _statusMsg = '';
+          _statusIsSuccess = false;
           _statusIsError = false;
         } else {
           _statusMsg =
@@ -347,8 +354,11 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
     });
 
     if (ok) {
-      await Future.delayed(const Duration(milliseconds: 900));
-      if (mounted) Navigator.of(context).pop(true);
+      TextInput.finishAutofillContext();
+      await Future.delayed(const Duration(milliseconds: 450));
+      if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
+        Navigator.of(context).pop(true);
+      }
     }
   }
 
@@ -368,7 +378,7 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
         (_onCodeStep
             ? (_channel == AsbAuthChannel.email
                 ? 'کد شش‌رقمی به \u2066$_targetEmail\u2069 فرستاده شد. لطفاً آن را وارد کنید.'
-                : 'کد شش‌رقمی به \u2066${PersianUtils.toLocalIranPhone(_targetPhoneNormalized)}\u2069 پیامک شد. لطفاً آن را وارد کنید.')
+                : 'کد شش‌رقمی به \u2066${PersianUtils.toPersianDigits(PersianUtils.toLocalIranPhone(_targetPhoneNormalized))}\u2069 پیامک شد. لطفاً آن را وارد کنید.')
             : (_channel == AsbAuthChannel.email
                 ? 'برای ورود یا ثبت‌نام ایمیل خود را وارد کنید تا کد تأیید برایتان ارسال شود.'
                 : 'برای ورود یا ثبت‌نام شماره‌ی همراه خود را وارد کنید تا کد تأیید برایتان ارسال شود.'));
@@ -851,16 +861,25 @@ class _OtpSixBoxGrid extends StatelessWidget {
               );
             }),
           ),
-          // Invisible interactive field overlaid cleanly for tap, paste, and autofill
+          // Interactive field overlaid without Opacity(0.0) so Android SMS Autofill sees an active focusable input.
           Positioned.fill(
-            child: Opacity(
-              opacity: 0.0,
+            child: AutofillGroup(
               child: TextField(
                 controller: controller,
                 focusNode: focusNode,
                 keyboardType: TextInputType.number,
                 autofillHints: const [AutofillHints.oneTimeCode],
+                autocorrect: false,
+                enableSuggestions: false,
+                showCursor: false,
+                cursorColor: Colors.transparent,
+                cursorWidth: 0,
                 maxLength: 6,
+                style: const TextStyle(
+                  color: Colors.transparent,
+                  fontSize: 1,
+                  height: 1,
+                ),
                 inputFormatters: [
                   FilteringTextInputFormatter.allow(RegExp(r'[0-9۰-۹٠-٩]')),
                 ],
@@ -873,7 +892,12 @@ class _OtpSixBoxGrid extends StatelessWidget {
                 },
                 decoration: const InputDecoration(
                   border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  fillColor: Colors.transparent,
+                  filled: true,
                   counterText: '',
+                  contentPadding: EdgeInsets.zero,
                 ),
               ),
             ),

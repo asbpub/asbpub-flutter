@@ -2730,9 +2730,9 @@ class _AccountHeroShelfState extends State<_AccountHeroShelf> {
     final softColor = isDark ? const Color(0xFF7A5F1B) : const Color(0xFFE2C777);
     const glowColor = Color(0xFFFFC83D);
 
-    final hh = _now.hour.toString().padLeft(2, '0');
-    final mm = _now.minute.toString().padLeft(2, '0');
-    final timeStr = PersianUtils.toPersianDigits('$hh:$mm');
+    final hh = PersianUtils.toPersianDigits(_now.hour.toString().padLeft(2, '0'));
+    final mm = PersianUtils.toPersianDigits(_now.minute.toString().padLeft(2, '0'));
+    final colonOpacity = _now.second % 2 == 1 ? 0.25 : 1.0;
     final secFraction = (_now.second / 59.0).clamp(0.0, 1.0);
 
     return AspectRatio(
@@ -2769,15 +2769,46 @@ class _AccountHeroShelfState extends State<_AccountHeroShelf> {
                     fit: BoxFit.scaleDown,
                     child: Directionality(
                       textDirection: TextDirection.ltr,
-                      child: Text(
-                        timeStr,
-                        style: const TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: glowColor,
-                          letterSpacing: 1.2,
-                        ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            hh,
+                            style: const TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: glowColor,
+                              letterSpacing: 1.0,
+                            ),
+                          ),
+                          AnimatedOpacity(
+                            opacity: colonOpacity,
+                            duration: const Duration(milliseconds: 120),
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 1),
+                              child: Text(
+                                ':',
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: glowColor,
+                                ),
+                              ),
+                            ),
+                          ),
+                          Text(
+                            mm,
+                            style: const TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: glowColor,
+                              letterSpacing: 1.0,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),

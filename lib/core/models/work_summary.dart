@@ -7,6 +7,8 @@ class WorkSummary {
     required this.slug,
     required this.title,
     required this.author,
+    this.authorsPlain = '',
+    this.authorList = const [],
     required this.translator,
     required this.url,
     required this.key,
@@ -30,6 +32,8 @@ class WorkSummary {
   final String slug;
   final String title;
   final String author;
+  final String authorsPlain;
+  final List<String> authorList;
   final String translator;
   final String url;
   final String key;
@@ -57,11 +61,21 @@ class WorkSummary {
     final paypalPrice = ppRaw is num
         ? ppRaw.toDouble()
         : double.tryParse(ppRaw?.toString() ?? '');
+    final rawAuthorsList = json['author_list'] is List
+        ? (json['author_list'] as List)
+            .map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty)
+            .toList(growable: false)
+        : const <String>[];
+    final authorStr = (json['author'] ?? '').toString();
+    final authorsPlainStr = (json['authors_plain'] ?? authorStr).toString();
     return WorkSummary(
       bookId: (json['book_id'] ?? '').toString(),
       slug: (json['slug'] ?? '').toString(),
       title: (json['title'] ?? '').toString(),
-      author: (json['author'] ?? '').toString(),
+      author: authorStr,
+      authorsPlain: authorsPlainStr,
+      authorList: rawAuthorsList,
       translator: (json['translator'] ?? '').toString(),
       url: url,
       key: (json['key'] ?? url).toString(),
@@ -87,6 +101,8 @@ class WorkSummary {
         'slug': slug,
         'title': title,
         'author': author,
+        if (authorsPlain.isNotEmpty) 'authors_plain': authorsPlain,
+        if (authorList.isNotEmpty) 'author_list': authorList,
         'translator': translator,
         'url': url,
         'key': key,

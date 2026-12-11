@@ -42,6 +42,12 @@ class CreatorPortfolioEntry {
   final List<String> roles;
   final String roleLabel;
   final String byline;
+
+  bool get isCoauthor => byline.isNotEmpty && roles.contains('نویسنده');
+
+  String get bylineLabel => byline.isEmpty
+      ? ''
+      : (isCoauthor ? 'نوشته‌ی مشترک با $byline' : 'نوشته‌ی $byline');
 }
 
 class CreatorPortfolioData {
@@ -95,11 +101,22 @@ CreatorPortfolioData buildCreatorPortfolio(
       }
 
       final book = bySlugBook[work.slug];
-      final rawAuthors = (book?.author ?? '').trim();
-      final parts = rawAuthors
-          .split(RegExp(r'[،,]'))
+      final me = creator.name.trim();
+      final sourceList = work.authorList.isNotEmpty
+          ? work.authorList
+          : (book != null && book.authorList.isNotEmpty
+              ? book.authorList
+              : const <String>[]);
+      final parts = (sourceList.isNotEmpty
+              ? sourceList
+              : ((book?.authorsPlain ?? '').trim().isNotEmpty
+                      ? book!.authorsPlain
+                      : (work.authorsPlain.trim().isNotEmpty
+                          ? work.authorsPlain
+                          : (book?.author ?? '')))
+                  .split(RegExp(r'[،,]')))
           .map((e) => e.trim())
-          .where((e) => e.isNotEmpty && e != creator.name.trim())
+          .where((e) => e.isNotEmpty && e != me)
           .toList(growable: false);
       final resolvedRef = (work.cover.isEmpty && book != null && book.cover.isNotEmpty)
           ? CreatorWorkRef(
@@ -108,6 +125,12 @@ CreatorPortfolioData buildCreatorPortfolio(
               url: work.url,
               cover: book.cover,
               category: work.category.isNotEmpty ? work.category : book.category,
+              authorsPlain: work.authorsPlain.isNotEmpty
+                  ? work.authorsPlain
+                  : book.authorsPlain,
+              authorList: work.authorList.isNotEmpty
+                  ? work.authorList
+                  : book.authorList,
               isPremium: work.isPremium,
               price: work.price,
             )
@@ -1389,10 +1412,10 @@ class _CreatorPortfolioRowCard extends StatelessWidget {
                         color: palette.textPrimary,
                       ),
                     ),
-                    if (entry.byline.isNotEmpty) ...[
+                    if (entry.bylineLabel.isNotEmpty) ...[
                       const SizedBox(height: 3),
                       Text(
-                        'نوشته‌ی ${entry.byline}',
+                        entry.bylineLabel,
                         style: TextStyle(
                           fontFamily: AsbFonts.primary,
                           fontSize: 12,

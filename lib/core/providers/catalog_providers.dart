@@ -26,6 +26,67 @@ const _searchIndexCacheKey = 'asb_search_index_v1';
 const _ownedSlugsPrefix = 'asb_owned_slugs_v1_';
 const _isAdminPrefix = 'asb_is_admin_v1_';
 const _cloudProgressPrefix = 'asb_cloud_progress_v1_';
+const _appInstallsCacheKey = 'asb_home_app_installs_v1';
+const _supportersCacheKey = 'asb_home_supporters_v1';
+
+class AppInstallStats {
+  const AppInstallStats({
+    this.total = 0,
+    this.android = 0,
+    this.pwa = 0,
+    this.pwaAndroid = 0,
+    this.pwaIos = 0,
+    this.pwaDesktop = 0,
+  });
+
+  final int total;
+  final int android;
+  final int pwa;
+  final int pwaAndroid;
+  final int pwaIos;
+  final int pwaDesktop;
+
+  static const AppInstallStats empty = AppInstallStats();
+
+  factory AppInstallStats.fromJson(Map<String, dynamic> json) {
+    int numOrZero(Object? v) => v is num ? v.toInt().clamp(0, 100000000) : 0;
+    final android = numOrZero(json['android']);
+    final pwaAndroid = numOrZero(json['pwa_android']);
+    final pwaIos = numOrZero(json['pwa_ios']);
+    final pwaDesktop = numOrZero(json['pwa_desktop']);
+    final pwaRaw = json['pwa'];
+    final pwa = pwaRaw is num ? pwaRaw.toInt().clamp(0, 100000000) : (pwaAndroid + pwaIos + pwaDesktop);
+    final totalRaw = json['total'];
+    final total = totalRaw is num ? totalRaw.toInt().clamp(0, 100000000) : (android + pwa);
+    return AppInstallStats(
+      total: total,
+      android: android,
+      pwa: pwa,
+      pwaAndroid: pwaAndroid,
+      pwaIos: pwaIos,
+      pwaDesktop: pwaDesktop,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'total': total,
+        'android': android,
+        'pwa': pwa,
+        'pwa_android': pwaAndroid,
+        'pwa_ios': pwaIos,
+        'pwa_desktop': pwaDesktop,
+      };
+}
+
+class HomeCommunityStats {
+  const HomeCommunityStats({
+    this.supporters = 69,
+    this.installs = AppInstallStats.empty,
+  });
+
+  final int supporters;
+  final AppInstallStats installs;
+}
 
 /// Normalizes a website storage key, URL, or slug to its canonical bare slug.
 String normalizeWorkSlug(String raw) {
@@ -668,6 +729,12 @@ Future<void> saveCloudProgressCache(
 final continueReadingProvider = FutureProvider<List<LocalProgressData>>((ref) async {
   final auth = ref.watch(authProvider);
   final client = ref.watch(supabaseClientProvider);
+  final books = ref.watch(catalogProvider.select((c) => c.books));
+  final ownedSlugs =
+      ref.watch(ownedSlugsProvider).valueOrNull ?? const <String>{};
+  final bookBySlug = <String, WorkSummary>{
+    for (final b in books) b.slug: b,
+  };
   final db = ref.read(appDatabaseProvider);
 
   final bySlug = <String, LocalProgressData>{};
@@ -764,9 +831,90 @@ final continueReadingProvider = FutureProvider<List<LocalProgressData>>((ref) as
     }
   }
 
-  final filtered = bySlug.values
-      .where((r) => r.scrollPercent > 0 && r.scrollPercent < 99.5)
-      .toList();
+  final filtered = bySlug.values.where((r) {
+    if (!(r.scrollPercent > 0 && r.scrollPercent < 99.5)) return false;
+    final book = bookBySlug[r.contentSlug];
+    if (book != null && book.isPremium && !ownedSlugs.contains(r.contentSlug)) {
+      return false;
+    }
+    return true;
+  }).toList();
   filtered.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
   return filtered;
+});
+
+final homeCommunityStatsProvider =
+    StreamProvider<HomeCommunityStats>((ref) async* {
+  final api = ref.read(apiClientProvider);
+  var supporters = 69;
+  var installs = AppInstallStats.empty;
+
+  SharedPreferences? prefs;
+  try {
+    prefs = await SharedPreferences.getInstance();
+    final savedSupporters = prefs.getInt(_supportersCacheKey);
+    if (savedSupporters != null && savedSupporters >= 5) {
+      supporters = savedSupporters;
+    }
+    final savedInstallsRaw = prefs.getString(_appInstallsCacheKey);
+    if (savedInstallsRaw != null && savedInstallsRaw.isNotEmpty) {
+      final decoded = jsonDecode(savedInstallsRaw);
+      if (decoded is Map<String, dynamic>) {
+        installs = AppInstallStats.fromJson(decoded);
+      }
+    }
+  } catch (_) {}
+
+  yield HomeCommunityStats(supporters: supporters, installs: installs);
+
+  var updatedSupporters = supporters;
+  var updatedInstalls = installs;
+  var changed = false;
+
+  try {
+    final results = await Future.wait<Object?>([
+      api
+          .getApi('/app-installs')
+          .timeout(const Duration(seconds: 6))
+          .then<Object?>((v) => v)
+          .catchError((_) => null),
+      api
+          .getApi('/supporters')
+          .timeout(const Duration(seconds: 6))
+          .then<Object?>((v) => v)
+          .catchError((_) => null),
+    ]);
+
+    final instRaw = results[0];
+    if (instRaw is Map<String, dynamic> && instRaw['total'] is num) {
+      final parsed = AppInstallStats.fromJson(instRaw);
+      if (parsed.total > 0) {
+        updatedInstalls = parsed;
+        changed = true;
+        await prefs?.setString(
+          _appInstallsCacheKey,
+          jsonEncode(parsed.toJson()),
+        );
+      }
+    }
+
+    final supRaw = results[1];
+    if (supRaw is Map<String, dynamic> && supRaw['daramet'] is num) {
+      final d = (supRaw['daramet'] as num).toInt();
+      final g = supRaw['gateway'] is num ? (supRaw['gateway'] as num).toInt() : 0;
+      final sum = d + g;
+      if (sum >= 5) {
+        updatedSupporters = sum;
+        changed = true;
+        await prefs?.setInt(_supportersCacheKey, sum);
+      }
+    }
+  } catch (_) {}
+
+  if (changed) {
+    yield HomeCommunityStats(
+      supporters: updatedSupporters,
+      installs: updatedInstalls,
+    );
+  }
 });

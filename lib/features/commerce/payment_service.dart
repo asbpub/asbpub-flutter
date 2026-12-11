@@ -47,6 +47,8 @@ class PaymentInitResult {
     this.cardOwner,
     this.telegramUrl,
     this.paypalEmail,
+    this.fallback,
+    this.fallbackReason,
     this.error,
   });
 
@@ -57,7 +59,11 @@ class PaymentInitResult {
   final String? cardOwner;
   final String? telegramUrl;
   final String? paypalEmail;
+  final String? fallback;
+  final String? fallbackReason;
   final String? error;
+
+  bool get isManualFallback => fallback == 'manual';
 
   factory PaymentInitResult.fromJson(Map<String, dynamic> json) {
     return PaymentInitResult(
@@ -70,6 +76,8 @@ class PaymentInitResult {
       cardOwner: json['cardOwner']?.toString(),
       telegramUrl: json['telegramUrl']?.toString(),
       paypalEmail: json['paypalEmail']?.toString(),
+      fallback: json['fallback']?.toString(),
+      fallbackReason: json['reason']?.toString(),
       error: json['error']?.toString(),
     );
   }
@@ -130,6 +138,33 @@ class PaymentService {
   PaymentService(this._api);
 
   final AsbApiClient _api;
+
+  static final RegExp _bitpayGatewayPathRe = RegExp(
+    r'^/payment/gateway-(\d{1,20})-get/?$',
+  );
+
+  /// Routes direct `bitpay.ir/payment/gateway-<id>-get` URLs through
+  /// `https://www.asbpub.ir/api/payment/bitpay/go?id=<id>` so external mobile
+  /// browsers send an `https://www.asbpub.ir/` `Referer` header instead of
+  /// hitting BitPay's `آدرس ارجاعی نامعتبر!` error when launched from an app.
+  static Uri? resolveBitpayLaunchUri(String rawUrl) {
+    final trimmed = rawUrl.trim();
+    if (trimmed.isEmpty) return null;
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null) return null;
+    final host = uri.host.toLowerCase();
+    if (host == 'bitpay.ir' || host.endsWith('.bitpay.ir')) {
+      final m = _bitpayGatewayPathRe.firstMatch(uri.path);
+      if (m != null) {
+        return Uri.https(
+          'www.asbpub.ir',
+          '/api/payment/bitpay/go',
+          {'id': m.group(1)!},
+        );
+      }
+    }
+    return uri;
+  }
 
   Future<OwnershipStatus> checkOwnership(String slug) async {
     final res = await _api.getApi(

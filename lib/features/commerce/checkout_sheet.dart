@@ -8,9 +8,10 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../shared/widgets/asb_support_animations.dart';
+import '../auth/auth_provider.dart';
 import 'payment_celebrations.dart';
 import 'payment_service.dart';
-import 'vpn_notice_dialog.dart';
 
 const String kPendingPaymentLastSlugKey = 'asb_pending_payment_last_slug';
 String pendingPaymentCodeKey(String slug) => 'asb_pending_payment_$slug';
@@ -26,6 +27,7 @@ class CheckoutSheet extends ConsumerStatefulWidget {
     this.specialPrice = 0,
     this.hasPaypal = false,
     this.paypalPrice,
+    this.preselectedSpecialTier,
     this.returnTo,
     this.onUnlocked,
   });
@@ -36,6 +38,7 @@ class CheckoutSheet extends ConsumerStatefulWidget {
   final int specialPrice;
   final bool hasPaypal;
   final double? paypalPrice;
+  final bool? preselectedSpecialTier;
   final String? returnTo;
   final VoidCallback? onUnlocked;
 
@@ -44,8 +47,9 @@ class CheckoutSheet extends ConsumerStatefulWidget {
 }
 
 class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
-  bool _specialTier = false;
+  late bool _specialTier;
   _PaymentMethod _method = _PaymentMethod.bitpay;
+  bool _manualFallbackAvailable = false;
   final _buyerNameController = TextEditingController();
   bool _busy = false;
   PaymentInitResult? _pendingOrder;
@@ -53,16 +57,37 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
   bool _isError = false;
 
   @override
+  void initState() {
+    super.initState();
+    _specialTier = widget.preselectedSpecialTier ?? false;
+  }
+
+  @override
   void dispose() {
     _buyerNameController.dispose();
     super.dispose();
   }
 
+  Future<void> _openBillingTelegram(String trackingCode) async {
+    final user = ref.read(authProvider).user;
+    final email = user?.email ?? '';
+    final phone = user?.phone ?? '';
+    final contactLine = (email.isEmpty && phone.isNotEmpty)
+        ? 'شماره‌ی من: $phone'
+        : 'ایمیل من: ${email.isNotEmpty ? email : '—'}';
+    final msg = [
+      'سلام. وقت به‌خیر.',
+      'پرداخت من با کد پیگیری $trackingCode انجام شده، اما قفل اثر هنوز باز نشده‌است.',
+      contactLine,
+      'کد پیگیری من: $trackingCode',
+      'لطفاً بررسی بفرمایید.',
+      'با تشکر.',
+    ].join('\n');
+    final uri = Uri.https('t.me', '/asb_pub_billing', {'text': msg});
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
   Future<void> _startPayment() async {
-    if (_method == _PaymentMethod.bitpay) {
-      final proceed = await showVpnOffBeforeGatewayDialog(context);
-      if (!proceed || !mounted) return;
-    }
     setState(() {
       _busy = true;
       _message = null;
@@ -89,6 +114,17 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
         });
         return;
       }
+      if (_method == _PaymentMethod.bitpay && result.isManualFallback) {
+        setState(() {
+          _busy = false;
+          _manualFallbackAvailable = true;
+          _method = _PaymentMethod.telegram;
+          _isError = false;
+          _message =
+              'درگاه بانکی شتاب موقتاً در دسترس نیست؛ می‌توانید پرداخت را با کارت‌به‌کارت انجام دهید.';
+        });
+        return;
+      }
       if (_method == _PaymentMethod.bitpay &&
           result.trackingCode != null &&
           result.trackingCode!.isNotEmpty) {
@@ -106,7 +142,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
         _pendingOrder = result;
       });
       if (result.paymentUrl != null && result.paymentUrl!.isNotEmpty) {
-        final uri = Uri.tryParse(result.paymentUrl!);
+        final uri = PaymentService.resolveBitpayLaunchUri(result.paymentUrl!);
         if (uri != null) {
           await launchUrl(uri, mode: LaunchMode.externalApplication);
         }
@@ -198,12 +234,12 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                   ),
             ),
             const SizedBox(height: 14),
-            if (hasSpecial) ...[
+            if (hasSpecial && widget.preselectedSpecialTier == null) ...[
               Row(
                 children: [
                   Expanded(
                     child: _TierCard(
-                      title: 'نسخه‌ی عادی',
+                      title: 'قیمت پایه',
                       price: PersianUtils.formatToman(widget.price),
                       selected: !_specialTier,
                       onTap: () => setState(() => _specialTier = false),
@@ -211,11 +247,16 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: _TierCard(
-                      title: 'حمایت ویژه',
-                      price: PersianUtils.formatToman(widget.specialPrice),
+                    child: AsbTravelingRingBox(
                       selected: _specialTier,
-                      onTap: () => setState(() => _specialTier = true),
+                      borderRadius: 12,
+                      child: _TierCard(
+                        title: 'حمایت ویژه',
+                        price: PersianUtils.formatToman(widget.specialPrice),
+                        selected: _specialTier,
+                        showBorder: false,
+                        onTap: () => setState(() => _specialTier = true),
+                      ),
                     ),
                   ),
                 ],
@@ -243,13 +284,14 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                     activeColor: AsbColors.ochre,
                     contentPadding: EdgeInsets.zero,
                   ),
-                  RadioListTile<_PaymentMethod>(
-                    value: _PaymentMethod.telegram,
-                    title: const Text('کارت‌به‌کارت'),
-                    subtitle: const Text('واریز مستقیم و ارسال رسید'),
-                    activeColor: AsbColors.ochre,
-                    contentPadding: EdgeInsets.zero,
-                  ),
+                  if (_manualFallbackAvailable)
+                    RadioListTile<_PaymentMethod>(
+                      value: _PaymentMethod.telegram,
+                      title: const Text('کارت‌به‌کارت'),
+                      subtitle: const Text('واریز مستقیم و ارسال رسید'),
+                      activeColor: AsbColors.ochre,
+                      contentPadding: EdgeInsets.zero,
+                    ),
                   if (widget.hasPaypal)
                     RadioListTile<_PaymentMethod>(
                       value: _PaymentMethod.paypal,
@@ -310,10 +352,28 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                   children: [
                     Row(
                       children: [
+                        const Text(
+                          'کد پیگیری:',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(width: 8),
                         Expanded(
-                          child: Text(
-                            'کد پیگیری: ${_pendingOrder!.trackingCode}',
-                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          child: Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: SelectableText(
+                                  _pendingOrder!.trackingCode!,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.2,
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                         IconButton(
@@ -361,11 +421,9 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                           color: Colors.white,
                         ),
                       )
-                    : Text(
-                        'ادامه‌ی پرداخت (${PersianUtils.formatToman(_specialTier ? widget.specialPrice : widget.price)})',
-                      ),
+                    : const Text('پرداخت'),
               )
-            else
+            else ...[
               FilledButton(
                 onPressed: _busy ? null : _verifyOrder,
                 style: FilledButton.styleFrom(
@@ -384,6 +442,32 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                       )
                     : const Text('بررسی و باز کردن اثر'),
               ),
+              const SizedBox(height: 8),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () => setState(() {
+                              _pendingOrder = null;
+                              _message = null;
+                              _isError = false;
+                            }),
+                    child: const Text('تلاش دوباره با درگاه'),
+                  ),
+                  if (_pendingOrder?.trackingCode != null &&
+                      _pendingOrder!.trackingCode!.isNotEmpty)
+                    TextButton(
+                      onPressed: () =>
+                          _openBillingTelegram(_pendingOrder!.trackingCode!),
+                      child: const Text('پشتیبانی تلگرام'),
+                    ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -397,12 +481,14 @@ class _TierCard extends StatelessWidget {
     required this.price,
     required this.selected,
     required this.onTap,
+    this.showBorder = true,
   });
 
   final String title;
   final String price;
   final bool selected;
   final VoidCallback onTap;
+  final bool showBorder;
 
   @override
   Widget build(BuildContext context) {
@@ -417,10 +503,12 @@ class _TierCard extends StatelessWidget {
               ? AsbColors.ochre.withValues(alpha: 0.12)
               : palette.surface,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: selected ? AsbColors.ochre : palette.border,
-            width: selected ? 1.6 : 1,
-          ),
+          border: showBorder
+              ? Border.all(
+                  color: selected ? AsbColors.ochre : palette.border,
+                  width: selected ? 1.6 : 1,
+                )
+              : null,
         ),
         child: Column(
           children: [

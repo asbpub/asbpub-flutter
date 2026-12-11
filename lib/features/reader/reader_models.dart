@@ -131,6 +131,7 @@ class ReaderInlineSpan {
     this.href,
     this.colorClass,
     this.isSceneStart = false,
+    this.isDropCap = false,
     this.isMark = false,
     this.isStrike = false,
     this.isSub = false,
@@ -143,6 +144,7 @@ class ReaderInlineSpan {
   final String? href;
   final String? colorClass;
   final bool isSceneStart;
+  final bool isDropCap;
   final bool isMark;
   final bool isStrike;
   final bool isSub;
@@ -178,6 +180,7 @@ class ReaderBlock {
     this.tightTop = false,
     this.boxTitle,
     this.boxTone,
+    this.colorClass,
     this.textAlign,
   });
 
@@ -197,6 +200,7 @@ class ReaderBlock {
   final bool tightTop;
   final String? boxTitle;
   final String? boxTone;
+  final String? colorClass;
   final TextAlign? textAlign;
 
   bool get isHeading =>

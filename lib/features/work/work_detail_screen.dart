@@ -86,6 +86,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
   bool _readBusy = false;
   bool _wantBusy = false;
   bool _isSavedInLibrary = false;
+  bool _paywallSpecialTier = false;
   String? _unlockedInlineHtml;
   bool _commentFormOpen = false;
   bool _commentNameUnlocked = false;
@@ -373,9 +374,26 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
       await _loadAll();
     }
     if (!mounted) return;
+    final isPremium =
+        _detail?.isPremium ?? widget.initialWork?.isPremium ?? false;
     final prevDone = _isCompleted;
     final prevWant = _inWant;
     final nextDone = !prevDone;
+    if (isPremium && !_ownership.owned && nextDone) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Text(
+              'ابتدا نسخه‌ی کامل این اثر را تهیه کنید.',
+              style: TextStyle(fontFamily: AsbFonts.ui),
+            ),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      return;
+    }
     setState(() {
       _readBusy = true;
       _isCompleted = nextDone;
@@ -676,6 +694,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
     required int specialPrice,
     required bool hasPaypal,
     double? paypalPrice,
+    bool? preselectedSpecialTier,
   }) async {
     if (!ref.read(authProvider).isLoggedIn) {
       final ok = await showAsbAuthModal(context);
@@ -693,6 +712,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
         specialPrice: specialPrice,
         hasPaypal: hasPaypal,
         paypalPrice: paypalPrice,
+        preselectedSpecialTier: preselectedSpecialTier,
         onUnlocked: () {
           ref.invalidate(ownedSlugsProvider);
           setState(() {
@@ -827,8 +847,19 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
             : ((detail?.teaserHtml.isNotEmpty == true)
                 ? detail!.teaserHtml
                 : (detail?.introHtml ?? '')));
+    final isFlashSingle =
+        category.toLowerCase().trim() == 'flash-fiction/single';
+    final isSoftPaywalled = detail != null &&
+        detail.hasSoftPaywall &&
+        !isPremium &&
+        !auth.isLoggedIn &&
+        !isFlashSingle;
     final parsedInlineDoc = !effectiveReaderEnabled && inlineHtmlSource.isNotEmpty
-        ? ReaderHtmlParser.parse(inlineHtmlSource)
+        ? ReaderHtmlParser.parse(
+            inlineHtmlSource,
+            isSampleLocked: isPremium && !_ownership.owned,
+            stopAtSoftPaywall: isSoftPaywalled,
+          )
         : null;
 
     if (summary == null && detail == null) {
@@ -1941,22 +1972,26 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                               alt.isNotEmpty ? alt : title,
                             ),
                           ),
-                          if (!isPremium || _ownership.owned) ...[
-                            const SizedBox(height: 18),
-                            const _StoryEndMark(),
-                          ],
-                          if (!isPremium) ...[
-                            const SizedBox(height: 22),
-                            AsbSupportBox(
-                              title: title,
-                              creatorName:
+                          if (isSoftPaywalled) ...[
+                            _buildSoftPaywallBox(palette),
+                          ] else ...[
+                            if (!isPremium || _ownership.owned) ...[
+                              const SizedBox(height: 18),
+                              const _StoryEndMark(),
+                            ],
+                            if (!isPremium) ...[
+                              const SizedBox(height: 22),
+                              AsbSupportBox(
+                                title: title,
+                                creatorName:
+                                    translator.isNotEmpty ? translator : author,
+                                onOpenTip: (amount) => _openTip(
                                   translator.isNotEmpty ? translator : author,
-                              onOpenTip: (amount) => _openTip(
-                                translator.isNotEmpty ? translator : author,
-                                workTitle: title,
-                                initialAmount: amount,
+                                  workTitle: title,
+                                  initialAmount: amount,
+                                ),
                               ),
-                            ),
+                            ],
                           ],
                         ],
                       ),
@@ -1983,31 +2018,35 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                           alt.isNotEmpty ? alt : title,
                         ),
                       ),
-                      if (!isPremium || _ownership.owned) ...[
-                        const SizedBox(height: 22),
-                        const Text(
-                          'پایان',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontFamily: AsbFonts.display,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                            color: AsbColors.ochre,
+                      if (isSoftPaywalled) ...[
+                        _buildSoftPaywallBox(palette),
+                      ] else ...[
+                        if (!isPremium || _ownership.owned) ...[
+                          const SizedBox(height: 22),
+                          const Text(
+                            'پایان',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontFamily: AsbFonts.display,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              color: AsbColors.ochre,
+                            ),
                           ),
-                        ),
-                      ],
-                      if (!isPremium) ...[
-                        const SizedBox(height: 22),
-                        AsbSupportBox(
-                          title: title,
-                          creatorName:
+                        ],
+                        if (!isPremium) ...[
+                          const SizedBox(height: 22),
+                          AsbSupportBox(
+                            title: title,
+                            creatorName:
+                                translator.isNotEmpty ? translator : author,
+                            onOpenTip: (amount) => _openTip(
                               translator.isNotEmpty ? translator : author,
-                          onOpenTip: (amount) => _openTip(
-                            translator.isNotEmpty ? translator : author,
-                            workTitle: title,
-                            initialAmount: amount,
+                              workTitle: title,
+                              initialAmount: amount,
+                            ),
                           ),
-                        ),
+                        ],
                       ],
                     ],
                   ),
@@ -2047,19 +2086,19 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                         color: palette.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    Text(
-                      isMagazine
-                          ? 'نشر اسب هیچ حامی مالی یا سرمایه‌گذاری ندارد؛ دارایی ما وقت و دل‌بستگی چند نفر است و البته خوانندگانی که برای ادبیات مستقل ارزش قائل‌اند: انتخاب میان ده‌ها اثر، متنی که سطربه‌سطر سنجیده و بارها ویرایش شده، و جلدی که اختصاصاً برای همان اثر طراحی شده‌است.'
-                          : 'برای خواندن ادامه‌ی این مطلب نسخه‌ی کامل را تهیه کنید.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: AsbFonts.primary,
-                        fontSize: 14,
-                        color: palette.textSecondary,
-                        height: 1.85,
+                    if (!isMagazine) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        'برای خواندن ادامه‌ی این مطلب نسخه‌ی کامل را تهیه کنید.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.primary,
+                          fontSize: 14,
+                          color: palette.textSecondary,
+                          height: 1.85,
+                        ),
                       ),
-                    ),
+                    ],
                     const SizedBox(height: 14),
                     if (isMagazine && detail?.isOnSale == true) ...[
                       Wrap(
@@ -2102,76 +2141,103 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                       Row(
                         children: [
                           Expanded(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 10,
-                              ),
-                              decoration: BoxDecoration(
-                                color: palette.body,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: palette.border),
-                              ),
-                              child: Column(
-                                children: [
-                                  Text(
-                                    'قیمت پایه',
-                                    style: TextStyle(
-                                      fontFamily: AsbFonts.ui,
-                                      fontSize: 12,
-                                      color: palette.textSecondary,
-                                    ),
+                            child: InkWell(
+                              onTap: () =>
+                                  setState(() => _paywallSpecialTier = false),
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: !_paywallSpecialTier
+                                      ? palette.badgePaidBg
+                                      : palette.body,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: !_paywallSpecialTier
+                                        ? AsbColors.ochre
+                                        : palette.border,
+                                    width: !_paywallSpecialTier ? 1.5 : 1,
                                   ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    PersianUtils.formatToman(price),
-                                    style: TextStyle(
-                                      fontFamily: AsbFonts.ui,
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w700,
-                                      color: palette.textPrimary,
+                                ),
+                                child: Column(
+                                  children: [
+                                    Text(
+                                      'قیمت پایه',
+                                      style: TextStyle(
+                                        fontFamily: AsbFonts.ui,
+                                        fontSize: 12,
+                                        fontWeight: !_paywallSpecialTier
+                                            ? FontWeight.w600
+                                            : FontWeight.w400,
+                                        color: !_paywallSpecialTier
+                                            ? palette.accentHover
+                                            : palette.textSecondary,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      PersianUtils.formatToman(price),
+                                      style: TextStyle(
+                                        fontFamily: AsbFonts.ui,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w700,
+                                        color: palette.textPrimary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 10,
-                              ),
-                              decoration: BoxDecoration(
-                                color: palette.badgePaidBg,
+                            child: AsbTravelingRingBox(
+                              selected: _paywallSpecialTier,
+                              borderRadius: 12,
+                              child: InkWell(
+                                onTap: () =>
+                                    setState(() => _paywallSpecialTier = true),
                                 borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: AsbColors.ochre.withValues(alpha: 0.45),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: _paywallSpecialTier
+                                        ? palette.badgePaidBg
+                                        : palette.body,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      Text(
+                                        'حمایت ویژه',
+                                        style: TextStyle(
+                                          fontFamily: AsbFonts.ui,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: _paywallSpecialTier
+                                              ? palette.accentHover
+                                              : palette.textSecondary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        PersianUtils.formatToman(specialPrice),
+                                        style: TextStyle(
+                                          fontFamily: AsbFonts.ui,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w700,
+                                          color: palette.textPrimary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              child: Column(
-                                children: [
-                                  Text(
-                                    'حمایت ویژه',
-                                    style: TextStyle(
-                                      fontFamily: AsbFonts.ui,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: palette.accentHover,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    PersianUtils.formatToman(specialPrice),
-                                    style: TextStyle(
-                                      fontFamily: AsbFonts.ui,
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w700,
-                                      color: palette.textPrimary,
-                                    ),
-                                  ),
-                                ],
                               ),
                             ),
                           ),
@@ -2211,6 +2277,10 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                           specialPrice: specialPrice,
                           hasPaypal: detail?.paypal ?? false,
                           paypalPrice: detail?.paypalPrice,
+                          preselectedSpecialTier:
+                              (isMagazine && specialPrice > price)
+                                  ? _paywallSpecialTier
+                                  : null,
                         ),
                         icon: const AsbSvgIcon(
                           AsbIcons.unlock,
@@ -2702,6 +2772,78 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
           ),
         ],
         ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSoftPaywallBox(AsbPalette palette) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12, bottom: 20),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(20, 22, 20, 22),
+        decoration: BoxDecoration(
+          color: palette.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AsbColors.ochre.withValues(alpha: 0.45)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AsbColors.ochre.withValues(alpha: 0.12),
+                ),
+                child: const Icon(
+                  Icons.person_outline_rounded,
+                  size: 26,
+                  color: AsbColors.ochre,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'برای ادامه‌ی خواندن لطفاً وارد شوید یا ثبت‌نام کنید.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontSize: 14,
+                height: 1.8,
+                color: palette.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              height: 48,
+              child: FilledButton(
+                onPressed: () async {
+                  final ok = await showAsbAuthModal(context);
+                  if (ok && mounted) {
+                    await _loadAll();
+                  }
+                },
+                style: FilledButton.styleFrom(
+                  backgroundColor: AsbColors.ochre,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                child: const Text(
+                  'ورود | ثبت‌نام',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -4454,16 +4596,35 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
 
       var bold = false;
       var italic = false;
+      var mark = false;
+      var strike = false;
+      var sub = false;
+      var inlineDropCap = false;
+      String? colorCls;
       String? href;
       for (final s in block.inlineSpans) {
         if (s.start <= pos && s.end >= end) {
           if (s.bold) bold = true;
           if (s.italic) italic = true;
+          if (s.isMark) mark = true;
+          if (s.isStrike) strike = true;
+          if (s.isSub) sub = true;
+          if (s.isDropCap) inlineDropCap = true;
+          if (s.colorClass != null) colorCls = s.colorClass;
           if (s.href != null && s.href!.isNotEmpty) href = s.href;
         }
       }
 
-      final isDropCap = dropCapEnd != null && pos == 0 && end <= dropCapEnd;
+      final isDropCap =
+          inlineDropCap || (dropCapEnd != null && pos == 0 && end <= dropCapEnd);
+      final modColor = switch (colorCls) {
+        'ochre' => AsbColors.ochre,
+        'blue' => AsbColors.highlightBlue,
+        'red' => AsbColors.highlightRed,
+        'white' => Colors.white,
+        'gray' => context.asb.textSecondary,
+        _ => null,
+      };
       TapGestureRecognizer? recognizer;
       if (href != null) {
         final linkTarget = href;
@@ -4472,20 +4633,28 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
       }
 
       final segment = text.substring(pos, end);
+      final dropFactor = inlineDropCap ? 1.5 : 1.08;
       spans.add(
         TextSpan(
           text: segment,
           recognizer: recognizer,
           style: baseStyle.copyWith(
-            fontWeight: bold ? FontWeight.w700 : baseStyle.fontWeight,
+            fontWeight: bold || isDropCap ? FontWeight.w700 : baseStyle.fontWeight,
             fontStyle: italic ? FontStyle.italic : baseStyle.fontStyle,
             fontSize: isDropCap && baseStyle.fontSize != null
-                ? baseStyle.fontSize! * 1.08
-                : baseStyle.fontSize,
-            color: isDropCap || href != null
+                ? baseStyle.fontSize! * dropFactor
+                : (sub && baseStyle.fontSize != null
+                    ? baseStyle.fontSize! * 0.78
+                    : baseStyle.fontSize),
+            color: (isDropCap || href != null)
                 ? AsbColors.ochre
-                : baseStyle.color,
-            decoration: href != null ? TextDecoration.underline : null,
+                : (modColor ?? baseStyle.color),
+            backgroundColor: mark
+                ? AsbColors.ochre.withValues(alpha: 0.22)
+                : baseStyle.backgroundColor,
+            decoration: href != null
+                ? TextDecoration.underline
+                : (strike ? TextDecoration.lineThrough : baseStyle.decoration),
             decorationColor:
                 href != null ? AsbColors.ochre.withValues(alpha: 0.55) : null,
           ),
@@ -4938,12 +5107,20 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
             ),
           );
         case ReaderBlockType.blockquote:
+          final blockColor = switch (block.colorClass) {
+            'ochre' => AsbColors.ochre,
+            'blue' => AsbColors.highlightBlue,
+            'red' => AsbColors.highlightRed,
+            'white' => Colors.white,
+            'gray' => palette.textSecondary,
+            _ => palette.textSecondary,
+          };
           final style = TextStyle(
             fontFamily: AsbFonts.primary,
             fontSize: 15.5,
             height: 1.9,
             fontStyle: FontStyle.italic,
-            color: palette.textSecondary,
+            color: blockColor,
           );
           widgets.add(
             Container(
@@ -4966,6 +5143,14 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
             ),
           );
         case ReaderBlockType.paragraph:
+          final blockColor = switch (block.colorClass) {
+            'ochre' => AsbColors.ochre,
+            'blue' => AsbColors.highlightBlue,
+            'red' => AsbColors.highlightRed,
+            'white' => Colors.white,
+            'gray' => palette.textSecondary,
+            _ => block.isColophon ? palette.textSecondary : palette.textPrimary,
+          };
           final style = TextStyle(
             fontFamily: block.isColophon ? AsbFonts.ui : AsbFonts.primary,
             fontSize: block.isColophon
@@ -4974,9 +5159,7 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
             height: block.isColophon
                 ? 1.75
                 : (widget.isMagazine ? 2.05 : 2.0),
-            color: block.isColophon
-                ? palette.textSecondary
-                : palette.textPrimary,
+            color: blockColor,
           );
           widgets.add(
             Padding(

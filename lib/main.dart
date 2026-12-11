@@ -10,18 +10,23 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/config/app_config.dart';
 import 'core/providers/catalog_providers.dart';
+import 'core/providers/core_providers.dart';
 import 'core/router/app_router.dart';
 import 'core/services/app_link_handler.dart';
+import 'core/services/install_telemetry_service.dart';
 import 'core/services/push_notification_service.dart';
 import 'core/theme/asb_theme.dart';
 import 'core/theme/asb_tokens.dart';
 import 'core/theme/theme_controller.dart';
 import 'core/utils/orientation_helper.dart';
+import 'features/auth/auth_modal.dart';
 import 'features/auth/auth_provider.dart';
 import 'features/auth/onboarding_modals.dart';
 import 'features/commerce/checkout_sheet.dart';
 import 'features/commerce/payment_celebrations.dart';
 import 'features/commerce/payment_service.dart';
+import 'features/library/library_service.dart';
+import 'features/profile/profile_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -107,15 +112,25 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
       router.routerDelegate.addListener(_routerListener!);
       _syncRouteSystemPolicies();
       _evaluateOnboarding(ref.read(authProvider).user);
+      unawaited(_syncAccountScope(ref.read(authProvider).user));
       unawaited(_verifyPendingPaymentOnResume());
+      unawaited(
+        InstallTelemetryService.reportIfNeeded(ref.read(apiClientProvider)),
+      );
     });
   }
+
+  VoidCallback? _authModalClosedListener;
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _onboardingDelayTimer?.cancel();
     _pushPromptTimer?.cancel();
+    if (_authModalClosedListener != null) {
+      AsbAuthModalBox.isOpen.removeListener(_authModalClosedListener!);
+      _authModalClosedListener = null;
+    }
     if (_routerListener != null) {
       _router?.routerDelegate.removeListener(_routerListener!);
     }
@@ -174,19 +189,62 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
     }
   }
 
+  Future<void> _syncAccountScope(User? user) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final lastUid = prefs.getString(kLastSignedInUserIdKey) ?? '';
+      final currentUid = user?.id ?? '';
+      if (currentUid.isEmpty) {
+        if (lastUid.isNotEmpty) {
+          await clearLocalAccountCaches(ref.read(appDatabaseProvider));
+        }
+      } else if (lastUid.isNotEmpty && lastUid != currentUid) {
+        await clearLocalAccountCaches(ref.read(appDatabaseProvider));
+        await prefs.setString(kLastSignedInUserIdKey, currentUid);
+      } else if (lastUid != currentUid) {
+        await prefs.setString(kLastSignedInUserIdKey, currentUid);
+      }
+    } catch (_) {}
+    if (!mounted) return;
+    ref.invalidate(continueReadingProvider);
+    ref.invalidate(librarySnapshotProvider);
+    ref.invalidate(ownedSlugsProvider);
+    ref.invalidate(profileNewsletterProvider);
+    ref.invalidate(profileOrdersProvider);
+  }
+
   void _evaluateOnboarding(User? user) {
     if (!mounted) return;
+    if (_authModalClosedListener != null) {
+      AsbAuthModalBox.isOpen.removeListener(_authModalClosedListener!);
+      _authModalClosedListener = null;
+    }
     if (user == null) {
       _pushPromptTimer?.cancel();
       _onboardingDelayTimer?.cancel();
       _promptedNameUserId = null;
       return;
     }
+    if (AsbAuthModalBox.isOpen.value) {
+      // Wait for auth dialog pop animation before starting name/welcome onboarding.
+      _authModalClosedListener = () {
+        if (!AsbAuthModalBox.isOpen.value && mounted) {
+          final l = _authModalClosedListener;
+          if (l != null) {
+            AsbAuthModalBox.isOpen.removeListener(l);
+            _authModalClosedListener = null;
+          }
+          _evaluateOnboarding(ref.read(authProvider).user);
+        }
+      };
+      AsbAuthModalBox.isOpen.addListener(_authModalClosedListener!);
+      return;
+    }
     final hasName = asbHasDisplayName(user.userMetadata);
     if (!hasName && _promptedNameUserId != user.id) {
       _promptedNameUserId = user.id;
       _onboardingDelayTimer?.cancel();
-      _onboardingDelayTimer = Timer(const Duration(milliseconds: 500), () async {
+      _onboardingDelayTimer = Timer(const Duration(milliseconds: 280), () async {
         if (!mounted || _onboardingActive) return;
         final navCtx = _rootNavigatorContext;
         if (navCtx == null || !navCtx.mounted) return;
@@ -300,6 +358,9 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
     final readerOverride = ref.watch(readerBarColorOverrideProvider);
     final isImmersive = ref.watch(readerImmersiveProvider);
     ref.listen<AsbAuthState>(authProvider, (prev, next) {
+      if (prev?.user?.id != next.user?.id) {
+        unawaited(_syncAccountScope(next.user));
+      }
       if (prev?.user?.id != next.user?.id ||
           asbHasDisplayName(prev?.user?.userMetadata) !=
               asbHasDisplayName(next.user?.userMetadata)) {

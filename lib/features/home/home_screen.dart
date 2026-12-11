@@ -141,6 +141,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ref.watch(continueReadingProvider).valueOrNull ?? const [];
     final topStatsAsync = ref.watch(homeTopStatsProvider);
     final topStats = topStatsAsync.valueOrNull;
+    final communityStats =
+        ref.watch(homeCommunityStatsProvider).valueOrNull ??
+            const HomeCommunityStats();
     final topicTags =
         ref.watch(searchIndexTagsProvider).valueOrNull ?? const <String>[];
 
@@ -785,18 +788,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               const SizedBox(height: 26),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Row(
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 26,
+                  runSpacing: 18,
                   children: [
-                    Expanded(
-                      child: _GoldStatCounter(
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 92),
+                      child: GoldStatCounter(
                         value: PersianUtils.toPersianDigits(
                           catalog.books.isEmpty ? 38 : stories.length,
                         ),
                         label: 'اثر منتشرشده',
                       ),
                     ),
-                    Expanded(
-                      child: _GoldStatCounter(
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 92),
+                      child: GoldStatCounter(
                         value: PersianUtils.toPersianDigits(
                           catalog.creators.isEmpty
                               ? 33
@@ -805,20 +813,36 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         label: 'پدیدآورنده',
                       ),
                     ),
-                    Expanded(
-                      child: _GoldStatCounter(
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 92),
+                      child: GoldStatCounter(
                         value: PersianUtils.toPersianDigits(
                           allMagazineCount == 0 ? 8 : allMagazineCount,
                         ),
                         label: 'مطلب مجله',
                       ),
                     ),
-                    Expanded(
-                      child: _GoldStatCounter(
-                        value: PersianUtils.toPersianDigits(69),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 92),
+                      child: GoldStatCounter(
+                        value: PersianUtils.toPersianDigits(
+                          communityStats.supporters,
+                        ),
                         label: 'حامی مالی',
                       ),
                     ),
+                    if (communityStats.installs.total > 0)
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minWidth: 110),
+                        child: GoldStatCounter(
+                          value: PersianUtils.toPersianDigits(
+                            communityStats.installs.total,
+                          ),
+                          label: 'نصب برنامه‌ی اسب',
+                          sublabel:
+                              'اندروید ${PersianUtils.toPersianDigits(communityStats.installs.android)} · وب‌برنامه ${PersianUtils.toPersianDigits(communityStats.installs.pwa)}',
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -1791,16 +1815,23 @@ class _AsbCreatorsStageState extends State<_AsbCreatorsStage> {
   }
 }
 
-class _GoldStatCounter extends StatelessWidget {
-  const _GoldStatCounter({required this.value, required this.label});
+class GoldStatCounter extends StatelessWidget {
+  const GoldStatCounter({
+    super.key,
+    required this.value,
+    required this.label,
+    this.sublabel,
+  });
 
   final String value;
   final String label;
+  final String? sublabel;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           value,
@@ -1813,17 +1844,30 @@ class _GoldStatCounter extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 6),
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontFamily: AsbFonts.ui,
+            fontSize: 12.5,
+            color: palette.textSecondary,
+          ),
+        ),
+        if (sublabel != null && sublabel!.isNotEmpty) ...[
+          const SizedBox(height: 3),
           Text(
-            label,
+            sublabel!,
             textAlign: TextAlign.center,
             style: TextStyle(
               fontFamily: AsbFonts.ui,
-              fontSize: 12.5,
-              color: palette.textSecondary,
+              fontSize: 11,
+              color: palette.textSecondary.withValues(alpha: 0.85),
+              height: 1.35,
             ),
           ),
         ],
-      );
+      ],
+    );
   }
 }
 

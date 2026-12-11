@@ -7,6 +7,8 @@ class CreatorWorkRef {
     required this.url,
     required this.cover,
     required this.category,
+    this.authorsPlain = '',
+    this.authorList = const [],
     required this.isPremium,
     required this.price,
   });
@@ -16,6 +18,8 @@ class CreatorWorkRef {
   final String url;
   final String cover;
   final String category;
+  final String authorsPlain;
+  final List<String> authorList;
   final bool isPremium;
   final int price;
 
@@ -27,17 +31,27 @@ class CreatorWorkRef {
         'url': url,
         'cover': cover,
         'category': category,
+        if (authorsPlain.isNotEmpty) 'authors_plain': authorsPlain,
+        if (authorList.isNotEmpty) 'author_list': authorList,
         'is_premium': isPremium,
         'price': price,
       };
 
   factory CreatorWorkRef.fromJson(Map<String, dynamic> json) {
+    final rawAuthors = json['author_list'] is List
+        ? (json['author_list'] as List)
+            .map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty)
+            .toList(growable: false)
+        : const <String>[];
     return CreatorWorkRef(
       slug: (json['slug'] ?? '').toString(),
       title: (json['title'] ?? '').toString(),
       url: (json['url'] ?? '').toString(),
       cover: (json['cover'] ?? '').toString(),
       category: (json['category'] ?? '').toString(),
+      authorsPlain: (json['authors_plain'] ?? json['author'] ?? '').toString(),
+      authorList: rawAuthors,
       isPremium: json['is_premium'] == true,
       price: json['price'] is num ? (json['price'] as num).round() : 0,
     );

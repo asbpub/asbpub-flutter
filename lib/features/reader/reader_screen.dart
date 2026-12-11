@@ -24,6 +24,7 @@ import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_footnote_popover.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_support_animations.dart';
 import '../../shared/widgets/asb_support_box.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
@@ -66,6 +67,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   ReaderSelectionRange? _selection;
   String? _draggingHandle;
+  Offset _handleDragOffset = const Offset(0, -14);
+  Offset? _lastDragGlobalPos;
+  Timer? _selectionAutoScrollTimer;
+  double _selectionAutoScrollVelocity = 0.0;
   bool _selectionClearCooldown = false;
   Timer? _selectionCooldownTimer;
 
@@ -131,6 +136,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     _toastHideTimer?.cancel();
     _toastClearTimer?.cancel();
     _selectionCooldownTimer?.cancel();
+    _selectionAutoScrollTimer?.cancel();
     _removeToastEntry();
     _footnotePopover.dismiss();
     _persistProgressNow();
@@ -169,6 +175,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       final parsed = ReaderHtmlParser.parse(
         loaded.html,
         lockedHeadings: loaded.lockedHeadings,
+        isSampleLocked: loaded.isPaywallLocked,
       );
       if (parsed.blocks.isEmpty && !loaded.isPaywallLocked) {
         if (mounted) {
@@ -265,6 +272,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   }
 
   void _clearSelection({bool cooldown = true}) {
+    _selectionAutoScrollTimer?.cancel();
+    _selectionAutoScrollTimer = null;
+    _selectionAutoScrollVelocity = 0.0;
+    _lastDragGlobalPos = null;
     _selectionCooldownTimer?.cancel();
     if (cooldown) {
       _selectionClearCooldown = true;
@@ -314,15 +325,88 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     });
   }
 
-  void _updateSelectionHandle(Offset globalPosition) {
+  void _stopHandleDrag() {
+    _selectionAutoScrollTimer?.cancel();
+    _selectionAutoScrollTimer = null;
+    _selectionAutoScrollVelocity = 0.0;
+    _lastDragGlobalPos = null;
+    if (mounted) {
+      setState(() => _draggingHandle = null);
+    }
+  }
+
+  void _beginHandleDrag(
+    String handle,
+    Offset pointerGlobal,
+    Offset anchorGlobal,
+  ) {
+    final dyDiff = (anchorGlobal.dy - pointerGlobal.dy).clamp(-30.0, 6.0);
+    final dxDiff = (anchorGlobal.dx - pointerGlobal.dx).clamp(-16.0, 16.0);
+    _handleDragOffset = Offset(dxDiff, dyDiff);
+    _lastDragGlobalPos = pointerGlobal;
+    setState(() => _draggingHandle = handle);
+  }
+
+  void _updateSelectionAutoScroll(Offset pointerGlobal) {
+    _lastDragGlobalPos = pointerGlobal;
+    final stackRo = _readerStackKey.currentContext?.findRenderObject();
+    if (stackRo is! RenderBox || !stackRo.attached || !stackRo.hasSize) {
+      _selectionAutoScrollVelocity = 0.0;
+      return;
+    }
+    final localY = stackRo.globalToLocal(pointerGlobal).dy;
+    final h = stackRo.size.height;
+    const zone = 64.0;
+    var velocity = 0.0;
+    if (localY < zone) {
+      velocity = -((zone - localY) / zone).clamp(0.15, 1.0) * 10.0;
+    } else if (localY > h - zone) {
+      velocity = ((localY - (h - zone)) / zone).clamp(0.15, 1.0) * 10.0;
+    }
+    _selectionAutoScrollVelocity = velocity;
+    if (velocity == 0.0) {
+      _selectionAutoScrollTimer?.cancel();
+      _selectionAutoScrollTimer = null;
+      return;
+    }
+    _selectionAutoScrollTimer ??= Timer.periodic(
+      const Duration(milliseconds: 16),
+      (_) {
+        if (!mounted ||
+            _draggingHandle == null ||
+            _selectionAutoScrollVelocity == 0.0 ||
+            !_scrollController.hasClients) {
+          _selectionAutoScrollTimer?.cancel();
+          _selectionAutoScrollTimer = null;
+          return;
+        }
+        final pos = _scrollController.position;
+        final next = (_scrollController.offset + _selectionAutoScrollVelocity)
+            .clamp(0.0, pos.maxScrollExtent);
+        if ((next - _scrollController.offset).abs() < 0.2) return;
+        _scrollController.jumpTo(next);
+        final last = _lastDragGlobalPos;
+        if (last != null) {
+          _updateSelectionHandle(last, fromAutoScroll: true);
+        }
+      },
+    );
+  }
+
+  void _updateSelectionHandle(
+    Offset globalPosition, {
+    bool fromAutoScroll = false,
+  }) {
     final doc = _doc;
     final sel = _selection;
     final activeHandle = _draggingHandle;
     if (doc == null || sel == null || activeHandle == null) return;
 
-    // Offset slightly upward (`HANDLE_REACH = 24px`) so the thumb never hides the
-    // line it is sizing (`14-e-reader-engine.js:3345`).
-    final target = globalPosition - const Offset(0, 24);
+    if (!fromAutoScroll) {
+      _updateSelectionAutoScroll(globalPosition);
+    }
+
+    final target = globalPosition + _handleDragOffset;
     int? hitIdx;
     RenderParagraph? hitRp;
     var bestDist = double.infinity;
@@ -945,6 +1029,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   void _persistProgressNow({bool forceCompleted = false}) {
     if (widget.initialHtmlOverride != null ||
         _doc == null ||
+        _isSampleLocked ||
         _isRestoringScroll ||
         _blockProgressSaveUntilScroll) {
       return;
@@ -2250,9 +2335,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                                 readingTime: detail?.readingTime ?? 0,
                                 coverUrl: coverUrl,
                                 screenWidth: media.size.width,
-                                minHeight: math.max(
-                                  360.0,
-                                  media.size.height - topInset - 80.0,
+                                minHeight: (media.size.height * 0.68).clamp(
+                                  340.0,
+                                  540.0,
                                 ),
                                 theme: t,
                               ),
@@ -2293,20 +2378,30 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                                       child: _ReaderPaywallSection(
                                         theme: t,
                                         detail: detail,
-                                        onPurchase: () {
+                                        onPurchase: (specialTier) {
                                           if (detail != null) {
+                                            final hasSpecial =
+                                                detail.specialPrice >
+                                                    detail.activePrice;
                                             showModalBottomSheet<void>(
                                               context: context,
                                               useRootNavigator: true,
                                               isScrollControlled: true,
-                                              backgroundColor: Colors.transparent,
-                                              builder: (sheetCtx) => CheckoutSheet(
+                                              backgroundColor:
+                                                  Colors.transparent,
+                                              builder: (sheetCtx) =>
+                                                  CheckoutSheet(
                                                 slug: widget.slug,
                                                 title: title,
                                                 price: detail.activePrice,
-                                                specialPrice: detail.specialPrice,
+                                                specialPrice:
+                                                    detail.specialPrice,
                                                 hasPaypal: detail.paypal,
                                                 paypalPrice: detail.paypalPrice,
+                                                preselectedSpecialTier:
+                                                    hasSpecial
+                                                        ? specialTier
+                                                        : null,
                                                 onUnlocked: () {
                                                   Navigator.of(sheetCtx).pop();
                                                   unawaited(_load());
@@ -2352,6 +2447,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                   theme: t,
                   progressPercent: _scrollPercent,
                   bottomSafeInset: bottomInset,
+                  isSampleLocked: _isSampleLocked,
                 ),
 
               // Floating Top Charcoal Pill (hidden on open, revealed on tap or error)
@@ -2418,6 +2514,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                         theme: t,
                         progressPercent: _scrollPercent,
                         onSeekPercent: _seekToPercent,
+                        isSampleLocked: _isSampleLocked,
                       ),
                     ),
                   ),
@@ -2427,6 +2524,51 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  ({
+    Offset topLeft,
+    Offset globalAnchor,
+    double lineHeight,
+  })? _caretAnchorInStack(
+    RenderBox stackRo,
+    ReaderBlock block,
+    int blockIdx,
+    int plainOffset, {
+    required bool isEnd,
+  }) {
+    final ro = _proseRichTextKeys[blockIdx]?.currentContext?.findRenderObject();
+    if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) return null;
+    final spanOff = plainOffsetToSpanOffset(block, plainOffset);
+    final totalSpanLen = ro.text.toPlainText().length;
+    final clampedSpanOff = spanOff.clamp(0, totalSpanLen);
+    final caretPos = TextPosition(offset: clampedSpanOff);
+    var caret = ro.getOffsetForCaret(caretPos, Rect.zero);
+    var lineH = ro.getFullHeightForCaret(caretPos);
+    if (caret == Offset.zero && clampedSpanOff > 0) {
+      final boxes = ro.getBoxesForSelection(
+        TextSelection(
+          baseOffset: (clampedSpanOff - 1).clamp(0, totalSpanLen),
+          extentOffset: clampedSpanOff,
+        ),
+      );
+      if (boxes.isNotEmpty) {
+        final b = boxes.last;
+        final x = isEnd
+            ? (b.direction == TextDirection.rtl ? b.left : b.right)
+            : (b.direction == TextDirection.rtl ? b.right : b.left);
+        caret = Offset(x, b.top);
+        lineH = (b.bottom - b.top).abs();
+      }
+    }
+    final safeH = lineH.clamp(16.0, 52.0);
+    final globalTop = ro.localToGlobal(caret);
+    final localTop = stackRo.globalToLocal(globalTop);
+    return (
+      topLeft: localTop,
+      globalAnchor: globalTop + Offset(0, safeH * 0.5),
+      lineHeight: safeH,
     );
   }
 
@@ -2462,97 +2604,82 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     );
     if (startSlice == null || endSlice == null) return const [];
 
-    final startRo =
-        _proseRichTextKeys[sel.startBlockIndex]?.currentContext?.findRenderObject();
-    final endRo =
-        _proseRichTextKeys[sel.endBlockIndex]?.currentContext?.findRenderObject();
-    if (startRo is! RenderParagraph ||
-        !startRo.attached ||
-        !startRo.hasSize ||
-        endRo is! RenderParagraph ||
-        !endRo.attached ||
-        !endRo.hasSize) {
-      return const [];
-    }
-
-    final startBoxes = startRo.getBoxesForSelection(
-      TextSelection(
-        baseOffset: plainOffsetToSpanOffset(startBlock, startSlice.start),
-        extentOffset: plainOffsetToSpanOffset(startBlock, startSlice.end),
-      ),
+    final startAnchor = _caretAnchorInStack(
+      stackRo,
+      startBlock,
+      sel.startBlockIndex,
+      startSlice.start,
+      isEnd: false,
     );
-    final endBoxes = endRo.getBoxesForSelection(
-      TextSelection(
-        baseOffset: plainOffsetToSpanOffset(endBlock, endSlice.start),
-        extentOffset: plainOffsetToSpanOffset(endBlock, endSlice.end),
-      ),
+    final endAnchor = _caretAnchorInStack(
+      stackRo,
+      endBlock,
+      sel.endBlockIndex,
+      endSlice.end,
+      isEnd: true,
     );
-    if (startBoxes.isEmpty || endBoxes.isEmpty) return const [];
-
-    final first = startBoxes.first;
-    final last = endBoxes.last;
-
-    Offset toStack(RenderParagraph rp, Offset p) =>
-        stackRo.globalToLocal(rp.localToGlobal(p));
-
-    final firstTopLeft = toStack(startRo, Offset(first.left, first.top));
-    final firstBottomRight = toStack(startRo, Offset(first.right, first.bottom));
-    final lastTopLeft = toStack(endRo, Offset(last.left, last.top));
-    final lastBottomRight = toStack(endRo, Offset(last.right, last.bottom));
+    if (startAnchor == null && endAnchor == null) return const [];
 
     final stackW = stackRo.size.width;
-    final startLineH = (firstBottomRight.dy - firstTopLeft.dy).abs();
-    final endLineH = (lastBottomRight.dy - lastTopLeft.dy).abs();
-
-    final rawStartX = first.direction == TextDirection.rtl
-        ? firstBottomRight.dx
-        : firstTopLeft.dx;
-    final rawEndX = last.direction == TextDirection.rtl
-        ? lastTopLeft.dx
-        : lastBottomRight.dx;
-
-    final clampedStartX = rawStartX.clamp(10.0, stackW - 10.0);
-    final clampedEndX = rawEndX.clamp(10.0, stackW - 10.0);
-    final sameLine = sel.startBlockIndex == sel.endBlockIndex &&
-        (firstTopLeft.dy - lastTopLeft.dy).abs() < 4.0;
+    final clampedStartX = startAnchor != null
+        ? startAnchor.topLeft.dx.clamp(10.0, stackW - 10.0)
+        : 0.0;
+    final clampedEndX = endAnchor != null
+        ? endAnchor.topLeft.dx.clamp(10.0, stackW - 10.0)
+        : 0.0;
+    final sameLine = startAnchor != null &&
+        endAnchor != null &&
+        sel.startBlockIndex == sel.endBlockIndex &&
+        (startAnchor.topLeft.dy - endAnchor.topLeft.dy).abs() < 4.0;
     final tooClose = sameLine && (clampedStartX - clampedEndX).abs() < 34.0;
 
     final startBookmarked =
         _bookmarks.any((b) => b.paragraphId == startBlock.id);
-    final anchorX = sameLine
-        ? (firstTopLeft.dx + firstBottomRight.dx) / 2
-        : (clampedStartX + firstTopLeft.dx + firstBottomRight.dx) / 3;
+    final primaryAnchor = startAnchor ?? endAnchor!;
+    final secondaryAnchor = endAnchor ?? startAnchor!;
+    final anchorX = (startAnchor != null && endAnchor != null)
+        ? (sameLine ? (clampedStartX + clampedEndX) / 2 : clampedStartX)
+        : primaryAnchor.topLeft.dx.clamp(10.0, stackW - 10.0);
+    final pillFirstTop = startAnchor?.topLeft.dy ?? primaryAnchor.topLeft.dy;
+    final pillLastBottom =
+        secondaryAnchor.topLeft.dy + secondaryAnchor.lineHeight;
 
     return [
-      Positioned(
-        left: clampedStartX - AsbSelectionHandle.touchWidth / 2,
-        top: firstTopLeft.dy - 6.0,
-        child: AsbSelectionHandle(
-          lineHeight: startLineH,
-          liftBead: tooClose,
-          onDragStart: () => setState(() => _draggingHandle = 'start'),
-          onDragUpdate: _updateSelectionHandle,
-          onDragEnd: () => setState(() => _draggingHandle = null),
+      if (startAnchor != null)
+        Positioned(
+          key: const ValueKey('sel-handle-start'),
+          left: clampedStartX - AsbSelectionHandle.touchWidth / 2,
+          top: startAnchor.topLeft.dy - 6.0,
+          child: AsbSelectionHandle(
+            lineHeight: startAnchor.lineHeight,
+            liftBead: tooClose,
+            onDragStart: (gp) =>
+                _beginHandleDrag('start', gp, startAnchor.globalAnchor),
+            onDragUpdate: (gp) => _updateSelectionHandle(gp),
+            onDragEnd: _stopHandleDrag,
+          ),
         ),
-      ),
-      Positioned(
-        left: clampedEndX - AsbSelectionHandle.touchWidth / 2,
-        top: lastTopLeft.dy - 6.0,
-        child: AsbSelectionHandle(
-          lineHeight: endLineH,
-          liftBead: false,
-          onDragStart: () => setState(() => _draggingHandle = 'end'),
-          onDragUpdate: _updateSelectionHandle,
-          onDragEnd: () => setState(() => _draggingHandle = null),
+      if (endAnchor != null)
+        Positioned(
+          key: const ValueKey('sel-handle-end'),
+          left: clampedEndX - AsbSelectionHandle.touchWidth / 2,
+          top: endAnchor.topLeft.dy - 6.0,
+          child: AsbSelectionHandle(
+            lineHeight: endAnchor.lineHeight,
+            liftBead: false,
+            onDragStart: (gp) =>
+                _beginHandleDrag('end', gp, endAnchor.globalAnchor),
+            onDragUpdate: (gp) => _updateSelectionHandle(gp),
+            onDragEnd: _stopHandleDrag,
+          ),
         ),
-      ),
       if (_draggingHandle == null)
         Positioned.fill(
           child: CustomSingleChildLayout(
             delegate: _FloatingSelectionPillDelegate(
               anchorX: anchorX,
-              firstTop: firstTopLeft.dy,
-              lastBottom: lastBottomRight.dy,
+              firstTop: pillFirstTop,
+              lastBottom: pillLastBottom,
               safeTop: topInset,
               screenSize: stackRo.size,
             ),
@@ -2610,12 +2737,82 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       );
     }
 
+    Color? resolveColorClass(String? colorClass) {
+      return switch (colorClass) {
+        'ochre' => AsbColors.ochre,
+        'blue' => AsbColors.highlightBlue,
+        'red' => AsbColors.highlightRed,
+        'white' => Colors.white,
+        'gray' => t.textSecondary,
+        _ => null,
+      };
+    }
+
+    TextSpan buildRichBlockSpan(TextStyle blockBaseStyle) {
+      final blockColor = resolveColorClass(block.colorClass);
+      final effectiveBase = blockColor != null
+          ? blockBaseStyle.copyWith(color: blockColor)
+          : blockBaseStyle;
+      final text = block.plainText;
+      if (block.inlineSpans.isEmpty || text.isEmpty) {
+        return TextSpan(text: text, style: effectiveBase);
+      }
+      final cuts = <int>{0, text.length};
+      for (final s in block.inlineSpans) {
+        cuts.add(s.start.clamp(0, text.length));
+        cuts.add(s.end.clamp(0, text.length));
+      }
+      final sortedCuts = cuts.toList()..sort();
+      final children = <InlineSpan>[];
+      for (var i = 0; i < sortedCuts.length - 1; i++) {
+        final start = sortedCuts[i];
+        final end = sortedCuts[i + 1];
+        if (end <= start) continue;
+        final seg = text.substring(start, end);
+        var style = effectiveBase;
+        for (final s in block.inlineSpans) {
+          if (s.start <= start && s.end >= end) {
+            final modColor = resolveColorClass(s.colorClass);
+            style = style.copyWith(
+              fontWeight: (s.bold || s.isSceneStart || s.isDropCap)
+                  ? ((s.isSceneStart || s.isDropCap)
+                      ? FontWeight.w700
+                      : FontWeight.w600)
+                  : style.fontWeight,
+              fontStyle: s.italic ? FontStyle.italic : style.fontStyle,
+              color: (s.isSceneStart || s.isDropCap)
+                  ? AsbColors.ochre
+                  : (modColor ?? style.color),
+              backgroundColor: s.isMark
+                  ? AsbColors.ochre.withValues(alpha: 0.22)
+                  : style.backgroundColor,
+              decoration:
+                  s.isStrike ? TextDecoration.lineThrough : style.decoration,
+              fontSize: s.isDropCap && effectiveBase.fontSize != null
+                  ? effectiveBase.fontSize! * 1.5
+                  : (s.isSub && effectiveBase.fontSize != null
+                      ? effectiveBase.fontSize! * 0.78
+                      : style.fontSize),
+            );
+          }
+        }
+        children.add(TextSpan(text: seg, style: style));
+      }
+      return TextSpan(style: effectiveBase, children: children);
+    }
+
     if (block.type == ReaderBlockType.admonition) {
       final accent = switch (block.boxTone) {
         'blue' => AsbColors.highlightBlue,
         'red' => AsbColors.highlightRed,
         _ => AsbColors.ochre,
       };
+      final bodyStyle = TextStyle(
+        fontFamily: settings.font.fontFamily,
+        fontSize: effectiveSize * 0.94,
+        color: t.textPrimary,
+        height: effectiveHeight,
+      );
       return withGutter(
         Container(
           margin: const EdgeInsets.symmetric(vertical: 16),
@@ -2648,15 +2845,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                   ),
                   const SizedBox(height: 6),
                 ],
-                Text(
-                  block.plainText,
-                  style: TextStyle(
-                    fontFamily: settings.font.fontFamily,
-                    fontSize: effectiveSize * 0.94,
-                    color: t.textPrimary,
-                    height: effectiveHeight,
-                  ),
-                ),
+                Text.rich(buildRichBlockSpan(bodyStyle)),
               ],
             ),
           ),
@@ -2665,10 +2854,16 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     }
 
     if (block.type == ReaderBlockType.details) {
+      final bodyStyle = TextStyle(
+        fontFamily: settings.font.fontFamily,
+        fontSize: effectiveSize * 0.94,
+        height: effectiveHeight,
+        color: t.textPrimary,
+      );
       return withGutter(
         _ReaderDetailsBlock(
           title: block.boxTitle ?? 'توضیحات',
-          body: block.plainText,
+          bodySpan: buildRichBlockSpan(bodyStyle),
           fontFamily: settings.font.fontFamily,
           fontSize: effectiveSize,
           lineHeight: effectiveHeight,
@@ -2684,6 +2879,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         _ => 16.0,
       };
       final headingFlash = activeJumpFlash?.isHeading ?? false;
+      final headingColor = resolveColorClass(block.colorClass) ?? AsbColors.ochre;
       return withGutter(
         Padding(
           padding: const EdgeInsets.only(top: 40, bottom: 16),
@@ -2693,7 +2889,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               fontFamily: AsbFonts.display,
               fontSize: size,
               fontWeight: FontWeight.w700,
-              color: AsbColors.ochre,
+              color: headingColor,
               height: 1.6,
               backgroundColor:
                   headingFlash ? AsbColors.ochre.withValues(alpha: 0.24) : null,
@@ -2771,8 +2967,16 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     }
 
     if (block.type == ReaderBlockType.pullquote) {
+      final pullStyle = TextStyle(
+        fontFamily: AsbFonts.display,
+        fontSize: effectiveSize + 2,
+        fontWeight: FontWeight.w700,
+        color: t.textPrimary,
+        height: 1.8,
+      );
       return withGutter(
         Container(
+          width: double.infinity,
           margin: const EdgeInsets.symmetric(vertical: 20),
           padding: const EdgeInsets.symmetric(vertical: 14),
           decoration: BoxDecoration(
@@ -2782,46 +2986,46 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               ),
             ),
           ),
-          child: Text(
-            block.plainText,
+          child: Text.rich(
+            buildRichBlockSpan(pullStyle),
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: AsbFonts.display,
-              fontSize: effectiveSize + 2,
-              fontWeight: FontWeight.w700,
-              color: t.textPrimary,
-              height: 1.8,
-            ),
           ),
         ),
       );
     }
 
     if (block.type == ReaderBlockType.poem) {
+      final poemStyle = TextStyle(
+        fontFamily: settings.font.fontFamily,
+        fontSize: effectiveSize,
+        fontStyle: FontStyle.italic,
+        color: t.textPrimary,
+        height: effectiveHeight,
+      );
       return withGutter(
         Container(
+          width: double.infinity,
           margin: const EdgeInsets.symmetric(vertical: 18),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: t.border),
           ),
-          child: Text(
-            block.plainText,
+          child: Text.rich(
+            buildRichBlockSpan(poemStyle),
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: settings.font.fontFamily,
-              fontSize: effectiveSize,
-              fontStyle: FontStyle.italic,
-              color: t.textPrimary,
-              height: effectiveHeight,
-            ),
           ),
         ),
       );
     }
 
     if (block.type == ReaderBlockType.listItem) {
+      final listStyle = TextStyle(
+        fontFamily: settings.font.fontFamily,
+        fontSize: effectiveSize - 1,
+        color: t.textPrimary,
+        height: effectiveHeight,
+      );
       return withGutter(
         Directionality(
           textDirection: block.isLtr ? TextDirection.ltr : TextDirection.rtl,
@@ -2840,15 +3044,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    block.plainText,
-                    style: TextStyle(
-                      fontFamily: settings.font.fontFamily,
-                      fontSize: effectiveSize - 1,
-                      color: t.textPrimary,
-                      height: effectiveHeight,
-                    ),
-                  ),
+                  child: Text.rich(buildRichBlockSpan(listStyle)),
                 ),
               ],
             ),
@@ -2861,14 +3057,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       fontFamily: settings.font.fontFamily,
       fontSize: effectiveSize,
       height: effectiveHeight,
-      color: t.textPrimary,
+      color: resolveColorClass(block.colorClass) ?? t.textPrimary,
     );
     if (block.isColophon) {
       baseStyle = baseStyle.copyWith(
         fontFamily: AsbFonts.ui,
         fontSize: effectiveSize * 0.80,
         height: 1.75,
-        color: t.textSecondary,
+        color: resolveColorClass(block.colorClass) ?? t.textSecondary,
       );
     } else if (block.type == ReaderBlockType.editorialNote) {
       baseStyle = baseStyle.copyWith(
@@ -2876,13 +3072,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         fontSize: effectiveSize * 0.82,
         height: 1.95,
         fontStyle: FontStyle.italic,
-        color: t.textSecondary,
+        color: resolveColorClass(block.colorClass) ?? t.textSecondary,
       );
     } else if (block.isSmall) {
       baseStyle = baseStyle.copyWith(
         fontSize: effectiveSize * 0.82,
         height: 1.9,
-        color: t.textSecondary,
+        color: resolveColorClass(block.colorClass) ?? t.textSecondary,
       );
     }
 
@@ -3176,13 +3372,13 @@ class _ReaderSelectableParagraphState
         if (s.start <= start && s.end >= end) {
           final modColor = _resolveModifierColor(s.colorClass);
           style = style.copyWith(
-            fontWeight: (s.bold || s.isSceneStart)
-                ? ((isFirstLead || s.isSceneStart)
+            fontWeight: (s.bold || s.isSceneStart || s.isDropCap)
+                ? ((isFirstLead || s.isSceneStart || s.isDropCap)
                     ? FontWeight.w700
                     : FontWeight.w600)
                 : style.fontWeight,
             fontStyle: s.italic ? FontStyle.italic : style.fontStyle,
-            color: s.isSceneStart
+            color: (s.isSceneStart || s.isDropCap)
                 ? AsbColors.ochre
                 : (modColor ?? style.color),
             backgroundColor: s.isMark
@@ -3190,9 +3386,11 @@ class _ReaderSelectableParagraphState
                 : style.backgroundColor,
             decoration:
                 s.isStrike ? TextDecoration.lineThrough : style.decoration,
-            fontSize: s.isSub && baseStyle.fontSize != null
-                ? baseStyle.fontSize! * 0.78
-                : style.fontSize,
+            fontSize: s.isDropCap && baseStyle.fontSize != null
+                ? baseStyle.fontSize! * 1.5
+                : (s.isSub && baseStyle.fontSize != null
+                    ? baseStyle.fontSize! * 0.78
+                    : style.fontSize),
           );
         }
       }
@@ -3435,6 +3633,8 @@ class _ReaderSelectableParagraphState
               margin: const EdgeInsets.only(bottom: 12),
               decoration: const BoxDecoration(
                 gradient: LinearGradient(
+                  begin: AlignmentDirectional.centerStart,
+                  end: AlignmentDirectional.centerEnd,
                   colors: [
                     Color(0xBFFFD700),
                     Color(0x00D49A00),
@@ -3473,7 +3673,7 @@ class _ReaderSelectableParagraphState
         children: [
           Padding(
             padding: EdgeInsets.symmetric(horizontal: widget.gutterWidth),
-            child: prose,
+            child: SizedBox(width: double.infinity, child: prose),
           ),
           if (widget.hasBookmark)
             PositionedDirectional(
@@ -3528,7 +3728,7 @@ class _ReaderSelectableParagraphState
 class _ReaderDetailsBlock extends StatefulWidget {
   const _ReaderDetailsBlock({
     required this.title,
-    required this.body,
+    required this.bodySpan,
     required this.fontFamily,
     required this.fontSize,
     required this.lineHeight,
@@ -3536,7 +3736,7 @@ class _ReaderDetailsBlock extends StatefulWidget {
   });
 
   final String title;
-  final String body;
+  final TextSpan bodySpan;
   final String fontFamily;
   final double fontSize;
   final double lineHeight;
@@ -3595,15 +3795,7 @@ class _ReaderDetailsBlockState extends State<_ReaderDetailsBlock> {
             Divider(height: 1, color: t.border),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-              child: Text(
-                widget.body,
-                style: TextStyle(
-                  fontFamily: widget.fontFamily,
-                  fontSize: widget.fontSize * 0.94,
-                  height: widget.lineHeight,
-                  color: t.textPrimary,
-                ),
-              ),
+              child: Text.rich(widget.bodySpan),
             ),
           ],
         ],
@@ -3829,6 +4021,9 @@ class _ReaderCoverHeader extends StatelessWidget {
                   color: theme.textSecondary,
                 ),
               ),
+            const SizedBox(height: 28),
+            AsbThreeDotRule(width: isNarrow ? 120 : 150),
+            const SizedBox(height: 8),
           ],
         ),
       ),
@@ -4156,7 +4351,7 @@ class _ReaderEndSectionState extends State<_ReaderEndSection> {
   }
 }
 
-class _ReaderPaywallSection extends StatelessWidget {
+class _ReaderPaywallSection extends StatefulWidget {
   const _ReaderPaywallSection({
     required this.theme,
     required this.detail,
@@ -4167,13 +4362,24 @@ class _ReaderPaywallSection extends StatelessWidget {
 
   final ReaderThemeKind theme;
   final WorkDetail? detail;
-  final VoidCallback onPurchase;
+  final ValueChanged<bool> onPurchase;
   final VoidCallback onExitToWork;
   final VoidCallback onRefresh;
 
   @override
+  State<_ReaderPaywallSection> createState() => _ReaderPaywallSectionState();
+}
+
+class _ReaderPaywallSectionState extends State<_ReaderPaywallSection> {
+  bool _specialTier = false;
+
+  @override
   Widget build(BuildContext context) {
+    final theme = widget.theme;
+    final detail = widget.detail;
     final price = detail?.activePrice ?? 0;
+    final specialPrice = detail?.specialPrice ?? 0;
+    final hasSpecial = price > 0 && specialPrice > price;
     final originalPrice = detail?.price ?? 0;
     final isOnSale = detail?.isOnSale ?? false;
     final salePercent = detail?.salePercent ?? 0;
@@ -4228,17 +4434,6 @@ class _ReaderPaywallSection extends StatelessWidget {
                       color: theme.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'نشر اسب هیچ حامی مالی یا سرمایه‌گذاری ندارد؛ دارایی ما وقت و دل‌بستگی چند نفر است و البته خوانندگانی که برای ادبیات مستقل ارزش قائل‌اند: انتخاب میان ده‌ها اثر، متنی که سطربه‌سطر سنجیده و بارها ویرایش شده، و جلدی که اختصاصاً برای همان اثر طراحی شده‌است.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: AsbFonts.ui,
-                      fontSize: 13.8,
-                      height: 1.75,
-                      color: theme.textSecondary,
-                    ),
-                  ),
                   if (price > 0) ...[
                     const SizedBox(height: 16),
                     if (isOnSale && originalPrice > price)
@@ -4282,8 +4477,126 @@ class _ReaderPaywallSection extends StatelessWidget {
                             ),
                           ],
                         ],
-                      )
-                    else
+                      ),
+                    if (hasSpecial) ...[
+                      if (isOnSale && originalPrice > price)
+                        const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: InkWell(
+                              onTap: () => setState(() => _specialTier = false),
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: !_specialTier
+                                      ? AsbColors.ochre.withValues(alpha: 0.12)
+                                      : theme.cardSurface,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: !_specialTier
+                                        ? AsbColors.ochre
+                                        : theme.border,
+                                    width: !_specialTier ? 1.5 : 1,
+                                  ),
+                                ),
+                                child: Column(
+                                  children: [
+                                    Text(
+                                      'قیمت پایه',
+                                      style: TextStyle(
+                                        fontFamily: AsbFonts.ui,
+                                        fontSize: 12,
+                                        fontWeight: !_specialTier
+                                            ? FontWeight.w600
+                                            : FontWeight.w400,
+                                        color: !_specialTier
+                                            ? AsbColors.ochre
+                                            : theme.textSecondary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      PersianUtils.formatToman(price),
+                                      style: TextStyle(
+                                        fontFamily: AsbFonts.ui,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w700,
+                                        color: theme.textPrimary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: AsbTravelingRingBox(
+                              selected: _specialTier,
+                              borderRadius: 12,
+                              child: InkWell(
+                                onTap: () =>
+                                    setState(() => _specialTier = true),
+                                borderRadius: BorderRadius.circular(12),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: _specialTier
+                                        ? AsbColors.ochre.withValues(alpha: 0.12)
+                                        : theme.cardSurface,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      Text(
+                                        'حمایت ویژه',
+                                        style: TextStyle(
+                                          fontFamily: AsbFonts.ui,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: _specialTier
+                                              ? AsbColors.ochre
+                                              : theme.textSecondary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        PersianUtils.formatToman(specialPrice),
+                                        style: TextStyle(
+                                          fontFamily: AsbFonts.ui,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w700,
+                                          color: theme.textPrimary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        '«حمایت ویژه» یعنی سهم بیش‌تری از این مبلغ مستقیماً به دست پدیدآورنده‌ی اثر می‌رسد.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 12,
+                          color: theme.textSecondary,
+                          height: 1.7,
+                        ),
+                      ),
+                    ] else if (!(isOnSale && originalPrice > price))
                       Text(
                         PersianUtils.formatToman(price),
                         textAlign: TextAlign.center,
@@ -4297,7 +4610,7 @@ class _ReaderPaywallSection extends StatelessWidget {
                   ],
                   const SizedBox(height: 18),
                   FilledButton(
-                    onPressed: onPurchase,
+                    onPressed: () => widget.onPurchase(_specialTier),
                     style: FilledButton.styleFrom(
                       backgroundColor: AsbColors.ochre,
                       foregroundColor: Colors.white,
@@ -4317,7 +4630,7 @@ class _ReaderPaywallSection extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   TextButton(
-                    onPressed: onExitToWork,
+                    onPressed: widget.onExitToWork,
                     child: Text(
                       'بازگشت به صفحه‌ی اثر',
                       style: TextStyle(
@@ -4341,7 +4654,7 @@ class _ReaderPaywallSection extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   OutlinedButton(
-                    onPressed: onRefresh,
+                    onPressed: widget.onRefresh,
                     style: OutlinedButton.styleFrom(
                       foregroundColor: theme.textPrimary,
                       side: BorderSide(color: theme.border),

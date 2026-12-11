@@ -226,4 +226,17 @@ class AsbDatabase extends _$AsbDatabase {
   Future<int> removeSyncQueueItem(int id) {
     return (delete(syncQueue)..where((t) => t.id.equals(id))).go();
   }
+
+  /// Wipes all user-specific local tables on logout or account switch while
+  /// keeping the public catalog cache ([cachedBooks]).
+  Future<void> clearUserData() async {
+    await transaction(() async {
+      await delete(offlineWorks).go();
+      await delete(localHighlights).go();
+      await delete(localNotes).go();
+      await delete(localBookmarks).go();
+      await delete(localProgress).go();
+      await delete(syncQueue).go();
+    });
+  }
 }

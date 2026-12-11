@@ -65,6 +65,8 @@ abstract final class ReaderHtmlParser {
   static ParsedReaderDocument parse(
     String html, {
     List<LockedHeading> lockedHeadings = const [],
+    bool isSampleLocked = false,
+    bool stopAtSoftPaywall = false,
   }) {
     var working = html.trim();
     final footnotes = <ReaderFootnote>[];
@@ -102,6 +104,26 @@ abstract final class ReaderHtmlParser {
       }
     }
 
+    if (stopAtSoftPaywall) {
+      final softMatch = RegExp(
+        r'<div\b[^>]*class="[^"]*\bsoft-paywall-(?:fade|cta)\b[^"]*"|ASBSOFTSPLITPOINT',
+        caseSensitive: false,
+      ).firstMatch(working);
+      if (softMatch != null) {
+        working = working.substring(0, softMatch.start).trim();
+      }
+    }
+
+    if (isSampleLocked) {
+      final srcMatch = RegExp(
+        r'<div\b[^>]*class="[^"]*\bsources-container\b[^"]*"',
+        caseSensitive: false,
+      ).firstMatch(working);
+      if (srcMatch != null) {
+        working = working.substring(0, srcMatch.start).trim();
+      }
+    }
+
     // 2. Parse blocks in exact document order preserving #p-* IDs and UTF-16 offsets
     final blocks = <ReaderBlock>[];
     final toc = <ReaderTocEntry>[];
@@ -121,6 +143,15 @@ abstract final class ReaderHtmlParser {
         return 'red';
       }
       return 'ochre';
+    }
+
+    String? colorFromClass(String cls) {
+      if (cls.contains('color-ochre')) return 'ochre';
+      if (cls.contains('color-blue')) return 'blue';
+      if (cls.contains('color-red')) return 'red';
+      if (cls.contains('color-white')) return 'white';
+      if (cls.contains('color-gray')) return 'gray';
+      return null;
     }
 
     for (final m in _blockRe.allMatches(working)) {
@@ -199,6 +230,7 @@ abstract final class ReaderHtmlParser {
                   ? titleParsed.plainText
                   : null,
               boxTone: toneFromClass(aCls),
+              colorClass: colorFromClass(aCls),
             ),
           );
           prevWasParagraph = false;
@@ -253,6 +285,7 @@ abstract final class ReaderHtmlParser {
           final liAttrs = li.group(1) ?? '';
           final liInner = li.group(2) ?? '';
           final liDir = _dirAttrRe.firstMatch(liAttrs)?.group(1)?.toLowerCase();
+          final liCls = _classAttrRe.firstMatch(liAttrs)?.group(1) ?? '';
           final isLtr = (liDir ?? listDir) == 'ltr';
           final parsed = _parseInline(liInner, footnotes);
           if (parsed.plainText.isEmpty) continue;
@@ -271,6 +304,7 @@ abstract final class ReaderHtmlParser {
               footnoteRefs: parsed.fnRefs,
               listMarker: marker,
               isLtr: isLtr,
+              colorClass: colorFromClass(liCls),
             ),
           );
         }
@@ -362,6 +396,22 @@ abstract final class ReaderHtmlParser {
         _ => ReaderBlockType.paragraph,
       };
 
+      if (isSampleLocked &&
+          (type == ReaderBlockType.heading2 ||
+              type == ReaderBlockType.heading3 ||
+              type == ReaderBlockType.heading4)) {
+        const sourcesWords = [
+          'سرچشمه‌ها',
+          'سرچشمه',
+          'کتابنامه',
+          'کتاب‌نامه',
+          'منابع',
+        ];
+        if (sourcesWords.any((w) => parsed.plainText.contains(w))) {
+          break;
+        }
+      }
+
       final isColophon = cls.contains('colophon');
       final isSmall = cls.contains('small');
       final hasNoIndentClass = cls.contains('no-indent') ||
@@ -407,6 +457,7 @@ abstract final class ReaderHtmlParser {
           isColophon: isColophon,
           isSmall: isSmall,
           tightTop: tightTop,
+          colorClass: colorFromClass(cls),
           textAlign: blockAlign,
         ),
       );
@@ -431,7 +482,27 @@ abstract final class ReaderHtmlParser {
       }
     }
 
-    // 3. Append locked headings for premium previews
+    // 3. When gated (sample or soft paywall), expose ONLY footnotes that were
+    // actually referenced in the visible blocks so paid-section footnotes never
+    // leak above the paywall.
+    if (isSampleLocked || stopAtSoftPaywall) {
+      final referencedIds = <String>{};
+      final referencedNumbers = <int>{};
+      for (final b in blocks) {
+        for (final r in b.footnoteRefs) {
+          if (r.id.isNotEmpty) referencedIds.add(r.id);
+          referencedNumbers.add(r.number);
+        }
+      }
+      footnotes.retainWhere(
+        (fn) =>
+            referencedIds.contains(fn.id) ||
+            referencedNumbers.contains(fn.number),
+      );
+    }
+    footnotes.sort((a, b) => a.number.compareTo(b.number));
+
+    // 4. Append locked headings for premium previews
     for (var i = 0; i < lockedHeadings.length; i++) {
       final h = lockedHeadings[i];
       toc.add(
@@ -483,7 +554,8 @@ abstract final class ReaderHtmlParser {
     var strikeDepth = 0;
     var subDepth = 0;
     String? currentHref;
-    final spanStack = <({String? colorClass, bool isSceneStart})>[];
+    final spanStack =
+        <({String? colorClass, bool isSceneStart, bool isDropCap})>[];
 
     String? currentColorClass() {
       for (var i = spanStack.length - 1; i >= 0; i--) {
@@ -493,6 +565,7 @@ abstract final class ReaderHtmlParser {
     }
 
     bool inSceneStartSpan() => spanStack.any((s) => s.isSceneStart);
+    bool inDropCapSpan() => spanStack.any((s) => s.isDropCap);
 
     void appendText(String rawSegment) {
       if (rawSegment.isEmpty) return;
@@ -511,6 +584,7 @@ abstract final class ReaderHtmlParser {
       final end = buffer.length;
       final colorCls = currentColorClass();
       final sceneStart = inSceneStartSpan();
+      final dropCap = inDropCapSpan();
       if (boldDepth > 0 ||
           italicDepth > 0 ||
           markDepth > 0 ||
@@ -518,7 +592,8 @@ abstract final class ReaderHtmlParser {
           subDepth > 0 ||
           currentHref != null ||
           colorCls != null ||
-          sceneStart) {
+          sceneStart ||
+          dropCap) {
         spans.add(
           ReaderInlineSpan(
             start: start,
@@ -528,6 +603,7 @@ abstract final class ReaderHtmlParser {
             href: currentHref,
             colorClass: colorCls,
             isSceneStart: sceneStart,
+            isDropCap: dropCap,
             isMark: markDepth > 0,
             isStrike: strikeDepth > 0,
             isSub: subDepth > 0,
@@ -563,7 +639,7 @@ abstract final class ReaderHtmlParser {
             innerDigits ??
             (fnRefs.length + 1);
         final fnId = matched?.id ?? 'fn$sep$refKey';
-        if (matched == null) {
+        if (matched == null && !footnotes.any((f) => f.id == fnId)) {
           final rawTooltip = _tooltipAttrRe.firstMatch(supInner)?.group(1);
           if (rawTooltip != null) {
             final tooltipText = _decodeEntities(rawTooltip).trim();
@@ -605,9 +681,13 @@ abstract final class ReaderHtmlParser {
         } else if (cls.contains('color-gray')) {
           color = 'gray';
         }
-        final isSceneStart =
-            cls.contains('scene-start') || cls.contains('drop-cap');
-        spanStack.add((colorClass: color, isSceneStart: isSceneStart));
+        final isSceneStart = cls.contains('scene-start');
+        final isDropCap = cls.contains('drop-cap');
+        spanStack.add((
+          colorClass: color,
+          isSceneStart: isSceneStart,
+          isDropCap: isDropCap,
+        ));
       } else if (m.group(10) != null) {
         if (spanStack.isNotEmpty) spanStack.removeLast();
       } else if (m.group(11) != null) {

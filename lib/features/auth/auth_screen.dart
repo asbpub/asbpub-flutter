@@ -307,7 +307,7 @@ class _AuthViewState extends ConsumerState<AuthView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'کد ۶رقمی ارسال‌شده به ${PersianUtils.toPersianDigits(_pendingPhone!)} را وارد کنید:',
+          'کد ۶رقمی ارسال‌شده به \u2066${PersianUtils.toPersianDigits(PersianUtils.toLocalIranPhone(_pendingPhone!))}\u2069 را وارد کنید:',
           style: Theme.of(context).textTheme.bodyMedium,
         ),
         const SizedBox(height: 12),

@@ -267,11 +267,13 @@ class ReaderBottomProgressPill extends StatelessWidget {
     required this.theme,
     required this.progressPercent,
     required this.onSeekPercent,
+    this.isSampleLocked = false,
   });
 
   final ReaderThemeKind theme;
   final double progressPercent;
   final ValueChanged<double> onSeekPercent;
+  final bool isSampleLocked;
 
   void _handleSeek(BuildContext context, Offset localPosition, double width) {
     if (width <= 0) return;
@@ -340,11 +342,13 @@ class ReaderBottomProgressPill extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          SizedBox(
-            width: 35,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 35),
             child: Text(
-              '${PersianUtils.toPersianDigits(pct)}٪',
-              textDirection: TextDirection.ltr,
+              isSampleLocked
+                  ? 'نمونه'
+                  : '${PersianUtils.toPersianDigits(pct)}٪',
+              textDirection: isSampleLocked ? TextDirection.rtl : TextDirection.ltr,
               textAlign: TextAlign.left,
               style: TextStyle(
                 fontFamily: AsbFonts.ui,
@@ -369,11 +373,13 @@ class ReaderHiddenProgressEdge extends StatelessWidget {
     required this.theme,
     required this.progressPercent,
     required this.bottomSafeInset,
+    this.isSampleLocked = false,
   });
 
   final ReaderThemeKind theme;
   final double progressPercent;
   final double bottomSafeInset;
+  final bool isSampleLocked;
 
   @override
   Widget build(BuildContext context) {
@@ -386,8 +392,10 @@ class ReaderHiddenProgressEdge extends StatelessWidget {
             left: 16,
             bottom: math.max(bottomSafeInset + 8, 12),
             child: Text(
-              '${PersianUtils.toPersianDigits(pct)}٪',
-              textDirection: TextDirection.ltr,
+              isSampleLocked
+                  ? 'نمونه'
+                  : '${PersianUtils.toPersianDigits(pct)}٪',
+              textDirection: isSampleLocked ? TextDirection.rtl : TextDirection.ltr,
               style: TextStyle(
                 fontFamily: AsbFonts.ui,
                 fontSize: 11.2,
@@ -397,23 +405,24 @@ class ReaderHiddenProgressEdge extends StatelessWidget {
               ),
             ),
           ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: Container(
-              height: 2,
-              color: Colors.transparent,
-              alignment: AlignmentDirectional.centerStart,
-              child: FractionallySizedBox(
-                widthFactor: (progressPercent / 100.0).clamp(0.0, 1.0),
-                child: Container(
-                  height: 2,
-                  color: AsbColors.ochre.withValues(alpha: 0.6),
+          if (!isSampleLocked)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: Container(
+                height: 2,
+                color: Colors.transparent,
+                alignment: AlignmentDirectional.centerStart,
+                child: FractionallySizedBox(
+                  widthFactor: (progressPercent / 100.0).clamp(0.0, 1.0),
+                  child: Container(
+                    height: 2,
+                    color: AsbColors.ochre.withValues(alpha: 0.6),
+                  ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );

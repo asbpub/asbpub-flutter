@@ -210,7 +210,7 @@ class AsbSelectionHandle extends StatelessWidget {
 
   final double lineHeight;
   final bool liftBead;
-  final VoidCallback onDragStart;
+  final ValueChanged<Offset> onDragStart;
   final ValueChanged<Offset> onDragUpdate;
   final VoidCallback onDragEnd;
 
@@ -225,7 +225,7 @@ class AsbSelectionHandle extends StatelessWidget {
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onPanStart: (_) => onDragStart(),
+      onPanStart: (details) => onDragStart(details.globalPosition),
       onPanUpdate: (details) => onDragUpdate(details.globalPosition),
       onPanEnd: (_) => onDragEnd(),
       onPanCancel: onDragEnd,

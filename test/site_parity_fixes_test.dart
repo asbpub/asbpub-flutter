@@ -1,15 +1,21 @@
 import 'dart:io';
 
 import 'package:asbpub_app/core/database/app_database.dart';
+import 'package:asbpub_app/core/models/creator_model.dart';
 import 'package:asbpub_app/core/models/work_detail.dart';
 import 'package:asbpub_app/core/models/work_summary.dart';
 import 'package:asbpub_app/core/network/api_client.dart';
 import 'package:asbpub_app/core/network/asb_work_detail_cache.dart';
+import 'package:asbpub_app/core/providers/catalog_providers.dart';
 import 'package:asbpub_app/core/providers/core_providers.dart';
 import 'package:asbpub_app/core/services/app_link_handler.dart';
 import 'package:asbpub_app/features/auth/onboarding_modals.dart';
+import 'package:asbpub_app/features/catalog/creators_screen.dart';
+import 'package:asbpub_app/features/home/home_screen.dart';
 import 'package:asbpub_app/features/comments/comments_model.dart';
+import 'package:asbpub_app/features/commerce/checkout_sheet.dart';
 import 'package:asbpub_app/features/commerce/payment_celebrations.dart';
+import 'package:asbpub_app/features/commerce/payment_service.dart';
 import 'package:asbpub_app/features/profile/profile_service.dart';
 import 'package:asbpub_app/shared/widgets/asb_support_box.dart';
 import 'package:dio/dio.dart';
@@ -19,6 +25,8 @@ import 'package:asbpub_app/features/auth/auth_provider.dart';
 import 'package:asbpub_app/features/library/library_service.dart';
 import 'package:asbpub_app/features/library/widgets/library_notebook_view.dart';
 import 'package:asbpub_app/features/reader/quote_card_sheet.dart';
+import 'package:asbpub_app/features/reader/reader_html_parser.dart';
+import 'package:asbpub_app/features/reader/reader_models.dart';
 import 'package:asbpub_app/features/reader/reader_overlays.dart';
 import 'package:asbpub_app/features/reader/reader_screen.dart';
 import 'package:asbpub_app/features/reader/reader_sync_service.dart';
@@ -821,4 +829,265 @@ void main() {
     expect(find.text('بستن'), findsNothing);
     expect(find.text('نقطه‌ی شروع'), findsOneWidget);
   });
+
+  test('PaymentService.resolveBitpayLaunchUri routes direct BitPay gateway links via worker Referer bridge',
+      () {
+    final bridged = PaymentService.resolveBitpayLaunchUri(
+      'https://bitpay.ir/payment/gateway-554433-get',
+    );
+    expect(
+      bridged.toString(),
+      'https://www.asbpub.ir/api/payment/bitpay/go?id=554433',
+    );
+
+    final passthrough = PaymentService.resolveBitpayLaunchUri(
+      'https://daramet.com/asbpub?donate=80000',
+    );
+    expect(passthrough.toString(), 'https://daramet.com/asbpub?donate=80000');
+  });
+
+  testWidgets(
+      'CheckoutSheet renders قیمت پایه and پرداخت, hides manual card-to-card until fallback, and hides tiers when preselected',
+      (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: const Scaffold(
+            body: Directionality(
+              textDirection: TextDirection.rtl,
+              child: CheckoutSheet(
+                slug: 'sample-mag',
+                title: 'جستار نمونه',
+                price: 50000,
+                specialPrice: 100000,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('قیمت پایه'), findsOneWidget);
+    expect(find.text('حمایت ویژه'), findsOneWidget);
+    expect(find.text('نسخه‌ی عادی'), findsNothing);
+    expect(find.text('کارت‌به‌کارت'), findsNothing);
+    expect(find.text('پرداخت'), findsOneWidget);
+    expect(find.textContaining('ادامه‌ی پرداخت'), findsNothing);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: const Scaffold(
+            body: Directionality(
+              textDirection: TextDirection.rtl,
+              child: CheckoutSheet(
+                slug: 'sample-mag',
+                title: 'جستار نمونه',
+                price: 50000,
+                specialPrice: 100000,
+                preselectedSpecialTier: true,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('قیمت پایه'), findsNothing);
+    expect(find.text('حمایت ویژه'), findsNothing);
+  });
+
+  testWidgets('AsbSupportBox formats input live with Persian thousands separator ٬ and shows suffix تومان',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AsbTheme.light(),
+        home: Scaffold(
+          body: Directionality(
+            textDirection: TextDirection.rtl,
+            child: SingleChildScrollView(
+              child: AsbSupportBox(
+                title: 'داستان نمونه',
+                creatorName: 'نویسنده‌ی نمونه',
+                onOpenTip: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('تومان'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '50000');
+    await tester.pump();
+    final tf = tester.widget<TextField>(find.byType(TextField));
+    expect(tf.controller?.text, '۵۰٬۰۰۰');
+  });
+
+  test('ReaderHtmlParser gates sample sources & unreferenced footnotes and truncates soft-paywalled articles',
+      () {
+    const sampleHtml = '''
+<p id="p-1">پاراگراف اول نمونه<sup id="fnref-1"><a class="footnote-ref" href="#fn-1">۱</a></sup>.</p>
+<div class="footnote"><ol>
+<li id="fn-1"><p>پانویس بخش نمونه</p></li>
+<li id="fn-2"><p>پانویس بخش پولی که نباید بیاید</p></li>
+</ol></div>
+<div class="sources-container"><h3>سرچشمه‌ها</h3><p>منبع اول</p></div>
+''';
+    final sampleDoc = ReaderHtmlParser.parse(sampleHtml, isSampleLocked: true);
+    expect(sampleDoc.blocks.length, 1);
+    expect(sampleDoc.footnotes.length, 1);
+    expect(sampleDoc.footnotes.first.id, 'fn-1');
+
+    const softHtml = '''
+<p id="p-1">بخش رایگان جستار.</p>
+<div class="soft-paywall-fade"><p id="p-2">بخش پس از ورود.</p></div>
+<div class="soft-paywall-cta"><a href="#login">ورود | ثبت‌نام</a></div>
+''';
+    final softDoc =
+        ReaderHtmlParser.parse(softHtml, stopAtSoftPaywall: true);
+    expect(softDoc.blocks.map((b) => b.plainText).toList(), ['بخش رایگان جستار.']);
+
+    final fullDoc = ReaderHtmlParser.parse(softHtml, stopAtSoftPaywall: false);
+    expect(fullDoc.blocks.length, 2);
+  });
+
+  testWidgets('Reader progress overlays render نمونه instead of numeric percentage when sample locked',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AsbTheme.light(),
+        home: const Scaffold(
+          body: Stack(
+            children: [
+              ReaderHiddenProgressEdge(
+                theme: ReaderThemeKind.light,
+                progressPercent: 99,
+                bottomSafeInset: 0,
+                isSampleLocked: true,
+              ),
+              Positioned(
+                top: 40,
+                left: 20,
+                child: ReaderBottomProgressPill(
+                  theme: ReaderThemeKind.dark,
+                  progressPercent: 99,
+                  onSeekPercent: _noopSeek,
+                  isSampleLocked: true,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('نمونه'), findsNWidgets(2));
+    expect(find.text('۹۹٪'), findsNothing);
+  });
+
+  test('buildCreatorPortfolio uses نوشته‌ی مشترک با for co-authors and نوشته‌ی for translators',
+      () {
+    const sharedWork = CreatorWorkRef(
+      slug: 'is-geography-destiny-for-a-novelist',
+      title: 'آیا جغرافیا سرنوشت رمان‌نویس را رقم می‌زند؟',
+      url: '/main/magazine/mohsin-hamid/is-geography-destiny-for-a-novelist',
+      cover: '',
+      category: 'magazine',
+      authorsPlain: 'محسن حامد، تامِس مالِن',
+      authorList: ['محسن حامد', 'تامِس مالِن'],
+      isPremium: false,
+      price: 0,
+    );
+    const mallon = CreatorModel(
+      name: 'تامِس مالِن',
+      slug: 'thomas-mallon',
+      image: '',
+      roles: ['نویسنده'],
+      socials: {},
+      bioHtml: '',
+      authoredWorks: [sharedWork],
+      translatedWorks: [],
+      editedWorks: [],
+      designedWorks: [],
+    );
+    final mallonPortfolio = buildCreatorPortfolio(mallon, const []);
+    expect(
+      mallonPortfolio.entries.single.bylineLabel,
+      'نوشته‌ی مشترک با محسن حامد',
+    );
+
+    const soloTranslator = CreatorModel(
+      name: 'دومان بهرامی',
+      slug: 'duman-bahrami',
+      image: '',
+      roles: ['مترجم'],
+      socials: {},
+      bioHtml: '',
+      authoredWorks: [],
+      translatedWorks: [sharedWork],
+      editedWorks: [],
+      designedWorks: [],
+    );
+    final transPortfolio = buildCreatorPortfolio(soloTranslator, const []);
+    expect(
+      transPortfolio.entries.single.bylineLabel,
+      'نوشته‌ی محسن حامد، تامِس مالِن',
+    );
+  });
+
+  test('AppInstallStats.fromJson parses backend counts and fallback sums', () {
+    final full = AppInstallStats.fromJson(const {
+      'total': 42,
+      'android': 18,
+      'pwa': 24,
+      'pwa_android': 14,
+      'pwa_ios': 8,
+      'pwa_desktop': 2,
+    });
+    expect(full.total, 42);
+    expect(full.android, 18);
+    expect(full.pwa, 24);
+    expect(full.pwaAndroid, 14);
+    expect(full.pwaIos, 8);
+    expect(full.pwaDesktop, 2);
+
+    final computed = AppInstallStats.fromJson(const {
+      'android': 5,
+      'pwa_android': 3,
+      'pwa_ios': 2,
+      'pwa_desktop': 1,
+    });
+    expect(computed.pwa, 6);
+    expect(computed.total, 11);
+  });
+
+  testWidgets('GoldStatCounter renders value, label, and optional breakdown sublabel',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AsbTheme.light(),
+        home: const Scaffold(
+          body: Directionality(
+            textDirection: TextDirection.rtl,
+            child: GoldStatCounter(
+              value: '۴۲',
+              label: 'نصب برنامه‌ی اسب',
+              sublabel: 'اندروید ۱۸ · وب‌برنامه ۲۴',
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('۴۲'), findsOneWidget);
+    expect(find.text('نصب برنامه‌ی اسب'), findsOneWidget);
+    expect(find.text('اندروید ۱۸ · وب‌برنامه ۲۴'), findsOneWidget);
+  });
 }
+
+void _noopSeek(double _) {}

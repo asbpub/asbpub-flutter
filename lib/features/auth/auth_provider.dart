@@ -2,10 +2,50 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/database/app_database.dart';
 import '../../core/providers/core_providers.dart';
 import '../../core/utils/persian_utils.dart';
+
+const String kLastSignedInUserIdKey = 'asb_last_signed_in_uid_v1';
+
+/// Clears all local user-owned tables and SharedPreferences entries when
+/// signing out, deleting an account, or switching accounts.
+Future<void> clearLocalAccountCaches(AsbDatabase? db) async {
+  if (db != null) {
+    try {
+      await db.clearUserData();
+    } catch (_) {}
+  }
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    const fixedKeys = <String>[
+      'asb_custom_shelves_v1',
+      'asb_saved_works_v1',
+      'asb_liked_works',
+      'asb_welcomed',
+      'asb_pending_payment_last_slug',
+      kLastSignedInUserIdKey,
+    ];
+    for (final k in fixedKeys) {
+      await prefs.remove(k);
+    }
+    final dynamicKeys = prefs
+        .getKeys()
+        .where(
+          (k) =>
+              k.startsWith('asb_pending_payment_') ||
+              k.startsWith('asb_profile_orders_v1_') ||
+              k.startsWith('asb_profile_newsletter_v1_'),
+        )
+        .toList(growable: false);
+    for (final k in dynamicKeys) {
+      await prefs.remove(k);
+    }
+  } catch (_) {}
+}
 
 class AsbAuthState {
   const AsbAuthState({
@@ -31,7 +71,9 @@ class AsbAuthState {
     final email = user?.email ?? '';
     if (email.contains('@')) return email.split('@').first;
     final phone = user?.phone ?? '';
-    if (phone.isNotEmpty) return PersianUtils.toLocalIranPhone(phone);
+    if (phone.isNotEmpty) {
+      return PersianUtils.toPersianDigits(PersianUtils.toLocalIranPhone(phone));
+    }
     return 'حساب من';
   }
 
@@ -304,9 +346,13 @@ class AuthNotifier extends Notifier<AsbAuthState> {
         phone: normalized,
         captchaToken: captchaToken,
       );
+      final formatted = PersianUtils.toPersianDigits(
+        PersianUtils.toLocalIranPhone(normalized),
+      );
       state = state.copyWith(
         isLoading: false,
-        infoMessage: 'کد شش‌رقمی به ${PersianUtils.toPersianDigits(normalized)} پیامک شد. لطفاً آن را وارد کنید.',
+        infoMessage:
+            'کد شش‌رقمی به \u2066$formatted\u2069 پیامک شد. لطفاً آن را وارد کنید.',
       );
       return normalized;
     } on AuthException catch (e) {
@@ -372,6 +418,7 @@ class AuthNotifier extends Notifier<AsbAuthState> {
     try {
       await client?.auth.signOut();
     } finally {
+      await clearLocalAccountCaches(ref.read(appDatabaseProvider));
       state = const AsbAuthState();
     }
   }

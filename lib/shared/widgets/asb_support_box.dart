@@ -137,6 +137,8 @@ class _AsbSupportBoxState extends State<AsbSupportBox>
         _errorText = null;
         _activePreset = null;
       });
+    } else {
+      setState(() {});
     }
   }
 
@@ -367,11 +369,9 @@ class _AsbSupportBoxState extends State<AsbSupportBox>
         focusNode: _focusNode,
         keyboardType: TextInputType.number,
         textInputAction: TextInputAction.done,
-        inputFormatters: [
-          FilteringTextInputFormatter.allow(RegExp(r'[0-9۰-۹٠-٩,،]')),
-        ],
-        textDirection: TextDirection.ltr,
-        textAlign: TextAlign.left,
+        inputFormatters: const [_PersianThousandsInputFormatter()],
+        textDirection: _amountCtrl.text.isEmpty ? TextDirection.rtl : TextDirection.ltr,
+        textAlign: _amountCtrl.text.isEmpty ? TextAlign.right : TextAlign.left,
         onChanged: _onAmountChanged,
         onSubmitted: (_) => _handleSubmit(),
         style: TextStyle(
@@ -381,12 +381,13 @@ class _AsbSupportBoxState extends State<AsbSupportBox>
         ),
         decoration: InputDecoration(
           hintText: 'مبلغ ویژه‌تر',
+          hintTextDirection: TextDirection.rtl,
           hintStyle: TextStyle(
             fontFamily: AsbFonts.ui,
             fontSize: 13.5,
             color: textMuted,
           ),
-          prefixIcon: Padding(
+          suffixIcon: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -456,6 +457,32 @@ class _AsbSupportBoxState extends State<AsbSupportBox>
           ),
         ),
       ),
+    );
+  }
+}
+
+class _PersianThousandsInputFormatter extends TextInputFormatter {
+  const _PersianThousandsInputFormatter();
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final digits = PersianUtils.toLatinDigits(newValue.text)
+        .replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.isEmpty) {
+      return const TextEditingValue(
+        text: '',
+        selection: TextSelection.collapsed(offset: 0),
+      );
+    }
+    final parsed = int.tryParse(digits);
+    if (parsed == null) return oldValue;
+    final formatted = PersianUtils.formatNumber(parsed);
+    return TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: formatted.length),
     );
   }
 }
