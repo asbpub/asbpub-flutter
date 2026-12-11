@@ -1,6 +1,8 @@
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
+import '../security/offline_vault_cipher.dart';
+
 part 'app_database.g.dart';
 
 /// Cached catalog entries from `data/books.json` for instant startup & offline browse.
@@ -153,19 +155,49 @@ class AsbDatabase extends _$AsbDatabase {
         .get();
   }
 
-  Future<void> saveOfflineWork(OfflineWorksCompanion entry) {
-    return into(offlineWorks).insertOnConflictUpdate(entry);
+  Future<void> saveOfflineWork(OfflineWorksCompanion entry) async {
+    var nextEntry = entry;
+    if (entry.contentHtml.present && entry.contentHtml.value.isNotEmpty) {
+      final encHtml =
+          await OfflineVaultCipher.encryptString(entry.contentHtml.value);
+      nextEntry = nextEntry.copyWith(contentHtml: Value(encHtml));
+    }
+    if (entry.metadataJson.present &&
+        entry.metadataJson.value.isNotEmpty &&
+        entry.metadataJson.value != '{}') {
+      final encMeta =
+          await OfflineVaultCipher.encryptString(entry.metadataJson.value);
+      nextEntry = nextEntry.copyWith(metadataJson: Value(encMeta));
+    }
+    await into(offlineWorks).insertOnConflictUpdate(nextEntry);
   }
 
-  Future<OfflineWork?> getOfflineWork(String slug) {
-    return (select(offlineWorks)..where((t) => t.slug.equals(slug)))
+  Future<OfflineWork> _decryptOfflineWork(OfflineWork row) async {
+    final decHtml = await OfflineVaultCipher.decryptString(row.contentHtml);
+    final decMeta = await OfflineVaultCipher.decryptString(row.metadataJson);
+    final html = decHtml ?? '';
+    final meta = decMeta ?? '{}';
+    if (html == row.contentHtml && meta == row.metadataJson) {
+      return row;
+    }
+    return row.copyWith(
+      contentHtml: html,
+      metadataJson: meta,
+    );
+  }
+
+  Future<OfflineWork?> getOfflineWork(String slug) async {
+    final row = await (select(offlineWorks)..where((t) => t.slug.equals(slug)))
         .getSingleOrNull();
+    if (row == null) return null;
+    return _decryptOfflineWork(row);
   }
 
-  Future<List<OfflineWork>> getAllOfflineWorks() {
-    return (select(offlineWorks)
+  Future<List<OfflineWork>> getAllOfflineWorks() async {
+    final rows = await (select(offlineWorks)
           ..orderBy([(t) => OrderingTerm.desc(t.downloadedAt)]))
         .get();
+    return Future.wait(rows.map(_decryptOfflineWork));
   }
 
   Future<int> deleteOfflineWork(String slug) {

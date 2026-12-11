@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../models/work_detail.dart';
+import '../security/offline_vault_cipher.dart';
 
 /// Persistent per-work JSON cache stored under the application support directory
 /// so visited stories and free texts remain readable offline even without
@@ -68,7 +69,9 @@ abstract final class AsbWorkDetailCache {
       final dir = await _resolveCacheDir();
       if (dir == null) return;
       final file = File(p.join(dir.path, '${_safeKey(slug)}.json'));
-      await file.writeAsString(jsonEncode(detail.toJson()), flush: true);
+      final payload =
+          await OfflineVaultCipher.encryptString(jsonEncode(detail.toJson()));
+      await file.writeAsString(payload, flush: true);
     } catch (_) {
       // Best-effort offline cache; never fail caller on disk error.
     }
@@ -85,7 +88,9 @@ abstract final class AsbWorkDetailCache {
       if (!file.existsSync()) return null;
       final raw = await file.readAsString();
       if (raw.trim().isEmpty) return null;
-      final decoded = jsonDecode(raw);
+      final decrypted = await OfflineVaultCipher.decryptString(raw);
+      if (decrypted == null || decrypted.trim().isEmpty) return null;
+      final decoded = jsonDecode(decrypted);
       if (decoded is Map<String, dynamic> && decoded.isNotEmpty) {
         final detail = WorkDetail.fromJson(decoded);
         _remember(slug, detail);

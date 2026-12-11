@@ -4,10 +4,10 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/models/work_summary.dart';
+import '../../core/providers/currency_preference.dart';
 import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/theme/theme_controller.dart';
-import '../../core/utils/persian_utils.dart';
 import 'asb_icons.dart';
 import 'asb_support_animations.dart';
 
@@ -260,7 +260,6 @@ class AsbAccessPill extends StatelessWidget {
     late final LinearGradient gradient;
     late final Color fg;
     late final Color border;
-    late final String label;
     String? svgIcon;
 
     if (!work.isPremium) {
@@ -274,20 +273,6 @@ class AsbAccessPill extends StatelessWidget {
       );
       fg = palette.badgeFree;
       border = const Color(0x332E7D32);
-      label = 'رایگان بخوانید';
-    } else if (isUnlocked) {
-      gradient = const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          Color(0x2ED49A00),
-          Color(0x12D49A00),
-        ],
-      );
-      fg = isDark ? const Color(0xFFE2B02A) : const Color(0xFF8A6400);
-      border = const Color(0x42D49A00);
-      label = 'دسترسی فعال';
-      svgIcon = AsbIcons.check;
     } else {
       gradient = const LinearGradient(
         begin: Alignment.topLeft,
@@ -299,55 +284,80 @@ class AsbAccessPill extends StatelessWidget {
       );
       fg = isDark ? const Color(0xFFE2B02A) : const Color(0xFF8A6400);
       border = const Color(0x42D49A00);
-      label = PersianUtils.formatToman(work.price);
-      svgIcon = AsbIcons.lock;
+      svgIcon = isUnlocked ? AsbIcons.check : AsbIcons.lock;
     }
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(999),
-      child: Container(
-        decoration: BoxDecoration(
-          gradient: gradient,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: border),
-        ),
-        child: Stack(
-          children: [
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: compact ? 7 : 10,
-                vertical: 3,
-              ),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (svgIcon != null) ...[
-                      AsbSvgIcon(svgIcon, size: compact ? 10.5 : 11, color: fg),
-                      SizedBox(width: compact ? 3 : 4),
-                    ],
-                    Text(
-                      label,
-                      maxLines: 1,
-                      softWrap: false,
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        fontSize: compact ? 10.8 : 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: fg,
-                        height: 1.5,
+    Widget buildPill(String label, {TextDirection? textDirection}) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: gradient,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: border),
+          ),
+          child: Stack(
+            children: [
+              Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: compact ? 7 : 10,
+                  vertical: 3,
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (svgIcon != null) ...[
+                        AsbSvgIcon(svgIcon, size: compact ? 10.5 : 11, color: fg),
+                        SizedBox(width: compact ? 3 : 4),
+                      ],
+                      Text(
+                        label,
+                        maxLines: 1,
+                        softWrap: false,
+                        textDirection: textDirection,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: compact ? 10.8 : 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: fg,
+                          height: 1.5,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-            const Positioned.fill(child: AsbPillSheenOverlay()),
-          ],
+              const Positioned.fill(child: AsbPillSheenOverlay()),
+            ],
+          ),
         ),
-      ),
+      );
+    }
+
+    if (!work.isPremium) {
+      return buildPill('رایگان بخوانید');
+    }
+    if (isUnlocked) {
+      return buildPill('دسترسی فعال');
+    }
+    return ValueListenableBuilder<bool>(
+      valueListenable: AsbCurrencyPreference.preferEuro,
+      builder: (context, preferEuro, _) {
+        final label = AsbCurrencyPreference.formatAccessPillPrice(
+          work,
+          preferEuro: preferEuro,
+        );
+        final dir = AsbCurrencyPreference.usesLtrDirection(
+          work,
+          preferEuro: preferEuro,
+        )
+            ? TextDirection.ltr
+            : null;
+        return buildPill(label, textDirection: dir);
+      },
     );
   }
 }

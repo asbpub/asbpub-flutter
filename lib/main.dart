@@ -11,6 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/config/app_config.dart';
 import 'core/providers/catalog_providers.dart';
 import 'core/providers/core_providers.dart';
+import 'core/providers/currency_preference.dart';
 import 'core/router/app_router.dart';
 import 'core/services/app_link_handler.dart';
 import 'core/services/install_telemetry_service.dart';
@@ -116,6 +117,9 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
       unawaited(_verifyPendingPaymentOnResume());
       unawaited(
         InstallTelemetryService.reportIfNeeded(ref.read(apiClientProvider)),
+      );
+      unawaited(
+        AsbCurrencyPreference.refresh(ref.read(apiClientProvider)),
       );
     });
   }
