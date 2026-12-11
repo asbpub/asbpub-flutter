@@ -356,6 +356,7 @@ void main() {
     // Expand transactions
     final txRow = find.text('تراکنش‌ها');
     await tester.ensureVisible(txRow);
+    await tester.pumpAndSettle();
     await tester.tap(txRow);
     await tester.pumpAndSettle();
 

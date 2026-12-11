@@ -22,6 +22,7 @@ import '../../core/network/asb_image_cache.dart';
 import '../../core/network/asb_work_detail_cache.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/providers/core_providers.dart';
+import '../../core/services/reading_time_tracker.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
@@ -99,6 +100,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
   String? _shareCardCacheKey;
   Future<Uint8List?>? _shareCardBytesFuture;
   bool _shareBusy = false;
+  ReadingTimeTracker? _inlineTimeTracker;
   final TextEditingController _commentNameCtrl = TextEditingController();
   final TextEditingController _commentTextCtrl = TextEditingController();
   final AsbFootnotePopoverController _footnotePopover =
@@ -213,6 +215,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
   void didUpdateWidget(covariant WorkDetailScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.slug != widget.slug) {
+      _inlineTimeTracker?.dispose();
+      _inlineTimeTracker = null;
       _footnotePopover.dismiss();
       setState(() {
         _detail = widget.initialDetailOverride ??
@@ -235,6 +239,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
 
   @override
   void dispose() {
+    _inlineTimeTracker?.dispose();
+    _inlineTimeTracker = null;
     _footnotePopover.dismiss();
     _commentNameCtrl.dispose();
     _commentTextCtrl.dispose();
@@ -350,6 +356,51 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
     } catch (_) {}
 
     await _reloadComments(workKey);
+    if (mounted) _syncInlineTimeTracker();
+  }
+
+  void _syncInlineTimeTracker() {
+    if (widget.initialDetailOverride != null) {
+      _inlineTimeTracker?.dispose();
+      _inlineTimeTracker = null;
+      return;
+    }
+    final detail = _detail;
+    final summary = _resolveSummary();
+    final cat = detail?.category ?? summary?.category ?? '';
+    final effectiveReaderEnabled = !isAsbNoReaderCategory(cat) &&
+        (detail?.isReaderEnabled ?? summary?.isReaderEnabled ?? true);
+    final isPremium = detail?.isPremium ?? summary?.isPremium ?? false;
+    final isFlashSingle = cat.toLowerCase().trim() == 'flash-fiction/single';
+    final loggedIn = ref.read(authProvider).isLoggedIn;
+    final isSoftPaywalled = detail != null &&
+        detail.hasSoftPaywall &&
+        !isPremium &&
+        !loggedIn &&
+        !isFlashSingle;
+    final unlocked = !isPremium || _ownership.owned;
+    final inlineBody = _unlockedInlineHtml ??
+        ((detail?.contentHtml.isNotEmpty == true)
+            ? detail!.contentHtml
+            : ((detail?.teaserHtml.isNotEmpty == true)
+                ? detail!.teaserHtml
+                : (detail?.introHtml ?? '')));
+    final shouldTrack = !effectiveReaderEnabled &&
+        loggedIn &&
+        unlocked &&
+        !isSoftPaywalled &&
+        inlineBody.trim().isNotEmpty;
+    if (shouldTrack) {
+      _inlineTimeTracker ??= ReadingTimeTracker(
+        slug: widget.slug,
+        onFlushed: () {
+          if (mounted) ref.invalidate(librarySnapshotProvider);
+        },
+      )..start();
+    } else {
+      _inlineTimeTracker?.dispose();
+      _inlineTimeTracker = null;
+    }
   }
 
   Future<void> _reloadComments(String workKey) async {
@@ -420,6 +471,9 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
       await ref
           .read(libraryServiceProvider)
           .toggleWorkFinished(slug: widget.slug, finished: nextDone);
+      if (nextDone && _inlineTimeTracker != null) {
+        unawaited(_inlineTimeTracker!.markFinished());
+      }
       ref.invalidate(librarySnapshotProvider);
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -1052,6 +1106,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
         child: NotificationListener<ScrollStartNotification>(
           onNotification: (_) {
             if (_footnotePopover.isOpen) _footnotePopover.dismiss();
+            _inlineTimeTracker?.touch();
             return false;
           },
           child: ListView(

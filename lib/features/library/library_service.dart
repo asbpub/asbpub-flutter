@@ -11,7 +11,9 @@ import '../../core/network/api_client.dart';
 import '../../core/network/asb_image_cache.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/providers/core_providers.dart';
+import '../../core/services/reading_time_tracker.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../shared/widgets/asb_reading_lamp.dart';
 import '../auth/auth_provider.dart';
 
 const _localShelvesKey = 'asb_custom_shelves_v1';
@@ -414,7 +416,9 @@ class LibrarySnapshot {
     }
 
     for (final d in readingDays) {
-      bump(d.dayIso);
+      if (d.seconds > 0 || d.finished) {
+        bump(d.dayIso);
+      }
     }
     for (final p in progressItems) {
       if (p.percentage > 0) bump(p.updatedAt);
@@ -464,6 +468,40 @@ class LibrarySnapshot {
     }
     return streak;
   }
+
+  /// Map of canonical local day key (`yyyy-MM-dd`) -> total recorded seconds.
+  Map<String, int> secondsByDay() {
+    final map = <String, int>{};
+    for (final d in readingDays) {
+      if (d.seconds <= 0) continue;
+      final dt = PersianUtils.parseTehranDate(d.dayIso);
+      if (dt == null) continue;
+      final key = _dayKey(dt);
+      map[key] = (map[key] ?? 0) + d.seconds;
+    }
+    return map;
+  }
+
+  /// Set of canonical local day keys (`yyyy-MM-dd`) where any work finished.
+  Set<String> finishedDaysSet() {
+    final set = <String>{};
+    for (final d in readingDays) {
+      if (!d.finished) continue;
+      final dt = PersianUtils.parseTehranDate(d.dayIso);
+      if (dt == null) continue;
+      set.add(_dayKey(dt));
+    }
+    return set;
+  }
+
+  bool readToday({DateTime? now}) {
+    final n = now ?? DateTime.now();
+    return activityCountByDay().containsKey(_dayKey(DateTime(n.year, n.month, n.day)));
+  }
+
+  int previousBestStreakDays({DateTime? now}) =>
+      computeStreakNarrative(activityByDay: activityCountByDay(), now: now)
+          .previousBestStreak;
 
   List<LibraryActivityEvent> buildTimelineEvents() {
     final events = <LibraryActivityEvent>[];
@@ -1206,6 +1244,17 @@ class LibraryService {
           },
           onConflict: 'user_id,content_slug',
         );
+        if (finished) {
+          await supabase!.rpc(
+            'add_reading_seconds',
+            params: {
+              'p_slug': normalized,
+              'p_day': ReadingTimeTracker.tehranDayIso(now),
+              'p_seconds': 0,
+              'p_finished': true,
+            },
+          );
+        }
       } catch (_) {}
     }
   }

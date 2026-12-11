@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -7,7 +10,10 @@ import '../../../core/network/asb_image_cache.dart';
 import '../../../core/theme/asb_tokens.dart';
 import '../../../core/utils/persian_utils.dart';
 import '../../../shared/widgets/asb_icons.dart';
+import '../../../shared/widgets/asb_reading_lamp.dart';
 import '../library_service.dart';
+
+enum _TrendRange { daily, weekly, monthly }
 
 class LibraryStatsView extends StatefulWidget {
   const LibraryStatsView({
@@ -25,14 +31,20 @@ class LibraryStatsView extends StatefulWidget {
 
 class _LibraryStatsViewState extends State<LibraryStatsView> {
   int _calOffset = 0;
+  _TrendRange _trendRange = _TrendRange.daily;
+  int _trendOffset = 0;
+  int? _selectedTrendPoint;
   bool _timelineExpanded = false;
 
-  String _dayKey(DateTime dt) =>
+  static String _dayKey(DateTime dt) =>
       '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
 
-  String _minutesText(int seconds) {
+  static DateTime _midnight(DateTime dt) => DateTime(dt.year, dt.month, dt.day);
+
+  static String _formatSummaryDuration(int seconds) {
+    if (seconds <= 0) return '۰ دقیقه';
+    if (seconds < 60) return '${PersianUtils.toPersianDigits(seconds)} ثانیه';
     final m = (seconds / 60).round();
-    if (m < 1) return 'کم‌تر از یک دقیقه';
     if (m < 60) return '${PersianUtils.toPersianDigits(m)} دقیقه';
     final h = m ~/ 60;
     final rest = m % 60;
@@ -41,445 +53,944 @@ class _LibraryStatsViewState extends State<LibraryStatsView> {
         : '${PersianUtils.toPersianDigits(h)} ساعت';
   }
 
+  static String _exactDayDuration(int seconds) {
+    if (seconds < 60) {
+      return '${PersianUtils.toPersianDigits(seconds)} ثانیه مطالعه در این روز';
+    }
+    final m = (seconds / 60).round();
+    if (m < 60) {
+      return '${PersianUtils.toPersianDigits(m)} دقیقه مطالعه در این روز';
+    }
+    final h = m ~/ 60;
+    final rest = m % 60;
+    final txt = rest > 0
+        ? '${PersianUtils.toPersianDigits(h)} ساعت و ${PersianUtils.toPersianDigits(rest)} دقیقه'
+        : '${PersianUtils.toPersianDigits(h)} ساعت';
+    return '$txt مطالعه در این روز';
+  }
+
+  Set<String> _allFinishedDays(List<LibraryActivityEvent> events) {
+    final set = widget.snapshot.finishedDaysSet();
+    for (final ev in events) {
+      if (ev.type == 'read' && ev.percentage >= 100) {
+        final dt = PersianUtils.parseTehranDate(ev.dateIso);
+        if (dt != null) set.add(_dayKey(dt));
+      }
+    }
+    return set;
+  }
+
   Future<void> _openDayDetail(
     String dayIso,
     DateTime date,
     List<LibraryActivityEvent> allEvents,
   ) async {
-    final palette = context.asb;
-    final works = <String, ({int seconds, bool finished})>{};
+    final works = <String, _DayWorkEntry>{};
+    _DayWorkEntry workFor(String slug) =>
+        works.putIfAbsent(slug, () => _DayWorkEntry(slug: slug));
+
     for (final r in widget.snapshot.readingDays) {
-      final d = PersianUtils.parseTehranDate(r.dayIso);
-      if (d == null || _dayKey(d) != dayIso) continue;
-      final cur = works[r.contentSlug] ?? (seconds: 0, finished: false);
-      works[r.contentSlug] = (
-        seconds: cur.seconds + r.seconds,
-        finished: cur.finished || r.finished,
-      );
+      final rDt = PersianUtils.parseTehranDate(r.dayIso);
+      if (rDt == null || _dayKey(rDt) != dayIso) continue;
+      final item = workFor(r.contentSlug);
+      item.seconds += r.seconds;
+      if (r.finished) item.finished = true;
     }
 
     var marks = 0;
     for (final ev in allEvents) {
-      final d = PersianUtils.parseTehranDate(ev.dateIso);
-      if (d == null || _dayKey(d) != dayIso) continue;
+      final evDt = PersianUtils.parseTehranDate(ev.dateIso);
+      if (evDt == null || _dayKey(evDt) != dayIso) continue;
       if (ev.type == 'note' || ev.type == 'highlight') {
         marks += 1;
       } else if (ev.type == 'read' && ev.slug.isNotEmpty) {
-        final cur = works[ev.slug] ?? (seconds: 0, finished: false);
-        works[ev.slug] = (
-          seconds: cur.seconds,
-          finished: cur.finished || ev.percentage >= 100,
-        );
+        final item = workFor(ev.slug);
+        if (ev.percentage >= 100) item.finished = true;
       }
     }
 
-    final totalSeconds = works.values.fold<int>(0, (s, w) => s + w.seconds);
+    final list = works.values.toList(growable: false)
+      ..sort((a, b) => b.seconds.compareTo(a.seconds));
+    final totalSec = list.fold<int>(0, (sum, w) => sum + w.seconds);
+    final maxWorkSec = list.fold<int>(60, (m, w) => w.seconds > m ? w.seconds : m);
 
     await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       useRootNavigator: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: Container(
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          padding: EdgeInsets.fromLTRB(
-            18,
-            14,
-            18,
-            MediaQuery.viewPaddingOf(ctx).bottom + 18,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
+      builder: (ctx) {
+        final palette = ctx.asb;
+        final maxH = MediaQuery.sizeOf(ctx).height * 0.82;
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxH),
+          child: Container(
+            width: double.infinity,
+            decoration: BoxDecoration(
+              // Strictly solid opaque surface per design spec.
+              color: palette.surface,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+              border: Border.all(color: palette.border),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: Text(
-                      PersianUtils.formatJalaliDate(date),
-                      style: TextStyle(
-                        fontFamily: AsbFonts.display,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: palette.textPrimary,
-                      ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                PersianUtils.formatJalaliDate(date),
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.display,
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w700,
+                                  color: palette.textPrimary,
+                                ),
+                              ),
+                              if (totalSec > 0) ...[
+                                const SizedBox(height: 3),
+                                Text(
+                                  'مجموع مطالعه‌ی شما در این روز: ${_formatSummaryDuration(totalSec)}',
+                                  style: TextStyle(
+                                    fontFamily: AsbFonts.ui,
+                                    fontSize: 12.5,
+                                    color: palette.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'بستن',
+                          onPressed: () => Navigator.of(ctx).pop(),
+                          style: IconButton.styleFrom(
+                            backgroundColor: palette.surfaceAlt,
+                            side: BorderSide(color: palette.border),
+                          ),
+                          icon: AsbSvgIcon(
+                            AsbIcons.close,
+                            size: 16,
+                            color: palette.textPrimary,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  IconButton(
-                    onPressed: () => Navigator.of(ctx).pop(),
-                    icon: const Icon(Icons.close_rounded),
+                  Divider(height: 1, color: palette.border),
+                  Flexible(
+                    child: Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Scrollbar(
+                        thumbVisibility: list.length > 4,
+                        thickness: 6,
+                        radius: const Radius.circular(999),
+                        child: Directionality(
+                          textDirection: TextDirection.rtl,
+                          child: ListView(
+                            shrinkWrap: true,
+                            padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
+                            children: [
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  if (totalSec > 0)
+                                    _DaySummaryChip(
+                                      value: _formatSummaryDuration(totalSec),
+                                      label: 'زمان این روز',
+                                      highlighted: true,
+                                    ),
+                                  _DaySummaryChip(
+                                    value:
+                                        '${PersianUtils.toPersianDigits(list.length)} اثر',
+                                    label: 'آثار این روز',
+                                  ),
+                                  if (marks > 0)
+                                    _DaySummaryChip(
+                                      value:
+                                          '${PersianUtils.toPersianDigits(marks)} مورد',
+                                      label: 'یادداشت و برجسته',
+                                    ),
+                                ],
+                              ),
+                              if (list.isNotEmpty) ...[
+                                const SizedBox(height: 16),
+                                Text(
+                                  'آثار این روز',
+                                  style: TextStyle(
+                                    fontFamily: AsbFonts.display,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: palette.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                for (var i = 0; i < list.length; i++) ...[
+                                  _DayWorkTile(
+                                    entry: list[i],
+                                    work: widget.bookBySlug[list[i].slug],
+                                    maxSeconds: maxWorkSec,
+                                    durationLabel:
+                                        _exactDayDuration(list[i].seconds),
+                                    onTap: () {
+                                      Navigator.of(ctx).pop();
+                                      context.push('/work/${list[i].slug}');
+                                    },
+                                  ),
+                                  if (i != list.length - 1)
+                                    Divider(height: 18, color: palette.border),
+                                ],
+                              ] else ...[
+                                const SizedBox(height: 20),
+                                Center(
+                                  child: Text(
+                                    'در این روز اثری ثبت نشده‌است.',
+                                    style: TextStyle(
+                                      fontFamily: AsbFonts.ui,
+                                      fontSize: 13,
+                                      color: palette.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ],
               ),
-              if (totalSeconds > 0) ...[
-                const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'جمع زمان مطالعه',
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        color: palette.textSecondary,
-                      ),
-                    ),
-                    Text(
-                      _minutesText(totalSeconds),
-                      style: const TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        fontWeight: FontWeight.w700,
-                        color: AsbColors.ochre,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-              if (works.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                for (final entry in works.entries)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      widget.bookBySlug[entry.key]?.title ?? entry.key,
-                      style: TextStyle(
-                        fontFamily: AsbFonts.primary,
-                        fontSize: 14,
-                        color: palette.textPrimary,
-                      ),
-                    ),
-                    trailing: Wrap(
-                      spacing: 8,
-                      children: [
-                        if (entry.value.seconds > 0)
-                          Text(
-                            _minutesText(entry.value.seconds),
-                            style: TextStyle(
-                              fontFamily: AsbFonts.ui,
-                              fontSize: 12,
-                              color: palette.textSecondary,
-                            ),
-                          ),
-                        if (entry.value.finished)
-                          const Text(
-                            'تمام شد',
-                            style: TextStyle(
-                              fontFamily: AsbFonts.ui,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: AsbColors.ochre,
-                            ),
-                          ),
-                      ],
-                    ),
-                    onTap: () {
-                      Navigator.of(ctx).pop();
-                      context.push('/work/${entry.key}',
-                          extra: widget.bookBySlug[entry.key]);
-                    },
-                  ),
-              ],
-              if (marks > 0) ...[
-                const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'یادداشت و برجسته',
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        color: palette.textSecondary,
-                      ),
-                    ),
-                    Text(
-                      PersianUtils.toPersianDigits(marks),
-                      style: const TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
-  Future<void> _openAllFinishedSheet(
-    List<String> finishedSlugs,
-    List<LibraryActivityEvent> events,
-  ) async {
-    final palette = context.asb;
-    await showModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: Container(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(ctx).height * 0.78,
+  List<_TrendPoint> _buildTrendPoints({
+    required DateTime today,
+    required Map<String, int> secondsByDay,
+    required Map<String, int> counts,
+  }) {
+    final points = <_TrendPoint>[];
+    if (_trendRange == _TrendRange.daily) {
+      final endDay = DateTime(today.year, today.month, today.day - _trendOffset * 7);
+      for (var i = 6; i >= 0; i--) {
+        final d = DateTime(endDay.year, endDay.month, endDay.day - i);
+        final k = _dayKey(d);
+        final sec = secondsByDay[k] ?? 0;
+        final j = PersianUtils.toJalali(d);
+        final wdIdx = (d.weekday + 1) % 7;
+        points.add(
+          _TrendPoint(
+            label:
+                '${PersianUtils.jalaliWeekdayShorts[wdIdx]} ${PersianUtils.toPersianDigits(j.day)}',
+            fullLabel: PersianUtils.formatJalaliDate(d),
+            valMin: sec / 60.0,
+            seconds: sec,
+            dayKey: k,
+            date: d,
+            clickable: sec > 0 || (counts[k] ?? 0) > 0,
           ),
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        );
+      }
+    } else if (_trendRange == _TrendRange.weekly) {
+      final todaySatOffset = (today.weekday + 1) % 7;
+      final endSat = DateTime(
+        today.year,
+        today.month,
+        today.day - todaySatOffset - _trendOffset * 49,
+      );
+      for (var w = 6; w >= 0; w--) {
+        final ws = DateTime(endSat.year, endSat.month, endSat.day - w * 7);
+        var wkSec = 0;
+        for (var i = 0; i < 7; i++) {
+          final dt = DateTime(ws.year, ws.month, ws.day + i);
+          wkSec += secondsByDay[_dayKey(dt)] ?? 0;
+        }
+        final we = DateTime(ws.year, ws.month, ws.day + 6);
+        final js = PersianUtils.toJalali(ws);
+        final je = PersianUtils.toJalali(we);
+        points.add(
+          _TrendPoint(
+            label:
+                '${PersianUtils.toPersianDigits(js.day)}-${PersianUtils.toPersianDigits(je.day)}',
+            fullLabel:
+                '${PersianUtils.formatJalaliMonthDay(ws)} تا ${PersianUtils.formatJalaliMonthDay(we)}',
+            valMin: (wkSec / 60.0).roundToDouble(),
+            seconds: wkSec,
           ),
-          padding: EdgeInsets.fromLTRB(
-            18,
-            14,
-            18,
-            MediaQuery.viewPaddingOf(ctx).bottom + 18,
+        );
+      }
+    } else {
+      final nowJ = PersianUtils.toJalali(today);
+      final totalMonthIndex = nowJ.year * 12 + (nowJ.month - 1) - _trendOffset * 6;
+      for (var i = 5; i >= 0; i--) {
+        final target = totalMonthIndex - i;
+        final jy = target ~/ 12;
+        final jm = (target % 12) + 1;
+        final len = PersianUtils.jalaliMonthLength(jy, jm);
+        var mSec = 0;
+        for (var day = 1; day <= len; day++) {
+          final g = PersianUtils.jalaliToGregorian(jy, jm, day);
+          mSec += secondsByDay[_dayKey(g)] ?? 0;
+        }
+        points.add(
+          _TrendPoint(
+            label: PersianUtils.jalaliMonthNames[jm - 1],
+            fullLabel: PersianUtils.formatJalaliMonthYear(jy, jm),
+            valMin: (mSec / 60.0).roundToDouble(),
+            seconds: mSec,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'تمام‌شده‌ها',
-                      style: TextStyle(
-                        fontFamily: AsbFonts.display,
-                        fontSize: 19,
-                        fontWeight: FontWeight.w700,
-                        color: palette.textPrimary,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.of(ctx).pop(),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Flexible(
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  itemCount: finishedSlugs.length,
-                  separatorBuilder: (_, _) =>
-                      Divider(height: 1, color: palette.border),
-                  itemBuilder: (_, idx) {
-                    final slug = finishedSlugs[idx];
-                    final work = widget.bookBySlug[slug];
-                    final endDate = widget.snapshot.progressBySlug[slug]?.updatedAt ?? '';
-                    return ListTile(
-                      contentPadding: const EdgeInsets.symmetric(vertical: 6),
-                      leading: ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: SizedBox(
-                          width: 40,
-                          height: 54,
-                          child: work != null && work.fullCoverUrl.isNotEmpty
-                              ? CachedNetworkImage(
-                                  cacheManager: AsbImageCacheManager.instance,
-                                  imageUrl: work.fullCoverUrl,
-                                  fit: BoxFit.cover,
-                                )
-                              : ColoredBox(color: palette.surfaceAlt),
-                        ),
-                      ),
-                      title: Text(
-                        work?.title ?? slug,
-                        style: TextStyle(
-                          fontFamily: AsbFonts.primary,
-                          fontWeight: FontWeight.w700,
-                          color: palette.textPrimary,
-                        ),
-                      ),
-                      subtitle: Text(
-                        [
-                          if (work?.author.isNotEmpty == true) work!.author,
-                          if (endDate.isNotEmpty)
-                            'پایان مطالعه: ${PersianUtils.formatJalaliIso(endDate)}',
-                        ].join(' · '),
-                        style: TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 11.5,
-                          color: palette.textSecondary,
-                        ),
-                      ),
-                      onTap: () {
-                        Navigator.of(ctx).pop();
-                        context.push('/work/$slug', extra: work);
-                      },
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+        );
+      }
+    }
+    return points;
+  }
+
+  String _buildTrendPeriodTitle(DateTime today) {
+    if (_trendRange == _TrendRange.daily) {
+      final endDay = DateTime(today.year, today.month, today.day - _trendOffset * 7);
+      final startDay = DateTime(endDay.year, endDay.month, endDay.day - 6);
+      return '${PersianUtils.formatJalaliMonthDay(startDay)} تا ${PersianUtils.formatJalaliDate(endDay)}';
+    }
+    if (_trendRange == _TrendRange.weekly) {
+      final todaySatOffset = (today.weekday + 1) % 7;
+      final endSat = DateTime(
+        today.year,
+        today.month,
+        today.day - todaySatOffset - _trendOffset * 49,
+      );
+      final firstWs = DateTime(endSat.year, endSat.month, endSat.day - 42);
+      final lastWe = DateTime(endSat.year, endSat.month, endSat.day + 6);
+      return '${PersianUtils.formatJalaliMonthDay(firstWs)} تا ${PersianUtils.formatJalaliDate(lastWe)}';
+    }
+    final nowJ = PersianUtils.toJalali(today);
+    final target = nowJ.year * 12 + (nowJ.month - 1) - _trendOffset * 6;
+    return PersianUtils.formatJalaliMonthYear(target ~/ 12, (target % 12) + 1);
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    final counts = widget.snapshot.activityCountByDay();
-    final streak = widget.snapshot.currentStreakDays();
-    final longest = widget.snapshot.longestStreakDays;
+    final snap = widget.snapshot;
+    final counts = snap.activityCountByDay();
+    final secondsMap = snap.secondsByDay();
+    final allEvents = snap.buildTimelineEvents();
+    final finishedDays = _allFinishedDays(allEvents);
+    final totalMarks = snap.highlightsCount + snap.notesCount;
     final totalDays = counts.length;
-    final finishedSlugs = widget.snapshot.finishedSlugs;
-    final events = widget.snapshot.buildTimelineEvents();
+    final today = _midnight(DateTime.now());
+    final narrative = computeStreakNarrative(activityByDay: counts, now: today);
 
-    // Compute current Jalali month read days & finished count
-    final now = DateTime.now();
-    final todayLocal = DateTime(now.year, now.month, now.day);
-    final jToday = PersianUtils.toJalali(todayLocal);
-    var monthDays = 0;
-    counts.forEach((key, _) {
-      final dt = DateTime.tryParse(key);
-      if (dt == null) return;
-      final j = PersianUtils.toJalali(dt);
-      if (j.year == jToday.year && j.month == jToday.month) monthDays += 1;
-    });
-    final monthFinished = <String>{};
-    for (final ev in events) {
-      if (ev.type == 'read' && ev.percentage >= 100) {
-        final dt = PersianUtils.parseTehranDate(ev.dateIso);
-        if (dt == null) continue;
-        final j = PersianUtils.toJalali(dt);
-        if (j.year == jToday.year && j.month == jToday.month) {
-          monthFinished.add(ev.slug);
-        }
-      }
-    }
+    final completedCount = snap.progressItems
+        .where((p) => p.percentage >= 100 || p.isCompleted)
+        .map((p) => p.slug)
+        .toSet()
+        .length;
 
-    // Target month after `_calOffset` months back
-    var calYear = jToday.year;
-    var calMonth = jToday.month - _calOffset;
-    while (calMonth <= 0) {
-      calMonth += 12;
-      calYear -= 1;
-    }
-    final monthLen = PersianUtils.jalaliMonthLength(calYear, calMonth);
-    final firstWeekday = PersianUtils.jalaliWeekdayIndex(calYear, calMonth, 1);
+    // Trend chart data
+    final trendPoints = _buildTrendPoints(
+      today: today,
+      secondsByDay: secondsMap,
+      counts: counts,
+    );
+    final trendTotalSec =
+        trendPoints.fold<int>(0, (sum, p) => sum + p.seconds);
+    final trendPeriodTitle = _buildTrendPeriodTitle(today);
+    final trendSumLabel = switch (_trendRange) {
+      _TrendRange.daily => _trendOffset == 0
+          ? 'مجموع مطالعه‌ی ۷ روز اخیر'
+          : 'مجموع مطالعه‌ی این بازه',
+      _TrendRange.weekly => 'مجموع مطالعه‌ی ۷ هفته',
+      _TrendRange.monthly => 'مجموع مطالعه‌ی ۶ ماه',
+    };
 
-    const visibleLimit = 6;
-    final shownEvents = _timelineExpanded
-        ? events
-        : events.take(visibleLimit).toList(growable: false);
+    // Jalali calendar calculation
+    final nowJ = PersianUtils.toJalali(today);
+    final totalMonthIndex = nowJ.year * 12 + (nowJ.month - 1) - _calOffset;
+    final jy = totalMonthIndex ~/ 12;
+    final jm = (totalMonthIndex % 12) + 1;
+    final monthDays = PersianUtils.jalaliMonthLength(jy, jm);
+    final firstBlank = PersianUtils.jalaliWeekdayIndex(jy, jm, 1);
+    final monthTitle = PersianUtils.formatJalaliMonthYear(jy, jm);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final calendarCard = _IlluminatedCalendarCard(
+      monthTitle: monthTitle,
+      canNext: _calOffset > 0,
+      canPrev: _calOffset < 24,
+      onNext: () => setState(() => _calOffset = (_calOffset - 1).clamp(0, 24)),
+      onPrev: () => setState(() => _calOffset = (_calOffset + 1).clamp(0, 24)),
+      jy: jy,
+      jm: jm,
+      monthDays: monthDays,
+      firstBlank: firstBlank,
+      today: today,
+      counts: counts,
+      secondsByDay: secondsMap,
+      finishedDays: finishedDays,
+      onTapDay: (iso, dt) => _openDayDetail(iso, dt, allEvents),
+    );
+
+    final metricsGrid = Column(
+      mainAxisSize: MainAxisSize.max,
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        if (streak > 0) ...[
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: palette.border),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: AsbColors.ochre.withValues(alpha: 0.14),
-                  ),
-                  alignment: Alignment.center,
-                  child: const AsbSvgIcon(
-                    AsbIcons.streakFlame,
-                    size: 21,
-                    color: AsbColors.ochre,
-                  ),
+        Expanded(
+          child: Row(
+            children: [
+              Expanded(
+                child: _NumCard(
+                  value: PersianUtils.toPersianDigits(narrative.longestStreakDays),
+                  label: 'بیش‌ترین پیوستگی',
                 ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${PersianUtils.toPersianDigits(streak)} روز',
-                        style: TextStyle(
-                          fontFamily: AsbFonts.display,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          color: palette.textPrimary,
-                        ),
-                      ),
-                      Text(
-                        'پیوسته خوانده‌اید. امروز هم بخوانید.',
-                        style: TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 12.5,
-                          color: palette.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _NumCard(
+                  value: PersianUtils.toPersianDigits(totalDays),
+                  label: 'روز مطالعه',
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SizedBox(height: 14),
-        ],
+        ),
+        const SizedBox(height: 10),
+        Expanded(
+          child: Row(
+            children: [
+              Expanded(
+                child: _NumCard(
+                  value: PersianUtils.toPersianDigits(totalMarks),
+                  label: 'یادداشت و برجسته',
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _NumCard(
+                  value: PersianUtils.toPersianDigits(completedCount),
+                  label: 'اثر تمام‌شده',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
 
-        // Monthly narrative summary
-        Text.rich(
-          TextSpan(
-            style: TextStyle(
-              fontFamily: AsbFonts.primary,
-              fontSize: 15.5,
-              height: 1.85,
-              color: palette.textPrimary,
+    final stackedMetricsGrid = Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: _NumCard(
+                value: PersianUtils.toPersianDigits(narrative.longestStreakDays),
+                label: 'بیش‌ترین پیوستگی',
+              ),
             ),
-            children: monthDays > 0
-                ? [
-                    const TextSpan(text: 'در این ماه '),
-                    TextSpan(
-                      text: '${PersianUtils.toPersianDigits(monthDays)} روز',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: AsbColors.ochre,
-                      ),
-                    ),
-                    const TextSpan(text: ' مطالعه کرده‌اید و '),
-                    TextSpan(
-                      text:
-                          '${PersianUtils.toPersianDigits(monthFinished.length)} اثر',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: AsbColors.ochre,
-                      ),
-                    ),
-                    const TextSpan(text: ' را به پایان رسانده‌اید.'),
-                  ]
-                : const [
-                    TextSpan(text: 'در این ماه هنوز مطالعه‌ای ثبت نشده‌است.'),
-                  ],
-          ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _NumCard(
+                value: PersianUtils.toPersianDigits(totalDays),
+                label: 'روز مطالعه',
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _NumCard(
+                value: PersianUtils.toPersianDigits(totalMarks),
+                label: 'یادداشت و برجسته',
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _NumCard(
+                value: PersianUtils.toPersianDigits(completedCount),
+                label: 'اثر تمام‌شده',
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+
+    final visibleEvents =
+        _timelineExpanded ? allEvents : allEvents.take(6).toList(growable: false);
+
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(
+        16,
+        16,
+        16,
+        AsbSpacing.screenBottomClearance,
+      ),
+      children: [
+        // 1. Hero Reading Lamp Banner + Always-visible 7-day weekly pill track
+        _HeroLampBanner(
+          narrative: narrative,
+          today: today,
+          counts: counts,
+          onTapDay: (iso, dt) => _openDayDetail(iso, dt, allEvents),
         ),
         const SizedBox(height: 16),
 
-        // Interactive Jalali Calendar Card (`step_35_shot_3_stats.png`)
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: palette.border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+        // 2. Daily / Weekly / Monthly Reading Trend Card
+        _ReadingTrendCard(
+          range: _trendRange,
+          offset: _trendOffset,
+          points: trendPoints,
+          totalSeconds: trendTotalSec,
+          summaryLabel: trendSumLabel,
+          summaryValue: _formatSummaryDuration(trendTotalSec),
+          periodTitle: trendPeriodTitle,
+          selectedIndex: _selectedTrendPoint,
+          onRangeChanged: (next) => setState(() {
+            _trendRange = next;
+            _trendOffset = 0;
+            _selectedTrendPoint = null;
+          }),
+          onPrev: () => setState(() {
+            _trendOffset = (_trendOffset + 1).clamp(0, 12);
+            _selectedTrendPoint = null;
+          }),
+          onNext: () => setState(() {
+            _trendOffset = (_trendOffset - 1).clamp(0, 12);
+            _selectedTrendPoint = null;
+          }),
+          onTapPoint: (idx, pt) {
+            if (_trendRange == _TrendRange.daily &&
+                pt.clickable &&
+                pt.dayKey != null &&
+                pt.date != null) {
+              _openDayDetail(pt.dayKey!, pt.date!, allEvents);
+            } else {
+              setState(() {
+                _selectedTrendPoint = _selectedTrendPoint == idx ? null : idx;
+              });
+            }
+          },
+          formatDuration: _formatSummaryDuration,
+        ),
+        const SizedBox(height: 16),
+
+        // 3. Responsive Calendar ("روزهای روشن") + 2x2 Metrics
+        LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.maxWidth >= 700) {
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(flex: 6, child: calendarCard),
+                    const SizedBox(width: 14),
+                    Expanded(flex: 4, child: metricsGrid),
+                  ],
+                ),
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                calendarCard,
+                const SizedBox(height: 12),
+                stackedMetricsGrid,
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 18),
+
+        // 4. Recent Activities Timeline ("فعالیت‌های تازه")
+        Row(
+          children: [
+            Text(
+              'فعالیت‌های تازه',
+              style: TextStyle(
+                fontFamily: AsbFonts.display,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: palette.textPrimary,
+              ),
+            ),
+            const Spacer(),
+            if (allEvents.length > 6)
+              TextButton(
+                onPressed: () =>
+                    setState(() => _timelineExpanded = !_timelineExpanded),
+                child: Text(
+                  _timelineExpanded ? 'نمایش کم‌تر' : 'مشاهده‌ی همه',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 12.5,
+                    color: palette.accentHover,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (visibleEvents.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: palette.border),
+            ),
+            child: Center(
+              child: Text(
+                'هنوز هیچ فعالیتی ثبت نشده‌است.',
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 13.5,
+                  color: palette.textSecondary,
+                ),
+              ),
+            ),
+          )
+        else
+          for (var i = 0; i < visibleEvents.length; i++) ...[
+            _ActivityEventRow(
+              event: visibleEvents[i],
+              work: widget.bookBySlug[visibleEvents[i].slug],
+              onTap: () => context.push('/work/${visibleEvents[i].slug}'),
+            ),
+            if (i != visibleEvents.length - 1) const SizedBox(height: 8),
+          ],
+      ],
+    );
+  }
+}
+
+class _HeroLampBanner extends StatelessWidget {
+  const _HeroLampBanner({
+    required this.narrative,
+    required this.today,
+    required this.counts,
+    required this.onTapDay,
+  });
+
+  final AsbStreakNarrative narrative;
+  final DateTime today;
+  final Map<String, int> counts;
+  final void Function(String iso, DateTime dt) onTapDay;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    final saturday = DateTime(
+      today.year,
+      today.month,
+      today.day - narrative.todayWeekIndex,
+    );
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: narrative.isNewPeak
+              ? AsbColors.ochre.withValues(alpha: 0.52)
+              : AsbColors.ochre.withValues(alpha: 0.28),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Row(
+              Container(
+                width: 78,
+                height: 78,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: narrative.illumination == AsbLampIllumination.waiting
+                        ? AsbColors.ochre.withValues(alpha: 0.4)
+                        : AsbColors.ochre.withValues(
+                            alpha: narrative.streakDays > 0 ? 0.32 : 0.14,
+                          ),
+                  ),
+                  gradient: RadialGradient(
+                    center: const Alignment(0, -0.1),
+                    radius: 0.85,
+                    colors: [
+                      AsbColors.ochre.withValues(
+                        alpha: narrative.streakDays > 0 ? 0.14 : 0.04,
+                      ),
+                      palette.body.withValues(alpha: 0.45),
+                    ],
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: AsbReadingLamp(
+                  illumination: narrative.illumination,
+                  size: 72,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          narrative.heading,
+                          style: TextStyle(
+                            fontFamily: AsbFonts.display,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            color: palette.textPrimary,
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: narrative.isNewPeak
+                                ? AsbColors.ochre.withValues(alpha: 0.18)
+                                : AsbColors.ochre.withValues(alpha: 0.10),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: AsbColors.ochre.withValues(
+                                alpha: narrative.isNewPeak ? 0.55 : 0.3,
+                              ),
+                            ),
+                          ),
+                          child: Text(
+                            narrative.badge,
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: narrative.isNewPeak
+                                  ? AsbColors.ochre
+                                  : palette.accentHover,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      narrative.subtitle,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 12.5,
+                        height: 1.65,
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: List.generate(7, (i) {
+              final dt = DateTime(
+                saturday.year,
+                saturday.month,
+                saturday.day + i,
+              );
+              final k =
+                  '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+              final done = (counts[k] ?? 0) > 0;
+              final isToday = i == narrative.todayWeekIndex;
+              final jDay = PersianUtils.toJalali(dt).day;
+              final pill = Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: done
+                          ? AsbColors.ochre
+                          : palette.surfaceAlt.withValues(alpha: 0.7),
+                      border: Border.all(
+                        color: isToday
+                            ? AsbColors.ochre
+                            : (done ? AsbColors.ochre : palette.border),
+                        width: isToday && !done ? 1.8 : 1,
+                      ),
+                      boxShadow: done
+                          ? [
+                              BoxShadow(
+                                color: AsbColors.ochre.withValues(alpha: 0.25),
+                                blurRadius: 8,
+                              ),
+                            ]
+                          : null,
+                    ),
+                    alignment: Alignment.center,
+                    child: done
+                        ? const Text(
+                            '✓',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF17140E),
+                              height: 1.0,
+                            ),
+                          )
+                        : Text(
+                            PersianUtils.toPersianDigits(jDay),
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: isToday
+                                  ? AsbColors.ochre
+                                  : palette.textSecondary,
+                            ),
+                          ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    PersianUtils.jalaliWeekdayShorts[i],
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 11,
+                      fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
+                      color: isToday ? AsbColors.ochre : palette.textSecondary,
+                    ),
+                  ),
+                ],
+              );
+
+              return Expanded(
+                child: done
+                    ? InkWell(
+                        onTap: () => onTapDay(k, dt),
+                        borderRadius: BorderRadius.circular(10),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: pill,
+                        ),
+                      )
+                    : Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: pill,
+                      ),
+              );
+            }),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TrendPoint {
+  const _TrendPoint({
+    required this.label,
+    required this.fullLabel,
+    required this.valMin,
+    required this.seconds,
+    this.dayKey,
+    this.date,
+    this.clickable = false,
+  });
+
+  final String label;
+  final String fullLabel;
+  final double valMin;
+  final int seconds;
+  final String? dayKey;
+  final DateTime? date;
+  final bool clickable;
+}
+
+class _ReadingTrendCard extends StatelessWidget {
+  const _ReadingTrendCard({
+    required this.range,
+    required this.offset,
+    required this.points,
+    required this.totalSeconds,
+    required this.summaryLabel,
+    required this.summaryValue,
+    required this.periodTitle,
+    required this.selectedIndex,
+    required this.onRangeChanged,
+    required this.onPrev,
+    required this.onNext,
+    required this.onTapPoint,
+    required this.formatDuration,
+  });
+
+  final _TrendRange range;
+  final int offset;
+  final List<_TrendPoint> points;
+  final int totalSeconds;
+  final String summaryLabel;
+  final String summaryValue;
+  final String periodTitle;
+  final int? selectedIndex;
+  final ValueChanged<_TrendRange> onRangeChanged;
+  final VoidCallback onPrev;
+  final VoidCallback onNext;
+  final void Function(int index, _TrendPoint pt) onTapPoint;
+  final String Function(int seconds) formatDuration;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    final peakPt = points.isEmpty
+        ? null
+        : points.reduce((best, p) => p.seconds > best.seconds ? p : best);
+    final selectedPt = (selectedIndex != null &&
+            selectedIndex! >= 0 &&
+            selectedIndex! < points.length)
+        ? points[selectedIndex!]
+        : null;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: palette.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    PersianUtils.formatJalaliMonthYear(calYear, calMonth),
+                    'روند مطالعه',
                     style: TextStyle(
                       fontFamily: AsbFonts.display,
                       fontSize: 16,
@@ -487,325 +998,733 @@ class _LibraryStatsViewState extends State<LibraryStatsView> {
                       color: palette.textPrimary,
                     ),
                   ),
-                  const Spacer(),
-                  IconButton(
-                    onPressed: _calOffset < 24
-                        ? () => setState(() => _calOffset += 1)
-                        : null,
-                    icon: const Icon(Icons.chevron_right_rounded),
-                    tooltip: 'ماه قبل',
-                  ),
-                  IconButton(
-                    onPressed: _calOffset > 0
-                        ? () => setState(() => _calOffset -= 1)
-                        : null,
-                    icon: const Icon(Icons.chevron_left_rounded),
-                    tooltip: 'ماه بعد',
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              // Weekday labels (Saturday..Friday)
-              Row(
-                children: [
-                  for (final wd in PersianUtils.jalaliWeekdayShorts)
-                    Expanded(
-                      child: Center(
-                        child: Text(
-                          wd,
-                          style: TextStyle(
-                            fontFamily: AsbFonts.ui,
-                            fontSize: 12,
-                            color: palette.textMuted,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              // Fixed 6 rows x 7 cols calendar grid
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 7,
-                  mainAxisSpacing: 8,
-                  crossAxisSpacing: 4,
-                  childAspectRatio: 1,
-                ),
-                itemCount: 42,
-                itemBuilder: (ctx, idx) {
-                  final dayNum = idx - firstWeekday + 1;
-                  if (dayNum < 1 || dayNum > monthLen) {
-                    return const SizedBox.shrink();
-                  }
-                  final gDate =
-                      PersianUtils.jalaliToGregorian(calYear, calMonth, dayNum);
-                  final key = _dayKey(gDate);
-                  final isRead = (counts[key] ?? 0) > 0;
-                  final isToday = gDate.year == todayLocal.year &&
-                      gDate.month == todayLocal.month &&
-                      gDate.day == todayLocal.day;
-                  final isFuture = gDate.isAfter(todayLocal);
-
-                  final cellChild = Container(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: isRead ? AsbColors.ochre : Colors.transparent,
-                      border: isToday
-                          ? Border.all(
-                              color: isRead
-                                  ? palette.surface
-                                  : AsbColors.ochre,
-                              width: 2,
-                            )
-                          : null,
-                    ),
-                    alignment: Alignment.center,
-                    child: Container(
-                      width: double.infinity,
-                      height: double.infinity,
-                      decoration: isToday
-                          ? BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: AsbColors.ochre,
-                                width: 1.5,
-                              ),
-                            )
-                          : null,
-                      alignment: Alignment.center,
-                      child: Text(
-                        PersianUtils.toPersianDigits(dayNum),
-                        style: TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 13,
-                          fontWeight:
-                              isRead || isToday ? FontWeight.w700 : FontWeight.w500,
-                          color: isRead
-                              ? const Color(0xFF1A1610)
-                              : isFuture
-                                  ? palette.textMuted.withValues(alpha: 0.45)
-                                  : palette.textSecondary,
-                        ),
-                      ),
-                    ),
-                  );
-
-                  if (!isRead) return cellChild;
-                  return InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: () => _openDayDetail(key, gDate, events),
-                    child: cellChild,
-                  );
-                },
-              ),
-              const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: const BoxDecoration(
-                      color: AsbColors.ochre,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
+                  const SizedBox(height: 2),
                   Text(
-                    'روزهای مطالعه',
+                    '$summaryLabel: $summaryValue',
                     style: TextStyle(
                       fontFamily: AsbFonts.ui,
-                      fontSize: 11.5,
-                      color: palette.textMuted,
+                      fontSize: 12,
+                      color: palette.accentHover,
                     ),
                   ),
                 ],
               ),
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: palette.surfaceAlt,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: palette.border),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _TrendTabButton(
+                      label: 'روزانه',
+                      selected: range == _TrendRange.daily,
+                      onTap: () => onRangeChanged(_TrendRange.daily),
+                    ),
+                    _TrendTabButton(
+                      label: 'هفتگی',
+                      selected: range == _TrendRange.weekly,
+                      onTap: () => onRangeChanged(_TrendRange.weekly),
+                    ),
+                    _TrendTabButton(
+                      label: 'ماهانه',
+                      selected: range == _TrendRange.monthly,
+                      onTap: () => onRangeChanged(_TrendRange.monthly),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
-        ),
-        const SizedBox(height: 14),
-
-        // 2x2 metric summary cards
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          childAspectRatio: 1.75,
-          children: [
-            _MetricCard(
-              value: PersianUtils.toPersianDigits(totalDays),
-              label: 'روز مطالعه',
-            ),
-            _MetricCard(
-              value: PersianUtils.toPersianDigits(longest),
-              label: 'بیش‌ترین پیوستگی',
-            ),
-            _MetricCard(
-              value: PersianUtils.toPersianDigits(finishedSlugs.length),
-              label: 'اثر تمام‌شده',
-            ),
-            _MetricCard(
-              value: PersianUtils.toPersianDigits(
-                widget.snapshot.totalMarksCount,
-              ),
-              label: 'یادداشت و برجسته',
-            ),
-          ],
-        ),
-
-        if (finishedSlugs.isNotEmpty) ...[
-          const SizedBox(height: 22),
+          const SizedBox(height: 12),
           Row(
             children: [
-              Expanded(
-                child: Text(
-                  'تمام‌شده‌ها',
-                  style: TextStyle(
-                    fontFamily: AsbFonts.display,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    color: palette.textPrimary,
-                  ),
+              Text(
+                periodTitle,
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: palette.textSecondary,
                 ),
               ),
-              GestureDetector(
-                onTap: () => _openAllFinishedSheet(finishedSlugs, events),
-                child: Text(
-                  'مشاهده‌ی همه (${PersianUtils.toPersianDigits(finishedSlugs.length)})',
-                  style: const TextStyle(
-                    fontFamily: AsbFonts.ui,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: AsbColors.ochre,
-                  ),
-                ),
+              const Spacer(),
+              _SquareNavBtn(
+                tooltip: 'بازه‌ی قبلی',
+                icon: Icons.chevron_right_rounded,
+                enabled: offset < 12,
+                onTap: onPrev,
+              ),
+              const SizedBox(width: 6),
+              _SquareNavBtn(
+                tooltip: 'بازه‌ی بعدی',
+                icon: Icons.chevron_left_rounded,
+                enabled: offset > 0,
+                onTap: onNext,
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          if (selectedPt != null) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: palette.surfaceAlt,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: AsbColors.ochre.withValues(alpha: 0.42),
+                ),
+              ),
+              child: Text(
+                '${selectedPt.fullLabel}: ${formatDuration(selectedPt.seconds)}',
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: palette.textPrimary,
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
           SizedBox(
-            height: 86,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: finishedSlugs.take(24).length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (ctx, idx) {
-                final slug = finishedSlugs[idx];
-                final work = widget.bookBySlug[slug];
-                return InkWell(
-                  onTap: () => context.push('/work/$slug', extra: work),
-                  borderRadius: BorderRadius.circular(6),
-                  child: Container(
-                    width: 64,
-                    decoration: BoxDecoration(
-                      color: palette.surfaceAlt,
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: palette.border),
+            height: 175,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final w = constraints.maxWidth;
+                const h = 175.0;
+                const padL = 16.0;
+                const padR = 38.0;
+                const padT = 16.0;
+                const padB = 34.0;
+                final plotW = math.max(40.0, w - padL - padR);
+                const plotH = h - padT - padB;
+                final rawMax = points.fold<double>(
+                  10.0,
+                  (m, p) => p.valMin > m ? p.valMin : m,
+                );
+                final maxMin = rawMax * 1.15;
+
+                final offsets = List<Offset>.generate(points.length, (i) {
+                  final frac =
+                      points.length > 1 ? i / (points.length - 1) : 0.5;
+                  final x = w - padR - frac * plotW;
+                  final y = padT + plotH - (points[i].valMin / maxMin) * plotH;
+                  return Offset(x, y);
+                });
+
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapUp: (details) {
+                    if (offsets.isEmpty) return;
+                    var bestIdx = 0;
+                    var bestDist = double.infinity;
+                    for (var i = 0; i < offsets.length; i++) {
+                      final dx = (details.localPosition.dx - offsets[i].dx).abs();
+                      final dy = (details.localPosition.dy - offsets[i].dy).abs();
+                      final dist = dx + dy * 0.5;
+                      if (dist < bestDist) {
+                        bestDist = dist;
+                        bestIdx = i;
+                      }
+                    }
+                    if (bestDist <= 38) {
+                      onTapPoint(bestIdx, points[bestIdx]);
+                    }
+                  },
+                  child: CustomPaint(
+                    size: Size(w, h),
+                    painter: _ReadingTrendPainter(
+                      points: points,
+                      offsets: offsets,
+                      maxMin: maxMin,
+                      selectedIndex: selectedIndex,
+                      cardBg: palette.surface,
+                      hairlineColor: palette.border,
+                      labelColor: palette.textSecondary,
                     ),
-                    clipBehavior: Clip.antiAlias,
-                    child: work != null && work.fullCoverUrl.isNotEmpty
-                        ? CachedNetworkImage(
-                            cacheManager: AsbImageCacheManager.instance,
-                            imageUrl: work.fullCoverUrl,
-                            fit: BoxFit.cover,
-                          )
-                        : Icon(Icons.menu_book_rounded,
-                            color: palette.textMuted),
                   ),
                 );
               },
             ),
           ),
+          const SizedBox(height: 6),
+          Text(
+            range == _TrendRange.daily
+                ? 'روی نقطه‌ی هر روز ضربه بزنید تا آثار و دقیقه‌های همان روز باز شود.'
+                : 'خلاصه‌ی زمان مطالعه بر حسب دقیقه در بازه‌ی انتخاب‌شده',
+            style: TextStyle(
+              fontFamily: AsbFonts.ui,
+              fontSize: 11.5,
+              color: palette.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              color: palette.surfaceAlt.withValues(alpha: 0.7),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: palette.border),
+            ),
+            child: Text(
+              totalSeconds > 0 && peakPt != null
+                  ? 'پُرمطالعه‌ترین بخش این بازه ${peakPt.fullLabel} با ${formatDuration(peakPt.seconds)} بوده‌است.'
+                  : 'در این بازه هنوز دقیقه‌ای ثبت نشده‌است؛ با چند دقیقه مطالعه نمودار جان می‌گیرد.',
+              style: TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontSize: 12,
+                height: 1.6,
+                color: palette.textPrimary,
+              ),
+            ),
+          ),
         ],
+      ),
+    );
+  }
+}
 
-        const SizedBox(height: 24),
-        Text(
-          'فعالیت‌های تازه',
-          style: TextStyle(
-            fontFamily: AsbFonts.display,
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-            color: palette.textPrimary,
+class _TrendTabButton extends StatelessWidget {
+  const _TrendTabButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: selected ? palette.surface : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: selected
+                ? AsbColors.ochre.withValues(alpha: 0.45)
+                : Colors.transparent,
           ),
         ),
-        const SizedBox(height: 12),
-        if (events.isEmpty)
-          Text(
-            'هنوز ردپایی از شما بر جا نیست.',
-            style: TextStyle(
-              fontFamily: AsbFonts.primary,
-              color: palette.textMuted,
-            ),
-          )
-        else ...[
-          for (var i = 0; i < shownEvents.length; i++) ...[
-            if (i == 0 ||
-                PersianUtils.formatRelativePersian(shownEvents[i].dateIso) !=
-                    PersianUtils.formatRelativePersian(
-                      shownEvents[i - 1].dateIso,
-                    ))
-              Padding(
-                padding: EdgeInsets.only(top: i == 0 ? 0 : 12, bottom: 6),
-                child: Text(
-                  PersianUtils.formatRelativePersian(shownEvents[i].dateIso),
-                  style: TextStyle(
-                    fontFamily: AsbFonts.ui,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: palette.textMuted,
-                  ),
-                ),
-              ),
-            _ActivityEventRow(
-              event: shownEvents[i],
-              work: widget.bookBySlug[shownEvents[i].slug],
-              onTap: () => context.push(
-                '/work/${shownEvents[i].slug}',
-                extra: widget.bookBySlug[shownEvents[i].slug],
-              ),
-            ),
-            const SizedBox(height: 8),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontFamily: AsbFonts.ui,
+            fontSize: 12,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            color: selected ? palette.textPrimary : palette.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReadingTrendPainter extends CustomPainter {
+  const _ReadingTrendPainter({
+    required this.points,
+    required this.offsets,
+    required this.maxMin,
+    required this.selectedIndex,
+    required this.cardBg,
+    required this.hairlineColor,
+    required this.labelColor,
+  });
+
+  final List<_TrendPoint> points;
+  final List<Offset> offsets;
+  final double maxMin;
+  final int? selectedIndex;
+  final Color cardBg;
+  final Color hairlineColor;
+  final Color labelColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (offsets.isEmpty) return;
+    const padL = 16.0;
+    const padR = 38.0;
+    const padT = 16.0;
+    const padB = 34.0;
+    final w = size.width;
+    final h = size.height;
+    final plotH = h - padT - padB;
+
+    final gridPaint = Paint()
+      ..color = hairlineColor.withValues(alpha: 0.55)
+      ..strokeWidth = 1;
+
+    for (var step = 0; step <= 3; step++) {
+      final y = padT + plotH - (step / 3) * plotH;
+      canvas.drawLine(Offset(padL, y), Offset(w - padR, y), gridPaint);
+      final labelVal =
+          PersianUtils.toPersianDigits(((maxMin / 3) * step).round());
+      final tp = TextPainter(
+        text: TextSpan(
+          text: labelVal,
+          style: TextStyle(
+            fontFamily: AsbFonts.ui,
+            fontSize: 10.5,
+            color: labelColor,
+          ),
+        ),
+        textDirection: TextDirection.rtl,
+      )..layout();
+      tp.paint(canvas, Offset(w - padR + 7, y - tp.height / 2));
+    }
+
+    // Smooth path across points (monotone Catmull-like cubic smoothing).
+    final linePath = Path()..moveTo(offsets.first.dx, offsets.first.dy);
+    if (offsets.length == 1) {
+      linePath.lineTo(offsets.first.dx + 1, offsets.first.dy);
+    } else {
+      for (var i = 0; i < offsets.length - 1; i++) {
+        final p0 = offsets[i];
+        final p1 = offsets[i + 1];
+        final midX = (p0.dx + p1.dx) / 2;
+        linePath.cubicTo(midX, p0.dy, midX, p1.dy, p1.dx, p1.dy);
+      }
+    }
+
+    final baseBottom = padT + plotH;
+    final areaPath = Path.from(linePath)
+      ..lineTo(offsets.last.dx, baseBottom)
+      ..lineTo(offsets.first.dx, baseBottom)
+      ..close();
+
+    canvas.drawPath(
+      areaPath,
+      Paint()
+        ..shader = ui.Gradient.linear(
+          const Offset(0, padT),
+          Offset(0, baseBottom),
+          [
+            AsbColors.ochre.withValues(alpha: 0.28),
+            AsbColors.ochre.withValues(alpha: 0.0),
           ],
-          if (events.length > visibleLimit)
-            Center(
-              child: OutlinedButton.icon(
-                onPressed: () =>
-                    setState(() => _timelineExpanded = !_timelineExpanded),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: palette.textSecondary,
-                  side: BorderSide(color: palette.border),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(999),
+        ),
+    );
+
+    canvas.drawPath(
+      linePath,
+      Paint()
+        ..color = AsbColors.ochre
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+
+    for (var i = 0; i < offsets.length; i++) {
+      final o = offsets[i];
+      final isNewest = i == offsets.length - 1;
+      final isSelected = i == selectedIndex;
+      final r = isSelected ? 6.0 : (isNewest ? 5.2 : 4.1);
+      if (isSelected) {
+        canvas.drawCircle(
+          o,
+          10,
+          Paint()..color = AsbColors.ochre.withValues(alpha: 0.2),
+        );
+      }
+      canvas.drawCircle(o, r, Paint()..color = cardBg);
+      canvas.drawCircle(
+        o,
+        r,
+        Paint()
+          ..color = AsbColors.ochre
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.4,
+      );
+
+      final tp = TextPainter(
+        text: TextSpan(
+          text: points[i].label,
+          style: TextStyle(
+            fontFamily: AsbFonts.ui,
+            fontSize: 10.5,
+            color: labelColor,
+          ),
+        ),
+        textDirection: TextDirection.rtl,
+      )..layout();
+      tp.paint(canvas, Offset(o.dx - tp.width / 2, h - 22));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ReadingTrendPainter oldDelegate) =>
+      oldDelegate.points != points ||
+      oldDelegate.selectedIndex != selectedIndex ||
+      oldDelegate.cardBg != cardBg;
+}
+
+class _IlluminatedCalendarCard extends StatelessWidget {
+  const _IlluminatedCalendarCard({
+    required this.monthTitle,
+    required this.canNext,
+    required this.canPrev,
+    required this.onNext,
+    required this.onPrev,
+    required this.jy,
+    required this.jm,
+    required this.monthDays,
+    required this.firstBlank,
+    required this.today,
+    required this.counts,
+    required this.secondsByDay,
+    required this.finishedDays,
+    required this.onTapDay,
+  });
+
+  final String monthTitle;
+  final bool canNext;
+  final bool canPrev;
+  final VoidCallback onNext;
+  final VoidCallback onPrev;
+  final int jy;
+  final int jm;
+  final int monthDays;
+  final int firstBlank;
+  final DateTime today;
+  final Map<String, int> counts;
+  final Map<String, int> secondsByDay;
+  final Set<String> finishedDays;
+  final void Function(String iso, DateTime date) onTapDay;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: palette.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    monthTitle,
+                    style: TextStyle(
+                      fontFamily: AsbFonts.display,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: palette.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    'روزهای روشن',
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 11.5,
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+              const Spacer(),
+              _SquareNavBtn(
+                tooltip: 'ماه قبل',
+                icon: Icons.chevron_right_rounded,
+                enabled: canPrev,
+                onTap: onPrev,
+              ),
+              const SizedBox(width: 6),
+              _SquareNavBtn(
+                tooltip: 'ماه بعد',
+                icon: Icons.chevron_left_rounded,
+                enabled: canNext,
+                onTap: onNext,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              for (final w in PersianUtils.jalaliWeekdayShorts)
+                Expanded(
+                  child: Center(
+                    child: Text(
+                      w,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 11.5,
+                        color: palette.textSecondary,
+                      ),
+                    ),
                   ),
                 ),
-                icon: Icon(
-                  _timelineExpanded
-                      ? Icons.keyboard_arrow_up_rounded
-                      : Icons.keyboard_arrow_down_rounded,
-                  size: 18,
-                ),
-                label: Text(
-                  _timelineExpanded
-                      ? 'بستن فعالیت‌های پیشین'
-                      : 'مشاهده‌ی فعالیت‌های پیشین',
-                  style: const TextStyle(fontFamily: AsbFonts.ui, fontSize: 12),
-                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          // Always 6 rows (42 slots) so card height matches evenly month-to-month.
+          for (var row = 0; row < 6; row++)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(
+                children: List.generate(7, (col) {
+                  final idx = row * 7 + col;
+                  final dayNum = idx - firstBlank + 1;
+                  if (dayNum < 1 || dayNum > monthDays) {
+                    return const Expanded(child: SizedBox(height: 36));
+                  }
+                  final gDate = PersianUtils.jalaliToGregorian(jy, jm, dayNum);
+                  final k =
+                      '${gDate.year.toString().padLeft(4, '0')}-${gDate.month.toString().padLeft(2, '0')}-${gDate.day.toString().padLeft(2, '0')}';
+                  final read = (counts[k] ?? 0) > 0;
+                  final sec = secondsByDay[k] ?? 0;
+                  final isDeep = read && sec >= 600;
+                  final isShort = read && !isDeep;
+                  final hasFinish = finishedDays.contains(k);
+                  final isToday = gDate.year == today.year &&
+                      gDate.month == today.month &&
+                      gDate.day == today.day;
+
+                  final bgColor = isDeep
+                      ? AsbColors.ochre
+                      : (isShort
+                          ? AsbColors.ochre.withValues(alpha: 0.16)
+                          : Colors.transparent);
+                  final borderColor = isToday
+                      ? AsbColors.ochre
+                      : (isDeep
+                          ? AsbColors.ochre
+                          : (isShort
+                              ? AsbColors.ochre.withValues(alpha: 0.48)
+                              : Colors.transparent));
+                  final textColor = isDeep
+                      ? const Color(0xFF17140E)
+                      : (isShort ? palette.textPrimary : palette.textSecondary);
+
+                  final cell = Container(
+                    height: 36,
+                    alignment: Alignment.center,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      alignment: Alignment.center,
+                      children: [
+                        Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: bgColor,
+                            border: Border.all(
+                              color: borderColor,
+                              width: isToday && !isDeep ? 1.5 : 1,
+                            ),
+                            boxShadow: isDeep
+                                ? [
+                                    BoxShadow(
+                                      color: AsbColors.ochre.withValues(
+                                        alpha: 0.35,
+                                      ),
+                                      blurRadius: 8,
+                                    ),
+                                  ]
+                                : null,
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            PersianUtils.toPersianDigits(dayNum),
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 12,
+                              fontWeight:
+                                  read ? FontWeight.w700 : FontWeight.w400,
+                              color: textColor,
+                            ),
+                          ),
+                        ),
+                        if (hasFinish)
+                          Positioned(
+                            top: 0,
+                            left: 1,
+                            child: Container(
+                              width: 7,
+                              height: 7,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: isDeep
+                                    ? const Color(0xFFFFF8DF)
+                                    : AsbColors.ochre,
+                                border: Border.all(
+                                  color: palette.surface,
+                                  width: 1.2,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+
+                  return Expanded(
+                    child: read
+                        ? InkWell(
+                            borderRadius: BorderRadius.circular(18),
+                            onTap: () => onTapDay(k, gDate),
+                            child: cell,
+                          )
+                        : cell,
+                  );
+                }),
               ),
             ),
+          const SizedBox(height: 10),
+          Divider(height: 1, color: palette.border),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 14,
+            runSpacing: 6,
+            children: [
+              _LegendDot(
+                color: AsbColors.ochre.withValues(alpha: 0.16),
+                borderColor: AsbColors.ochre.withValues(alpha: 0.55),
+                label: 'مطالعه‌ی کوتاه',
+              ),
+              _LegendDot(
+                color: AsbColors.ochre,
+                borderColor: AsbColors.ochre,
+                glow: true,
+                label: 'مطالعه‌ی عمیق',
+              ),
+              _LegendDot(
+                color: AsbColors.ochre,
+                borderColor: palette.surface,
+                size: 8,
+                label: 'پایان یک اثر',
+              ),
+            ],
+          ),
         ],
+      ),
+    );
+  }
+}
+
+class _LegendDot extends StatelessWidget {
+  const _LegendDot({
+    required this.color,
+    required this.borderColor,
+    required this.label,
+    this.glow = false,
+    this.size = 11,
+  });
+
+  final Color color;
+  final Color borderColor;
+  final String label;
+  final bool glow;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: color,
+            border: Border.all(color: borderColor, width: 1.2),
+            boxShadow: glow
+                ? [
+                    BoxShadow(
+                      color: AsbColors.ochre.withValues(alpha: 0.4),
+                      blurRadius: 6,
+                    ),
+                  ]
+                : null,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: TextStyle(
+            fontFamily: AsbFonts.ui,
+            fontSize: 11.5,
+            color: palette.textSecondary,
+          ),
+        ),
       ],
     );
   }
 }
 
-class _MetricCard extends StatelessWidget {
-  const _MetricCard({required this.value, required this.label});
+class _SquareNavBtn extends StatelessWidget {
+  const _SquareNavBtn({
+    required this.tooltip,
+    required this.icon,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: enabled
+                ? palette.surfaceAlt
+                : palette.surfaceAlt.withValues(alpha: 0.45),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: enabled
+                  ? AsbColors.ochre.withValues(alpha: 0.45)
+                  : palette.border.withValues(alpha: 0.6),
+            ),
+          ),
+          alignment: Alignment.center,
+          child: Icon(
+            icon,
+            size: 19,
+            color: enabled
+                ? palette.textPrimary
+                : palette.textSecondary.withValues(alpha: 0.45),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NumCard extends StatelessWidget {
+  const _NumCard({required this.value, required this.label});
 
   final String value;
   final String label;
@@ -814,7 +1733,7 @@ class _MetricCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.asb;
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
       decoration: BoxDecoration(
         color: palette.surface,
         borderRadius: BorderRadius.circular(14),
@@ -829,12 +1748,13 @@ class _MetricCard extends StatelessWidget {
               fontFamily: AsbFonts.display,
               fontSize: 22,
               fontWeight: FontWeight.w700,
-              color: AsbColors.ochre,
+              color: palette.textPrimary,
             ),
           ),
           const SizedBox(height: 4),
           Text(
             label,
+            textAlign: TextAlign.center,
             style: TextStyle(
               fontFamily: AsbFonts.ui,
               fontSize: 12,
@@ -842,6 +1762,203 @@ class _MetricCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _DayWorkEntry {
+  _DayWorkEntry({required this.slug});
+  final String slug;
+  int seconds = 0;
+  bool finished = false;
+}
+
+class _DaySummaryChip extends StatelessWidget {
+  const _DaySummaryChip({
+    required this.value,
+    required this.label,
+    this.highlighted = false,
+  });
+
+  final String value;
+  final String label;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: highlighted
+            ? AsbColors.ochre.withValues(alpha: 0.14)
+            : palette.surfaceAlt,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: highlighted
+              ? AsbColors.ochre.withValues(alpha: 0.45)
+              : palette.border,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            value,
+            style: TextStyle(
+              fontFamily: AsbFonts.display,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              color: highlighted ? AsbColors.ochre : palette.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 1),
+          Text(
+            label,
+            style: TextStyle(
+              fontFamily: AsbFonts.ui,
+              fontSize: 11,
+              color: palette.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DayWorkTile extends StatelessWidget {
+  const _DayWorkTile({
+    required this.entry,
+    required this.work,
+    required this.maxSeconds,
+    required this.durationLabel,
+    required this.onTap,
+  });
+
+  final _DayWorkEntry entry;
+  final WorkSummary? work;
+  final int maxSeconds;
+  final String durationLabel;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    final timed = entry.seconds > 0;
+    final share = timed ? (entry.seconds / maxSeconds).clamp(0.06, 1.0) : 0.0;
+    final statusText = entry.finished ? 'به پایان رسید' : 'در حال مطالعه';
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(5),
+                  child: SizedBox(
+                    width: 34,
+                    height: 48,
+                    child: work != null && work!.fullCoverUrl.isNotEmpty
+                        ? CachedNetworkImage(
+                            cacheManager: AsbImageCacheManager.instance,
+                            imageUrl: work!.fullCoverUrl,
+                            fit: BoxFit.cover,
+                          )
+                        : ColoredBox(color: palette.surfaceAlt),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        work?.title ?? entry.slug,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.primary,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                      if (timed) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          durationLabel,
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 12,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: entry.finished
+                        ? AsbColors.ochre.withValues(alpha: 0.16)
+                        : palette.surfaceAlt,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: entry.finished
+                          ? AsbColors.ochre.withValues(alpha: 0.45)
+                          : palette.border,
+                    ),
+                  ),
+                  child: Text(
+                    statusText,
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: entry.finished
+                          ? palette.accentHover
+                          : palette.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (timed) ...[
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: Container(
+                  height: 5,
+                  color: palette.surfaceAlt,
+                  alignment: Alignment.centerRight,
+                  child: FractionallySizedBox(
+                    widthFactor: share,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: AsbColors.ochre,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -862,13 +1979,12 @@ class _ActivityEventRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.asb;
     final iconSvg = switch (event.type) {
-      'read' => event.percentage >= 100
-          ? AsbIcons.check
-          : AsbIcons.shortStory,
+      'read' =>
+        event.percentage >= 100 ? AsbIcons.check : AsbIcons.continueReading,
       'saved' => AsbIcons.libTileBooks,
       'highlight' => AsbIcons.pencil,
       'note' => AsbIcons.collabDoc,
-      _ => AsbIcons.shortStory,
+      _ => AsbIcons.continueReading,
     };
     final desc = switch (event.type) {
       'read' => event.percentage >= 100

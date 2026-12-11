@@ -17,6 +17,7 @@ import '../../core/models/work_summary.dart';
 import '../../core/network/asb_image_cache.dart';
 import '../../core/network/asb_work_detail_cache.dart';
 import '../../core/providers/catalog_providers.dart';
+import '../../core/services/reading_time_tracker.dart';
 import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/theme/theme_controller.dart';
@@ -104,6 +105,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   bool _blockProgressSaveUntilScroll = false;
   bool _hasAutoCompletedThisSession = false;
   DateTime? _localProgressUpdatedAt;
+  ReadingTimeTracker? _timeTracker;
 
   bool get _isSampleLocked =>
       (_loaded?.isPaywallLocked ?? false) ||
@@ -137,6 +139,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           if (parsed.toc.isNotEmpty) {
             _activeTocId = parsed.toc.first.id;
           }
+          _syncTimeTracker();
         }
       }
     }
@@ -149,6 +152,20 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     Future.microtask(() => _load(showSpinner: _doc == null));
   }
 
+  void _syncTimeTracker() {
+    if (widget.initialHtmlOverride != null || _doc == null || _isSampleLocked) {
+      _timeTracker?.dispose();
+      _timeTracker = null;
+      return;
+    }
+    _timeTracker ??= ReadingTimeTracker(
+      slug: widget.slug,
+      onFlushed: () {
+        if (mounted) ref.invalidate(librarySnapshotProvider);
+      },
+    )..start();
+  }
+
   @override
   void dispose() {
     _disposing = true;
@@ -158,6 +175,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     _toastClearTimer?.cancel();
     _selectionCooldownTimer?.cancel();
     _selectionAutoScrollTimer?.cancel();
+    _timeTracker?.dispose();
+    _timeTracker = null;
     _removeToastEntry();
     _footnotePopover.dismiss();
     _persistProgressNow();
@@ -228,6 +247,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           }
           _loading = false;
         });
+        _syncTimeTracker();
 
         if (loaded.isIncomplete) {
           _showToast(
@@ -1032,6 +1052,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
     if (_isRestoringScroll) return;
     _blockProgressSaveUntilScroll = false;
+    _timeTracker?.touch();
 
     if (widget.initialHtmlOverride == null) {
       if (reachedEndNow) {
@@ -1073,6 +1094,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             updatedAtOverride: now,
           );
       if (completed) {
+        unawaited(_timeTracker?.markFinished());
         final lib = ref.read(libraryServiceProvider);
         final want = await lib.loadWantSlugs();
         if (want.contains(normalizeWorkSlug(widget.slug))) {
