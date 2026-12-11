@@ -626,7 +626,12 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
           if (items.isEmpty)
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
+                padding: const EdgeInsets.fromLTRB(
+                  16,
+                  16,
+                  16,
+                  AsbSpacing.screenBottomClearance,
+                ),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 20,
@@ -705,7 +710,12 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
                   horizontalPadding: 32.0,
                 );
                 return SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 48),
+                  padding: const EdgeInsets.fromLTRB(
+                    16,
+                    6,
+                    16,
+                    AsbSpacing.screenBottomClearance,
+                  ),
                   sliver: SliverGrid(
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: metrics.crossAxisCount,

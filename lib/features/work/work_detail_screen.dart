@@ -1029,7 +1029,12 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
           },
           child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
+          padding: const EdgeInsets.fromLTRB(
+            16,
+            16,
+            16,
+            AsbSpacing.screenBottomClearance,
+          ),
         children: [
                 if (isMagazine) ...[
                   // Magazine Article Header (`templates/magazine_template.html:144-266`, `34-content-pages.css:178-257`)

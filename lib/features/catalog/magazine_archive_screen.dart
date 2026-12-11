@@ -444,7 +444,12 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
                   )
                 : SingleChildScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(18, 22, 18, 36),
+                    padding: const EdgeInsets.fromLTRB(
+                      18,
+                      22,
+                      18,
+                      AsbSpacing.screenBottomClearance,
+                    ),
                     child: Center(
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 1120),

@@ -256,7 +256,12 @@ class PreorderScreen extends ConsumerWidget {
         },
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 20, 16, 48),
+          padding: const EdgeInsets.fromLTRB(
+            16,
+            20,
+            16,
+            AsbSpacing.screenBottomClearance,
+          ),
         children: [
           Center(
             child: Container(

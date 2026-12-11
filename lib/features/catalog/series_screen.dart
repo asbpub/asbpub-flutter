@@ -69,7 +69,7 @@ class SeriesScreen extends ConsumerWidget {
                       isMobile ? 16 : 24,
                       isMobile ? 18 : 24,
                       isMobile ? 16 : 24,
-                      48,
+                      AsbSpacing.screenBottomClearance,
                     ),
                     children: [
                       _SeriesHeader(

@@ -433,7 +433,12 @@ class _AsbSiteFooterState extends ConsumerState<AsbSiteFooter> {
                   top: BorderSide(color: Color(0xFF2B2B2B), width: 1),
                 ),
               ),
-              padding: const EdgeInsets.fromLTRB(0, 20, 0, 86),
+              padding: const EdgeInsets.fromLTRB(
+                0,
+                20,
+                0,
+                AsbSpacing.screenBottomClearance + 8,
+              ),
               child: const Text(
                 '© ۱۴۰۵ نشر اسب. تمامی حقوق محفوظ است.',
                 textAlign: TextAlign.center,

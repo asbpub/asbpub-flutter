@@ -82,6 +82,13 @@ abstract final class AsbSpacing {
   static const double radiusMd = 8.0;
   static const double radiusLg = 16.0;
   static const double bottomNavHeight = 64.0;
+  /// Height the center raised horse search circle protrudes above the bottom nav bar.
+  static const double bottomNavHorseCrest = 24.0;
+  /// Standard bottom clearance for scrollable screens inside `AsbPersistentShell`
+  /// (24px raised horse crest + 20px breathing air = 44px). Never add
+  /// `bottomNavHeight` or `MediaQuery.paddingOf(context).bottom` here because
+  /// `Scaffold.bottomNavigationBar` already reserves both.
+  static const double screenBottomClearance = bottomNavHorseCrest + 20.0;
   static const double paraIndent = 40.0; // 2.5rem
   static const double bookCoverAspectRatio = 1529 / 2048;
 }

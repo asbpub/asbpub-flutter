@@ -24,7 +24,12 @@ class CategoriesScreen extends ConsumerWidget {
         padding: EdgeInsets.zero,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
+          padding: const EdgeInsets.fromLTRB(
+            16,
+            16,
+            16,
+            AsbSpacing.screenBottomClearance,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

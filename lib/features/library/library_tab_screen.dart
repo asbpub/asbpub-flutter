@@ -183,7 +183,12 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
         onRefresh: () => ref.read(catalogProvider.notifier).refresh(),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 18, 16, 76),
+          padding: const EdgeInsets.fromLTRB(
+            16,
+            18,
+            16,
+            AsbSpacing.screenBottomClearance,
+          ),
           children: [
             header,
             const SizedBox(height: 28),
@@ -271,7 +276,12 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
       },
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 18, 16, 76),
+        padding: const EdgeInsets.fromLTRB(
+          16,
+          18,
+          16,
+          AsbSpacing.screenBottomClearance,
+        ),
         children: [
           header,
           const SizedBox(height: 18),

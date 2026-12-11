@@ -288,7 +288,12 @@ class _CreatorsDirectoryScreenState
               )
             : ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 18, 16, 48),
+                padding: const EdgeInsets.fromLTRB(
+                  16,
+                  18,
+                  16,
+                  AsbSpacing.screenBottomClearance,
+                ),
               children: [
                 // `.page-header`
                 Row(
@@ -690,7 +695,7 @@ class _CreatorProfileScreenState extends ConsumerState<CreatorProfileScreen> {
               horizontalPad,
               isPhoneHero ? 18 : 32,
               horizontalPad,
-              48,
+              AsbSpacing.screenBottomClearance,
             ),
             children: [
               _CreatorHeroCard(

@@ -127,7 +127,12 @@ class _GiftRedeemScreenState extends ConsumerState<GiftRedeemScreen> {
         padding: EdgeInsets.zero,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 48),
+            padding: const EdgeInsets.fromLTRB(
+              20,
+              20,
+              20,
+              AsbSpacing.screenBottomClearance,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

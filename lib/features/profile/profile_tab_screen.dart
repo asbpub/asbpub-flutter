@@ -260,8 +260,7 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
     final palette = context.asb;
-    final bottomInset =
-        AsbSpacing.bottomNavHeight + 48 + MediaQuery.paddingOf(context).bottom;
+    const double bottomInset = AsbSpacing.screenBottomClearance;
 
     if (!auth.isLoggedIn) {
       return AsbPullToRefresh(
@@ -271,7 +270,12 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
           padding: EdgeInsets.zero,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 72, 24, 96),
+              padding: const EdgeInsets.fromLTRB(
+                24,
+                72,
+                24,
+                AsbSpacing.screenBottomClearance,
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
