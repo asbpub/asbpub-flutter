@@ -94,4 +94,5 @@ configurations.all {
 
 dependencies {
     implementation("com.google.firebase:firebase-messaging:25.0.1")
+    implementation("com.google.android.gms:play-services-auth-api-phone:18.1.0")
 }

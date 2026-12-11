@@ -2,9 +2,12 @@ package ir.asbpub.asbpub_app
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.app.UiModeManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -29,6 +32,9 @@ import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.google.android.gms.auth.api.phone.SmsRetriever
+import com.google.android.gms.common.api.CommonStatusCodes
+import com.google.android.gms.common.api.Status
 import com.google.firebase.messaging.FirebaseMessaging
 import java.lang.ref.WeakReference
 import java.io.File
@@ -55,6 +61,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     companion object {
         private const val REQUEST_CODE_POST_NOTIFICATIONS = 4801
+        private const val REQUEST_CODE_SMS_CONSENT = 4802
         private var activeInstance: WeakReference<MainActivity>? = null
 
         fun onFcmTokenRefresh(token: String) {
@@ -68,6 +75,8 @@ class MainActivity : FlutterActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var turnstileChannel: MethodChannel? = null
     private var pushChannel: MethodChannel? = null
+    private var smsOtpChannel: MethodChannel? = null
+    private var smsConsentReceiver: BroadcastReceiver? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingPushLink: String? = null
     private var turnstileOverlay: FrameLayout? = null
@@ -271,6 +280,105 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+
+        smsOtpChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "ir.asbpub.app/sms_otp"
+        ).apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "startListening" -> {
+                        startSmsConsentListener()
+                        result.success(true)
+                    }
+                    "stopListening" -> {
+                        stopSmsConsentListener()
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
+    }
+
+    private fun startSmsConsentListener() {
+        stopSmsConsentListener()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action != SmsRetriever.SMS_RETRIEVED_ACTION) return
+                val extras = intent.extras ?: return
+                @Suppress("DEPRECATION")
+                val status = extras.get(SmsRetriever.EXTRA_STATUS) as? Status ?: return
+                if (status.statusCode == CommonStatusCodes.SUCCESS) {
+                    @Suppress("DEPRECATION")
+                    val consentIntent = extras.getParcelable<Intent>(SmsRetriever.EXTRA_CONSENT_INTENT)
+                        ?: return
+                    try {
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(consentIntent, REQUEST_CODE_SMS_CONSENT)
+                    } catch (e: Exception) {
+                        Log.w("AsbSmsOtp", "Failed to launch SMS consent UI", e)
+                    }
+                }
+            }
+        }
+        smsConsentReceiver = receiver
+        try {
+            ContextCompat.registerReceiver(
+                this,
+                receiver,
+                IntentFilter(SmsRetriever.SMS_RETRIEVED_ACTION),
+                SmsRetriever.SEND_PERMISSION,
+                null,
+                ContextCompat.RECEIVER_EXPORTED,
+            )
+            SmsRetriever.getClient(this).startSmsUserConsent(null)
+        } catch (e: Exception) {
+            Log.w("AsbSmsOtp", "SMS User Consent unavailable on this device", e)
+            stopSmsConsentListener()
+        }
+    }
+
+    private fun stopSmsConsentListener() {
+        val receiver = smsConsentReceiver ?: return
+        smsConsentReceiver = null
+        try {
+            unregisterReceiver(receiver)
+        } catch (_: Exception) {
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_CODE_SMS_CONSENT && resultCode == Activity.RESULT_OK && data != null) {
+            val rawSms = data.getStringExtra(SmsRetriever.EXTRA_SMS_MESSAGE) ?: return
+            val ascii = normalizeSmsDigits(rawSms)
+            val otp = Regex("""\b(\d{6})\b""").find(ascii)?.groupValues?.get(1)
+                ?: Regex("""(\d{6})""").find(ascii)?.groupValues?.get(1)
+                ?: return
+            stopSmsConsentListener()
+            mainHandler.post {
+                smsOtpChannel?.invokeMethod("onOtpReceived", otp)
+            }
+        }
+    }
+
+    private fun normalizeSmsDigits(input: String): String {
+        val sb = StringBuilder(input.length)
+        for (ch in input) {
+            when (ch) {
+                in '۰'..'۹' -> sb.append(('0'.code + (ch.code - '۰'.code)).toChar())
+                in '٠'..'٩' -> sb.append(('0'.code + (ch.code - '٠'.code)).toChar())
+                else -> sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
+
+    override fun onDestroy() {
+        stopSmsConsentListener()
+        super.onDestroy()
     }
 
     private fun applyAppNightMode(mode: String) {

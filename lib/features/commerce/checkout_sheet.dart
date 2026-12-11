@@ -203,37 +203,62 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
     final palette = context.asb;
     final hasSpecial = widget.specialPrice > widget.price;
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        16,
-        20,
-        MediaQuery.of(context).viewInsets.bottom + 20,
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: palette.border,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-              ),
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Material(
+        color: palette.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        clipBehavior: Clip.antiAlias,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              14,
+              20,
+              MediaQuery.viewInsetsOf(context).bottom + 20,
             ),
-            const SizedBox(height: 14),
-            Text(
-              'خرید «${widget.title}»',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontFamily: AsbFonts.reading,
-                    fontWeight: FontWeight.w600,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: palette.border,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
                   ),
-            ),
-            const SizedBox(height: 14),
+                  const SizedBox(height: 12),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'خرید «${widget.title}»',
+                          style: TextStyle(
+                            fontFamily: AsbFonts.display,
+                            fontSize: 18.5,
+                            fontWeight: FontWeight.w700,
+                            color: palette.textPrimary,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'بستن',
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: Icon(
+                          Icons.close_rounded,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
             if (hasSpecial && widget.preselectedSpecialTier == null) ...[
               Row(
                 children: [
@@ -265,9 +290,12 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
             ],
             Text(
               'روش پرداخت',
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+              style: TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: palette.textPrimary,
+              ),
             ),
             const SizedBox(height: 8),
             RadioGroup<_PaymentMethod>(
@@ -277,37 +305,93 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
               },
               child: Column(
                 children: [
-                  RadioListTile<_PaymentMethod>(
-                    value: _PaymentMethod.bitpay,
-                    title: const Text('درگاه بانکی شتاب (بیت‌پی)'),
-                    subtitle: const Text('باز شدن خودکار بلافاصله پس از پرداخت'),
-                    activeColor: AsbColors.ochre,
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                  if (_manualFallbackAvailable)
-                    RadioListTile<_PaymentMethod>(
-                      value: _PaymentMethod.telegram,
-                      title: const Text('کارت‌به‌کارت'),
-                      subtitle: const Text('واریز مستقیم و ارسال رسید'),
-                      activeColor: AsbColors.ochre,
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                  if (widget.hasPaypal)
-                    RadioListTile<_PaymentMethod>(
-                      value: _PaymentMethod.paypal,
+                  _PaymentOptionTile(
+                    selected: _method == _PaymentMethod.bitpay,
+                    onTap: () => setState(() => _method = _PaymentMethod.bitpay),
+                    child: RadioListTile<_PaymentMethod>(
+                      value: _PaymentMethod.bitpay,
                       title: Text(
-                        widget.paypalPrice != null
-                            ? 'پی‌پال (ارزی — ${widget.paypalPrice!.toStringAsFixed(2)} یورو)'
-                            : 'پی‌پال (ارزی)',
+                        'درگاه بانکی شتاب (بیت‌پی)',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                      subtitle: Text(
+                        'باز شدن خودکار بلافاصله پس از پرداخت',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 12,
+                          color: palette.textSecondary,
+                        ),
                       ),
                       activeColor: AsbColors.ochre,
-                      contentPadding: EdgeInsets.zero,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 6),
                     ),
+                  ),
+                  if (_manualFallbackAvailable) ...[
+                    const SizedBox(height: 8),
+                    _PaymentOptionTile(
+                      selected: _method == _PaymentMethod.telegram,
+                      onTap: () =>
+                          setState(() => _method = _PaymentMethod.telegram),
+                      child: RadioListTile<_PaymentMethod>(
+                        value: _PaymentMethod.telegram,
+                        title: Text(
+                          'کارت‌به‌کارت',
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: palette.textPrimary,
+                          ),
+                        ),
+                        subtitle: Text(
+                          'واریز مستقیم و ارسال رسید',
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 12,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                        activeColor: AsbColors.ochre,
+                        contentPadding:
+                            const EdgeInsets.symmetric(horizontal: 6),
+                      ),
+                    ),
+                  ],
+                  if (widget.hasPaypal) ...[
+                    const SizedBox(height: 8),
+                    _PaymentOptionTile(
+                      selected: _method == _PaymentMethod.paypal,
+                      onTap: () =>
+                          setState(() => _method = _PaymentMethod.paypal),
+                      child: RadioListTile<_PaymentMethod>(
+                        value: _PaymentMethod.paypal,
+                        title: Text(
+                          widget.paypalPrice != null
+                              ? 'پی‌پال (ارزی — ${PersianUtils.toPersianDigits(widget.paypalPrice!.toStringAsFixed(2))} یورو)'
+                              : 'پی‌پال (ارزی)',
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: palette.textPrimary,
+                          ),
+                        ),
+                        activeColor: AsbColors.ochre,
+                        contentPadding:
+                            const EdgeInsets.symmetric(horizontal: 6),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
             if (_method == _PaymentMethod.bitpay) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 decoration: BoxDecoration(
@@ -317,12 +401,14 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                     color: AsbColors.ochre.withValues(alpha: 0.4),
                   ),
                 ),
-                child: const Text(
+                child: Text(
                   'لطفاً قبل از پرداخت فیلترشکن خود را خاموش کنید. 💛',
                   textAlign: TextAlign.center,
                   style: TextStyle(
+                    fontFamily: AsbFonts.ui,
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
+                    color: palette.textPrimary,
                   ),
                 ),
               ),
@@ -469,6 +555,46 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
               ),
             ],
           ],
+        ),
+      ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PaymentOptionTile extends StatelessWidget {
+  const _PaymentOptionTile({
+    required this.selected,
+    required this.onTap,
+    required this.child,
+  });
+
+  final bool selected;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return Material(
+      color: selected
+          ? AsbColors.ochre.withValues(alpha: 0.08)
+          : palette.body,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? AsbColors.ochre : palette.border,
+              width: selected ? 1.5 : 1,
+            ),
+          ),
+          child: child,
         ),
       ),
     );

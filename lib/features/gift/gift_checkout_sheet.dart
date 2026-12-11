@@ -236,36 +236,46 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        16,
-        20,
-        MediaQuery.of(context).viewInsets.bottom + 20,
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: palette.border,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-              ),
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Material(
+        color: palette.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        clipBehavior: Clip.antiAlias,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              14,
+              20,
+              MediaQuery.viewInsetsOf(context).bottom + 20,
             ),
-            const SizedBox(height: 12),
-            Text(
-              'هدیه دادن «${widget.title}»',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontFamily: AsbFonts.reading,
-                    fontWeight: FontWeight.w600,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: palette.border,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
                   ),
-            ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'هدیه دادن «${widget.title}»',
+                    style: TextStyle(
+                      fontFamily: AsbFonts.display,
+                      fontSize: 18.5,
+                      fontWeight: FontWeight.w700,
+                      color: palette.textPrimary,
+                    ),
+                  ),
             const SizedBox(height: 14),
             AsbGiftCard(
               bookTitle: widget.title,
@@ -360,6 +370,9 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
                     ),
             ),
           ],
+        ),
+      ),
+          ),
         ),
       ),
     );

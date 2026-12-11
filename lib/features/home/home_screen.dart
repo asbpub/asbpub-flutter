@@ -797,7 +797,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       constraints: const BoxConstraints(minWidth: 92),
                       child: GoldStatCounter(
                         value: PersianUtils.toPersianDigits(
-                          catalog.books.isEmpty ? 38 : stories.length,
+                          catalog.books.isEmpty
+                              ? 46
+                              : (stories.length + allMagazineCount),
                         ),
                         label: 'اثر منتشرشده',
                       ),
@@ -817,15 +819,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       constraints: const BoxConstraints(minWidth: 92),
                       child: GoldStatCounter(
                         value: PersianUtils.toPersianDigits(
-                          allMagazineCount == 0 ? 8 : allMagazineCount,
-                        ),
-                        label: 'مطلب مجله',
-                      ),
-                    ),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(minWidth: 92),
-                      child: GoldStatCounter(
-                        value: PersianUtils.toPersianDigits(
                           communityStats.supporters,
                         ),
                         label: 'حامی مالی',
@@ -839,8 +832,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             communityStats.installs.total,
                           ),
                           label: 'نصب برنامه‌ی اسب',
-                          sublabel:
-                              'اندروید ${PersianUtils.toPersianDigits(communityStats.installs.android)} · وب‌برنامه ${PersianUtils.toPersianDigits(communityStats.installs.pwa)}',
                         ),
                       ),
                   ],
@@ -1820,12 +1811,10 @@ class GoldStatCounter extends StatelessWidget {
     super.key,
     required this.value,
     required this.label,
-    this.sublabel,
   });
 
   final String value;
   final String label;
-  final String? sublabel;
 
   @override
   Widget build(BuildContext context) {
@@ -1853,19 +1842,6 @@ class GoldStatCounter extends StatelessWidget {
             color: palette.textSecondary,
           ),
         ),
-        if (sublabel != null && sublabel!.isNotEmpty) ...[
-          const SizedBox(height: 3),
-          Text(
-            sublabel!,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: AsbFonts.ui,
-              fontSize: 11,
-              color: palette.textSecondary.withValues(alpha: 0.85),
-              height: 1.35,
-            ),
-          ),
-        ],
       ],
     );
   }

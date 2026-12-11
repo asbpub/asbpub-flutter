@@ -1067,7 +1067,7 @@ void main() {
     expect(computed.total, 11);
   });
 
-  testWidgets('GoldStatCounter renders value, label, and optional breakdown sublabel',
+  testWidgets('GoldStatCounter renders single combined count and label without breakdown',
       (tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -1078,7 +1078,6 @@ void main() {
             child: GoldStatCounter(
               value: '۴۲',
               label: 'نصب برنامه‌ی اسب',
-              sublabel: 'اندروید ۱۸ · وب‌برنامه ۲۴',
             ),
           ),
         ),
@@ -1086,7 +1085,38 @@ void main() {
     );
     expect(find.text('۴۲'), findsOneWidget);
     expect(find.text('نصب برنامه‌ی اسب'), findsOneWidget);
-    expect(find.text('اندروید ۱۸ · وب‌برنامه ۲۴'), findsOneWidget);
+  });
+
+  testWidgets('CheckoutSheet wraps body in opaque Material surface and formats PayPal Euro in Persian digits',
+      (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: const Scaffold(
+            body: CheckoutSheet(
+              slug: 'exit-west',
+              title: 'خروجی غربی',
+              price: 120000,
+              hasPaypal: true,
+              paypalPrice: 6.50,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final surfaceMaterial = tester.widget<Material>(
+      find.descendant(
+        of: find.byType(CheckoutSheet),
+        matching: find.byWidgetPredicate(
+          (w) => w is Material && w.color == AsbPalette.light.surface,
+        ),
+      ),
+    );
+    expect(surfaceMaterial.color, AsbPalette.light.surface);
+    expect(find.textContaining('۶.۵۰ یورو'), findsOneWidget);
   });
 }
 

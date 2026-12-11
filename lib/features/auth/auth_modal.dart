@@ -87,6 +87,8 @@ class AsbAuthModalBox extends ConsumerStatefulWidget {
 class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
   static const String _kPhoneNotice =
       'اگر پیش‌تر با ایمیل عضو شده‌اید، از بخش ایمیل وارد شوید. ورود با شماره‌ی همراه، حساب کاربری مجزایی می‌سازد.';
+  static const MethodChannel _smsOtpChannel =
+      MethodChannel('ir.asbpub.app/sms_otp');
 
   AsbAuthChannel _channel = AsbAuthChannel.email;
   bool _onCodeStep = false;
@@ -130,10 +132,38 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
     _otpFocus.addListener(() {
       if (mounted) setState(() {});
     });
+    _smsOtpChannel.setMethodCallHandler((call) async {
+      if (call.method == 'onOtpReceived') {
+        final raw = call.arguments?.toString() ?? '';
+        final clean = PersianUtils.toLatinDigits(raw)
+            .replaceAll(RegExp(r'[^0-9]'), '');
+        if (clean.length == 6 && mounted && _onCodeStep) {
+          _otpCtrl.value = TextEditingValue(
+            text: clean,
+            selection: TextSelection.collapsed(offset: clean.length),
+          );
+          unawaited(_submitOtp());
+        }
+      }
+    });
+  }
+
+  Future<void> _startSmsConsentListener() async {
+    try {
+      await _smsOtpChannel.invokeMethod<bool>('startListening');
+    } catch (_) {}
+  }
+
+  Future<void> _stopSmsConsentListener() async {
+    try {
+      await _smsOtpChannel.invokeMethod<bool>('stopListening');
+    } catch (_) {}
   }
 
   @override
   void dispose() {
+    _smsOtpChannel.setMethodCallHandler(null);
+    unawaited(_stopSmsConsentListener());
     unawaited(_turnstileCtrl?.hideInteractive());
     _resendTimer?.cancel();
     _emailCtrl.dispose();
@@ -307,6 +337,7 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
       });
       if (normalized != null) {
         _startResendCooldown();
+        unawaited(_startSmsConsentListener());
         _otpFocus.requestFocus();
       }
     }
@@ -591,6 +622,7 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
                       Center(
                         child: TextButton(
                           onPressed: () {
+                            unawaited(_stopSmsConsentListener());
                             setState(() {
                               _onCodeStep = false;
                               _otpCtrl.clear();
@@ -870,7 +902,7 @@ class _OtpSixBoxGrid extends StatelessWidget {
                 keyboardType: TextInputType.number,
                 autofillHints: const [AutofillHints.oneTimeCode],
                 autocorrect: false,
-                enableSuggestions: false,
+                enableSuggestions: true,
                 showCursor: false,
                 cursorColor: Colors.transparent,
                 cursorWidth: 0,
