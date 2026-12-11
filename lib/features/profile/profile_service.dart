@@ -189,6 +189,32 @@ class ProfileService {
     return true;
   }
 
+  String _translateProfileAuthError(String msg, {required String fallback}) {
+    final m = msg.toLowerCase();
+    if (m.contains('email_domain_not_allowed') ||
+        (m.contains('domain') && m.contains('allow'))) {
+      return kEmailAllowlistError;
+    }
+    if (m.contains('already registered') ||
+        m.contains('already exists') ||
+        m.contains('duplicate')) {
+      return 'این ایمیل یا شماره پیش‌تر برای حساب دیگری ثبت شده‌است.';
+    }
+    if (m.contains('rate limit') || m.contains('too many') || m.contains('429')) {
+      return 'تعداد درخواست‌ها بیش از حد مجاز است. لطفاً کمی بعد دوباره تلاش کنید.';
+    }
+    if (m.contains('expired') ||
+        m.contains('invalid') ||
+        m.contains('otp') ||
+        m.contains('token')) {
+      return 'کد واردشده نامعتبر یا منقضی شده‌است.';
+    }
+    if (m.contains('fetch') || m.contains('network') || m.contains('socket')) {
+      return 'ارتباط با سرور برقرار نشد. لطفاً اتصال اینترنت خود را بررسی کنید.';
+    }
+    return fallback;
+  }
+
   Future<String?> requestEmailChange(String email) async {
     final client = supabase;
     final user = client?.auth.currentUser;
@@ -196,6 +222,9 @@ class ProfileService {
     final clean = email.trim();
     if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$').hasMatch(clean)) {
       return 'نشانی ایمیل معتبر نیست.';
+    }
+    if (!AsbEmailAllowlist.isAllowed(clean)) {
+      return kEmailAllowlistError;
     }
     if ((user.email ?? '').toLowerCase() == clean.toLowerCase()) {
       return 'این نشانی همین الان روی حساب شما ثبت است.';
@@ -205,7 +234,10 @@ class ProfileService {
       await client.auth.updateUser(UserAttributes(email: clean));
       return null;
     } on AuthException catch (e) {
-      return e.message;
+      return _translateProfileAuthError(
+        e.message,
+        fallback: 'ارسال کد تأیید ایمیل انجام نشد.',
+      );
     } catch (_) {
       return 'ارسال کد تأیید ایمیل انجام نشد.';
     }
@@ -224,7 +256,10 @@ class ProfileService {
       await api.postApi('/newsletter/finish-email-change').catchError((_) => <String, dynamic>{});
       return null;
     } on AuthException catch (e) {
-      return e.message;
+      return _translateProfileAuthError(
+        e.message,
+        fallback: 'کد واردشده نامعتبر یا منقضی شده‌است.',
+      );
     } catch (_) {
       return 'کد واردشده نامعتبر یا منقضی شده است.';
     }
@@ -249,7 +284,13 @@ class ProfileService {
       await client.auth.updateUser(UserAttributes(phone: normalized));
       return (normalizedPhone: normalized, error: null);
     } on AuthException catch (e) {
-      return (normalizedPhone: null, error: e.message);
+      return (
+        normalizedPhone: null,
+        error: _translateProfileAuthError(
+          e.message,
+          fallback: 'ارسال پیامک تأیید انجام نشد.',
+        ),
+      );
     } catch (_) {
       return (normalizedPhone: null, error: 'ارسال پیامک تأیید انجام نشد.');
     }
@@ -267,7 +308,10 @@ class ProfileService {
       );
       return null;
     } on AuthException catch (e) {
-      return e.message;
+      return _translateProfileAuthError(
+        e.message,
+        fallback: 'کد واردشده نامعتبر یا منقضی شده‌است.',
+      );
     } catch (_) {
       return 'کد واردشده نامعتبر یا منقضی شده است.';
     }

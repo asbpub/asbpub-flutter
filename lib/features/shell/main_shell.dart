@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/services/push_notification_service.dart';
 import '../../core/services/update_service.dart';
 import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
@@ -64,14 +64,13 @@ class AsbPersistentShell extends ConsumerStatefulWidget {
 
 class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
   static bool _updatePromptedThisSession = false;
-  static bool _pushPromptedThisSession = false;
 
   final GlobalKey _searchHorseKey = GlobalKey();
   bool _searchOpen = false;
   bool _hideSearchHorse = false;
+  bool _exitDialogOpen = false;
   Timer? _updateTimer;
   Timer? _turnstileWarmTimer;
-  Timer? _pushPromptTimer;
 
   @override
   void initState() {
@@ -81,10 +80,6 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
       _ensureNonReaderSystemUi();
       if (!_updatePromptedThisSession) {
         _updateTimer = Timer(const Duration(seconds: 2), _maybePromptUpdate);
-      }
-      if (!_pushPromptedThisSession) {
-        _pushPromptTimer =
-            Timer(const Duration(seconds: 4), _maybePromptFirstRunPush);
       }
       _turnstileWarmTimer = Timer(const Duration(milliseconds: 1500), () {
         if (!mounted) return;
@@ -104,87 +99,69 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
   void dispose() {
     _updateTimer?.cancel();
     _turnstileWarmTimer?.cancel();
-    _pushPromptTimer?.cancel();
     super.dispose();
   }
 
-  Future<void> _maybePromptFirstRunPush() async {
-    if (!mounted || _pushPromptedThisSession) return;
-    if (!ref.read(authProvider).isLoggedIn) return;
-    final push = ref.read(pushNotificationServiceProvider);
-    final shouldShow = await push.shouldShowFirstRunPrompt();
-    if (!mounted || !shouldShow || _pushPromptedThisSession) return;
-    _pushPromptedThisSession = true;
-    await push.markFirstRunPromptShown();
-    if (!mounted) return;
-
+  Future<void> _confirmExitApp() async {
+    if (_exitDialogOpen || !mounted) return;
+    _exitDialogOpen = true;
     final palette = context.asb;
-    final accepted = await showDialog<bool>(
-      context: context,
-      useRootNavigator: true,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          backgroundColor: palette.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-            side: BorderSide(color: palette.border),
+    try {
+      final confirm = await showDialog<bool>(
+        context: context,
+        useRootNavigator: true,
+        builder: (ctx) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            backgroundColor: palette.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: BorderSide(color: palette.border),
+            ),
+            title: Text(
+              'آیا می‌خواهید برنامه را ببندید؟',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: AsbFonts.primary,
+                fontSize: 15.5,
+                fontWeight: FontWeight.w600,
+                color: palette.textPrimary,
+                height: 1.7,
+              ),
+            ),
+            actionsAlignment: MainAxisAlignment.center,
+            actions: [
+              OutlinedButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: palette.textSecondary,
+                  side: BorderSide(color: palette.border),
+                ),
+                child: const Text(
+                  'خیر',
+                  style: TextStyle(fontFamily: AsbFonts.ui),
+                ),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(true),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AsbColors.ochre,
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text(
+                  'بله',
+                  style: TextStyle(fontFamily: AsbFonts.ui),
+                ),
+              ),
+            ],
           ),
-          title: Text(
-            'با روشن کردن اعلان‌های اسب، خبرهای نشر را زودتر به شما می‌رسانیم. 💛',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: AsbFonts.primary,
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: palette.textPrimary,
-              height: 1.7,
-            ),
-          ),
-          actionsAlignment: MainAxisAlignment.center,
-          actions: [
-            OutlinedButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: palette.textSecondary,
-                side: BorderSide(color: palette.border),
-              ),
-              child: const Text(
-                'خیر',
-                style: TextStyle(fontFamily: AsbFonts.ui),
-              ),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              style: FilledButton.styleFrom(
-                backgroundColor: AsbColors.ochre,
-                foregroundColor: Colors.white,
-              ),
-              child: const Text(
-                'بله، روشن کن',
-                style: TextStyle(fontFamily: AsbFonts.ui),
-              ),
-            ),
-          ],
         ),
-      ),
-    );
-    if (accepted == true && mounted) {
-      final res = await push.subscribe();
-      if (mounted && res.message.isNotEmpty) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              behavior: SnackBarBehavior.floating,
-              backgroundColor: res.ok ? null : AsbColors.highlightRed,
-              content: Text(
-                res.message,
-                style: const TextStyle(fontFamily: AsbFonts.ui),
-              ),
-            ),
-          );
+      );
+      if (confirm == true) {
+        await SystemNavigator.pop();
       }
+    } finally {
+      _exitDialogOpen = false;
     }
   }
 
@@ -311,10 +288,9 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
 
     final inLibrarySubView = widget.location.startsWith('/library') &&
         ref.watch(libraryActiveSubViewProvider);
-    final canExitApp = !_searchOpen && widget.location == '/';
 
     return PopScope(
-      canPop: canExitApp,
+      canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (_searchOpen) {
@@ -327,7 +303,9 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
         }
         if (widget.location != '/') {
           context.go('/');
+          return;
         }
+        unawaited(_confirmExitApp());
       },
       child: Stack(
         children: [

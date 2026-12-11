@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -26,6 +27,8 @@ import 'features/auth/onboarding_modals.dart';
 import 'features/commerce/checkout_sheet.dart';
 import 'features/commerce/payment_celebrations.dart';
 import 'features/commerce/payment_service.dart';
+import 'features/gift/gift_card_widget.dart';
+import 'features/gift/gift_checkout_sheet.dart';
 import 'features/library/library_service.dart';
 import 'features/profile/profile_service.dart';
 
@@ -158,23 +161,96 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
     _verifyingPendingResume = true;
     try {
       final prefs = await SharedPreferences.getInstance();
+      final payment = ref.read(paymentServiceProvider);
+
+      // 1. Pending paid gift check (BitPay gift return)
+      final giftOrderCode =
+          prefs.getString(kPendingGiftOrderCodeKey)?.trim() ?? '';
+      if (giftOrderCode.isNotEmpty) {
+        try {
+          final res = await payment.verifyPayment(giftOrderCode);
+          final giftCode = (res['giftCode'] ?? '').toString().trim();
+          final orderStatus = (res['orderStatus'] ?? '').toString();
+          if (res['success'] == true && giftCode.isNotEmpty) {
+            Map<String, dynamic> meta = const {};
+            final rawMeta = prefs.getString(kPendingGiftOrderMetaKey) ?? '';
+            if (rawMeta.isNotEmpty) {
+              try {
+                final decoded = jsonDecode(rawMeta);
+                if (decoded is Map<String, dynamic>) meta = decoded;
+              } catch (_) {}
+            }
+            await prefs.remove(kPendingGiftOrderCodeKey);
+            await prefs.remove(kPendingGiftOrderMetaKey);
+            ref.invalidate(librarySnapshotProvider);
+            final navCtx = _rootNavigatorContext;
+            if (navCtx != null && navCtx.mounted) {
+              final cover = (meta['cover'] ?? '').toString();
+              final giftItem = LibraryGiftItem(
+                code: giftCode,
+                status: (res['giftStatus'] ?? 'pending').toString(),
+                contentSlug: (res['slug'] ?? meta['slug'] ?? '').toString(),
+                workTitle: (res['workTitle'] ?? meta['title'] ?? '').toString(),
+                workCreator:
+                    (res['workCreator'] ?? meta['author'] ?? '').toString(),
+                workTranslator: (meta['translator'] ?? '').toString(),
+                cover: cover,
+                senderName:
+                    (res['senderName'] ?? meta['senderName'] ?? '').toString(),
+                recipientName:
+                    (res['recipientName'] ?? meta['recipientName'] ?? '')
+                        .toString(),
+                message:
+                    (res['giftMessage'] ?? meta['message'] ?? '').toString(),
+                cardTheme: (meta['cardTheme'] ?? 'night').toString(),
+                isSent: true,
+                canEdit: true,
+                canDelete: true,
+              );
+              unawaited(
+                showAsbGiftCardPreviewSheet(
+                  navCtx,
+                  gift: giftItem,
+                  fallbackCoverUrl: cover,
+                ),
+              );
+            }
+          } else if (orderStatus == 'cancelled' ||
+              orderStatus == 'failed' ||
+              orderStatus == 'expired') {
+            await prefs.remove(kPendingGiftOrderCodeKey);
+            await prefs.remove(kPendingGiftOrderMetaKey);
+          }
+        } catch (_) {}
+      }
+
+      // 2. Pending purchase check
       final slug = prefs.getString(kPendingPaymentLastSlugKey)?.trim() ?? '';
       if (slug.isEmpty) return;
       final code = prefs.getString(pendingPaymentCodeKey(slug))?.trim() ?? '';
-      final payment = ref.read(paymentServiceProvider);
 
       var unlocked = false;
+      var orderClosed = false;
       if (code.isNotEmpty) {
         try {
           final res = await payment.verifyPayment(code);
           unlocked = res['success'] == true || res['status'] == 'approved';
+          final orderStatus = (res['orderStatus'] ?? '').toString();
+          orderClosed = orderStatus == 'cancelled' ||
+              orderStatus == 'failed' ||
+              orderStatus == 'expired';
         } catch (_) {}
       }
-      if (!unlocked) {
+      if (!unlocked && !orderClosed) {
         try {
           final own = await payment.checkOwnership(slug);
           unlocked = own.owned;
         } catch (_) {}
+      }
+      if (orderClosed) {
+        await prefs.remove(kPendingPaymentLastSlugKey);
+        await prefs.remove(pendingPaymentCodeKey(slug));
+        return;
       }
       if (!unlocked || !mounted) return;
 
@@ -334,7 +410,11 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
           unawaited(showAsbPurchaseThanksDialog(ctx));
         }
       });
-    } else if (link.routePath.startsWith('/work/')) {
+    } else if (link.showGiftSuccess) {
+      ref.invalidate(librarySnapshotProvider);
+      unawaited(_verifyPendingPaymentOnResume());
+    } else if (link.routePath.startsWith('/work/') ||
+        link.routePath.split('/').length >= 4) {
       unawaited(_verifyPendingPaymentOnResume());
     }
 

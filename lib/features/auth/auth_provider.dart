@@ -38,7 +38,9 @@ Future<void> clearLocalAccountCaches(AsbDatabase? db) async {
           (k) =>
               k.startsWith('asb_pending_payment_') ||
               k.startsWith('asb_profile_orders_v1_') ||
-              k.startsWith('asb_profile_newsletter_v1_'),
+              k.startsWith('asb_profile_newsletter_v1_') ||
+              k.startsWith('asb_lib_snapshot_v1_') ||
+              k.startsWith('asb_pending_gift_order_'),
         )
         .toList(growable: false);
     for (final k in dynamicKeys) {
@@ -454,6 +456,10 @@ class AuthNotifier extends Notifier<AsbAuthState> {
     }
     if (m.contains('expired') || (m.contains('invalid') && m.contains('otp'))) {
       return 'کد واردشده نامعتبر یا منقضی شده‌است.';
+    }
+    if (m.contains('email_domain_not_allowed') ||
+        m.contains('domain') && m.contains('allow')) {
+      return kEmailAllowlistError;
     }
     if (m.contains('already registered') || m.contains('already exists')) {
       return 'این نشانی پیش‌تر ثبت شده است.';

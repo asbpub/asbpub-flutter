@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/asb_tokens.dart';
+import '../../core/utils/persian_utils.dart';
 import '../auth/auth_provider.dart';
 import 'payment_celebrations.dart';
 import 'payment_service.dart';
@@ -57,6 +58,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
   final _buyerNameController = TextEditingController();
   bool _busy = false;
   PaymentInitResult? _pendingOrder;
+  PaymentInitResult? _decisionPending;
   String? _message;
   bool _isError = false;
 
@@ -104,24 +106,26 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
-  Future<void> _startPayment() async {
+  Future<void> _startPayment({String? adoptOrderId}) async {
     setState(() {
       _busy = true;
       _message = null;
       _isError = false;
+      if (adoptOrderId == null) _decisionPending = null;
     });
     try {
-      final type = switch (_method) {
+      var type = switch (_method) {
         _PaymentMethod.bitpay => 'bitpay',
         _PaymentMethod.telegram => 'telegram',
         _PaymentMethod.paypal => 'paypal',
       };
-      final result = await ref.read(paymentServiceProvider).initPayment(
+      var result = await ref.read(paymentServiceProvider).initPayment(
             slug: widget.slug,
             type: type,
             tier: _specialTier ? 'special' : 'standard',
             buyerName: _buyerNameController.text,
-            returnTo: widget.returnTo ?? '/work/${widget.slug}',
+            returnTo: widget.returnTo ?? '/',
+            adoptOrderId: adoptOrderId,
           );
       if (result.error != null && result.error!.isNotEmpty) {
         setState(() {
@@ -132,17 +136,33 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
         return;
       }
       if (_method == _PaymentMethod.bitpay && result.isManualFallback) {
+        type = 'telegram';
+        _manualFallbackAvailable = true;
+        _method = _PaymentMethod.telegram;
+        result = await ref.read(paymentServiceProvider).initPayment(
+              slug: widget.slug,
+              type: 'telegram',
+              tier: _specialTier ? 'special' : 'standard',
+              buyerName: _buyerNameController.text,
+              returnTo: widget.returnTo ?? '/',
+            );
+        if (result.error != null && result.error!.isNotEmpty) {
+          setState(() {
+            _busy = false;
+            _isError = true;
+            _message = result.error;
+          });
+          return;
+        }
+      }
+      if (result.needsDecision) {
         setState(() {
           _busy = false;
-          _manualFallbackAvailable = true;
-          _method = _PaymentMethod.telegram;
-          _isError = false;
-          _message =
-              'درگاه بانکی شتاب موقتاً در دسترس نیست؛ می‌توانید پرداخت را با کارت‌به‌کارت انجام دهید.';
+          _decisionPending = result;
         });
         return;
       }
-      if (_method == _PaymentMethod.bitpay &&
+      if (type == 'bitpay' &&
           result.trackingCode != null &&
           result.trackingCode!.isNotEmpty) {
         try {
@@ -157,10 +177,18 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
       setState(() {
         _busy = false;
         _pendingOrder = result;
+        if (type == 'telegram') {
+          _manualFallbackAvailable = true;
+          _method = _PaymentMethod.telegram;
+        }
       });
-      if (result.paymentUrl != null && result.paymentUrl!.isNotEmpty) {
+      if (type == 'bitpay' &&
+          result.paymentUrl != null &&
+          result.paymentUrl!.isNotEmpty) {
         final uri = PaymentService.resolveBitpayLaunchUri(result.paymentUrl!);
-        if (uri != null) {
+        if (uri != null &&
+            uri.host != 't.me' &&
+            !uri.host.endsWith('.t.me')) {
           await launchUrl(uri, mode: LaunchMode.externalApplication);
         }
       }
@@ -169,6 +197,31 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
         _busy = false;
         _isError = true;
         _message = 'خطا در شروع پرداخت. اتصال اینترنت را بررسی کنید.';
+      });
+    }
+  }
+
+  Future<void> _decidePendingOrder({required bool adopt}) async {
+    final pending = _decisionPending;
+    if (pending == null) return;
+    if (adopt) {
+      final orderId = pending.pendingOrderId;
+      setState(() => _decisionPending = null);
+      await _startPayment(adoptOrderId: orderId);
+      return;
+    }
+    final code = (pending.pendingCode ?? '').trim();
+    setState(() => _busy = true);
+    if (code.isNotEmpty) {
+      try {
+        await ref.read(paymentServiceProvider).cancelPayment(code);
+      } catch (_) {}
+    }
+    if (mounted) {
+      setState(() {
+        _busy = false;
+        _decisionPending = null;
+        _pendingOrder = null;
       });
     }
   }
@@ -449,7 +502,65 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                 ),
               ),
             ],
-            if (_pendingOrder?.trackingCode != null) ...[
+            if (_decisionPending != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: palette.surfaceAlt,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AsbColors.ochre.withValues(alpha: 0.45)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'سفارش پیشین شما هنوز پرداخت نشده‌است',
+                      style: TextStyle(
+                        fontFamily: AsbFonts.display,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'شما چند لحظه پیش برای این اثر یک سفارش با شیوه‌ی ${_decisionPending!.pendingProvider == 'paypal' ? 'پی‌پال' : 'کارت‌به‌کارت'} ثبت کرده‌اید و هنوز پرداخت نشده‌است. آیا همان سفارش را ادامه می‌دهید؟',
+                      style: TextStyle(
+                        fontFamily: AsbFonts.primary,
+                        fontSize: 13,
+                        height: 1.75,
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: _busy
+                                ? null
+                                : () => _decidePendingOrder(adopt: true),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AsbColors.ochre,
+                              foregroundColor: Colors.white,
+                            ),
+                            child: const Text('بله، ادامه می‌دهم'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        OutlinedButton(
+                          onPressed: _busy
+                              ? null
+                              : () => _decidePendingOrder(adopt: false),
+                          child: const Text('خیر، سفارش جدید'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ] else if (_pendingOrder?.trackingCode != null) ...[
               const SizedBox(height: 14),
               Container(
                 padding: const EdgeInsets.all(12),
@@ -589,8 +700,14 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                           color: palette.textSecondary,
                         ),
                       ),
-                    ] else if (_pendingOrder!.cardNumber != null)
-                      Text('شماره کارت: ${_pendingOrder!.cardNumber}'),
+                    ] else if (_pendingOrder!.provider != 'paypal' &&
+                        _method != _PaymentMethod.paypal) ...[
+                      const SizedBox(height: 8),
+                      AsbCardToCardDetailsBox(
+                        order: _pendingOrder!,
+                        showTrackingCode: false,
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -606,7 +723,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
               ),
             ],
             const SizedBox(height: 16),
-            if (_pendingOrder == null)
+            if (_decisionPending == null && _pendingOrder == null)
               FilledButton(
                 onPressed: _busy ? null : _startPayment,
                 style: FilledButton.styleFrom(
@@ -625,7 +742,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                       )
                     : const Text('پرداخت'),
               )
-            else ...[
+            else if (_pendingOrder != null) ...[
               FilledButton(
                 onPressed: _busy ? null : _verifyOrder,
                 style: FilledButton.styleFrom(
@@ -676,6 +793,173 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Reusable Card-to-Card deposit panel matching
+/// `16-premium-content-payments.js:1654-1736`: 4-digit Persian card display,
+/// cardholder name, suffixed Toman display + plain Rial copy, and optional
+/// tracking code row.
+class AsbCardToCardDetailsBox extends StatefulWidget {
+  const AsbCardToCardDetailsBox({
+    super.key,
+    required this.order,
+    this.showTrackingCode = true,
+  });
+
+  final PaymentInitResult order;
+  final bool showTrackingCode;
+
+  @override
+  State<AsbCardToCardDetailsBox> createState() =>
+      _AsbCardToCardDetailsBoxState();
+}
+
+class _AsbCardToCardDetailsBoxState extends State<AsbCardToCardDetailsBox> {
+  String? _copiedKey;
+  Timer? _copyTimer;
+
+  @override
+  void dispose() {
+    _copyTimer?.cancel();
+    super.dispose();
+  }
+
+  void _copy(String key, String value) {
+    Clipboard.setData(ClipboardData(text: value));
+    _copyTimer?.cancel();
+    setState(() => _copiedKey = key);
+    _copyTimer = Timer(const Duration(milliseconds: 1600), () {
+      if (mounted) setState(() => _copiedKey = null);
+    });
+  }
+
+  String _formatCardDisplay(String rawDigits) {
+    final buf = StringBuffer();
+    for (var i = 0; i < rawDigits.length; i++) {
+      if (i > 0 && i % 4 == 0) buf.write(' ');
+      buf.write(rawDigits[i]);
+    }
+    return PersianUtils.toPersianDigits(buf.toString());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    final rawCard =
+        (widget.order.cardNumber ?? '').replaceAll(RegExp(r'\D'), '');
+    final owner = (widget.order.cardOwner ?? '').trim().isNotEmpty
+        ? widget.order.cardOwner!.trim()
+        : 'امیرمحمد شیرازیان';
+    final displayToman = widget.order.finalAmount ?? widget.order.amount ?? 0;
+    final copyRial = displayToman > 0 ? '${displayToman * 10}' : '';
+    final code = (widget.order.trackingCode ?? '').trim();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.showTrackingCode && code.isNotEmpty) ...[
+          Row(
+            children: [
+              const Text(
+                'کد پیگیری:',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: SelectableText(
+                      code,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () => _copy('code', code),
+                child: Text(_copiedKey == 'code' ? 'کپی شد' : 'کپی'),
+              ),
+            ],
+          ),
+          const Divider(height: 16),
+        ],
+        if (rawCard.isNotEmpty) ...[
+          Row(
+            children: [
+              Text(
+                'شماره‌کارت:',
+                style: TextStyle(fontSize: 12.5, color: palette.textSecondary),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: SelectableText(
+                    _formatCardDisplay(rawCard),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () => _copy('card', rawCard),
+                child: Text(
+                  _copiedKey == 'card' ? 'کپی شد' : 'کپی شماره‌کارت',
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+            ],
+          ),
+          Text(
+            'به نام $owner',
+            style: TextStyle(fontSize: 12, color: palette.textSecondary),
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (displayToman > 0) ...[
+          Row(
+            children: [
+              Text(
+                'مبلغ قابل پرداخت:',
+                style: TextStyle(fontSize: 12.5, color: palette.textSecondary),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  PersianUtils.formatToman(displayToman),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                    color: palette.accent,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () => _copy('amount', copyRial),
+                child: Text(
+                  _copiedKey == 'amount' ? 'کپی شد' : 'کپی مبلغ',
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+        ],
+        Text(
+          'مبلغ دقیق را با سه‌رقم آخرِ یکتا (برای شناسایی خودکار واریز) به کارت بالا واریز کنید؛ با کلیک روی «کپی مبلغ»، معادل ریالی آماده برای برنامه‌های بانکی کپی می‌شود.',
+          style: TextStyle(
+            fontSize: 12,
+            height: 1.7,
+            color: palette.textSecondary,
+          ),
+        ),
+      ],
     );
   }
 }

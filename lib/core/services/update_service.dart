@@ -29,7 +29,15 @@ class AppUpdateInfo {
   bool get isNewer => versionCode > kCurrentAppVersionCode;
 
   factory AppUpdateInfo.fromJson(Map<String, dynamic> json) {
-    final rawUrl = (json['url'] ?? '/download/asbpub.apk').toString();
+    final rawUrls = json['urls'];
+    var rawUrl = (json['url'] ?? '/download/asbpub.apk').toString();
+    if (rawUrls is Map) {
+      final preferred =
+          rawUrls['arm64-v8a'] ?? rawUrls['universal'] ?? rawUrls['armeabi-v7a'];
+      if (preferred != null && preferred.toString().trim().isNotEmpty) {
+        rawUrl = preferred.toString().trim();
+      }
+    }
     return AppUpdateInfo(
       versionCode: json['versionCode'] is num
           ? (json['versionCode'] as num).round()
@@ -75,8 +83,11 @@ class UpdateService {
     } on MissingPluginException {
       final parsed = Uri.tryParse(info.downloadUrl);
       if (parsed != null) {
-        final fallback = Uri.https('dl.asbpub.ir', parsed.path);
-        await launchUrl(fallback, mode: LaunchMode.externalApplication);
+        final host = parsed.host.toLowerCase();
+        final target = (host == 'www.asbpub.ir' || host == 'asbpub.ir')
+            ? Uri.https('dl.asbpub.ir', parsed.path)
+            : parsed;
+        await launchUrl(target, mode: LaunchMode.externalApplication);
       }
       return null;
     }

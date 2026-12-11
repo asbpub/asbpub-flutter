@@ -131,7 +131,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           horizontalPadding: 32.0,
                         );
                         return GridView.builder(
-                          padding: const EdgeInsets.all(16),
+                          padding: const EdgeInsets.fromLTRB(
+                            16,
+                            16,
+                            16,
+                            AsbSpacing.screenBottomClearance,
+                          ),
                           gridDelegate:
                               SliverGridDelegateWithFixedCrossAxisCount(
                             crossAxisCount: metrics.crossAxisCount,

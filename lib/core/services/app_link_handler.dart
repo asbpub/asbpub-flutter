@@ -11,6 +11,7 @@ class AsbAppLinkResult {
     this.refreshOwnership = false,
     this.showTipThanks = false,
     this.showPurchaseThanks = false,
+    this.showGiftSuccess = false,
   });
 
   final String routePath;
@@ -19,6 +20,7 @@ class AsbAppLinkResult {
   final bool refreshOwnership;
   final bool showTipThanks;
   final bool showPurchaseThanks;
+  final bool showGiftSuccess;
 }
 
 /// Maps incoming `https://www.asbpub.ir/...` Universal / App Links and BitPay
@@ -83,8 +85,11 @@ class AsbAppLinkHandler {
     var refreshOwnership = false;
     var showTipThanks = false;
     var showPurchaseThanks = false;
+    var showGiftSuccess = false;
 
-    if (paymentParam == 'success' || paymentParam == 'paid' || paymentParam == 'ok') {
+    if (paymentParam == 'gift_success') {
+      showGiftSuccess = true;
+    } else if (paymentParam == 'success' || paymentParam == 'paid' || paymentParam == 'ok') {
       refreshOwnership = true;
       showPurchaseThanks = true;
     } else if (paymentParam == 'failed' || paymentParam == 'cancel' || paymentParam == 'cancelled') {
@@ -160,6 +165,7 @@ class AsbAppLinkHandler {
       refreshOwnership: refreshOwnership,
       showTipThanks: showTipThanks,
       showPurchaseThanks: showPurchaseThanks,
+      showGiftSuccess: showGiftSuccess,
     );
   }
 

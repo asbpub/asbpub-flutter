@@ -1379,6 +1379,20 @@ class LibraryService {
 
   Future<void> deleteAnnotation(LibraryAnnotationItem item) async {
     try {
+      if (item.isNote) {
+        await db.upsertNote(
+          LocalNotesCompanion.insert(
+            id: item.id,
+            remoteId: Value(item.remoteId),
+            contentSlug: item.slug,
+            paragraphId: item.paragraphId,
+            noteText: item.noteText,
+            selectedText: Value(item.selectedText),
+            color: Value(item.color),
+            deletedAt: Value(DateTime.now()),
+          ),
+        );
+      }
       await db.upsertHighlight(
         LocalHighlightsCompanion.insert(
           id: item.id,
@@ -1395,14 +1409,25 @@ class LibraryService {
 
     final user = supabase?.auth.currentUser;
     if (supabase != null && user != null && item.remoteId != null) {
+      final rid = item.remoteId!;
       try {
-        await supabase!.from('notes').delete().eq('highlight_id', item.remoteId!);
+        await supabase!.from('notes').delete().eq('highlight_id', rid);
       } catch (_) {}
       try {
-        await supabase!.from('highlights').delete().eq('id', item.remoteId!);
+        await supabase!.from('highlights').delete().eq('id', rid);
       } catch (_) {}
       try {
-        await supabase!.from('notes').delete().eq('id', item.remoteId!);
+        await supabase!.from('notes').delete().eq('id', rid);
+      } catch (_) {}
+      try {
+        await supabase!.from('annotation_tombstones').upsert(
+          {
+            'user_id': user.id,
+            'content_slug': item.slug,
+            'highlight_id': rid,
+          },
+          onConflict: 'user_id,highlight_id',
+        );
       } catch (_) {}
     }
   }

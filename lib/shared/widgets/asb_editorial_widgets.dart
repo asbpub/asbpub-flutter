@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/models/work_summary.dart';
 import '../../core/providers/currency_preference.dart';
+import '../../core/services/update_service.dart';
 import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/theme/theme_controller.dart';
@@ -46,7 +47,7 @@ class AsbWordmarkHeader extends ConsumerWidget implements PreferredSizeWidget {
       centerTitle: true,
       systemOverlayStyle: AsbTheme.overlayStyleFor(
         Colors.transparent,
-        navBarColor: showBack ? palette.body : palette.surface,
+        navBarColor: palette.surface,
         darkIcons: !isDark,
       ),
       leadingWidth: 56,
@@ -68,7 +69,66 @@ class AsbWordmarkHeader extends ConsumerWidget implements PreferredSizeWidget {
                 color: palette.textPrimary,
               ),
             )
-          : const SizedBox(width: 56),
+          : Consumer(
+              builder: (context, ref, _) {
+                final update = ref.watch(availableUpdateProvider).valueOrNull;
+                if (update == null) return const SizedBox(width: 56);
+                return IconButton(
+                  tooltip: 'نسخه‌ی جدیدی در دسترس است',
+                  onPressed: () async {
+                    ScaffoldMessenger.of(context)
+                      ..hideCurrentSnackBar()
+                      ..showSnackBar(
+                        const SnackBar(
+                          behavior: SnackBarBehavior.floating,
+                          content: Text(
+                            'در حال دریافت نسخه‌ی جدید…',
+                            style: TextStyle(fontFamily: AsbFonts.ui),
+                          ),
+                        ),
+                      );
+                    final err = await ref
+                        .read(updateServiceProvider)
+                        .installUpdate(update);
+                    if (err != null && context.mounted) {
+                      ScaffoldMessenger.of(context)
+                        ..hideCurrentSnackBar()
+                        ..showSnackBar(
+                          SnackBar(
+                            behavior: SnackBarBehavior.floating,
+                            content: Text(
+                              err,
+                              style: const TextStyle(fontFamily: AsbFonts.ui),
+                            ),
+                          ),
+                        );
+                    }
+                  },
+                  icon: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Icon(
+                        Icons.download_rounded,
+                        size: 22,
+                        color: palette.textPrimary,
+                      ),
+                      Positioned(
+                        top: -1,
+                        right: -2,
+                        child: Container(
+                          width: 8,
+                          height: 8,
+                          decoration: const BoxDecoration(
+                            color: AsbColors.ochre,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
       title: GestureDetector(
         onTap: onLogoTap,
         behavior: HitTestBehavior.opaque,

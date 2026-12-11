@@ -204,6 +204,7 @@ class PreorderScreen extends ConsumerWidget {
         price: item.effectivePreorderPrice,
         hasPaypal: item.paypal,
         paypalPrice: item.paypalPrice,
+        returnTo: '/preorder/${item.slug}',
       ),
     );
   }

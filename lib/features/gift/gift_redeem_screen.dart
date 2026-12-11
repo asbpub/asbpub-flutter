@@ -189,6 +189,7 @@ class _GiftRedeemScreenState extends ConsumerState<GiftRedeemScreen> {
                       bookTitle: _lookup!.title,
                       author: _lookup!.author,
                       translator: _lookup!.translator,
+                      coverUrl: _lookup!.cover,
                       recipientName: _lookup!.recipientName,
                       senderName: _lookup!.senderName,
                       message: _lookup!.message,

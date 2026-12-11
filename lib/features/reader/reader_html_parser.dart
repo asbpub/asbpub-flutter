@@ -745,6 +745,7 @@ abstract final class ReaderHtmlParser {
             href: s.href,
             colorClass: s.colorClass,
             isSceneStart: s.isSceneStart,
+            isDropCap: s.isDropCap,
             isMark: s.isMark,
             isStrike: s.isStrike,
             isSub: s.isSub,

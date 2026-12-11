@@ -394,3 +394,37 @@ class JalaliDate {
   @override
   String toString() => '$year/$month/$day';
 }
+
+const String kEmailAllowlistError = 'لطفاً از ایمیل معتبر استفاده کنید.';
+
+/// Allowed email providers mirrored from `asbpub/js/src/15a-email-allowlist.js`
+/// and `supabase/migrations/49_signup_email_allowlist.sql`.
+abstract final class AsbEmailAllowlist {
+  static const Set<String> allowedDomains = {
+    'gmail.com',
+    'googlemail.com',
+    'yahoo.com',
+    'ymail.com',
+    'rocketmail.com',
+    'outlook.com',
+    'hotmail.com',
+    'live.com',
+    'msn.com',
+    'icloud.com',
+    'me.com',
+    'mac.com',
+    'proton.me',
+    'protonmail.com',
+    'pm.me',
+    'aol.com',
+    'zoho.com',
+    'yandex.com',
+    'gmx.com',
+  };
+
+  static bool isAllowed(String email) {
+    final parts = email.trim().toLowerCase().split('@');
+    if (parts.length != 2) return false;
+    return allowedDomains.contains(parts[1]);
+  }
+}

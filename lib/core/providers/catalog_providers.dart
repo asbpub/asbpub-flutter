@@ -18,6 +18,7 @@ import '../network/api_client.dart';
 import '../providers/core_providers.dart';
 
 const _homeTopCacheKey = 'asb_home_top_cache_v1';
+const _booksJsonCacheKey = 'asb_books_full_cache_v1';
 const _workSnippetsCacheKey = 'asb_work_snippets_v1';
 const _preorderCacheKey = 'asb_preorder_cache_v1';
 const _seriesCacheKey = 'asb_series_cache_v1';
@@ -157,8 +158,23 @@ class CatalogNotifier extends Notifier<CatalogState> {
     try {
       final cached = await _db.getAllCachedBooks();
       final prefs = await SharedPreferences.getInstance();
+      List<WorkSummary> cachedBooks = const [];
       List<SeriesModel> cachedSeries = const [];
       List<CreatorModel> cachedCreators = const [];
+
+      final booksRaw = prefs.getString(_booksJsonCacheKey);
+      if (booksRaw != null && booksRaw.isNotEmpty) {
+        final decoded = jsonDecode(booksRaw);
+        if (decoded is List) {
+          cachedBooks = decoded
+              .whereType<Map<String, dynamic>>()
+              .map(WorkSummary.fromJson)
+              .toList(growable: false);
+        }
+      }
+      if (cachedBooks.isEmpty && cached.isNotEmpty) {
+        cachedBooks = cached.map(_fromCachedRow).toList(growable: false);
+      }
 
       final seriesRaw = prefs.getString(_seriesCacheKey);
       if (seriesRaw != null && seriesRaw.isNotEmpty) {
@@ -182,11 +198,11 @@ class CatalogNotifier extends Notifier<CatalogState> {
         }
       }
 
-      if (cached.isNotEmpty ||
+      if (cachedBooks.isNotEmpty ||
           cachedSeries.isNotEmpty ||
           cachedCreators.isNotEmpty) {
         state = state.copyWith(
-          books: cached.map(_fromCachedRow).toList(growable: false),
+          books: cachedBooks,
           series: cachedSeries,
           creators: cachedCreators,
           isInitialLoading: false,
@@ -274,6 +290,11 @@ class CatalogNotifier extends Notifier<CatalogState> {
 
   Future<void> _persistBooks(List<WorkSummary> books) async {
     try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _booksJsonCacheKey,
+        jsonEncode([for (final b in books) b.toJson()]),
+      );
       final rows = [
         for (var i = 0; i < books.length; i++)
           CachedBooksCompanion.insert(

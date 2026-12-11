@@ -43,6 +43,7 @@ class PaymentInitResult {
     this.paymentUrl,
     this.trackingCode,
     this.amount,
+    this.finalAmount,
     this.amountEur,
     this.provider,
     this.cardNumber,
@@ -51,12 +52,18 @@ class PaymentInitResult {
     this.paypalEmail,
     this.fallback,
     this.fallbackReason,
+    this.needsDecision = false,
+    this.pendingOrderId,
+    this.pendingCode,
+    this.pendingProvider,
+    this.pendingAmount,
     this.error,
   });
 
   final String? paymentUrl;
   final String? trackingCode;
   final int? amount;
+  final int? finalAmount;
   final String? amountEur;
   final String? provider;
   final String? cardNumber;
@@ -65,9 +72,21 @@ class PaymentInitResult {
   final String? paypalEmail;
   final String? fallback;
   final String? fallbackReason;
+  final bool needsDecision;
+  final String? pendingOrderId;
+  final String? pendingCode;
+  final String? pendingProvider;
+  final int? pendingAmount;
   final String? error;
 
   bool get isManualFallback => fallback == 'manual';
+
+  static int? _parseInt(Object? raw) {
+    if (raw is int) return raw;
+    if (raw is num) return raw.round();
+    if (raw is String) return int.tryParse(raw.trim());
+    return null;
+  }
 
   factory PaymentInitResult.fromJson(Map<String, dynamic> json) {
     return PaymentInitResult(
@@ -75,7 +94,8 @@ class PaymentInitResult {
           (json['paymentUrl'] ?? json['payment_url'] ?? json['url'])?.toString(),
       trackingCode: (json['trackingCode'] ?? json['orderCode'] ?? json['order_code'])
           ?.toString(),
-      amount: json['amount'] is num ? (json['amount'] as num).round() : null,
+      amount: _parseInt(json['amount']),
+      finalAmount: _parseInt(json['finalAmount'] ?? json['final_amount']),
       amountEur: json['amountEur']?.toString(),
       provider: json['provider']?.toString(),
       cardNumber: json['cardNumber']?.toString(),
@@ -84,6 +104,11 @@ class PaymentInitResult {
       paypalEmail: json['paypalEmail']?.toString(),
       fallback: json['fallback']?.toString(),
       fallbackReason: json['reason']?.toString(),
+      needsDecision: json['needsDecision'] == true,
+      pendingOrderId: json['pendingOrderId']?.toString(),
+      pendingCode: json['pendingCode']?.toString(),
+      pendingProvider: json['pendingProvider']?.toString(),
+      pendingAmount: _parseInt(json['pendingAmount']),
       error: json['error']?.toString(),
     );
   }
@@ -97,6 +122,7 @@ class GiftLookupResult {
     this.title = '',
     this.author = '',
     this.translator = '',
+    this.cover = '',
     this.senderName = '',
     this.recipientName = '',
     this.message = '',
@@ -111,6 +137,7 @@ class GiftLookupResult {
   final String title;
   final String author;
   final String translator;
+  final String cover;
   final String senderName;
   final String recipientName;
   final String message;
@@ -126,9 +153,10 @@ class GiftLookupResult {
       valid: json['ok'] == true || gift['content_slug'] != null || gift['slug'] != null,
       code: (gift['code'] ?? json['code'] ?? '').toString(),
       slug: (gift['content_slug'] ?? gift['slug'] ?? '').toString(),
-      title: (gift['title'] ?? '').toString(),
-      author: (gift['author'] ?? '').toString(),
-      translator: (gift['translator'] ?? '').toString(),
+      title: (gift['workTitle'] ?? gift['title'] ?? '').toString(),
+      author: (gift['workCreator'] ?? gift['author'] ?? '').toString(),
+      translator: (gift['workTranslator'] ?? gift['translator'] ?? '').toString(),
+      cover: (gift['cover'] ?? json['cover'] ?? '').toString(),
       senderName: (gift['sender_name'] ?? gift['senderName'] ?? '').toString(),
       recipientName:
           (gift['recipient_name'] ?? gift['recipientName'] ?? '').toString(),
@@ -186,6 +214,7 @@ class PaymentService {
     String? tier,
     String? buyerName,
     String? returnTo,
+    String? adoptOrderId,
     bool isGift = false,
     String? senderName,
     String? recipientName,
@@ -204,6 +233,8 @@ class PaymentService {
             'returnTo': returnTo.trim(),
           if (buyerName != null && buyerName.trim().isNotEmpty)
             'buyerName': buyerName.trim(),
+          if (adoptOrderId != null && adoptOrderId.trim().isNotEmpty)
+            'adoptOrderId': adoptOrderId.trim(),
           if (isGift) ...{
             'isGift': true,
             'senderName': senderName ?? '',

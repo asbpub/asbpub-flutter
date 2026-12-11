@@ -18,6 +18,7 @@ import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../../shared/widgets/asb_site_footer.dart';
 import '../../shared/widgets/asb_support_animations.dart';
+import '../../shared/widgets/asb_tag_works_sheet.dart';
 import '../../shared/widgets/work_card.dart';
 import '../work/preorder_screen.dart';
 
@@ -610,7 +611,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   color: palette.textSecondary,
                                 ),
                               ),
-                              onPressed: () => context.go('/search'),
+                              onPressed: () => showAsbTagWorksSheet(
+                                context,
+                                ref,
+                                tag: topicTags[index],
+                                allBooks: catalog.books,
+                              ),
                             ),
                           ),
                         ),

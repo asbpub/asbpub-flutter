@@ -232,6 +232,14 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
         });
         return;
       }
+      if (!AsbEmailAllowlist.isAllowed(email)) {
+        setState(() {
+          _statusMsg = kEmailAllowlistError;
+          _statusIsError = true;
+          _statusIsSuccess = false;
+        });
+        return;
+      }
       _targetEmail = email;
     } else {
       final raw = _phoneCtrl.text.trim();

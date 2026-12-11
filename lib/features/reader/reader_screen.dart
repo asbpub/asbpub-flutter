@@ -2441,6 +2441,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                                                         : null,
                                                 preselectedEuroLane:
                                                     hasEur ? euroLane : null,
+                                                returnTo: detail.url.isNotEmpty
+                                                    ? detail.url
+                                                    : (widget.initialWork?.url
+                                                                .isNotEmpty ==
+                                                            true
+                                                        ? widget
+                                                            .initialWork!.url
+                                                        : '/'),
                                                 onUnlocked: () {
                                                   Navigator.of(sheetCtx).pop();
                                                   unawaited(_load());
@@ -3225,7 +3233,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         creatorName: creatorName,
         workTitle: workTitle,
         initialAmount: initialAmount,
-        returnTo: '/work/${widget.slug}',
+        returnTo: _loaded?.detail?.url.isNotEmpty == true
+            ? _loaded!.detail!.url
+            : (widget.initialWork?.url.isNotEmpty == true
+                ? widget.initialWork!.url
+                : '/'),
       ),
     );
   }

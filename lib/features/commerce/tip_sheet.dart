@@ -108,7 +108,7 @@ class _TipSheetState extends ConsumerState<TipSheet> {
             amount: amount,
             name: _nameCtrl.text.trim(),
             note: _noteCtrl.text.trim(),
-            returnTo: widget.returnTo ?? '/work/${widget.slug}',
+            returnTo: widget.returnTo ?? '/',
           );
 
       final url =

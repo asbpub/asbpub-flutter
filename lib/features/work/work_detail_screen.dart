@@ -702,6 +702,14 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
     await _syncWorkStatus();
   }
 
+  String _canonicalWorkPath() {
+    final u = _detail?.url.isNotEmpty == true
+        ? _detail!.url
+        : (_resolveSummary()?.url ?? '');
+    if (u.isEmpty) return '/';
+    return u.startsWith('/') ? u : '/$u';
+  }
+
   Future<void> _openCheckout({
     required String title,
     required int price,
@@ -731,6 +739,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
         specialPaypalPrice: specialPaypalPrice,
         preselectedSpecialTier: preselectedSpecialTier,
         preselectedEuroLane: preselectedEuroLane,
+        returnTo: _canonicalWorkPath(),
         onUnlocked: () {
           ref.invalidate(ownedSlugsProvider);
           setState(() {
@@ -754,6 +763,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
       if (!ok || !mounted) return;
     }
     if (!mounted) return;
+    final sum = _resolveSummary();
     showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
@@ -765,6 +775,9 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
         author: author,
         translator: translator,
         cover: cover,
+        hasPaypal: _detail?.paypal ?? sum?.paypal ?? false,
+        paypalPrice: _detail?.paypalPrice ?? sum?.paypalPrice,
+        returnTo: _canonicalWorkPath(),
       ),
     );
   }
@@ -793,7 +806,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
         creatorName: creatorName,
         workTitle: workTitle,
         initialAmount: initialAmount,
-        returnTo: '/work/${widget.slug}',
+        returnTo: _canonicalWorkPath(),
       ),
     );
   }
@@ -828,6 +841,20 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
         : coverUrl;
     final isPremium = detail?.isPremium ?? summary?.isPremium ?? false;
     final isUpcoming = detail?.isUpcoming ?? false;
+    final creatorSlugByName = <String, String>{
+      for (final c in catalog.creators)
+        if (c.name.trim().isNotEmpty && c.slug.trim().isNotEmpty)
+          c.name.trim(): c.slug.trim(),
+    };
+    final coAuthorNames = (detail?.authorList.length ?? 0) > 1
+        ? detail!.authorList
+        : ((summary?.authorList.length ?? 0) > 1
+            ? summary!.authorList
+            : const <String>[]);
+    final authorLinks = [
+      for (final name in coAuthorNames)
+        (name: name, slug: creatorSlugByName[name.trim()]),
+    ];
     final price = (detail?.activePrice ?? 0) > 0
         ? detail!.activePrice
         : (detail?.price ?? summary?.price ?? 0);
@@ -1121,6 +1148,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                                   _CreditLine(
                                     label: 'نویسنده',
                                     value: author,
+                                    multiLinks: authorLinks,
                                     onTap: detail?.authorSlug.isNotEmpty == true
                                         ? () => context.push(
                                               '/creators/${detail!.authorSlug}',
@@ -1380,6 +1408,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                                       _CreditLine(
                                         label: 'نویسنده',
                                         value: author,
+                                        multiLinks: authorLinks,
                                         onTap:
                                             detail?.authorSlug.isNotEmpty == true
                                                 ? () => context.push(
@@ -1503,6 +1532,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                                   label: 'نویسنده',
                                   value: author,
                                   centered: true,
+                                  multiLinks: authorLinks,
                                   onTap: detail?.authorSlug.isNotEmpty == true
                                       ? () => context.push(
                                             '/creators/${detail!.authorSlug}',
@@ -2818,16 +2848,66 @@ class _CreditLine extends StatelessWidget {
     required this.value,
     this.centered = false,
     this.onTap,
+    this.multiLinks = const [],
   });
 
   final String label;
   final String value;
   final bool centered;
   final VoidCallback? onTap;
+  final List<({String name, String? slug})> multiLinks;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
+    final valueStyle = TextStyle(
+      fontFamily: AsbFonts.ui,
+      fontSize: 12.96,
+      color: palette.textSecondary,
+    );
+    if (multiLinks.length > 1) {
+      final spans = <InlineSpan>[
+        TextSpan(
+          text: '$label ',
+          style: TextStyle(
+            fontFamily: AsbFonts.ui,
+            fontSize: 12.96,
+            fontWeight: FontWeight.w600,
+            color: palette.textPrimary,
+          ),
+        ),
+      ];
+      for (var i = 0; i < multiLinks.length; i++) {
+        final item = multiLinks[i];
+        final slug = item.slug;
+        spans.add(
+          TextSpan(
+            text: item.name,
+            style: valueStyle,
+            recognizer: (slug != null && slug.isNotEmpty)
+                ? (TapGestureRecognizer()
+                  ..onTap = () => context.push('/creators/$slug'))
+                : null,
+          ),
+        );
+        if (i < multiLinks.length - 1) {
+          spans.add(
+            TextSpan(
+              text: i == multiLinks.length - 2 ? ' و ' : '، ',
+              style: valueStyle,
+            ),
+          );
+        }
+      }
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 5),
+        child: Text.rich(
+          TextSpan(children: spans),
+          textAlign: centered ? TextAlign.center : TextAlign.start,
+        ),
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 5),
       child: InkWell(
@@ -2848,11 +2928,7 @@ class _CreditLine extends StatelessWidget {
               ),
               TextSpan(
                 text: value,
-                style: TextStyle(
-                  fontFamily: AsbFonts.ui,
-                  fontSize: 12.96,
-                  color: palette.textSecondary,
-                ),
+                style: valueStyle,
               ),
             ],
           ),

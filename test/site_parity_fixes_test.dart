@@ -9,8 +9,10 @@ import 'package:asbpub_app/core/network/asb_work_detail_cache.dart';
 import 'package:asbpub_app/core/providers/catalog_providers.dart';
 import 'package:asbpub_app/core/providers/core_providers.dart';
 import 'package:asbpub_app/core/services/app_link_handler.dart';
+import 'package:asbpub_app/core/services/update_service.dart';
 import 'package:asbpub_app/features/auth/onboarding_modals.dart';
 import 'package:asbpub_app/features/catalog/creators_screen.dart';
+import 'package:asbpub_app/features/gift/gift_checkout_sheet.dart';
 import 'package:asbpub_app/features/home/home_screen.dart';
 import 'package:asbpub_app/features/comments/comments_model.dart';
 import 'package:asbpub_app/features/commerce/checkout_sheet.dart';
@@ -856,6 +858,9 @@ void main() {
       (tester) async {
     await tester.pumpWidget(
       ProviderScope(
+        overrides: [
+          availableUpdateProvider.overrideWith((ref) async => null),
+        ],
         child: MaterialApp(
           theme: AsbTheme.light(),
           home: const Scaffold(
@@ -884,6 +889,9 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
+        overrides: [
+          availableUpdateProvider.overrideWith((ref) async => null),
+        ],
         child: MaterialApp(
           theme: AsbTheme.light(),
           home: const Scaffold(
@@ -1096,6 +1104,9 @@ void main() {
       (tester) async {
     await tester.pumpWidget(
       ProviderScope(
+        overrides: [
+          availableUpdateProvider.overrideWith((ref) async => null),
+        ],
         child: MaterialApp(
           theme: AsbTheme.light(),
           home: const Scaffold(
@@ -1169,6 +1180,9 @@ void main() {
       (tester) async {
     await tester.pumpWidget(
       ProviderScope(
+        overrides: [
+          availableUpdateProvider.overrideWith((ref) async => null),
+        ],
         child: MaterialApp(
           theme: AsbTheme.light(),
           home: const Scaffold(
@@ -1197,6 +1211,9 @@ void main() {
     // Preselected Euro special tier hides duplicate cards and preselects PayPal at ۱۳٫۰۰ یورو.
     await tester.pumpWidget(
       ProviderScope(
+        overrides: [
+          availableUpdateProvider.overrideWith((ref) async => null),
+        ],
         child: MaterialApp(
           theme: AsbTheme.light(),
           home: const Scaffold(
@@ -1275,6 +1292,9 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
+        overrides: [
+          availableUpdateProvider.overrideWith((ref) async => null),
+        ],
         child: MaterialApp(
           theme: AsbTheme.dark(),
           home: const Scaffold(
@@ -1320,6 +1340,9 @@ void main() {
     });
     await tester.pumpWidget(
       ProviderScope(
+        overrides: [
+          availableUpdateProvider.overrideWith((ref) async => null),
+        ],
         child: MaterialApp(
           theme: AsbTheme.light(),
           home: WorkDetailScreen(
@@ -1352,6 +1375,9 @@ void main() {
     });
     await tester.pumpWidget(
       ProviderScope(
+        overrides: [
+          availableUpdateProvider.overrideWith((ref) async => null),
+        ],
         child: MaterialApp(
           theme: AsbTheme.light(),
           home: WorkDetailScreen(
@@ -1367,6 +1393,205 @@ void main() {
       findsOneWidget,
     );
   });
+
+  test('PaymentInitResult & GiftLookupResult parse Worker keys accurately', () {
+    final init = PaymentInitResult.fromJson({
+      'url': 'https://t.me/asb_pub_billing_bot?start=BUY-123',
+      'trackingCode': 'ASB-123',
+      'amount': 50000,
+      'finalAmount': 50321,
+      'cardNumber': '6037991122334455',
+      'provider': 'telegram',
+      'needsDecision': true,
+      'pendingOrderId': 'ord-99',
+      'pendingCode': 'ASB-99',
+      'pendingProvider': 'paypal',
+      'pendingAmount': 5,
+    });
+    expect(init.finalAmount, 50321);
+    expect(init.needsDecision, isTrue);
+    expect(init.pendingOrderId, 'ord-99');
+    expect(init.pendingCode, 'ASB-99');
+    expect(init.pendingProvider, 'paypal');
+    expect(init.pendingAmount, 5);
+
+    final gift = GiftLookupResult.fromJson({
+      'ok': true,
+      'code': 'GIFT-1234-ABCD',
+      'content_slug': 'exit-west',
+      'workTitle': 'خروجی غربی',
+      'workCreator': 'محسن حامد',
+      'cover': '/images/exit-west.webp',
+      'senderName': 'امیر',
+      'recipientName': 'سارا',
+      'cardTheme': 'night',
+    });
+    expect(gift.valid, isTrue);
+    expect(gift.title, 'خروجی غربی');
+    expect(gift.author, 'محسن حامد');
+    expect(gift.cover, '/images/exit-west.webp');
+  });
+
+  testWidgets('AsbCardToCardDetailsBox shows Persian card, owner, Toman amount & copies Rial',
+      (tester) async {
+    String? copiedText;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copiedText = (call.arguments as Map)['text']?.toString();
+      }
+      return null;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AsbTheme.light(),
+        home: const Scaffold(
+          body: Directionality(
+            textDirection: TextDirection.rtl,
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: AsbCardToCardDetailsBox(
+                order: PaymentInitResult(
+                  trackingCode: 'ASB-777',
+                  amount: 50000,
+                  finalAmount: 50321,
+                  cardNumber: '6037991122334455',
+                  provider: 'telegram',
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.textContaining('۶۰۳۷'), findsOneWidget);
+    expect(find.text('به نام امیرمحمد شیرازیان'), findsOneWidget);
+    expect(find.text(PersianUtils.formatToman(50321)), findsOneWidget);
+
+    await tester.tap(find.text('کپی مبلغ'));
+    await tester.pump();
+    expect(copiedText, '503210');
+
+    await tester.tap(find.text('کپی شماره‌کارت'));
+    await tester.pump();
+    expect(copiedText, '6037991122334455');
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('GiftCheckoutSheet switches to Card-to-Card panel on BitPay manual fallback',
+      (tester) async {
+    final fakePayment = _FakeFallbackGiftPaymentService();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          paymentServiceProvider.overrideWithValue(fakePayment),
+        ],
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: const Scaffold(
+            body: Directionality(
+              textDirection: TextDirection.rtl,
+              child: GiftCheckoutSheet(
+                slug: 'exit-west',
+                title: 'خروجی غربی',
+                price: 50000,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.enterText(find.byType(TextField).first, 'سارا');
+    final giftSubmitBtn = find.textContaining('پرداخت و ساخت کارت هدیه');
+    await tester.ensureVisible(giftSubmitBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(giftSubmitBtn);
+    await tester.pumpAndSettle();
+
+    // Confirm single VPN dialog
+    await tester.tap(find.text('ادامه و ورود به درگاه پرداخت'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('بررسی وضعیت پرداخت و ساخت کارت هدیه'), findsOneWidget);
+    expect(find.text(PersianUtils.formatToman(50412)), findsOneWidget);
+    expect(find.textContaining('۶۰۳۷'), findsOneWidget);
+  });
+
+  test('AsbEmailAllowlist, ReaderHtmlParser isDropCap, AppUpdateInfo & gift_success link behave accurately',
+      () {
+    expect(AsbEmailAllowlist.isAllowed('user@gmail.com'), isTrue);
+    expect(AsbEmailAllowlist.isAllowed('reader@proton.me'), isTrue);
+    expect(AsbEmailAllowlist.isAllowed('spam@tempmail.org'), isFalse);
+
+    final parsed = ReaderHtmlParser.parse(
+      '<p id="p-1">  <span class="drop-cap">ا</span>ولین جمله.</p>',
+    );
+    expect(parsed.blocks.single.inlineSpans.first.isDropCap, isTrue);
+
+    final upd = AppUpdateInfo.fromJson({
+      'versionCode': 13,
+      'versionName': '0.8',
+      'url': 'https://github.com/asbpub/releases/v0.8/app.apk',
+      'urls': {
+        'arm64-v8a':
+            'https://github.com/asbpub/asbpub-flutter/releases/download/v0.8/asbpub-0.8-arm64.apk',
+      },
+    });
+    expect(
+      upd.downloadUrl,
+      'https://github.com/asbpub/asbpub-flutter/releases/download/v0.8/asbpub-0.8-arm64.apk',
+    );
+
+    final giftReturn = AsbAppLinkHandler.resolveUri(
+      Uri.parse('https://www.asbpub.ir/novel/mohsin-hamid/exit-west?payment=gift_success'),
+    );
+    expect(giftReturn?.showGiftSuccess, isTrue);
+    expect(giftReturn?.showPurchaseThanks, isFalse);
+  });
+}
+
+class _FakeFallbackGiftPaymentService extends PaymentService {
+  _FakeFallbackGiftPaymentService() : super(AsbApiClient());
+
+  @override
+  Future<GiftEligibilityResult> checkGiftEligibility(String slug) async =>
+      const GiftEligibilityResult();
+
+  @override
+  Future<PaymentInitResult> initPayment({
+    required String slug,
+    required String type,
+    String? tier,
+    String? buyerName,
+    String? returnTo,
+    String? adoptOrderId,
+    bool isGift = false,
+    String? senderName,
+    String? recipientName,
+    String? recipientEmail,
+    String? giftMessage,
+    String? cardTheme,
+  }) async {
+    if (type == 'bitpay') {
+      return const PaymentInitResult(fallback: 'manual', fallbackReason: 'off');
+    }
+    return const PaymentInitResult(
+      trackingCode: 'GIFT-ORD-412',
+      amount: 50000,
+      finalAmount: 50412,
+      cardNumber: '6037991122334455',
+      provider: 'telegram',
+    );
+  }
 }
 
 void _noopSeek(double _) {}
