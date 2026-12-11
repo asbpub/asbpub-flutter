@@ -1263,7 +1263,7 @@ class _ContactPageScreenState extends ConsumerState<ContactPageScreen> {
             Row(
               children: [
                 const AsbSvgIcon(
-                  AsbIcons.contactTelegramSend,
+                  AsbIcons.telegram,
                   size: 20,
                   color: AsbColors.ochre,
                 ),

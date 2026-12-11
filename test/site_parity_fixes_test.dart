@@ -33,6 +33,8 @@ import 'package:asbpub_app/features/reader/reader_screen.dart';
 import 'package:asbpub_app/features/reader/reader_sync_service.dart';
 import 'package:asbpub_app/features/work/work_detail_screen.dart';
 import 'package:asbpub_app/shared/widgets/asb_icons.dart';
+import 'package:asbpub_app/shared/widgets/asb_site_footer.dart';
+import 'package:asbpub_app/shared/widgets/persian_input_formatters.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -1214,6 +1216,146 @@ void main() {
     await tester.pump();
     expect(find.text('خارج از ایران'), findsNothing);
     expect(find.textContaining('پی‌پال (ارزی — ۱۳٫۰۰ یورو)'), findsOneWidget);
+  });
+
+  test('PersianDigitsInputFormatter converts ASCII & Arabic digits live while preserving E.164 normalization',
+      () {
+    const fmt = PersianDigitsInputFormatter();
+    final fromAscii = fmt.formatEditUpdate(
+      TextEditingValue.empty,
+      const TextEditingValue(
+        text: '09306477741',
+        selection: TextSelection.collapsed(offset: 11),
+      ),
+    );
+    expect(fromAscii.text, '۰۹۳۰۶۴۷۷۷۴۱');
+    expect(fromAscii.selection.baseOffset, 11);
+    expect(PersianUtils.normalizeIranPhone(fromAscii.text), '+989306477741');
+
+    final fromArabic = fmt.formatEditUpdate(
+      TextEditingValue.empty,
+      const TextEditingValue(text: '٠٩٣٠٦٤٧٧٧٤١'),
+    );
+    expect(fromArabic.text, '۰۹۳۰۶۴۷۷۷۴۱');
+    expect(PersianUtils.normalizeIranPhone(fromArabic.text), '+989306477741');
+  });
+
+  test('AsbWorkDetailCache.getSync hits memory cache immediately and clears for test',
+      () async {
+    AsbWorkDetailCache.clearMemoryCacheForTest();
+    expect(AsbWorkDetailCache.getSync('cached-story-mem'), isNull);
+
+    final detail = WorkDetail.fromJson(const {
+      'book_id': 'c1',
+      'slug': 'cached-story-mem',
+      'title': 'داستان کش‌شده',
+      'author': 'نویسنده',
+      'url': '/cached-story-mem',
+      'key': '/cached-story-mem',
+      'cover': '',
+      'category': 'short-story',
+      'is_premium': false,
+      'price': 0,
+      'content_html': '<p id="p-1">متن آزمایشی</p>',
+    });
+    await AsbWorkDetailCache.put('cached-story-mem', detail);
+    final hit = AsbWorkDetailCache.getSync('cached-story-mem');
+    expect(hit, isNotNull);
+    expect(hit!.title, 'داستان کش‌شده');
+    AsbWorkDetailCache.clearMemoryCacheForTest();
+    expect(AsbWorkDetailCache.getSync('cached-story-mem'), isNull);
+  });
+
+  testWidgets('AsbSiteFooter omits پدیدآورندگان and shows نمادها و مجوزها; Telegram icon is unified',
+      (tester) async {
+    expect(AsbIcons.contactTelegramSend, AsbIcons.telegram);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: const Scaffold(
+            body: SingleChildScrollView(
+              child: Directionality(
+                textDirection: TextDirection.rtl,
+                child: AsbSiteFooter(topSpacing: 0),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('پدیدآورندگان'), findsNothing);
+    expect(find.text('نمادها و مجوزها'), findsOneWidget);
+  });
+
+  testWidgets('Guest paywalls render exact site copy for soft-paywall and paid magazine articles',
+      (tester) async {
+    final softDetail = WorkDetail.fromJson(const {
+      'book_id': 'm-soft',
+      'slug': 'soft-essay',
+      'title': 'جستار نرم',
+      'author': 'نویسنده',
+      'url': '/main/magazine/a/soft-essay',
+      'key': '/soft-essay',
+      'cover': '',
+      'category': 'magazine',
+      'is_premium': false,
+      'is_reader_enabled': false,
+      'has_soft_paywall': true,
+      'price': 0,
+      'content_html':
+          '<p id="p-1">بخش نخست مقاله.</p><div class="soft-paywall-fade"><p id="p-2">ادامه.</p></div>',
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: WorkDetailScreen(
+            slug: 'soft-essay',
+            initialDetailOverride: softDetail,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text('برای ادامه‌ی مطالعه لطفاً وارد شوید یا ثبت‌نام کنید.'),
+      findsOneWidget,
+    );
+
+    final paidMagDetail = WorkDetail.fromJson(const {
+      'book_id': 'm-paid',
+      'slug': 'paid-essay',
+      'title': 'جستار ویژه',
+      'author': 'نویسنده',
+      'url': '/main/magazine/a/paid-essay',
+      'key': '/paid-essay',
+      'cover': '',
+      'category': 'magazine',
+      'is_premium': true,
+      'is_reader_enabled': false,
+      'price': 50000,
+      'active_price': 50000,
+      'teaser_html': '<p id="p-1">بخش رایگان جستار.</p>',
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: WorkDetailScreen(
+            slug: 'paid-essay',
+            initialDetailOverride: paidMagDetail,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text('برای پرداخت و مطالعه‌ی متن کامل اثر وارد شوید یا ثبت‌نام کنید.'),
+      findsOneWidget,
+    );
   });
 }
 

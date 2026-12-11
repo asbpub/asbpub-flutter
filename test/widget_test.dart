@@ -436,7 +436,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
 
     expect(
-      find.text('برای مطالعه‌ی نمونه و خرید وارد شوید یا ثبت‌نام کنید'),
+      find.text('برای مطالعه‌ی نمونه و خرید وارد شوید یا ثبت‌نام کنید.'),
       findsOneWidget,
     );
     expect(find.text('اثر قبلی'), findsOneWidget);

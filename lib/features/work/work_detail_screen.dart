@@ -198,7 +198,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
   @override
   void initState() {
     super.initState();
-    _detail = widget.initialDetailOverride;
+    _detail =
+        widget.initialDetailOverride ?? AsbWorkDetailCache.getSync(widget.slug);
     final auth = ref.read(authProvider);
     if (auth.displayName.isNotEmpty) {
       _commentNameCtrl.text = auth.displayName;
@@ -214,7 +215,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
     if (oldWidget.slug != widget.slug) {
       _footnotePopover.dismiss();
       setState(() {
-        _detail = widget.initialDetailOverride;
+        _detail = widget.initialDetailOverride ??
+            AsbWorkDetailCache.getSync(widget.slug);
         _ownership = const OwnershipStatus();
         _stats = const WorkEngagementStats();
         _comments = const [];
@@ -253,6 +255,9 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
     final api = ref.read(apiClientProvider);
 
     final normSlug = normalizeWorkSlug(widget.slug);
+    final statusFuture = _syncWorkStatus();
+
+    // Hydrate from local disk cache immediately before waiting on network.
     try {
       final prefs = await SharedPreferences.getInstance();
       final savedWorks = prefs.getStringList(_savedWorksPrefsKey) ?? const [];
@@ -264,7 +269,12 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
       }
     } catch (_) {}
 
-    await _syncWorkStatus();
+    if (_detail == null) {
+      final cachedDetail = await AsbWorkDetailCache.get(widget.slug);
+      if (cachedDetail != null && mounted) {
+        setState(() => _detail = cachedDetail);
+      }
+    }
 
     try {
       final detail = await api.fetchWorkDetail(widget.slug);
@@ -306,6 +316,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
         }
       } catch (_) {}
     }
+
+    await statusFuture;
 
     final workKey = _detail?.key.isNotEmpty == true
         ? _detail!.key
@@ -1840,8 +1852,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                   ),
                   label: Text(
                     isPremium
-                        ? 'برای مطالعه‌ی نمونه و خرید وارد شوید یا ثبت‌نام کنید'
-                        : 'برای مطالعه‌ی رایگان وارد شوید یا ثبت‌نام کنید',
+                        ? 'برای مطالعه‌ی نمونه و خرید وارد شوید یا ثبت‌نام کنید.'
+                        : 'برای مطالعه‌ی رایگان وارد شوید یا ثبت‌نام کنید.',
                     textAlign: TextAlign.center,
                     maxLines: 2,
                     style: const TextStyle(
@@ -2060,12 +2072,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                   ),
                 )
             else if (detail == null)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 28),
-                child: Center(
-                  child: CircularProgressIndicator(color: AsbColors.ochre),
-                ),
-              ),
+              _InlineLoadingPlaceholder(palette: palette),
             if (isPremium && !_ownership.owned && !isUpcoming) ...[
               const SizedBox(height: 24),
               Container(
@@ -2177,50 +2184,85 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                       ),
                       const SizedBox(height: 14),
                     ],
-                    SizedBox(
-                      width: double.infinity,
-                      height: 48,
-                      child: FilledButton.icon(
-                        onPressed: () => _openCheckout(
-                          title: title,
-                          price: price,
-                          specialPrice: specialPrice,
-                          hasPaypal: detail?.paypal ?? false,
-                          paypalPrice: detail?.paypalPrice,
-                          specialPaypalPrice: detail?.specialPaypalPrice,
-                          preselectedSpecialTier:
-                              (isMagazine && specialPrice > price)
-                                  ? _paywallSpecialTier
-                                  : null,
-                          preselectedEuroLane:
-                              (isMagazine && (detail?.paypal ?? false))
-                                  ? _paywallEuroLane
-                                  : null,
-                        ),
-                        icon: const AsbSvgIcon(
-                          AsbIcons.unlock,
-                          size: 18,
-                          color: Colors.white,
-                        ),
-                        label: Text(
-                          isMagazine
-                              ? 'پرداخت'
-                              : 'خرید نسخه‌ی کامل — ${PersianUtils.formatToman(price)}',
-                          style: const TextStyle(
-                            fontFamily: AsbFonts.ui,
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w600,
+                    if (!auth.isLoggedIn)
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton(
+                          onPressed: () async {
+                            final ok = await showAsbAuthModal(context);
+                            if (ok && mounted) {
+                              await _loadAll();
+                            }
+                          },
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AsbColors.ochre,
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size(double.infinity, 48),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 12,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          child: const Text(
+                            'برای پرداخت و مطالعه‌ی متن کامل اثر وارد شوید یا ثبت‌نام کنید.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              height: 1.5,
+                            ),
                           ),
                         ),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AsbColors.ochre,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
+                      )
+                    else
+                      SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: FilledButton.icon(
+                          onPressed: () => _openCheckout(
+                            title: title,
+                            price: price,
+                            specialPrice: specialPrice,
+                            hasPaypal: detail?.paypal ?? false,
+                            paypalPrice: detail?.paypalPrice,
+                            specialPaypalPrice: detail?.specialPaypalPrice,
+                            preselectedSpecialTier:
+                                (isMagazine && specialPrice > price)
+                                    ? _paywallSpecialTier
+                                    : null,
+                            preselectedEuroLane:
+                                (isMagazine && (detail?.paypal ?? false))
+                                    ? _paywallEuroLane
+                                    : null,
+                          ),
+                          icon: const AsbSvgIcon(
+                            AsbIcons.unlock,
+                            size: 18,
+                            color: Colors.white,
+                          ),
+                          label: Text(
+                            isMagazine
+                                ? 'پرداخت'
+                                : 'خرید نسخه‌ی کامل — ${PersianUtils.formatToman(price)}',
+                            style: const TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AsbColors.ochre,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
                           ),
                         ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -2722,7 +2764,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
             ),
             const SizedBox(height: 12),
             Text(
-              'برای ادامه‌ی خواندن لطفاً وارد شوید یا ثبت‌نام کنید.',
+              'برای ادامه‌ی مطالعه لطفاً وارد شوید یا ثبت‌نام کنید.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontFamily: AsbFonts.ui,
@@ -5264,5 +5306,49 @@ class _InlineFootnoteOverlayPainter extends CustomPainter {
     return oldDelegate.ranges != ranges ||
         oldDelegate.baseFontSize != baseFontSize ||
         oldDelegate.flashedFootnoteKey != flashedFootnoteKey;
+  }
+}
+
+class _InlineLoadingPlaceholder extends StatelessWidget {
+  const _InlineLoadingPlaceholder({required this.palette});
+
+  final AsbPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final barColor = palette.border.withValues(alpha: 0.45);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            height: 12,
+            decoration: BoxDecoration(
+              color: barColor,
+              borderRadius: BorderRadius.circular(6),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            height: 12,
+            margin: const EdgeInsetsDirectional.only(end: 42),
+            decoration: BoxDecoration(
+              color: barColor,
+              borderRadius: BorderRadius.circular(6),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            height: 12,
+            margin: const EdgeInsetsDirectional.only(end: 96),
+            decoration: BoxDecoration(
+              color: barColor,
+              borderRadius: BorderRadius.circular(6),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

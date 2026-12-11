@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/persian_input_formatters.dart';
 import 'auth_provider.dart';
 import 'turnstile_service.dart';
 
@@ -532,6 +533,7 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
                           textDirection: _phoneCtrl.text.isEmpty
                               ? TextDirection.rtl
                               : TextDirection.ltr,
+                          inputFormatters: const [PersianDigitsInputFormatter()],
                           onSubmitted: (_) => _submitTarget(),
                         ),
                         const SizedBox(height: 12),
@@ -767,6 +769,7 @@ class _AuthModalField extends StatelessWidget {
     required this.autofillHints,
     required this.textDirection,
     required this.onSubmitted,
+    this.inputFormatters,
   });
 
   final TextEditingController controller;
@@ -775,6 +778,7 @@ class _AuthModalField extends StatelessWidget {
   final List<String> autofillHints;
   final TextDirection textDirection;
   final void Function(String) onSubmitted;
+  final List<TextInputFormatter>? inputFormatters;
 
   @override
   Widget build(BuildContext context) {
@@ -783,6 +787,7 @@ class _AuthModalField extends StatelessWidget {
       controller: controller,
       keyboardType: keyboardType,
       autofillHints: autofillHints,
+      inputFormatters: inputFormatters,
       textDirection: textDirection,
       textAlign:
           textDirection == TextDirection.ltr ? TextAlign.left : TextAlign.right,

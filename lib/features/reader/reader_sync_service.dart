@@ -152,27 +152,33 @@ class ReaderSyncService {
     }
 
     late final WorkDetail detail;
-    try {
-      detail = await _api.fetchWorkDetail(slug);
-      unawaited(AsbWorkDetailCache.put(slug, detail));
-      final coverUrl = AppConfig.resolveSiteUrl(detail.cover);
-      if (coverUrl.isNotEmpty) {
-        unawaited(AsbImageCacheManager.cacheSingleUrl(coverUrl));
-      }
-    } catch (_) {
-      final cachedDetail = await AsbWorkDetailCache.get(slug);
-      if (cachedDetail != null &&
-          !cachedDetail.isPremium &&
-          cachedDetail.contentHtml.trim().isNotEmpty) {
-        return LoadedReaderContent(
-          html: cachedDetail.contentHtml,
-          isOfflineSaved: false,
-          detail: cachedDetail,
+    final cachedDetail =
+        AsbWorkDetailCache.getSync(slug) ?? await AsbWorkDetailCache.get(slug);
+    if (cachedDetail != null) {
+      detail = cachedDetail;
+      // Silent stale-while-revalidate refresh in background.
+      unawaited(
+        _api.fetchWorkDetail(slug).then((fresh) async {
+          await AsbWorkDetailCache.put(slug, fresh);
+          final coverUrl = AppConfig.resolveSiteUrl(fresh.cover);
+          if (coverUrl.isNotEmpty) {
+            unawaited(AsbImageCacheManager.cacheSingleUrl(coverUrl));
+          }
+        }).catchError((_) {}),
+      );
+    } else {
+      try {
+        detail = await _api.fetchWorkDetail(slug);
+        unawaited(AsbWorkDetailCache.put(slug, detail));
+        final coverUrl = AppConfig.resolveSiteUrl(detail.cover);
+        if (coverUrl.isNotEmpty) {
+          unawaited(AsbImageCacheManager.cacheSingleUrl(coverUrl));
+        }
+      } catch (_) {
+        throw const OfflineWorkNotDownloadedException(
+          'این اثر برای مطالعه‌ی آفلاین ذخیره نشده‌است. هنگام اتصال به اینترنت می‌توانید آن را از نوار بالای کتاب‌خوان بارگیری کنید.',
         );
       }
-      throw const OfflineWorkNotDownloadedException(
-        'این اثر برای مطالعه‌ی آفلاین ذخیره نشده‌است. هنگام اتصال به اینترنت می‌توانید آن را از نوار بالای کتاب‌خوان بارگیری کنید.',
-      );
     }
 
     if (!detail.isPremium) {

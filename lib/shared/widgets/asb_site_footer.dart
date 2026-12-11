@@ -499,7 +499,6 @@ class _FooterBrandBlock extends StatelessWidget {
 
 class _FooterLinksCol extends StatelessWidget {
   static const _links = <(String, String)>[
-    ('پدیدآورندگان', '/creators'),
     ('داستان ما', '/about'),
     ('همکاری با ما', '/collab'),
     ('ارتباط با ما', '/contact'),
@@ -667,7 +666,7 @@ class _FooterTrustColState extends State<_FooterTrustCol> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'نمادها',
+          'نمادها و مجوزها',
           style: TextStyle(
             fontFamily: AsbFonts.display,
             fontSize: 15,

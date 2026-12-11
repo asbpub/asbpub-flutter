@@ -16,6 +16,7 @@ import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
+import '../../shared/widgets/persian_input_formatters.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
 import '../library/library_service.dart';
@@ -224,6 +225,10 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
       } catch (_) {}
       if (mounted) {
         await ref.read(authProvider.notifier).signOut();
+        ref.invalidate(librarySnapshotProvider);
+        ref.invalidate(profileOrdersProvider);
+        ref.invalidate(profileNewsletterProvider);
+        if (mounted) context.go('/');
       }
     }
   }
@@ -2024,7 +2029,8 @@ class _AccountInfoModalState extends State<_AccountInfoModal> {
       _editingEmail = true;
     }
     if (currentPhone.isNotEmpty) {
-      _phoneCtrl.text = PersianUtils.toLocalIranPhone(currentPhone);
+      _phoneCtrl.text =
+          PersianUtils.toPersianDigits(PersianUtils.toLocalIranPhone(currentPhone));
     } else {
       _editingPhone = true;
     }
@@ -2491,6 +2497,7 @@ class _AccountInfoModalState extends State<_AccountInfoModal> {
                         controller: _phoneCtrl,
                         enabled: _editingPhone || !hasPhone,
                         keyboardType: TextInputType.phone,
+                        inputFormatters: const [PersianDigitsInputFormatter()],
                         textDirection: TextDirection.ltr,
                         textAlign: TextAlign.left,
                         style: TextStyle(
@@ -2560,6 +2567,7 @@ class _AccountInfoModalState extends State<_AccountInfoModal> {
                       TextField(
                         controller: _phoneOtpCtrl,
                         keyboardType: TextInputType.number,
+                        inputFormatters: const [PersianDigitsInputFormatter()],
                         textDirection: TextDirection.ltr,
                         decoration: _fieldDecoration(
                           palette,

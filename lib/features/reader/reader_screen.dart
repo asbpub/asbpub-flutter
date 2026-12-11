@@ -15,6 +15,7 @@ import '../../core/config/app_config.dart';
 import '../../core/models/work_detail.dart';
 import '../../core/models/work_summary.dart';
 import '../../core/network/asb_image_cache.dart';
+import '../../core/network/asb_work_detail_cache.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
@@ -119,13 +120,33 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     super.initState();
     _scrollController.addListener(_onScroll);
     unawaited(AsbOrientation.allowAll());
+    if (widget.initialHtmlOverride == null) {
+      final memDetail = AsbWorkDetailCache.getSync(widget.slug);
+      if (memDetail != null &&
+          !memDetail.isPremium &&
+          memDetail.contentHtml.trim().isNotEmpty) {
+        final parsed = ReaderHtmlParser.parse(memDetail.contentHtml);
+        if (parsed.blocks.isNotEmpty) {
+          _loaded = LoadedReaderContent(
+            html: memDetail.contentHtml,
+            isOfflineSaved: false,
+            detail: memDetail,
+          );
+          _doc = parsed;
+          _loading = false;
+          if (parsed.toc.isNotEmpty) {
+            _activeTocId = parsed.toc.first.id;
+          }
+        }
+      }
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _immersiveNotifier = ref.read(readerImmersiveProvider.notifier);
       _immersiveNotifier?.setImmersive(true);
       unawaited(AsbTheme.setImmersive(true));
     });
-    Future.microtask(_load);
+    Future.microtask(() => _load(showSpinner: _doc == null));
   }
 
   @override
@@ -151,10 +172,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool showSpinner = true}) async {
     _hasAutoCompletedThisSession = false;
     setState(() {
-      _loading = true;
+      if (showSpinner) _loading = true;
       _error = null;
     });
     try {
@@ -2378,6 +2399,15 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                                       child: _ReaderPaywallSection(
                                         theme: t,
                                         detail: detail,
+                                        isLoggedIn:
+                                            ref.watch(authProvider).isLoggedIn,
+                                        onRequireAuth: () async {
+                                          final ok =
+                                              await showAsbAuthModal(context);
+                                          if (ok && mounted) {
+                                            await _load();
+                                          }
+                                        },
                                         onPurchase: ({
                                           required specialTier,
                                           required euroLane,
@@ -4364,6 +4394,8 @@ class _ReaderPaywallSection extends StatefulWidget {
   const _ReaderPaywallSection({
     required this.theme,
     required this.detail,
+    required this.isLoggedIn,
+    required this.onRequireAuth,
     required this.onPurchase,
     required this.onExitToWork,
     required this.onRefresh,
@@ -4371,6 +4403,8 @@ class _ReaderPaywallSection extends StatefulWidget {
 
   final ReaderThemeKind theme;
   final WorkDetail? detail;
+  final bool isLoggedIn;
+  final VoidCallback onRequireAuth;
   final void Function({required bool specialTier, required bool euroLane})
       onPurchase;
   final VoidCallback onExitToWork;
@@ -4527,24 +4561,33 @@ class _ReaderPaywallSectionState extends State<_ReaderPaywallSection> {
                   ],
                   const SizedBox(height: 18),
                   FilledButton(
-                    onPressed: () => widget.onPurchase(
-                      specialTier: _specialTier,
-                      euroLane: _euroLane,
-                    ),
+                    onPressed: !widget.isLoggedIn
+                        ? widget.onRequireAuth
+                        : () => widget.onPurchase(
+                              specialTier: _specialTier,
+                              euroLane: _euroLane,
+                            ),
                     style: FilledButton.styleFrom(
                       backgroundColor: AsbColors.ochre,
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 14,
+                      ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
                       ),
                     ),
-                    child: const Text(
-                      'پرداخت',
+                    child: Text(
+                      widget.isLoggedIn
+                          ? 'پرداخت'
+                          : 'برای پرداخت و مطالعه‌ی متن کامل اثر وارد شوید یا ثبت‌نام کنید.',
+                      textAlign: TextAlign.center,
                       style: TextStyle(
                         fontFamily: AsbFonts.ui,
-                        fontSize: 15.5,
+                        fontSize: widget.isLoggedIn ? 15.5 : 14,
                         fontWeight: FontWeight.w700,
+                        height: 1.5,
                       ),
                     ),
                   ),

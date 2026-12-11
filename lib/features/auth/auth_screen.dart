@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../shared/widgets/persian_input_formatters.dart';
 import 'auth_provider.dart';
 
 enum _AuthTab { phone, email }
@@ -264,10 +265,11 @@ class _AuthViewState extends ConsumerState<AuthView> {
             controller: _phoneController,
             keyboardType: TextInputType.phone,
             textDirection: TextDirection.ltr,
+            inputFormatters: const [PersianDigitsInputFormatter()],
             decoration: _editorialDecoration(
               palette: palette,
               label: 'شماره‌ی موبایل',
-              hint: '09123456789',
+              hint: '۰۹۱۲۳۴۵۶۷۸۹',
               prefixIcon: const Icon(Icons.phone_android_rounded),
             ),
           ),
