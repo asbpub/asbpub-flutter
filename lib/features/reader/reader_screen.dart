@@ -106,6 +106,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   bool _hasAutoCompletedThisSession = false;
   DateTime? _localProgressUpdatedAt;
   ReadingTimeTracker? _timeTracker;
+  ProviderContainer? _container;
+  ReaderSyncService? _syncService;
+  LibraryService? _libraryService;
 
   bool get _isSampleLocked =>
       (_loaded?.isPaywallLocked ?? false) ||
@@ -152,6 +155,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     Future.microtask(() => _load(showSpinner: _doc == null));
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _container = ProviderScope.containerOf(context, listen: false);
+    _syncService = ref.read(readerSyncServiceProvider);
+    _libraryService = ref.read(libraryServiceProvider);
+  }
+
   void _syncTimeTracker() {
     if (widget.initialHtmlOverride != null || _doc == null || _isSampleLocked) {
       _timeTracker?.dispose();
@@ -161,7 +172,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     _timeTracker ??= ReadingTimeTracker(
       slug: widget.slug,
       onFlushed: () {
-        if (mounted) ref.invalidate(librarySnapshotProvider);
+        try {
+          (_container ??
+                  (mounted
+                      ? ProviderScope.containerOf(context, listen: false)
+                      : null))
+              ?.invalidate(librarySnapshotProvider);
+        } catch (_) {}
       },
     )..start();
   }
@@ -771,7 +788,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         final stamp = await sync.saveLocalProgressOnly(
           contentSlug: widget.slug,
           paragraphId: plan.targetParagraphId!,
-          scrollPercent: plan.targetPercentage ?? 0.0,
+          scrollPercent: (plan.remote?.isCompleted ?? false)
+              ? 100.0
+              : (plan.targetPercentage ?? 0.0),
           updatedAtOverride: plan.remote?.updatedAt,
           synced: true,
         );
@@ -818,7 +837,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         final stamp = await sync.saveLocalProgressOnly(
           contentSlug: widget.slug,
           paragraphId: plan.targetParagraphId!,
-          scrollPercent: plan.targetPercentage ?? 0.0,
+          scrollPercent: (plan.remote?.isCompleted ?? false)
+              ? 100.0
+              : (plan.targetPercentage ?? 0.0),
           updatedAtOverride: plan.remote?.updatedAt,
           synced: true,
         );
@@ -1084,26 +1105,39 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final now = DateTime.now();
     _localProgressUpdatedAt = now;
     final completed = forceCompleted || (!_isSampleLocked && _scrollPercent >= 99.0);
+    final container = _container ??
+        (mounted ? ProviderScope.containerOf(context, listen: false) : null);
+    final sync = _syncService ??
+        (mounted ? ref.read(readerSyncServiceProvider) : null);
+    if (sync == null) return;
+    final lib = _libraryService ??
+        (mounted ? ref.read(libraryServiceProvider) : null);
+    final timeTracker = _timeTracker;
+    void invalidateReadingLists() {
+      try {
+        container?.invalidate(librarySnapshotProvider);
+        container?.invalidate(continueReadingProvider);
+      } catch (_) {}
+    }
+
     unawaited(() async {
-      await ref.read(readerSyncServiceProvider).saveProgress(
-            contentSlug: widget.slug,
-            paragraphId: pId,
-            scrollPercent: completed ? 100.0 : _scrollPercent,
-            isSampleLocked: _isSampleLocked,
-            forceCompleted: completed,
-            updatedAtOverride: now,
-          );
-      if (completed) {
-        unawaited(_timeTracker?.markFinished());
-        final lib = ref.read(libraryServiceProvider);
+      await sync.saveProgress(
+        contentSlug: widget.slug,
+        paragraphId: pId,
+        scrollPercent: completed ? 100.0 : _scrollPercent,
+        isSampleLocked: _isSampleLocked,
+        forceCompleted: completed,
+        updatedAtOverride: now,
+        onLocalSaved: invalidateReadingLists,
+      );
+      if (completed && lib != null) {
+        unawaited(timeTracker?.markFinished());
         final want = await lib.loadWantSlugs();
         if (want.contains(normalizeWorkSlug(widget.slug))) {
           await lib.toggleWorkInShelf(shelfId: kWantShelfId, slug: widget.slug);
         }
       }
-      if (mounted) {
-        ref.invalidate(librarySnapshotProvider);
-      }
+      invalidateReadingLists();
     }());
   }
 

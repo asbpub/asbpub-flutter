@@ -109,11 +109,8 @@ class _LibraryReadingPathViewState extends State<LibraryReadingPathView> {
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    final items = widget.snapshot.inProgressItems.where((p) {
-      if (widget.bookBySlug.isEmpty) return true;
-      final book = widget.bookBySlug[p.slug];
-      return book != null && book.isReaderEnabled;
-    }).toList();
+    final items =
+        widget.snapshot.inProgressItemsForCatalog(widget.bookBySlug).toList();
     switch (_sort) {
       case _PathSortMode.lastRead:
         items.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));

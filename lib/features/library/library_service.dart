@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/drift.dart' show Value;
@@ -92,7 +93,7 @@ class LibraryProgressItem {
 
   bool get isFinished => isCompleted || percentage >= 99.5;
   bool get isInProgress =>
-      !isSampleOnly && !isFinished && percentage > 0 && percentage < 95;
+      !isSampleOnly && !isFinished && percentage > 0 && percentage < 100;
 
   DateTime? get updatedDateTime => DateTime.tryParse(updatedAt);
 
@@ -377,6 +378,40 @@ class LibrarySnapshot {
     return list;
   }
 
+  List<LibraryProgressItem> inProgressItemsForCatalog(
+    Map<String, WorkSummary> bookBySlug,
+  ) {
+    return inProgressItems.where((p) {
+      if (bookBySlug.isEmpty) return true;
+      final book = bookBySlug[p.slug];
+      if (book == null || !book.isReaderEnabled) return false;
+      if (book.isPremium && !ownedSlugs.contains(p.slug)) return false;
+      return true;
+    }).toList(growable: false);
+  }
+
+  LibrarySnapshot withProgressItems(List<LibraryProgressItem> nextProgress) =>
+      LibrarySnapshot(
+        isAdmin: isAdmin,
+        ownedSlugs: ownedSlugs,
+        purchasedSlugs: purchasedSlugs,
+        savedSlugs: savedSlugs,
+        grantedAtBySlug: grantedAtBySlug,
+        offlineWorks: offlineWorks,
+        progressItems: nextProgress,
+        annotations: annotations,
+        readingDays: readingDays,
+        myComments: myComments,
+        waitingGifts: waitingGifts,
+        receivedGifts: receivedGifts,
+        sentGifts: sentGifts,
+        wantSlugs: wantSlugs,
+        customShelves: customShelves,
+        highlightsCount: highlightsCount,
+        notesCount: notesCount,
+        isFromCache: isFromCache,
+      );
+
   List<String> get finishedSlugs {
     final seen = <String>{};
     final out = <String>[];
@@ -659,6 +694,54 @@ class LibraryService {
   final AsbDatabase db;
   final SupabaseClient? supabase;
 
+  /// Merges cloud `reading_progress` rows with local Drift rows while enforcing
+  /// the rule that a finished work stays finished across reopenings unless an
+  /// explicit unsynced reset (`0%`) cleared it locally.
+  static List<LibraryProgressItem> mergeProgressRows({
+    required Iterable<LibraryProgressItem> cloudItems,
+    required Iterable<LocalProgressData> localRows,
+  }) {
+    final merged = <String, LibraryProgressItem>{};
+    for (final item in cloudItems) {
+      if (item.slug.isEmpty || item.isSampleOnly) continue;
+      final prev = merged[item.slug];
+      final curMs = item.updatedDateTime?.millisecondsSinceEpoch ?? 0;
+      final prevMs = prev?.updatedDateTime?.millisecondsSinceEpoch ?? 0;
+      if (prev == null || curMs >= prevMs) {
+        merged[item.slug] = item;
+      }
+    }
+
+    for (final r in localRows) {
+      final slug = normalizeWorkSlug(r.contentSlug);
+      if (slug.isEmpty) continue;
+      final localItem = LibraryProgressItem(
+        slug: slug,
+        paragraphId: r.paragraphId,
+        percentage: r.scrollPercent.clamp(0.0, 100.0),
+        readingSeconds: r.readingSeconds,
+        isCompleted: r.scrollPercent >= 99.5,
+        updatedAt: r.updatedAt.toUtc().toIso8601String(),
+      );
+      final existing = merged[slug];
+      if (existing != null && existing.isFinished) {
+        final explicitReset = !r.synced && r.scrollPercent == 0.0;
+        final localMs = r.updatedAt.millisecondsSinceEpoch;
+        final cloudMs = existing.updatedDateTime?.millisecondsSinceEpoch ?? 0;
+        if (explicitReset && localMs >= cloudMs) {
+          merged[slug] = localItem;
+        }
+        continue;
+      }
+      final curMs = localItem.updatedDateTime?.millisecondsSinceEpoch ?? 0;
+      final prevMs = existing?.updatedDateTime?.millisecondsSinceEpoch ?? 0;
+      if (existing == null || curMs >= prevMs) {
+        merged[slug] = localItem;
+      }
+    }
+    return merged.values.toList(growable: false);
+  }
+
   Future<LibrarySnapshot?> readCachedSnapshot(
     String userId, {
     List<OfflineWork>? offlineWorks,
@@ -807,32 +890,36 @@ class LibraryService {
       }
 
       // 2. Merged Reading Progress (cloud + local Drift)
-      final progBySlug = <String, LibraryProgressItem>{};
-      void mergeProg(LibraryProgressItem item) {
-        if (item.slug.isEmpty || item.isSampleOnly) return;
-        final prev = progBySlug[item.slug];
-        final curMs = item.updatedDateTime?.millisecondsSinceEpoch ?? 0;
-        final prevMs = prev?.updatedDateTime?.millisecondsSinceEpoch ?? 0;
-        if (prev == null || curMs >= prevMs) {
-          progBySlug[item.slug] = item;
+      final cloudItems = progRows.map(LibraryProgressItem.fromJson).toList();
+      final cloudFinishedSlugs = {
+        for (final c in cloudItems)
+          if (c.isFinished && c.slug.isNotEmpty) c.slug: c,
+      };
+      // Heal stale partial Drift rows whose cloud row is already completed.
+      for (final r in localProgress) {
+        final slug = normalizeWorkSlug(r.contentSlug);
+        final cloudDone = cloudFinishedSlugs[slug];
+        if (cloudDone != null && r.scrollPercent > 0 && r.scrollPercent < 99.5) {
+          unawaited(
+            db.upsertProgress(
+              LocalProgressCompanion.insert(
+                contentSlug: slug,
+                paragraphId: Value(
+                  r.paragraphId.isNotEmpty ? r.paragraphId : cloudDone.paragraphId,
+                ),
+                scrollPercent: const Value(100.0),
+                readingSeconds: Value(r.readingSeconds),
+                updatedAt: Value(cloudDone.updatedDateTime ?? r.updatedAt),
+                synced: const Value(true),
+              ),
+            ),
+          );
         }
       }
-
-      for (final r in progRows) {
-        mergeProg(LibraryProgressItem.fromJson(r));
-      }
-      for (final r in localProgress) {
-        mergeProg(
-          LibraryProgressItem(
-            slug: normalizeWorkSlug(r.contentSlug),
-            paragraphId: r.paragraphId,
-            percentage: r.scrollPercent,
-            readingSeconds: r.readingSeconds,
-            isCompleted: r.scrollPercent >= 99.5,
-            updatedAt: r.updatedAt.toUtc().toIso8601String(),
-          ),
-        );
-      }
+      final mergedProgress = mergeProgressRows(
+        cloudItems: cloudItems,
+        localRows: localProgress,
+      );
 
       // 3. Notebook: join Supabase highlights + notes (`library_template.html:2385-2416`)
       // and include any unsynced local annotations cleanly.
@@ -1017,7 +1104,7 @@ class LibraryService {
         savedSlugs: savedSet.toList(growable: false),
         grantedAtBySlug: grantedAtBySlug,
         offlineWorks: offline,
-        progressItems: progBySlug.values.toList(growable: false),
+        progressItems: mergedProgress,
         annotations: annotations,
         readingDays: readingDays,
         myComments: myComments,
@@ -1034,7 +1121,14 @@ class LibraryService {
       await _writeCachedSnapshot(user.id, snapshot);
       return snapshot;
     } catch (_) {
-      if (cached != null) return cached;
+      if (cached != null) {
+        return cached.withProgressItems(
+          mergeProgressRows(
+            cloudItems: cached.progressItems,
+            localRows: localProgress,
+          ),
+        );
+      }
       return LibrarySnapshot(
         offlineWorks: offline,
         progressItems: [
@@ -1236,17 +1330,19 @@ class LibraryService {
     final user = supabase?.auth.currentUser;
     if (supabase != null && user != null) {
       try {
+        final row = {
+          'user_id': user.id,
+          'content_slug': normalized,
+          'chunk_key': 'full',
+          'percentage': finished ? 100 : 0,
+          'is_completed': finished,
+          'updated_at': now.toUtc().toIso8601String(),
+        };
         await supabase!.from('reading_progress').upsert(
-          {
-            'user_id': user.id,
-            'content_slug': normalized,
-            'chunk_key': 'full',
-            'percentage': finished ? 100 : 0,
-            'is_completed': finished,
-            'updated_at': now.toUtc().toIso8601String(),
-          },
-          onConflict: 'user_id,content_slug',
-        );
+              row,
+              onConflict: 'user_id,content_slug',
+            );
+        await upsertCloudProgressCacheEntry(user.id, row);
         if (finished) {
           await supabase!.rpc(
             'add_reading_seconds',
@@ -1560,6 +1656,16 @@ class LibrarySnapshotNotifier extends AsyncNotifier<LibrarySnapshot> {
     if (uid != null && uid.isNotEmpty) {
       final cached = await service.readCachedSnapshot(uid);
       if (cached != null) {
+        var immediate = cached;
+        try {
+          final localRows = await service.db.select(service.db.localProgress).get();
+          immediate = cached.withProgressItems(
+            LibraryService.mergeProgressRows(
+              cloudItems: cached.progressItems,
+              localRows: localRows,
+            ),
+          );
+        } catch (_) {}
         var disposed = false;
         ref.onDispose(() => disposed = true);
         Future.microtask(() async {
@@ -1570,7 +1676,7 @@ class LibrarySnapshotNotifier extends AsyncNotifier<LibrarySnapshot> {
             }
           } catch (_) {}
         });
-        return cached;
+        return immediate;
       }
     }
     return service.loadSnapshot(catalogBooks: books);

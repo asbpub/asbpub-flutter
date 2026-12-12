@@ -428,6 +428,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
     await context.push('/reader/${widget.slug}', extra: summary);
     if (!mounted) return;
     ref.invalidate(librarySnapshotProvider);
+    ref.invalidate(continueReadingProvider);
     await _syncWorkStatus();
   }
 
@@ -475,6 +476,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
         unawaited(_inlineTimeTracker!.markFinished());
       }
       ref.invalidate(librarySnapshotProvider);
+      ref.invalidate(continueReadingProvider);
       if (mounted) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
@@ -543,6 +545,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
       }
       await lib.toggleWorkInShelf(shelfId: kWantShelfId, slug: widget.slug);
       ref.invalidate(librarySnapshotProvider);
+      ref.invalidate(continueReadingProvider);
     } catch (_) {
       if (mounted) {
         setState(() {

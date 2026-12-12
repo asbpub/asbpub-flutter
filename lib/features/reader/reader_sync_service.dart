@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:drift/drift.dart' show Value;
+import 'package:flutter/foundation.dart' show VoidCallback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -13,6 +14,7 @@ import '../../core/models/work_summary.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/asb_image_cache.dart';
 import '../../core/network/asb_work_detail_cache.dart';
+import '../../core/providers/catalog_providers.dart';
 import '../../core/providers/core_providers.dart';
 import 'reader_models.dart';
 
@@ -1222,6 +1224,7 @@ class ReaderSyncService {
     bool isSampleLocked = false,
     bool forceCompleted = false,
     DateTime? updatedAtOverride,
+    VoidCallback? onLocalSaved,
   }) async {
     if (isSampleLocked) {
       return updatedAtOverride ?? DateTime.now();
@@ -1241,6 +1244,7 @@ class ReaderSyncService {
       updatedAtOverride: localStamp,
       synced: false,
     );
+    onLocalSaved?.call();
     final client = _supabase;
     final user = client?.auth.currentUser;
     if (client != null && user != null && paragraphId.isNotEmpty) {
@@ -1266,18 +1270,20 @@ class ReaderSyncService {
                 ? existingUpdatedAt
                 : stamp.toUtc().toIso8601String();
 
+        final upsertedRow = {
+          'user_id': user.id,
+          'content_slug': contentSlug,
+          'chunk_key': 'full',
+          'paragraph_id': paragraphId,
+          'percentage': upsertPct,
+          'is_completed': nowDone,
+          'updated_at': cloudUpdatedAt,
+        };
         await client.from('reading_progress').upsert(
-          {
-            'user_id': user.id,
-            'content_slug': contentSlug,
-            'chunk_key': 'full',
-            'paragraph_id': paragraphId,
-            'percentage': upsertPct,
-            'is_completed': nowDone,
-            'updated_at': cloudUpdatedAt,
-          },
+          upsertedRow,
           onConflict: 'user_id,content_slug',
         );
+        await upsertCloudProgressCacheEntry(user.id, upsertedRow);
 
         if (nowDone || upsertPct >= 100) {
           try {

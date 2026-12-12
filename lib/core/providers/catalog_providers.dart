@@ -745,6 +745,41 @@ Future<void> saveCloudProgressCache(
   } catch (_) {}
 }
 
+/// Inserts or updates a single work's cached cloud `reading_progress` row.
+Future<void> upsertCloudProgressCacheEntry(
+  String userId,
+  Map<String, dynamic> row,
+) async {
+  if (userId.isEmpty) return;
+  final targetSlug = normalizeWorkSlug(
+    (row['content_slug'] ?? row['slug'] ?? '').toString(),
+  );
+  if (targetSlug.isEmpty) return;
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('$_cloudProgressPrefix$userId');
+    final list = <Map<String, dynamic>>[];
+    if (raw != null && raw.isNotEmpty) {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        for (final item in decoded) {
+          if (item is Map<String, dynamic>) {
+            final slug = normalizeWorkSlug(
+              (item['content_slug'] ?? item['slug'] ?? '').toString(),
+            );
+            if (slug != targetSlug) list.add(item);
+          }
+        }
+      }
+    }
+    list.add({
+      ...row,
+      'content_slug': targetSlug,
+    });
+    await prefs.setString('$_cloudProgressPrefix$userId', jsonEncode(list));
+  } catch (_) {}
+}
+
 /// In-progress reading rows merged from cloud Supabase `reading_progress` (with
 /// offline SharedPreferences cache) and local Drift `LocalProgress`.
 final continueReadingProvider = FutureProvider<List<LocalProgressData>>((ref) async {
@@ -861,7 +896,7 @@ final continueReadingProvider = FutureProvider<List<LocalProgressData>>((ref) as
 
   final filtered = bySlug.values.where((r) {
     if (completedSlugs.contains(r.contentSlug)) return false;
-    if (!(r.scrollPercent > 0 && r.scrollPercent < 95)) return false;
+    if (!(r.scrollPercent > 0 && r.scrollPercent < 100)) return false;
     final book = bookBySlug[r.contentSlug];
     if (bookBySlug.isNotEmpty && (book == null || !book.isReaderEnabled)) {
       return false;

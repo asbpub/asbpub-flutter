@@ -460,7 +460,7 @@ class _LibraryHomeBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    final inProgress = snapshot.inProgressItems;
+    final inProgress = snapshot.inProgressItemsForCatalog(bookBySlug);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
