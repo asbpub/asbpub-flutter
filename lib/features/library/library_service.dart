@@ -91,7 +91,8 @@ class LibraryProgressItem {
   final bool isSampleOnly;
 
   bool get isFinished => isCompleted || percentage >= 99.5;
-  bool get isInProgress => !isFinished && percentage > 0;
+  bool get isInProgress =>
+      !isSampleOnly && !isFinished && percentage > 0 && percentage < 95;
 
   DateTime? get updatedDateTime => DateTime.tryParse(updatedAt);
 
@@ -369,7 +370,9 @@ class LibrarySnapshot {
       };
 
   List<LibraryProgressItem> get inProgressItems {
-    final list = progressItems.where((p) => p.isInProgress).toList();
+    final list = progressItems
+        .where((p) => !p.isSampleOnly && !p.isFinished && p.isInProgress)
+        .toList();
     list.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     return list;
   }

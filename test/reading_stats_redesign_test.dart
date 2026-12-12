@@ -56,11 +56,12 @@ void main() {
     final now = DateTime(2026, 11, 27, 15, 0); // Friday 2026-11-27
     final yesterday = DateTime(2026, 11, 26);
 
-    test('returns all six progressive lamp states cleanly', () {
+    test('returns all progressive streak states with clean Persian copy', () {
       final off = computeStreakNarrative(activityByDay: const {}, now: now);
       expect(off.illumination, AsbLampIllumination.off);
       expect(off.streakDays, 0);
-      expect(off.heading, 'آماده‌ی آغاز');
+      expect(off.heading, 'آغاز مطالعه');
+      expect(off.badge, 'آماده');
 
       final waiting = computeStreakNarrative(
         activityByDay: _consecutiveDays(yesterday, 4),
@@ -69,38 +70,49 @@ void main() {
       expect(waiting.illumination, AsbLampIllumination.waiting);
       expect(waiting.streakDays, 4);
       expect(waiting.readToday, isFalse);
-      expect(waiting.badge, 'منتظر امروز');
+      expect(waiting.badge, 'نوبت امروز');
+      expect(waiting.subtitle, contains('امروز روز ۵ ثبت می‌شود.'));
 
       final lvl1 = computeStreakNarrative(
         activityByDay: _consecutiveDays(now, 1),
         now: now,
       );
       expect(lvl1.illumination, AsbLampIllumination.lvl1);
-      expect(lvl1.badge, 'چراغ روشن شد');
+      expect(lvl1.heading, 'روز نخست');
+      expect(lvl1.badge, 'ثبت شد');
 
       final lvl2 = computeStreakNarrative(
         activityByDay: _consecutiveDays(now, 4),
         now: now,
       );
       expect(lvl2.illumination, AsbLampIllumination.lvl2);
-      expect(lvl2.badge, 'در مسیر عادت');
+      expect(lvl2.badge, 'در جریان');
+
+      final week = computeStreakNarrative(
+        activityByDay: _consecutiveDays(now, 7),
+        now: now,
+      );
+      expect(week.illumination, AsbLampIllumination.lvl3);
+      expect(week.badge, 'یک هفته');
+      expect(week.subtitle, contains('کنار اسب بوده‌اید'));
 
       final lvl3 = computeStreakNarrative(
         activityByDay: _consecutiveDays(now, 8),
         now: now,
       );
       expect(lvl3.illumination, AsbLampIllumination.lvl3);
-      expect(lvl3.badge, 'هفته‌ی طلایی');
+      expect(lvl3.badge, 'بیش از یک هفته');
+      expect(lvl3.subtitle, contains('اسب بخشی از روزمرگی‌تان'));
 
       final lvl4 = computeStreakNarrative(
         activityByDay: _consecutiveDays(now, 15),
         now: now,
       );
       expect(lvl4.illumination, AsbLampIllumination.lvl4);
-      expect(lvl4.badge, 'پیوستگی درخشان');
+      expect(lvl4.badge, 'پایدار');
     });
 
-    test('detects اوج تازه‌ی شما by strictly excluding current streak from prior runs', () {
+    test('computes isNewPeak gold emphasis without using translated peak phrasing', () {
       // Current run: 5 consecutive days ending today (2026-11-27 .. 23).
       // Prior run separated by a gap: 4 consecutive days (2026-11-15 .. 12).
       final map = {
@@ -112,8 +124,8 @@ void main() {
       expect(n.previousBestStreak, 4);
       expect(n.isNewPeak, isTrue);
       expect(n.illumination, AsbLampIllumination.lvl4);
-      expect(n.badge, 'اوج تازه‌ی شما');
-      expect(n.subtitle, contains('پشت‌سر گذاشتید'));
+      expect(n.badge, 'در جریان');
+      expect(n.subtitle, '۵ روز است که هر روز می‌خوانید.');
     });
 
     test('computes Sat=0 .. Fri=6 week index across all 7 days', () {
@@ -349,16 +361,19 @@ void main() {
       await tester.tap(find.text('✓').first);
       await tester.pumpAndSettle();
 
-      // Verify exact user rule on day detail rows:
-      // 360s -> ۶ دقیقه مطالعه در این روز
-      // 35s  -> ۳۵ ثانیه مطالعه در این روز
-      // 0s   -> only 'به پایان رسید' (no '۰ ثانیه' or '۰ دقیقه' on 'پاسخ')
-      expect(find.text('آثار این روز'), findsWidgets);
+      // Verify simplified Day Detail sheet:
+      // - 'فهرست آثار' heading
+      // - '۶ دقیقه' & '۳۵ ثانیه' short labels
+      // - 'تمام شد' only where finished == true, no 'در حال مطالعه' or 'آثار این روز'
+      expect(find.text('فهرست آثار'), findsOneWidget);
       expect(find.text('نان'), findsOneWidget);
-      expect(find.text('۶ دقیقه مطالعه در این روز'), findsOneWidget);
+      expect(find.text('۶ دقیقه'), findsOneWidget);
       expect(find.text('تالار آینه'), findsOneWidget);
-      expect(find.text('۳۵ ثانیه مطالعه در این روز'), findsOneWidget);
+      expect(find.text('۳۵ ثانیه'), findsOneWidget);
       expect(find.text('پاسخ'), findsOneWidget);
+      expect(find.text('تمام شد'), findsNWidgets(3));
+      expect(find.text('آثار این روز'), findsNothing);
+      expect(find.text('در حال مطالعه'), findsNothing);
       expect(find.textContaining('۰ ثانیه'), findsNothing);
       expect(find.textContaining('ثبت پایان مطالعه'), findsNothing);
     });
@@ -409,7 +424,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(AsbReadingLamp), findsOneWidget);
-      expect(find.text('۱ روز پیوسته'), findsOneWidget);
+      expect(find.text('روز نخست'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -463,7 +478,7 @@ void main() {
       // Go to Profile -> tap lamp card -> must open LibraryStatsView directly
       await tester.tap(find.text('حساب من'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('۱ روز پیوسته'));
+      await tester.tap(find.text('روز نخست'));
       await tester.pumpAndSettle();
       expect(find.text('روند مطالعه‌ی من'), findsOneWidget);
 
@@ -491,7 +506,7 @@ void main() {
       // Return to Profile and tap lamp card a SECOND time -> must open LibraryStatsView again
       await tester.tap(find.text('حساب من'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('۱ روز پیوسته'));
+      await tester.tap(find.text('روز نخست'));
       await tester.pumpAndSettle();
       expect(find.text('روند مطالعه‌ی من'), findsOneWidget);
     });

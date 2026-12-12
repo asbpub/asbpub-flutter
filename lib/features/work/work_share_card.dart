@@ -239,11 +239,10 @@ abstract final class WorkShareCardRenderer {
       text: const TextSpan(
         text: footLabel,
         style: TextStyle(
-          fontFamily: AsbFonts.ui,
+          fontFamily: AsbFonts.cardUi,
           fontWeight: FontWeight.w400,
           fontSize: 25,
           color: _ink,
-          height: 1.2,
         ),
       ),
       textDirection: TextDirection.rtl,
@@ -253,25 +252,23 @@ abstract final class WorkShareCardRenderer {
       text: const TextSpan(
         text: domainLabel,
         style: TextStyle(
-          fontFamily: AsbFonts.ui,
-          fontWeight: FontWeight.w700,
+          fontFamily: AsbFonts.cardUi,
+          fontWeight: FontWeight.w800,
           fontSize: 25,
           color: _ink,
-          height: 1.2,
         ),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
 
-    final footTop = bandY + (_bandH - footPainter.height) / 2;
+    final bandBase = bandY + _bandH / 2 + 25.0 * 0.36;
+    final footTop = bandBase -
+        footPainter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
     final footDx = cardSize - _bandPad - footPainter.width;
     footPainter.paint(canvas, Offset(footDx, footTop));
 
-    final footBaseline =
-        footTop + footPainter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
-    final domainBaseline =
+    final domainTop = bandBase -
         domainPainter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
-    final domainTop = footBaseline - domainBaseline;
     final domainDx = footDx - 10.0 - domainPainter.width;
     domainPainter.paint(canvas, Offset(domainDx, domainTop));
   }
@@ -495,8 +492,8 @@ abstract final class WorkShareCardRenderer {
     var titleSize = 44.0;
     var titleLines = <String>[];
     TextStyle titleStyle(double sz) => TextStyle(
-          fontFamily: AsbFonts.ui,
-          fontWeight: FontWeight.w700,
+          fontFamily: AsbFonts.cardUi,
+          fontWeight: FontWeight.w800,
           fontSize: sz,
           color: _gold,
         );
@@ -519,6 +516,7 @@ abstract final class WorkShareCardRenderer {
           text: line,
           style: titleStyle(titleSize),
           slotHeight: titleSize * 1.45,
+          fontSize: titleSize,
         ),
       );
     }
@@ -528,12 +526,13 @@ abstract final class WorkShareCardRenderer {
         _LegacyRow.text(
           text: 'نوشته‌ی $author',
           style: const TextStyle(
-            fontFamily: AsbFonts.ui,
+            fontFamily: AsbFonts.cardUi,
             fontWeight: FontWeight.w400,
             fontSize: 28,
             color: _authorColor,
           ),
           slotHeight: 28.0 * 1.6,
+          fontSize: 28.0,
         ),
       );
     }
@@ -543,12 +542,13 @@ abstract final class WorkShareCardRenderer {
         _LegacyRow.text(
           text: 'ترجمه‌ی $translator',
           style: const TextStyle(
-            fontFamily: AsbFonts.ui,
+            fontFamily: AsbFonts.cardUi,
             fontWeight: FontWeight.w400,
             fontSize: 22,
             color: _translatorColor,
           ),
           slotHeight: 22.0 * 1.6,
+          fontSize: 22.0,
         ),
       );
     }
@@ -572,7 +572,9 @@ abstract final class WorkShareCardRenderer {
         textDirection: TextDirection.rtl,
         textAlign: TextAlign.center,
       )..layout();
-      final dy = y + (row.slotHeight - tp.height) / 2;
+      final baseline =
+          tp.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+      final dy = (y + row.slotHeight / 2 + row.fontSize * 0.36) - baseline;
       final dx = (cardSize - tp.width) / 2;
       tp.paint(canvas, Offset(dx, dy));
       y += row.slotHeight;
@@ -638,18 +640,21 @@ class _LegacyRow {
   const _LegacyRow.gap(this.gap)
       : text = '',
         style = const TextStyle(),
-        slotHeight = 0;
+        slotHeight = 0,
+        fontSize = 0;
 
   const _LegacyRow.text({
     required this.text,
     required this.style,
     required this.slotHeight,
+    required this.fontSize,
   }) : gap = null;
 
   final double? gap;
   final String text;
   final TextStyle style;
   final double slotHeight;
+  final double fontSize;
 }
 
 /// Loads covers, writes temporary PNGs, and invokes native share for work cards.

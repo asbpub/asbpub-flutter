@@ -1,13 +1,12 @@
-import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 
-/// Five progressive illumination tiers matching the website's Classic Library
-/// desk lamp (`off`, `waiting`, `lvl-1`..`lvl-4`).
+/// Five progressive seal tiers matching the website (`off`, `waiting`, `lvl-1`..`lvl-4`).
 enum AsbLampIllumination {
   off,
   waiting,
@@ -49,6 +48,13 @@ class AsbStreakNarrative {
   final int todayWeekIndex;
 }
 
+/// Computes normalized sweep fraction (`0.0` for 0, `1..6 -> n/7`, `7+ -> 1.0`).
+double sealProgressForStreak(int streakDays) {
+  if (streakDays <= 0) return 0.0;
+  if (streakDays >= 7) return 1.0;
+  return (streakDays / 7.0).clamp(0.0, 1.0);
+}
+
 String _localDayKey(DateTime dt) {
   final y = dt.year.toString().padLeft(4, '0');
   final m = dt.month.toString().padLeft(2, '0');
@@ -66,8 +72,8 @@ DateTime? _parseDayKey(String key) {
   return DateTime(y, m, d);
 }
 
-/// Computes unified Persian copy and lamp state from active-day counts keyed
-/// by local `yyyy-MM-dd`. Matches the website's `computeStreakInfo` 1:1.
+/// Computes unified Persian copy and Numeral Seal state from active-day counts keyed
+/// by local `yyyy-MM-dd`. Matches the website's `computeStreakInfo` / `computeProfileStreakState` 1:1.
 AsbStreakNarrative computeStreakNarrative({
   required Map<String, int> activityByDay,
   DateTime? now,
@@ -133,50 +139,58 @@ AsbStreakNarrative computeStreakNarrative({
     illumination = AsbLampIllumination.off;
   }
 
-  var heading = 'آماده‌ی آغاز';
-  var badge = 'گام نخست';
+  var heading = 'آغاز مطالعه';
+  var badge = 'آماده';
   var subtitle =
-      'امروز با چند دقیقه مطالعه، نخستین روز روشن این هفته را بسازید.';
-  var profileTitle = 'چراغ مطالعه آماده‌ی آغاز';
-  var profileSubtitle = 'امروز نخستین روز روشن این هفته را بسازید';
+      'امروز چند دقیقه‌ای بخوانید تا نخستین روز مطالعه‌تان ثبت شود.';
+  var profileTitle = 'آغاز مطالعه';
+  var profileSubtitle =
+      'امروز چند دقیقه‌ای بخوانید تا نخستین روز مطالعه‌تان ثبت شود.';
 
   if (streak > 0) {
     final faStreak = PersianUtils.toPersianDigits(streak);
-    heading = '$faStreak روز پیوسته';
-    profileTitle = '$faStreak روز پیوسته';
+    final faNext = PersianUtils.toPersianDigits(streak + 1);
 
     if (!readToday) {
-      badge = 'منتظر امروز';
+      heading = '$faStreak روز پیاپی';
+      profileTitle = '$faStreak روز پیاپی';
+      badge = 'نوبت امروز';
       subtitle =
-          'تا امشب فرصت دارید با خواندن چند صفحه، پیوستگی $faStreak روزه‌تان را زنده نگه دارید.';
-      profileSubtitle = 'چراغ منتظر مطالعه‌ی امروز شماست';
-    } else if (isNewPeak) {
-      final faPrev = PersianUtils.toPersianDigits(previousBest);
-      badge = 'اوج تازه‌ی شما';
-      subtitle =
-          'بهترین پیوستگی پیشینتان ($faPrev روز) را پشت‌سر گذاشتید؛ درخشان‌ترین دوره‌ی مطالعه‌ی شماست.';
-      profileSubtitle = 'اوج تازه‌ی شما — عبور از $faPrev روز';
+          'امروز هنوز نخوانده‌اید؛ با چند دقیقه مطالعه، امروز روز $faNext ثبت می‌شود.';
+      profileSubtitle = subtitle;
     } else if (streak == 1) {
-      badge = 'چراغ روشن شد';
-      subtitle = 'امروز چراغ مطالعه‌تان روشن شد؛ فردا روز دوم را بسازید.';
-      profileSubtitle = 'امروز چراغ مطالعه‌تان روشن شد';
+      heading = 'روز نخست';
+      profileTitle = 'روز نخست';
+      badge = 'ثبت شد';
+      subtitle = 'مطالعه‌ی امروزتان ثبت شد؛ فردا هم سری به اسب بزنید.';
+      profileSubtitle = subtitle;
     } else if (streak < 7) {
-      final faNext = PersianUtils.toPersianDigits(streak + 1);
-      badge = 'در مسیر عادت';
+      heading = '$faStreak روز پیاپی';
+      profileTitle = '$faStreak روز پیاپی';
+      badge = 'در جریان';
+      subtitle = '$faStreak روز است که هر روز می‌خوانید.';
+      profileSubtitle = subtitle;
+    } else if (streak == 7) {
+      heading = '۷ روز پیاپی';
+      profileTitle = '۷ روز پیاپی';
+      badge = 'یک هفته';
       subtitle =
-          '$faStreak روز پیاپی همراه کتاب بوده‌اید؛ فردا گام $faNext را بردارید.';
-      profileSubtitle = 'در مسیر عادت — گام بعدی روز $faNext';
+          'هفت روز پیاپی خوانده‌اید و یک هفته‌ی کامل کنار اسب بوده‌اید.';
+      profileSubtitle = 'هفت روز پیاپی کنار اسب بوده‌اید.';
     } else if (streak < 15) {
-      final faNext = PersianUtils.toPersianDigits(streak + 1);
-      badge = 'هفته‌ی طلایی';
+      heading = '$faStreak روز پیاپی';
+      profileTitle = '$faStreak روز پیاپی';
+      badge = 'بیش از یک هفته';
       subtitle =
-          'در هر هفت روز این هفته مطالعه داشته‌اید؛ فردا گام $faNext را بردارید.';
-      profileSubtitle = 'هفته‌ی طلایی پیوستگی شما روشن است';
+          '$faStreak روز است که هر روز می‌خوانید و اسب بخشی از روزمرگی‌تان شده‌است.';
+      profileSubtitle = subtitle;
     } else {
-      badge = 'پیوستگی درخشان';
+      heading = '$faStreak روز پیاپی';
+      profileTitle = '$faStreak روز پیاپی';
+      badge = 'پایدار';
       subtitle =
           'عادت کتاب‌خوانی در شما ریشه دوانده‌است؛ مسیرتان پیوسته و پُرثمر است.';
-      profileSubtitle = 'عادت کتاب‌خوانی در شما ریشه دوانده‌است';
+      profileSubtitle = 'عادت کتاب‌خوانی در شما ریشه دوانده‌است.';
     }
   }
 
@@ -205,117 +219,127 @@ AsbStreakNarrative computeStreakNarrative({
   );
 }
 
-/// Classic Library Brass Desk Lamp (`چراغ کلاسیک کتابخانه`) with progressive
-/// smooth gradient illumination and breathing light beam.
+/// Elevated Editorial Numeral Seal & Progress Ring matching Website `renderStreakSealSvg` 1:1.
 class AsbReadingLamp extends StatefulWidget {
   const AsbReadingLamp({
     super.key,
     required this.illumination,
-    this.size = 72,
+    this.size = 84,
+    this.streakDays = 0,
+    this.isNewPeak = false,
+    this.compact = false,
   });
 
   final AsbLampIllumination illumination;
   final double size;
+  final int streakDays;
+  final bool isNewPeak;
+  final bool compact;
 
   @override
   State<AsbReadingLamp> createState() => _AsbReadingLampState();
 }
 
-class _AsbReadingLampState extends State<AsbReadingLamp>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  Timer? _idleTimer;
-  bool _started = false;
-  bool _disposed = false;
+typedef AsbStreakSeal = AsbReadingLamp;
 
-  bool get _shouldAnimate =>
-      widget.illumination != AsbLampIllumination.off &&
-      !(MediaQuery.maybeDisableAnimationsOf(context) ?? false);
+class _AsbReadingLampState extends State<AsbReadingLamp>
+    with TickerProviderStateMixin {
+  late final AnimationController _sweepController;
+  late final AnimationController _pulseController;
+  bool _reduceMotion = false;
+
+  int get _effectiveStreak {
+    if (widget.streakDays > 0) return widget.streakDays;
+    return switch (widget.illumination) {
+      AsbLampIllumination.off => 0,
+      AsbLampIllumination.lvl1 => 1,
+      AsbLampIllumination.lvl2 => 3,
+      AsbLampIllumination.lvl3 => 7,
+      AsbLampIllumination.lvl4 => 14,
+      AsbLampIllumination.waiting => 1,
+    };
+  }
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
+    _sweepController = AnimationController(
       vsync: this,
-      duration: _durationFor(widget.illumination),
-    )..addStatusListener((status) {
-        if (status == AnimationStatus.completed &&
-            !_disposed &&
-            mounted &&
-            _shouldAnimate) {
-          _scheduleNextCycle();
-        }
-      });
-  }
-
-  Duration _durationFor(AsbLampIllumination tier) =>
-      tier == AsbLampIllumination.waiting
-          ? const Duration(milliseconds: 2200)
-          : const Duration(milliseconds: 2600);
-
-  void _scheduleNextCycle() {
-    _idleTimer?.cancel();
-    _idleTimer = Timer(const Duration(milliseconds: 900), () {
-      if (_disposed || !mounted || !_shouldAnimate) return;
-      _controller.forward(from: 0.0);
-    });
+      duration: const Duration(milliseconds: 750),
+    );
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2600),
+    );
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _syncAnimation();
+    _reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    _syncAnimations(initial: !_sweepController.isCompleted);
   }
 
   @override
   void didUpdateWidget(covariant AsbReadingLamp oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.illumination != widget.illumination) {
-      _controller.duration = _durationFor(widget.illumination);
-    }
-    _syncAnimation();
+    final streakChanged = oldWidget.streakDays != widget.streakDays ||
+        oldWidget.illumination != widget.illumination;
+    _syncAnimations(initial: streakChanged);
   }
 
-  void _syncAnimation() {
-    if (_shouldAnimate) {
-      if (!_started) {
-        _started = true;
-        _controller.forward(from: 0.0);
+  void _syncAnimations({required bool initial}) {
+    if (_reduceMotion) {
+      _sweepController.value = 1.0;
+      _pulseController.stop();
+      _pulseController.value = 0.0;
+      return;
+    }
+
+    if (widget.illumination == AsbLampIllumination.off || _effectiveStreak == 0) {
+      _sweepController.value = 1.0;
+    } else if (initial) {
+      _sweepController.forward(from: 0.0);
+    }
+
+    if (widget.illumination == AsbLampIllumination.waiting) {
+      if (!_pulseController.isAnimating) {
+        _pulseController.repeat(reverse: true);
       }
     } else {
-      _idleTimer?.cancel();
-      _idleTimer = null;
-      _controller.stop();
-      _controller.value = 0.0;
-      _started = false;
+      _pulseController.stop();
+      _pulseController.value = 0.0;
     }
   }
 
   @override
   void dispose() {
-    _disposed = true;
-    _idleTimer?.cancel();
-    _idleTimer = null;
-    _controller.dispose();
+    _sweepController.dispose();
+    _pulseController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final streak = _effectiveStreak;
     return SizedBox(
       width: widget.size,
       height: widget.size,
       child: AnimatedBuilder(
-        animation: _controller,
+        animation: Listenable.merge([_sweepController, _pulseController]),
         builder: (context, _) {
-          final pulse = math.sin(math.pi * _controller.value);
+          final sweepT = Curves.easeOutCubic.transform(_sweepController.value);
           return CustomPaint(
             size: Size.square(widget.size),
-            painter: _AsbArchitectLampPainter(
+            painter: _AsbEditorialSealPainter(
+              streakDays: streak,
               illumination: widget.illumination,
-              pulse: pulse,
+              isNewPeak: widget.isNewPeak,
+              compact: widget.compact || widget.size <= 60,
               isDark: isDark,
+              sweepT: sweepT,
+              pulseT: _pulseController.value,
             ),
           );
         },
@@ -324,291 +348,242 @@ class _AsbReadingLampState extends State<AsbReadingLamp>
   }
 }
 
-class _AsbArchitectLampPainter extends CustomPainter {
-  const _AsbArchitectLampPainter({
+class _AsbEditorialSealPainter extends CustomPainter {
+  const _AsbEditorialSealPainter({
+    required this.streakDays,
     required this.illumination,
-    required this.pulse,
+    required this.isNewPeak,
+    required this.compact,
     required this.isDark,
+    required this.sweepT,
+    required this.pulseT,
   });
 
+  final int streakDays;
   final AsbLampIllumination illumination;
-  final double pulse;
+  final bool isNewPeak;
+  final bool compact;
   final bool isDark;
+  final double sweepT;
+  final double pulseT;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final scale = size.width / 84.0;
+    final scale = size.width / 88.0;
     canvas.save();
     canvas.scale(scale, scale);
 
-    final isOff = illumination == AsbLampIllumination.off;
+    const center = Offset(44, 44);
+    final isOff = illumination == AsbLampIllumination.off || streakDays <= 0;
     final isWait = illumination == AsbLampIllumination.waiting;
+    final isPeakOrFull = !isOff && (streakDays >= 7 || isNewPeak);
 
-    final coneBase = switch (illumination) {
-      AsbLampIllumination.lvl4 => 0.56,
-      AsbLampIllumination.lvl3 => 0.44,
-      AsbLampIllumination.lvl2 => 0.34,
-      AsbLampIllumination.lvl1 => 0.24,
-      AsbLampIllumination.waiting || AsbLampIllumination.off => 0.0,
-    };
-    final poolBase = switch (illumination) {
-      AsbLampIllumination.lvl4 => 0.52,
-      AsbLampIllumination.lvl3 => 0.40,
-      AsbLampIllumination.lvl2 => 0.30,
-      AsbLampIllumination.lvl1 => 0.20,
-      AsbLampIllumination.waiting || AsbLampIllumination.off => 0.0,
-    };
-    final breathFactor = 0.88 + pulse * 0.22;
-    final coneOpacity = (coneBase * breathFactor).clamp(0.0, 0.88);
-    final poolOpacity = (poolBase * breathFactor).clamp(0.0, 0.86);
+    final targetProgress = isOff ? 0.0 : sealProgressForStreak(streakDays);
+    final drawnProgress = (targetProgress * sweepT).clamp(0.0, 1.0);
 
-    // Distinct Light (daytime charcoal-bronze + gold beam) vs Dark (antique brass)
-    final armA = isOff
-        ? const Color(0xFF7E7970)
-        : (isDark ? const Color(0xFFFCE397) : const Color(0xFF5A4B38));
-    final armB = isOff
-        ? const Color(0xFF5E5A53)
-        : (isDark ? const Color(0xFFE5A930) : const Color(0xFF382E22));
-    final armC = isOff
-        ? const Color(0xFF3B3935)
-        : (isDark ? const Color(0xFF8A5D06) : const Color(0xFF1E1812));
+    // Pure Asb brand tokens ONLY
+    final faceA = isDark ? const Color(0xFF2A2A2A) : AsbColors.lightSurface;
+    final faceB = isDark ? AsbColors.darkSurface : AsbColors.lightBody;
+    final surfaceBg = isDark ? AsbColors.darkSurface : AsbColors.lightSurface;
+    final trackCol = isDark ? AsbColors.darkBorder : AsbColors.lightBorder;
+    final goldA = isDark ? AsbColors.ochre : AsbColors.ochreHover;
+    final goldB = isDark ? AsbColors.foldDark : AsbColors.ochre;
+    final numCol = isOff
+        ? (isDark ? AsbColors.darkTextSecondary : AsbColors.lightTextSecondary)
+        : (isPeakOrFull
+            ? goldB
+            : (isDark ? AsbColors.darkTextPrimary : AsbColors.lightTextPrimary));
+    final subCol =
+        isDark ? AsbColors.darkTextSecondary : AsbColors.lightTextSecondary;
 
-    final jointFill = isOff
-        ? const Color(0xFF3A3732)
-        : (isDark ? const Color(0xFF231D15) : const Color(0xFFF3EFE3));
-    final jointRing = isOff
-        ? const Color(0xFF6D685E)
-        : (isDark ? const Color(0xFFE5A930) : const Color(0xFFB67F00));
-
-    final beamA = isDark ? const Color(0xFFFFEBA8) : const Color(0xFFE3A714);
-    final beamB = isDark ? const Color(0xFFE5A930) : const Color(0xFFC48900);
-    final poolA = isDark ? const Color(0xFFFCE397) : const Color(0xFFE5A91A);
-    final poolB = isDark ? const Color(0xFFE5A930) : const Color(0xFFB87E00);
-
-    final bookFill = isOff
-        ? const Color(0xFF7E7970).withValues(alpha: 0.26)
-        : (isDark ? const Color(0xFFF3EFE3) : Colors.white);
-    final bookStroke = isOff
-        ? const Color(0xFF6D685E)
-        : (isDark ? const Color(0xFFC99118) : const Color(0xFF8A6208));
-
-    final armPaint = Paint()
-      ..shader = ui.Gradient.linear(
-        const Offset(22, 16),
-        const Offset(68, 69),
-        [armA, armB, armC],
-        const [0.0, 0.52, 1.0],
-      );
-
-    // 1. Subtle desk horizon baseline + base contact shadow
-    final horizonColor = isDark
-        ? Colors.white.withValues(alpha: 0.14)
-        : Colors.black.withValues(alpha: 0.14);
-    canvas.drawLine(
-      const Offset(11, 70),
-      const Offset(73, 70),
+    // 1. Subtle outer hairline ring (r = 41)
+    canvas.drawCircle(
+      center,
+      41,
       Paint()
-        ..color = horizonColor
-        ..strokeWidth = 1.0
-        ..strokeCap = StrokeCap.round,
-    );
-    canvas.drawOval(
-      Rect.fromCenter(center: const Offset(59, 70), width: 26, height: 4.8),
-      Paint()
-        ..color = isDark
-            ? Colors.black.withValues(alpha: 0.32)
-            : const Color(0xFF19140E).withValues(alpha: 0.14),
-    );
-
-    // 2. Smooth diagonal spotlight beam & desk pool
-    if (!isOff && !isWait) {
-      final poolRect = Rect.fromCenter(
-        center: const Offset(28, 68.5),
-        width: 44,
-        height: 10,
-      );
-      canvas.drawOval(
-        poolRect,
-        Paint()
-          ..shader = RadialGradient(
-            colors: [
-              poolA.withValues(alpha: poolOpacity),
-              poolB.withValues(alpha: poolOpacity * 0.28),
-              poolB.withValues(alpha: 0.0),
-            ],
-            stops: const [0.0, 0.68, 1.0],
-          ).createShader(poolRect),
-      );
-
-      final conePath = Path()
-        ..moveTo(20.5, 33.5)
-        ..lineTo(8.5, 67.5)
-        ..quadraticBezierTo(28, 73, 48, 68)
-        ..lineTo(35.5, 41.5)
-        ..close();
-      canvas.drawPath(
-        conePath,
-        Paint()
-          ..shader = ui.Gradient.linear(
-            const Offset(28, 36),
-            const Offset(29, 70),
-            [
-              beamA.withValues(alpha: coneOpacity),
-              beamB.withValues(alpha: coneOpacity * 0.34),
-              beamB.withValues(alpha: 0.0),
-            ],
-            const [0.0, 0.58, 1.0],
-          ),
-      );
-    }
-
-    // 3. Soft waiting standby halo under the shade
-    if (isWait) {
-      final waitRect = Rect.fromCenter(
-        center: const Offset(29, 39.5),
-        width: 24,
-        height: 18,
-      );
-      final waitAlpha = 0.24 + pulse * 0.22;
-      canvas.drawOval(
-        waitRect,
-        Paint()
-          ..shader = RadialGradient(
-            colors: [
-              beamA.withValues(alpha: waitAlpha),
-              beamB.withValues(alpha: 0.0),
-            ],
-          ).createShader(waitRect),
-      );
-    }
-
-    // 4. Open miniature book resting in the warm cone
-    final bookPath = Path()
-      ..moveTo(13.5, 65.8)
-      ..quadraticBezierTo(20.5, 63, 27.5, 66)
-      ..quadraticBezierTo(34.5, 63, 41.5, 65.8)
-      ..lineTo(40, 69.2)
-      ..quadraticBezierTo(33.8, 66.8, 27.5, 69.2)
-      ..quadraticBezierTo(21.2, 66.8, 15, 69.2)
-      ..close();
-    canvas.drawPath(bookPath, Paint()..color = bookFill);
-    canvas.drawPath(
-      bookPath,
-      Paint()
-        ..color = bookStroke
+        ..color = (isOff ? trackCol : goldA).withValues(alpha: isOff ? 0.45 : 0.24)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.0
-        ..strokeJoin = StrokeJoin.round,
-    );
-    canvas.drawLine(
-      const Offset(27.5, 66),
-      const Offset(27.5, 69.2),
-      Paint()
-        ..color = bookStroke
         ..strokeWidth = 0.9,
     );
-    final pageLinesPaint = Paint()
-      ..color = bookStroke.withValues(alpha: 0.45)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.7
-      ..strokeCap = StrokeCap.round;
-    canvas.drawPath(
-      Path()
-        ..moveTo(16.5, 66.2)
-        ..quadraticBezierTo(21.2, 65.1, 25, 66.2),
-      pageLinesPaint,
-    );
-    canvas.drawPath(
-      Path()
-        ..moveTo(30, 66.2)
-        ..quadraticBezierTo(33.8, 65.1, 38.5, 66.2),
-      pageLinesPaint,
-    );
 
-    // 5. Stepped base & articulated twin arms with precision circular joints
-    final basePath = Path()
-      ..moveTo(47, 69.5)
-      ..lineTo(71, 69.5)
-      ..cubicTo(71, 65.6, 66.5, 63.6, 59, 63.6)
-      ..cubicTo(51.5, 63.6, 47, 65.6, 47, 69.5)
-      ..close();
-    canvas.drawPath(basePath, armPaint);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(53, 61.5, 12, 2.4),
-        const Radius.circular(1.1),
-      ),
-      armPaint,
-    );
-
-    final strutsPath = Path()
-      ..moveTo(59, 62.5)
-      ..lineTo(66, 42)
-      ..lineTo(43, 22);
-    canvas.drawPath(
-      strutsPath,
+    // 2. Recessed satin dial face (r = 34)
+    canvas.drawCircle(
+      center,
+      34,
       Paint()
-        ..shader = armPaint.shader
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.0
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
+        ..shader = ui.Gradient.radial(
+          const Offset(44, 40),
+          36,
+          [faceA, faceB],
+        ),
     );
-
-    for (final joint in const [
-      (Offset(66, 42), 3.1),
-      (Offset(43, 22), 2.8),
-    ]) {
-      canvas.drawCircle(joint.$1, joint.$2, Paint()..color = jointFill);
+    if (isPeakOrFull) {
       canvas.drawCircle(
-        joint.$1,
-        joint.$2,
+        center,
+        compact ? 32.4 : 32.6,
         Paint()
-          ..color = jointRing
+          ..color = goldB.withValues(alpha: 0.42)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.6,
+          ..strokeWidth = 1.0,
       );
     }
 
-    // 6. Tilted bulb core inside conical shade
-    final bulbAlpha = isOff ? 0.65 : (isWait ? (0.48 + pulse * 0.34) : 1.0);
-    final bulbColor = isOff
-        ? const Color(0xFF4A463E)
-        : (isDark ? const Color(0xFFFFF7D6) : const Color(0xFFFFF2B8));
-    canvas.save();
-    canvas.translate(29, 36.6);
-    canvas.rotate(-32 * math.pi / 180);
-    canvas.drawOval(
-      Rect.fromCenter(center: Offset.zero, width: 11.0, height: 6.4),
-      Paint()..color = bulbColor.withValues(alpha: bulbAlpha),
-    );
-    canvas.restore();
+    // 3. Precision micro-ticks (8 for compact <= 60px, 12 for 84px hero)
+    final tickCount = compact ? 8 : 12;
+    for (var k = 0; k < tickCount; k++) {
+      final ang = (-90.0 + k * (360.0 / tickCount)) * math.pi / 180.0;
+      final isCard = !compact && (k % 3 == 0);
+      final rIn = compact ? 30.2 : (isCard ? 29.8 : 30.8);
+      final rOut = compact ? 32.8 : 33.0;
+      final p1 = Offset(44 + rIn * math.cos(ang), 44 + rIn * math.sin(ang));
+      final p2 = Offset(44 + rOut * math.cos(ang), 44 + rOut * math.sin(ang));
+      final litTick = !isOff && (targetProgress >= 1 || (k / tickCount) < targetProgress);
+      canvas.drawLine(
+        p1,
+        p2,
+        Paint()
+          ..color = (litTick ? goldB : trackCol)
+              .withValues(alpha: litTick ? (isWait ? 0.65 : 0.88) : 0.45)
+          ..strokeWidth = compact ? 1.2 : (isCard ? 1.35 : 0.95)
+          ..strokeCap = StrokeCap.round,
+      );
+    }
 
-    // 7. Tapered conical shade & specular rim highlight
-    final shadePath = Path()
-      ..moveTo(43, 22)
-      ..lineTo(34.5, 16.2)
-      ..lineTo(19.2, 33)
-      ..lineTo(36.2, 42.2)
+    // 4. Base track circle (r = 37)
+    const arcR = 37.0;
+    final trackStrokeW = isOff ? (compact ? 2.6 : 2.4) : (compact ? 3.6 : 3.2);
+    if (isOff) {
+      const dashCount = 29;
+      final stepAngle = (2 * math.pi) / dashCount;
+      final dashSweep = stepAngle * 0.44;
+      final dashPaint = Paint()
+        ..color = trackCol.withValues(alpha: 0.72)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = trackStrokeW
+        ..strokeCap = StrokeCap.butt;
+      final rect = Rect.fromCircle(center: center, radius: arcR);
+      for (var i = 0; i < dashCount; i++) {
+        canvas.drawArc(rect, -math.pi / 2 + i * stepAngle, dashSweep, false, dashPaint);
+      }
+    } else {
+      canvas.drawCircle(
+        center,
+        arcR,
+        Paint()
+          ..color = trackCol.withValues(alpha: 0.45)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = trackStrokeW,
+      );
+    }
+
+    // 5. Metallic brand-gold sweep arc (12 o'clock clockwise)
+    final arcOpacity = isWait ? (0.45 + 0.40 * math.sin(pulseT * math.pi)) : 1.0;
+    if (drawnProgress > 0) {
+      final arcRect = Rect.fromCircle(center: center, radius: arcR);
+      final sweepAngle = drawnProgress * 2 * math.pi;
+      final arcPaint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = compact ? 3.8 : 3.4
+        ..strokeCap = StrokeCap.round
+        ..shader = ui.Gradient.linear(
+          const Offset(14, 8),
+          const Offset(74, 80),
+          [
+            goldA.withValues(alpha: arcOpacity),
+            goldB.withValues(alpha: arcOpacity),
+          ],
+        );
+      if (drawnProgress >= 0.999) {
+        canvas.drawCircle(center, arcR, arcPaint);
+      } else {
+        canvas.drawArc(arcRect, -math.pi / 2, sweepAngle, false, arcPaint);
+      }
+    }
+
+    // 6. Leading jewel dot on partial arc
+    if (!isOff && drawnProgress > 0.02 && drawnProgress < 0.995) {
+      final theta = -math.pi / 2 + drawnProgress * 2 * math.pi;
+      final tip = Offset(44 + arcR * math.cos(theta), 44 + arcR * math.sin(theta));
+      canvas.drawCircle(
+        tip,
+        2.8,
+        Paint()..color = goldB.withValues(alpha: arcOpacity),
+      );
+      canvas.drawCircle(
+        tip,
+        2.8,
+        Paint()
+          ..color = surfaceBg
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = compact ? 1.4 : 1.3,
+      );
+    }
+
+    // 7. 12-o'clock crown lozenge
+    final crown = Path()
+      ..moveTo(44, 2.2)
+      ..lineTo(46.4, 4.6)
+      ..lineTo(44, 7.0)
+      ..lineTo(41.6, 4.6)
       ..close();
-    canvas.drawPath(shadePath, armPaint);
-
-    canvas.drawLine(
-      const Offset(35.2, 19.6),
-      const Offset(23.5, 31.6),
+    canvas.drawPath(
+      crown,
       Paint()
-        ..color = (isDark ? const Color(0xFFFFF8E1) : const Color(0xFFFFFAE8))
-            .withValues(alpha: isOff ? 0.2 : (isDark ? 0.72 : 0.60))
-        ..strokeWidth = 1.3
-        ..strokeCap = StrokeCap.round,
+        ..color = (isOff ? trackCol : goldB).withValues(alpha: isOff ? 0.6 : 0.95),
+    );
+
+    // 8. Centered Persian numeral & micro-caption
+    final numFont = compact
+        ? (streakDays >= 100 ? 20.0 : (streakDays >= 10 ? 24.0 : 26.0))
+        : (streakDays >= 100 ? 19.0 : (streakDays >= 10 ? 22.0 : 24.0));
+    final numTp = TextPainter(
+      text: TextSpan(
+        text: PersianUtils.toPersianDigits(streakDays < 0 ? 0 : streakDays),
+        style: TextStyle(
+          fontFamily: AsbFonts.ui,
+          fontWeight: FontWeight.w600,
+          fontSize: numFont,
+          height: 1.0,
+          color: numCol,
+        ),
+      ),
+      textDirection: TextDirection.rtl,
+      textAlign: TextAlign.center,
+    )..layout();
+    numTp.paint(
+      canvas,
+      Offset(44 - numTp.width / 2, (compact ? 42.0 : 42.5) - numTp.height / 2),
+    );
+
+    final capTp = TextPainter(
+      text: TextSpan(
+        text: isOff ? 'آغاز' : 'روز',
+        style: TextStyle(
+          fontFamily: AsbFonts.ui,
+          fontWeight: FontWeight.w500,
+          fontSize: compact ? 11.0 : 10.2,
+          height: 1.0,
+          color: subCol,
+        ),
+      ),
+      textDirection: TextDirection.rtl,
+      textAlign: TextAlign.center,
+    )..layout();
+    capTp.paint(
+      canvas,
+      Offset(44 - capTp.width / 2, (compact ? 59.5 : 59.0) - capTp.height / 2),
     );
 
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant _AsbArchitectLampPainter oldDelegate) =>
+  bool shouldRepaint(covariant _AsbEditorialSealPainter oldDelegate) =>
+      oldDelegate.streakDays != streakDays ||
       oldDelegate.illumination != illumination ||
-      oldDelegate.pulse != pulse ||
-      oldDelegate.isDark != isDark;
+      oldDelegate.isNewPeak != isNewPeak ||
+      oldDelegate.compact != compact ||
+      oldDelegate.isDark != isDark ||
+      oldDelegate.sweepT != sweepT ||
+      oldDelegate.pulseT != pulseT;
 }

@@ -216,7 +216,11 @@ class _GiftRedeemScreenState extends ConsumerState<GiftRedeemScreen> {
                         onPressed: () => shareBoundaryAsPng(
                           boundaryKey: _cardKey,
                           filename: 'asbpub-gift-${_lookup!.code}.png',
-                          shareText: 'هدیه‌ی نشر اسب: ${_lookup!.title}',
+                          shareText: buildGiftShareCaption(
+                            code: _lookup!.code,
+                            recipientName: _lookup!.recipientName,
+                            senderName: _lookup!.senderName,
+                          ),
                         ),
                         icon: const Icon(Icons.share_rounded, size: 18),
                         label: const Text('کارت'),

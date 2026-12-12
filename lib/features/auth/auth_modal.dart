@@ -125,7 +125,13 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
       if (!mounted) return;
       _turnstileCtrl = ref.read(turnstileControllerProvider.notifier);
       final isDark = Theme.of(context).brightness == Brightness.dark;
-      unawaited(_turnstileCtrl!.prepare(isDark: isDark, forceRetryIfGaveUp: true));
+      unawaited(
+        _turnstileCtrl!.prepare(
+          isDark: isDark,
+          forceRetryIfGaveUp: true,
+          allowInteractive: false,
+        ),
+      );
     });
     _emailCtrl.addListener(() {
       if (mounted) setState(() {});
@@ -287,7 +293,10 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
         _clearStatus();
         _waitingToken = true;
       });
-      token = await turnstileCtrl.waitForToken(isDark: isDark);
+      token = await turnstileCtrl.waitForToken(
+        isDark: isDark,
+        allowInteractive: true,
+      );
       if (!mounted) return;
       if (token.isEmpty) {
         setState(() {
@@ -312,7 +321,16 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
         email: _targetEmail,
         captchaToken: token,
       );
-      unawaited(turnstileCtrl.consumeTokenAndReset(isDark: isDark));
+      if (ok) {
+        unawaited(turnstileCtrl.clearTokenAndHide());
+      } else {
+        unawaited(
+          turnstileCtrl.consumeTokenAndReset(
+            isDark: isDark,
+            allowInteractive: false,
+          ),
+        );
+      }
       final authState = ref.read(authProvider);
       if (!mounted) return;
       setState(() {
@@ -340,7 +358,16 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
         _targetPhoneNormalized,
         captchaToken: token,
       );
-      unawaited(turnstileCtrl.consumeTokenAndReset(isDark: isDark));
+      if (normalized != null) {
+        unawaited(turnstileCtrl.clearTokenAndHide());
+      } else {
+        unawaited(
+          turnstileCtrl.consumeTokenAndReset(
+            isDark: isDark,
+            allowInteractive: false,
+          ),
+        );
+      }
       final authState = ref.read(authProvider);
       if (!mounted) return;
       setState(() {
@@ -949,65 +976,75 @@ class _OtpSixBoxGrid extends StatelessWidget {
               );
             }),
           ),
-          // Interactive field overlaid without Opacity(0.0) so Android SMS Autofill sees an active focusable input.
-          // Interactive selection & handles are disabled so Android never paints a teardrop handle inside the boxes.
+          // Interactive field wrapped in IgnorePointer so Android touch never spawns
+          // the yellow teardrop selection handle; top GestureDetector handles focus/IME cleanly.
           Positioned.fill(
-            child: Theme(
-              data: Theme.of(context).copyWith(
-                textSelectionTheme: const TextSelectionThemeData(
-                  cursorColor: Colors.transparent,
-                  selectionColor: Colors.transparent,
-                  selectionHandleColor: Colors.transparent,
-                ),
-              ),
-              child: AutofillGroup(
-                child: TextField(
-                  controller: controller,
-                  focusNode: focusNode,
-                  textDirection: TextDirection.ltr,
-                  keyboardType: TextInputType.number,
-                  autofillHints: const [AutofillHints.oneTimeCode],
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  enableIMEPersonalizedLearning: false,
-                  enableInteractiveSelection: false,
-                  selectionControls: EmptyTextSelectionControls(),
-                  contextMenuBuilder: null,
-                  showCursor: false,
-                  cursorColor: Colors.transparent,
-                  cursorWidth: 0,
-                  maxLength: 6,
-                  style: const TextStyle(
-                    color: Colors.transparent,
-                    fontSize: 1,
-                    height: 1,
-                  ),
-                  inputFormatters: const [
-                    _OtpDigitsFormatter(),
-                  ],
-                  onTap: () {
-                    focusNode.requestFocus();
-                    final len = controller.text.length;
-                    controller.selection = TextSelection.collapsed(offset: len);
-                  },
-                  onChanged: (v) {
-                    final clean = PersianUtils.toLatinDigits(v)
-                        .replaceAll(RegExp(r'[^0-9]'), '');
-                    if (clean.length == 6) {
-                      onCompleted();
-                    }
-                  },
-                  decoration: const InputDecoration(
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    fillColor: Colors.transparent,
-                    filled: true,
-                    counterText: '',
-                    contentPadding: EdgeInsets.zero,
+            child: IgnorePointer(
+              ignoring: true,
+              child: Theme(
+                data: Theme.of(context).copyWith(
+                  textSelectionTheme: const TextSelectionThemeData(
+                    cursorColor: Colors.transparent,
+                    selectionColor: Colors.transparent,
+                    selectionHandleColor: Colors.transparent,
                   ),
                 ),
+                child: AutofillGroup(
+                  child: TextField(
+                    controller: controller,
+                    focusNode: focusNode,
+                    textDirection: TextDirection.ltr,
+                    keyboardType: TextInputType.number,
+                    autofillHints: const [AutofillHints.oneTimeCode],
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    enableIMEPersonalizedLearning: false,
+                    enableInteractiveSelection: false,
+                    magnifierConfiguration: TextMagnifierConfiguration.disabled,
+                    selectionControls: EmptyTextSelectionControls(),
+                    contextMenuBuilder: null,
+                    showCursor: false,
+                    cursorColor: Colors.transparent,
+                    cursorWidth: 0,
+                    maxLength: 6,
+                    style: const TextStyle(
+                      color: Colors.transparent,
+                      fontSize: 1,
+                      height: 1,
+                    ),
+                    inputFormatters: const [
+                      _OtpDigitsFormatter(),
+                    ],
+                    onChanged: (v) {
+                      final clean = PersianUtils.toLatinDigits(v)
+                          .replaceAll(RegExp(r'[^0-9]'), '');
+                      if (clean.length == 6) {
+                        onCompleted();
+                      }
+                    },
+                    decoration: const InputDecoration(
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      fillColor: Colors.transparent,
+                      filled: true,
+                      counterText: '',
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                ),
               ),
+            ),
+          ),
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                focusNode.requestFocus();
+                final len = controller.text.length;
+                controller.selection = TextSelection.collapsed(offset: len);
+                SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+              },
             ),
           ),
         ],

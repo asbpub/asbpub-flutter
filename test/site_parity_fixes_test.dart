@@ -102,23 +102,48 @@ void main() {
     }
   });
 
-  testWidgets('QuoteCardSheet preserves body bold and italic runs via Text.rich',
+  testWidgets('QuoteCardSheet renders CustomPaint canvas and preserves bold/italic runs',
       (tester) async {
+    const styledRuns = [
+      [
+        QuoteStyledRun(text: 'فقط '),
+        QuoteStyledRun(text: 'تکیه', bold: true),
+        QuoteStyledRun(text: ' بده و '),
+        QuoteStyledRun(text: 'راحت', italic: true),
+        QuoteStyledRun(text: ' بنشین.'),
+      ],
+    ];
+    final span = QuoteCardRenderer.buildStyledQuoteSpan(
+      quote: 'فقط تکیه بده و راحت بنشین.',
+      styledParagraphs: styledRuns,
+      baseStyle: const TextStyle(
+        fontFamily: AsbFonts.cardUi,
+        fontWeight: FontWeight.w400,
+        fontSize: 22,
+      ),
+    );
+    final leafSpans = <TextSpan>[];
+    void collectSpans(InlineSpan s) {
+      if (s is TextSpan) {
+        if (s.text != null && s.text!.isNotEmpty) {
+          leafSpans.add(s);
+        }
+        s.children?.forEach(collectSpans);
+      }
+    }
+    collectSpans(span);
+    expect(leafSpans.firstWhere((s) => s.text == 'تکیه').style?.fontWeight, FontWeight.w700);
+    expect(leafSpans.firstWhere((s) => s.text == 'راحت').style?.fontStyle, FontStyle.italic);
+    expect(leafSpans.firstWhere((s) => s.text == 'فقط ').style?.fontWeight, FontWeight.w400);
+    expect(leafSpans.firstWhere((s) => s.text == 'فقط ').style?.fontStyle, FontStyle.normal);
+
     await tester.pumpWidget(
       MaterialApp(
         theme: AsbTheme.light(),
         home: const Scaffold(
           body: QuoteCardSheet(
             quote: 'فقط تکیه بده و راحت بنشین.',
-            styledParagraphs: [
-              [
-                QuoteStyledRun(text: 'فقط '),
-                QuoteStyledRun(text: 'تکیه', bold: true),
-                QuoteStyledRun(text: ' بده و '),
-                QuoteStyledRun(text: 'راحت', italic: true),
-                QuoteStyledRun(text: ' بنشین.'),
-              ],
-            ],
+            styledParagraphs: styledRuns,
             bookTitle: 'داستان نمونه',
             author: 'نویسنده‌ی اسب',
           ),
@@ -127,28 +152,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final rich = tester.widget<RichText>(
-      find.textContaining('راحت', findRichText: true),
+    expect(find.byType(CustomPaint), findsWidgets);
+    expect(
+      find.bySemanticsLabel(RegExp('نویسنده‌ی اسب')),
+      findsOneWidget,
     );
-    final leafSpans = <TextSpan>[];
-    void collectSpans(InlineSpan span) {
-      if (span is TextSpan) {
-        if (span.text != null && span.text!.isNotEmpty) {
-          leafSpans.add(span);
-        }
-        span.children?.forEach(collectSpans);
-      }
-    }
-
-    collectSpans(rich.text);
-    final boldSpan = leafSpans.firstWhere((s) => s.text == 'تکیه');
-    final italicSpan = leafSpans.firstWhere((s) => s.text == 'راحت');
-    final plainSpan = leafSpans.firstWhere((s) => s.text == 'فقط ');
-
-    expect(boldSpan.style?.fontWeight, FontWeight.w700);
-    expect(italicSpan.style?.fontStyle, FontStyle.italic);
-    expect(plainSpan.style?.fontWeight, FontWeight.w400);
-    expect(plainSpan.style?.fontStyle, FontStyle.normal);
   });
 
   testWidgets(

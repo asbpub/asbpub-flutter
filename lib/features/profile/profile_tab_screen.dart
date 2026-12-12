@@ -239,6 +239,7 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
       final push = container.read(pushNotificationServiceProvider);
       final authNotifier = container.read(authProvider.notifier);
       context.go('/');
+      await Future<void>.delayed(const Duration(milliseconds: 50));
       try {
         await push.unsubscribe(silent: true).timeout(const Duration(seconds: 2));
       } catch (_) {}
@@ -3276,25 +3277,7 @@ class _ProfileStreakLampCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    final showMiniWeek = MediaQuery.sizeOf(context).width >= 380;
     final isLit = narrative.streakDays > 0 && narrative.readToday;
-    final isWaiting = narrative.illumination == AsbLampIllumination.waiting;
-
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final lampGradient = isDark
-        ? RadialGradient(
-            center: const Alignment(0, -0.1),
-            radius: 0.85,
-            colors: [
-              AsbColors.ochre.withValues(alpha: isLit ? 0.14 : 0.04),
-              const Color(0xFF23201A),
-            ],
-          )
-        : const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFFF7F0DF), Color(0xFFEDE3CA)],
-          );
 
     return Material(
       color: Colors.transparent,
@@ -3302,7 +3285,7 @@ class _ProfileStreakLampCard extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(14),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
           decoration: BoxDecoration(
             color: palette.surface,
             borderRadius: BorderRadius.circular(14),
@@ -3312,79 +3295,86 @@ class _ProfileStreakLampCard extends StatelessWidget {
                   : palette.border,
             ),
           ),
-          child: Row(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(
-                width: 50,
-                height: 50,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: isWaiting
-                        ? AsbColors.ochre.withValues(alpha: 0.4)
-                        : (isLit
-                            ? AsbColors.ochre.withValues(alpha: 0.42)
-                            : palette.border),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  AsbReadingLamp(
+                    illumination: narrative.illumination,
+                    streakDays: narrative.streakDays,
+                    isNewPeak: narrative.isNewPeak,
+                    compact: true,
+                    size: 54,
                   ),
-                  gradient: lampGradient,
-                ),
-                alignment: Alignment.center,
-                child: AsbReadingLamp(
-                  illumination: narrative.illumination,
-                  size: 46,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      narrative.profileTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: AsbFonts.display,
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                        color: palette.textPrimary,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          narrative.profileTitle,
+                          style: TextStyle(
+                            fontFamily: AsbFonts.display,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: palette.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          narrative.profileSubtitle,
+                          maxLines: 2,
+                          softWrap: true,
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 12,
+                            height: 1.55,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: palette.surfaceAlt,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: AsbColors.ochre.withValues(alpha: 0.35),
                       ),
                     ),
-                    const SizedBox(height: 1),
-                    Text(
-                      narrative.profileSubtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        fontSize: 11.5,
-                        color: palette.textSecondary,
-                      ),
+                    alignment: Alignment.center,
+                    child: Icon(
+                      Icons.chevron_left_rounded,
+                      size: 18,
+                      color: palette.textSecondary,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              if (showMiniWeek) ...[
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: palette.body,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: palette.border),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: List.generate(7, (i) {
-                      final active = narrative.weekDotsActive[i];
-                      final isToday = i == narrative.todayWeekIndex;
-                      return Padding(
-                        padding: EdgeInsets.only(left: i == 6 ? 0 : 4),
-                        child: Container(
+              const SizedBox(height: 10),
+              Divider(
+                height: 1,
+                color: palette.border.withValues(alpha: 0.55),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: List.generate(7, (i) {
+                  final active = narrative.weekDotsActive[i];
+                  final isToday = i == narrative.todayWeekIndex;
+                  final label = PersianUtils.jalaliWeekdayShorts[i];
+                  return Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
                           width: 7,
                           height: 7,
                           decoration: BoxDecoration(
@@ -3393,33 +3383,40 @@ class _ProfileStreakLampCard extends StatelessWidget {
                             border: isToday && !active
                                 ? Border.all(
                                     color: AsbColors.ochre,
-                                    width: 1.2,
+                                    width: 1.3,
                                   )
+                                : null,
+                            boxShadow: isToday
+                                ? [
+                                    BoxShadow(
+                                      color: palette.surface,
+                                      spreadRadius: 1.5,
+                                    ),
+                                    BoxShadow(
+                                      color: AsbColors.ochre,
+                                      spreadRadius: 2.5,
+                                    ),
+                                  ]
                                 : null,
                           ),
                         ),
-                      );
-                    }),
-                  ),
-                ),
-              ],
-              const SizedBox(width: 8),
-              Container(
-                width: 30,
-                height: 30,
-                decoration: BoxDecoration(
-                  color: palette.surfaceAlt,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: AsbColors.ochre.withValues(alpha: 0.35),
-                  ),
-                ),
-                alignment: Alignment.center,
-                child: Icon(
-                  Icons.chevron_left_rounded,
-                  size: 18,
-                  color: palette.textSecondary,
-                ),
+                        const SizedBox(height: 4),
+                        Text(
+                          label,
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 10.5,
+                            fontWeight:
+                                isToday ? FontWeight.w600 : FontWeight.w400,
+                            color: isToday
+                                ? AsbColors.ochre
+                                : palette.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
               ),
             ],
           ),

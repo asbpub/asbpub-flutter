@@ -6,6 +6,7 @@ export 'asb_theme.dart' show AsbPalette, AsbThemeContext;
 abstract final class AsbFonts {
   static const String primary = 'Vazirmatn';
   static const String ui = 'Arad';
+  static const String cardUi = 'AradCard';
   static const String reading = 'Arad';
   static const String display = 'Gandom';
   static const String brand = 'Gandom';

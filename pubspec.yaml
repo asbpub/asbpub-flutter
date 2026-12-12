@@ -63,6 +63,18 @@ flutter:
           weight: 500
         - asset: assets/fonts/Arad-SemiBold.ttf
           weight: 600
+    - family: AradCard
+      fonts:
+        - asset: assets/fonts/Arad-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Arad-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Arad-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Arad-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Arad-Bold.ttf
+          weight: 800
     - family: Gandom
       fonts:
         - asset: assets/fonts/Gandom.ttf

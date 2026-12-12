@@ -172,39 +172,81 @@ class TurnstileController extends Notifier<TurnstileState> {
   Future<void> prepare({
     required bool isDark,
     bool forceRetryIfGaveUp = false,
+    bool allowInteractive = false,
   }) async {
     if (state.hasToken) return;
     if (forceRetryIfGaveUp && state.gaveUp) {
       _restartTimers();
-      await _invokeSafe('reset', {'dark': isDark});
+      await _invokeSafe('reset', {
+        'dark': isDark,
+        'allowInteractive': allowInteractive,
+      });
       return;
     }
     _armTimers();
-    await _invokeSafe('prepare', {'dark': isDark});
+    await _invokeSafe('prepare', {
+      'dark': isDark,
+      'allowInteractive': allowInteractive,
+    });
   }
 
   Future<String> waitForToken({
     required bool isDark,
     Duration timeout = const Duration(seconds: 8),
+    bool allowInteractive = true,
   }) async {
     if (state.hasToken) return state.token;
-    await prepare(isDark: isDark, forceRetryIfGaveUp: true);
+    await prepare(
+      isDark: isDark,
+      forceRetryIfGaveUp: true,
+      allowInteractive: allowInteractive,
+    );
     if (state.hasToken) return state.token;
 
     final completer = Completer<String>();
     _waiters.add(completer);
+    var elapsed = Duration.zero;
+    const step = Duration(milliseconds: 250);
+    Timer? guard;
+    guard = Timer.periodic(step, (t) {
+      if (completer.isCompleted) {
+        t.cancel();
+        return;
+      }
+      if (!state.interacting) {
+        elapsed += step;
+        if (elapsed >= timeout) {
+          t.cancel();
+          if (!completer.isCompleted) completer.complete('');
+        }
+      }
+    });
     try {
-      return await completer.future.timeout(timeout, onTimeout: () => '');
+      return await completer.future;
     } finally {
+      guard.cancel();
       _waiters.remove(completer);
     }
   }
 
-  Future<void> consumeTokenAndReset({required bool isDark}) async {
+  Future<void> consumeTokenAndReset({
+    required bool isDark,
+    bool allowInteractive = false,
+  }) async {
     _resolveWaiters('');
     state = const TurnstileState();
     _restartTimers();
-    await _invokeSafe('reset', {'dark': isDark});
+    await _invokeSafe('reset', {
+      'dark': isDark,
+      'allowInteractive': allowInteractive,
+    });
+  }
+
+  Future<void> clearTokenAndHide() async {
+    _cancelTimers();
+    _resolveWaiters('');
+    state = const TurnstileState();
+    await _invokeSafe('clearTokenAndHide');
   }
 
   Future<void> hideInteractive() async {

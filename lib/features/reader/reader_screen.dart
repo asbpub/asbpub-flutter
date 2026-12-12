@@ -1874,15 +1874,40 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       _showToast('لطفاً متن کوتاه‌تری انتخاب کنید.', durationMs: 3000);
       return;
     }
-    final title =
-        _loaded?.detail?.title ?? widget.initialWork?.title ?? 'نشر اسب';
-    final author = _loaded?.detail?.author ?? widget.initialWork?.author ?? '';
+    final detail = _loaded?.detail;
+    final summary = widget.initialWork;
+    final title = detail?.title ?? summary?.title ?? 'نشر اسب';
+    final author = detail?.authorsPlain.isNotEmpty == true
+        ? detail!.authorsPlain
+        : (detail?.author.isNotEmpty == true
+            ? detail!.author
+            : (summary?.authorsPlain.isNotEmpty == true
+                ? summary!.authorsPlain
+                : (summary?.author ?? '')));
+    final translator = detail?.translator.isNotEmpty == true
+        ? detail!.translator
+        : (summary?.translator ?? '');
+    final editor = detail?.editor ?? '';
+    final canonicalUrl = detail?.canonicalUrl.isNotEmpty == true
+        ? detail!.canonicalUrl
+        : AppConfig.resolveSiteUrl(summary?.url ?? '/${widget.slug}');
+    final isPremium = detail?.isPremium ?? summary?.isPremium ?? false;
+    final isUpcoming = detail?.isUpcoming ?? summary?.isUpcoming ?? false;
+    final readingTimeMinutes = detail?.readingTime ?? 0;
+    final readingTimeText = detail?.readingTimeText ?? '';
     _showReaderSheet<void>(
       (_) => QuoteCardSheet(
         quote: quote,
         styledParagraphs: styledParagraphs,
         bookTitle: title,
         author: author,
+        translator: translator,
+        editor: editor,
+        canonicalUrl: canonicalUrl,
+        isPremium: isPremium,
+        isUpcoming: isUpcoming,
+        readingTimeMinutes: readingTimeMinutes,
+        readingTimeText: readingTimeText,
         fontFamily: settings.font.fontFamily,
         initialThemeId: settings.theme.name,
       ),

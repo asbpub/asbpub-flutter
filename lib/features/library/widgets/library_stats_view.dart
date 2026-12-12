@@ -53,20 +53,19 @@ class _LibraryStatsViewState extends State<LibraryStatsView> {
         : '${PersianUtils.toPersianDigits(h)} ساعت';
   }
 
-  static String _exactDayDuration(int seconds) {
+  static String _shortDayDuration(int seconds) {
     if (seconds < 60) {
-      return '${PersianUtils.toPersianDigits(seconds)} ثانیه مطالعه در این روز';
+      return '${PersianUtils.toPersianDigits(seconds)} ثانیه';
     }
     final m = (seconds / 60).round();
     if (m < 60) {
-      return '${PersianUtils.toPersianDigits(m)} دقیقه مطالعه در این روز';
+      return '${PersianUtils.toPersianDigits(m)} دقیقه';
     }
     final h = m ~/ 60;
     final rest = m % 60;
-    final txt = rest > 0
+    return rest > 0
         ? '${PersianUtils.toPersianDigits(h)} ساعت و ${PersianUtils.toPersianDigits(rest)} دقیقه'
         : '${PersianUtils.toPersianDigits(h)} ساعت';
-    return '$txt مطالعه در این روز';
   }
 
   Set<String> _allFinishedDays(List<LibraryActivityEvent> events) {
@@ -86,12 +85,15 @@ class _LibraryStatsViewState extends State<LibraryStatsView> {
     List<LibraryActivityEvent> allEvents,
   ) async {
     final works = <String, _DayWorkEntry>{};
+    bool inCatalog(String slug) =>
+        widget.bookBySlug.isEmpty || widget.bookBySlug.containsKey(slug);
     _DayWorkEntry workFor(String slug) =>
         works.putIfAbsent(slug, () => _DayWorkEntry(slug: slug));
 
     for (final r in widget.snapshot.readingDays) {
       final rDt = PersianUtils.parseTehranDate(r.dayIso);
       if (rDt == null || _dayKey(rDt) != dayIso) continue;
+      if (r.contentSlug.isEmpty || !inCatalog(r.contentSlug)) continue;
       final item = workFor(r.contentSlug);
       item.seconds += r.seconds;
       if (r.finished) item.finished = true;
@@ -103,16 +105,20 @@ class _LibraryStatsViewState extends State<LibraryStatsView> {
       if (evDt == null || _dayKey(evDt) != dayIso) continue;
       if (ev.type == 'note' || ev.type == 'highlight') {
         marks += 1;
-      } else if (ev.type == 'read' && ev.slug.isNotEmpty) {
-        final item = workFor(ev.slug);
-        if (ev.percentage >= 100) item.finished = true;
+      } else if (ev.type == 'read' && ev.slug.isNotEmpty && inCatalog(ev.slug)) {
+        workFor(ev.slug);
       }
     }
 
     final list = works.values.toList(growable: false)
       ..sort((a, b) => b.seconds.compareTo(a.seconds));
     final totalSec = list.fold<int>(0, (sum, w) => sum + w.seconds);
-    final maxWorkSec = list.fold<int>(60, (m, w) => w.seconds > m ? w.seconds : m);
+    final subParts = <String>[
+      if (totalSec > 0) '${_shortDayDuration(totalSec)} مطالعه',
+      '${PersianUtils.toPersianDigits(list.length)} اثر',
+      if (marks > 0) '${PersianUtils.toPersianDigits(marks)} یادداشت',
+    ];
+    final subtitleText = subParts.join(' · ');
 
     await showModalBottomSheet<void>(
       context: context,
@@ -155,17 +161,16 @@ class _LibraryStatsViewState extends State<LibraryStatsView> {
                                   color: palette.textPrimary,
                                 ),
                               ),
-                              if (totalSec > 0) ...[
-                                const SizedBox(height: 3),
-                                Text(
-                                  'مجموع مطالعه‌ی شما در این روز: ${_formatSummaryDuration(totalSec)}',
-                                  style: TextStyle(
-                                    fontFamily: AsbFonts.ui,
-                                    fontSize: 12.5,
-                                    color: palette.textSecondary,
-                                  ),
+                              const SizedBox(height: 3),
+                              Text(
+                                subtitleText,
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: AsbColors.ochre,
                                 ),
-                              ],
+                              ),
                             ],
                           ),
                         ),
@@ -199,38 +204,14 @@ class _LibraryStatsViewState extends State<LibraryStatsView> {
                             shrinkWrap: true,
                             padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
                             children: [
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  if (totalSec > 0)
-                                    _DaySummaryChip(
-                                      value: _formatSummaryDuration(totalSec),
-                                      label: 'زمان این روز',
-                                      highlighted: true,
-                                    ),
-                                  _DaySummaryChip(
-                                    value:
-                                        '${PersianUtils.toPersianDigits(list.length)} اثر',
-                                    label: 'آثار این روز',
-                                  ),
-                                  if (marks > 0)
-                                    _DaySummaryChip(
-                                      value:
-                                          '${PersianUtils.toPersianDigits(marks)} مورد',
-                                      label: 'یادداشت و برجسته',
-                                    ),
-                                ],
-                              ),
                               if (list.isNotEmpty) ...[
-                                const SizedBox(height: 16),
                                 Text(
-                                  'آثار این روز',
+                                  'فهرست آثار',
                                   style: TextStyle(
-                                    fontFamily: AsbFonts.display,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                    color: palette.textPrimary,
+                                    fontFamily: AsbFonts.ui,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: palette.textSecondary,
                                   ),
                                 ),
                                 const SizedBox(height: 10),
@@ -238,9 +219,8 @@ class _LibraryStatsViewState extends State<LibraryStatsView> {
                                   _DayWorkTile(
                                     entry: list[i],
                                     work: widget.bookBySlug[list[i].slug],
-                                    maxSeconds: maxWorkSec,
                                     durationLabel:
-                                        _exactDayDuration(list[i].seconds),
+                                        _shortDayDuration(list[i].seconds),
                                     onTap: () {
                                       Navigator.of(ctx).pop();
                                       context.push('/work/${list[i].slug}');
@@ -693,21 +673,6 @@ class _HeroLampBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final lampGradient = isDark
-        ? RadialGradient(
-            center: const Alignment(0, -0.1),
-            radius: 0.85,
-            colors: [
-              AsbColors.ochre.withValues(alpha: narrative.streakDays > 0 ? 0.14 : 0.04),
-              const Color(0xFF23201A),
-            ],
-          )
-        : const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFFF7F0DF), Color(0xFFEDE3CA)],
-          );
     final saturday = DateTime(
       today.year,
       today.month,
@@ -731,25 +696,11 @@ class _HeroLampBanner extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Container(
-                width: 78,
-                height: 78,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: narrative.illumination == AsbLampIllumination.waiting
-                        ? AsbColors.ochre.withValues(alpha: 0.4)
-                        : AsbColors.ochre.withValues(
-                            alpha: narrative.streakDays > 0 ? 0.32 : 0.14,
-                          ),
-                  ),
-                  gradient: lampGradient,
-                ),
-                alignment: Alignment.center,
-                child: AsbReadingLamp(
-                  illumination: narrative.illumination,
-                  size: 72,
-                ),
+              AsbReadingLamp(
+                illumination: narrative.illumination,
+                streakDays: narrative.streakDays,
+                isNewPeak: narrative.isNewPeak,
+                size: 84,
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -1954,73 +1905,16 @@ class _DayWorkEntry {
   bool finished = false;
 }
 
-class _DaySummaryChip extends StatelessWidget {
-  const _DaySummaryChip({
-    required this.value,
-    required this.label,
-    this.highlighted = false,
-  });
-
-  final String value;
-  final String label;
-  final bool highlighted;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.asb;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: highlighted
-            ? AsbColors.ochre.withValues(alpha: 0.14)
-            : palette.surfaceAlt,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: highlighted
-              ? AsbColors.ochre.withValues(alpha: 0.45)
-              : palette.border,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            value,
-            style: TextStyle(
-              fontFamily: AsbFonts.display,
-              fontSize: 13.5,
-              fontWeight: FontWeight.w700,
-              color: highlighted ? AsbColors.ochre : palette.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 1),
-          Text(
-            label,
-            style: TextStyle(
-              fontFamily: AsbFonts.ui,
-              fontSize: 11,
-              color: palette.textSecondary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _DayWorkTile extends StatelessWidget {
   const _DayWorkTile({
     required this.entry,
     required this.work,
-    required this.maxSeconds,
     required this.durationLabel,
     required this.onTap,
   });
 
   final _DayWorkEntry entry;
   final WorkSummary? work;
-  final int maxSeconds;
   final String durationLabel;
   final VoidCallback onTap;
 
@@ -2028,111 +1922,80 @@ class _DayWorkTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.asb;
     final timed = entry.seconds > 0;
-    final share = timed ? (entry.seconds / maxSeconds).clamp(0.06, 1.0) : 0.0;
-    final statusText = entry.finished ? 'به پایان رسید' : 'در حال مطالعه';
 
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(5),
-                  child: SizedBox(
-                    width: 34,
-                    height: 48,
-                    child: work != null && work!.fullCoverUrl.isNotEmpty
-                        ? CachedNetworkImage(
-                            cacheManager: AsbImageCacheManager.instance,
-                            imageUrl: work!.fullCoverUrl,
-                            fit: BoxFit.cover,
-                          )
-                        : ColoredBox(color: palette.surfaceAlt),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        work?.title ?? entry.slug,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: AsbFonts.primary,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: palette.textPrimary,
-                        ),
-                      ),
-                      if (timed) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          durationLabel,
-                          style: TextStyle(
-                            fontFamily: AsbFonts.ui,
-                            fontSize: 12,
-                            color: palette.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: entry.finished
-                        ? AsbColors.ochre.withValues(alpha: 0.16)
-                        : palette.surfaceAlt,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: entry.finished
-                          ? AsbColors.ochre.withValues(alpha: 0.45)
-                          : palette.border,
-                    ),
-                  ),
-                  child: Text(
-                    statusText,
-                    style: TextStyle(
-                      fontFamily: AsbFonts.ui,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: entry.finished
-                          ? palette.accentHover
-                          : palette.textSecondary,
-                    ),
-                  ),
-                ),
-              ],
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: SizedBox(
+                width: 36,
+                height: 50,
+                child: work != null && work!.fullCoverUrl.isNotEmpty
+                    ? CachedNetworkImage(
+                        cacheManager: AsbImageCacheManager.instance,
+                        imageUrl: work!.fullCoverUrl,
+                        fit: BoxFit.cover,
+                      )
+                    : ColoredBox(color: palette.surfaceAlt),
+              ),
             ),
-            if (timed) ...[
-              const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(999),
-                child: Container(
-                  height: 5,
-                  color: palette.surfaceAlt,
-                  alignment: Alignment.centerRight,
-                  child: FractionallySizedBox(
-                    widthFactor: share,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: AsbColors.ochre,
-                        borderRadius: BorderRadius.circular(999),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    work?.title ?? entry.slug,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: AsbFonts.primary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: palette.textPrimary,
+                    ),
+                  ),
+                  if (timed) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      durationLabel,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 12,
+                        color: palette.textSecondary,
                       ),
                     ),
+                  ],
+                ],
+              ),
+            ),
+            if (entry.finished) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 9,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: AsbColors.ochre.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: AsbColors.ochre.withValues(alpha: 0.45),
+                  ),
+                ),
+                child: Text(
+                  'تمام شد',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: palette.accentHover,
                   ),
                 ),
               ),

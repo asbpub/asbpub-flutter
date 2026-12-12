@@ -1226,13 +1226,19 @@ class ReaderSyncService {
     if (isSampleLocked) {
       return updatedAtOverride ?? DateTime.now();
     }
-    final effectiveLocalPercent = forceCompleted ? 100.0 : scrollPercent;
+    final prevLocal = await _db.getProgress(contentSlug);
+    final prevLocalDone = (prevLocal?.scrollPercent ?? 0.0) >= 99.5;
+    final effectiveLocalPercent =
+        (forceCompleted || prevLocalDone) ? 100.0 : scrollPercent;
+    final localStamp = (prevLocalDone && !forceCompleted && prevLocal != null)
+        ? prevLocal.updatedAt
+        : updatedAtOverride;
     final stamp = await saveLocalProgressOnly(
       contentSlug: contentSlug,
       paragraphId: paragraphId,
       scrollPercent: effectiveLocalPercent,
       additionalSeconds: additionalSeconds,
-      updatedAtOverride: updatedAtOverride,
+      updatedAtOverride: localStamp,
       synced: false,
     );
     final client = _supabase;
@@ -1241,42 +1247,39 @@ class ReaderSyncService {
       try {
         final existing = await client
             .from('reading_progress')
-            .select('chunk_key, percentage, is_completed')
+            .select('chunk_key, percentage, is_completed, updated_at')
             .eq('user_id', user.id)
             .eq('content_slug', contentSlug)
             .maybeSingle();
 
-        final hasRealReading =
-            existing != null &&
-            existing['chunk_key']?.toString() != 'sample' &&
-            (((existing['percentage'] as num?)?.toDouble() ?? 0.0) > 0 ||
-                existing['is_completed'] == true);
-
-        if (isSampleLocked && hasRealReading) {
-          return stamp;
-        }
-
-        final alreadyDone = existing != null && existing['is_completed'] == true;
-        final roundedPct = (forceCompleted && !isSampleLocked)
+        final alreadyDone =
+            (existing != null && existing['is_completed'] == true) ||
+                prevLocalDone;
+        final nowDone =
+            forceCompleted || alreadyDone || scrollPercent.round().clamp(0, 100) >= 99;
+        final upsertPct = nowDone
             ? 100
             : scrollPercent.round().clamp(0, 100);
-        final nowDone =
-            !isSampleLocked && (forceCompleted || alreadyDone || roundedPct >= 99);
+        final existingUpdatedAt = existing?['updated_at']?.toString();
+        final cloudUpdatedAt =
+            (alreadyDone && !forceCompleted && existingUpdatedAt != null && existingUpdatedAt.isNotEmpty)
+                ? existingUpdatedAt
+                : stamp.toUtc().toIso8601String();
 
         await client.from('reading_progress').upsert(
           {
             'user_id': user.id,
             'content_slug': contentSlug,
-            'chunk_key': isSampleLocked ? 'sample' : 'full',
+            'chunk_key': 'full',
             'paragraph_id': paragraphId,
-            'percentage': isSampleLocked ? 1 : roundedPct,
+            'percentage': upsertPct,
             'is_completed': nowDone,
-            'updated_at': stamp.toUtc().toIso8601String(),
+            'updated_at': cloudUpdatedAt,
           },
           onConflict: 'user_id,content_slug',
         );
 
-        if (!isSampleLocked && (nowDone || roundedPct >= 100)) {
+        if (nowDone || upsertPct >= 100) {
           try {
             await client.from('entitlements').insert({
               'user_id': user.id,
@@ -1289,9 +1292,7 @@ class ReaderSyncService {
         await saveLocalProgressOnly(
           contentSlug: contentSlug,
           paragraphId: paragraphId,
-          scrollPercent: isSampleLocked
-              ? 1.0
-              : (nowDone ? 100.0 : scrollPercent),
+          scrollPercent: nowDone ? 100.0 : scrollPercent,
           updatedAtOverride: stamp,
           synced: true,
         );

@@ -481,6 +481,38 @@ class AsbGiftCard extends StatelessWidget {
   }
 }
 
+/// Builds the full gift share caption matching `asbpub/js/src/41-gift-card.js:giftText`.
+String buildGiftShareCaption({
+  required String code,
+  String recipientName = '',
+  String senderName = '',
+}) {
+  final cleanSender = senderName
+      .replaceFirst(
+        RegExp(r'^\s*(?:از\s+)?(?:طرف|جانب|سوی|نماینده)(?:\s*\u200C)?\s+'),
+        '',
+      )
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  final sender = cleanSender.isNotEmpty ? cleanSender : 'یک دوست';
+  final recipient = recipientName.replaceAll(RegExp(r'\s+'), ' ').trim();
+  final greeting = recipient.isNotEmpty
+      ? 'تقدیم به $recipient، از طرف $sender.'
+      : 'تقدیم به شما، از طرف $sender.';
+  final cleanCode = code.trim().toUpperCase();
+  return [
+    '🎁 $greeting',
+    '',
+    '🔑 کد هدیه: $cleanCode',
+    '',
+    '🔗 دریافت:',
+    'asbpub.ir/library?gift=$cleanCode',
+    '',
+    '💬 اگر مشکلی پیش آمد پشتیبانی اسب همیشه همراه شماست:',
+    't.me/asb_pub_billing',
+  ].join('\n');
+}
+
 /// Captures a [RepaintBoundary] keyed widget to a PNG file and opens native share.
 Future<void> shareBoundaryAsPng({
   required GlobalKey boundaryKey,
@@ -627,7 +659,11 @@ Future<void> showAsbGiftCardPreviewSheet(
                     boundaryKey: boundaryKey,
                     filename:
                         'asbpub-gift-${gift.code.isNotEmpty ? gift.code : gift.contentSlug}.png',
-                    shareText: 'هدیه‌ی نشر اسب: ${gift.workTitle}',
+                    shareText: buildGiftShareCaption(
+                      code: gift.code,
+                      recipientName: gift.recipientName,
+                      senderName: gift.senderName,
+                    ),
                   ),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: palette.textPrimary,

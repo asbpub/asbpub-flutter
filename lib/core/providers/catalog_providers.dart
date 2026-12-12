@@ -759,6 +759,7 @@ final continueReadingProvider = FutureProvider<List<LocalProgressData>>((ref) as
   final db = ref.read(appDatabaseProvider);
 
   final bySlug = <String, LocalProgressData>{};
+  final completedSlugs = <String>{};
 
   void mergeRow({
     required String rawSlug,
@@ -767,15 +768,19 @@ final continueReadingProvider = FutureProvider<List<LocalProgressData>>((ref) as
     required int readingSeconds,
     required DateTime updatedAt,
     required bool synced,
+    bool isCompleted = false,
   }) {
     final slug = normalizeWorkSlug(rawSlug);
     if (slug.isEmpty) return;
+    if (isCompleted || scrollPercent >= 99.5) {
+      completedSlugs.add(slug);
+    }
     final existing = bySlug[slug];
     if (existing == null || !updatedAt.isBefore(existing.updatedAt)) {
       bySlug[slug] = LocalProgressData(
         contentSlug: slug,
         paragraphId: paragraphId,
-        scrollPercent: scrollPercent,
+        scrollPercent: isCompleted ? 100.0 : scrollPercent,
         readingSeconds: readingSeconds,
         updatedAt: updatedAt,
         synced: synced,
@@ -793,6 +798,7 @@ final continueReadingProvider = FutureProvider<List<LocalProgressData>>((ref) as
         readingSeconds: r.readingSeconds,
         updatedAt: r.updatedAt,
         synced: r.synced,
+        isCompleted: r.scrollPercent >= 99.5,
       );
     }
   } catch (_) {}
@@ -848,13 +854,18 @@ final continueReadingProvider = FutureProvider<List<LocalProgressData>>((ref) as
             : 0,
         updatedAt: updated,
         synced: true,
+        isCompleted: isDone || pct >= 99.5,
       );
     }
   }
 
   final filtered = bySlug.values.where((r) {
-    if (!(r.scrollPercent > 0 && r.scrollPercent < 99.5)) return false;
+    if (completedSlugs.contains(r.contentSlug)) return false;
+    if (!(r.scrollPercent > 0 && r.scrollPercent < 95)) return false;
     final book = bookBySlug[r.contentSlug];
+    if (bookBySlug.isNotEmpty && (book == null || !book.isReaderEnabled)) {
+      return false;
+    }
     if (book != null && book.isPremium && !ownedSlugs.contains(r.contentSlug)) {
       return false;
     }

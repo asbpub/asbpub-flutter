@@ -207,19 +207,30 @@ class MainActivity : FlutterActivity() {
         ).apply {
             setMethodCallHandler { call, result ->
                 val isDark = call.argument<Boolean>("dark") ?: false
+                val allowInteractive = call.argument<Boolean>("allowInteractive") ?: false
                 when (call.method) {
                     "prepare" -> {
-                        turnstileInteractiveAllowed = true
+                        turnstileInteractiveAllowed = allowInteractive
                         prepareTurnstile(isDark)
                         result.success(true)
                     }
                     "reset" -> {
-                        turnstileInteractiveAllowed = true
+                        turnstileInteractiveAllowed = allowInteractive
                         resetTurnstile(isDark)
                         result.success(true)
                     }
                     "hideInteractive" -> {
                         turnstileInteractiveAllowed = false
+                        setTurnstileOverlayVisible(false)
+                        turnstileWebView?.evaluateJavascript(
+                            "window.asbSetTurnstilePaused && window.asbSetTurnstilePaused(true);",
+                            null,
+                        )
+                        result.success(true)
+                    }
+                    "clearTokenAndHide" -> {
+                        turnstileInteractiveAllowed = false
+                        turnstileCachedToken = ""
                         setTurnstileOverlayVisible(false)
                         turnstileWebView?.evaluateJavascript(
                             "window.asbSetTurnstilePaused && window.asbSetTurnstilePaused(true);",
@@ -775,6 +786,7 @@ class MainActivity : FlutterActivity() {
                 fun onToken(token: String) {
                     mainHandler.post {
                         if (token.isNotBlank()) {
+                            turnstileInteractiveAllowed = false
                             turnstileCachedToken = token
                             setTurnstileOverlayVisible(false)
                             try {

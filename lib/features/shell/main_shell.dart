@@ -88,7 +88,7 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
           unawaited(
             ref
                 .read(turnstileControllerProvider.notifier)
-                .prepare(isDark: isDark),
+                .prepare(isDark: isDark, allowInteractive: false),
           );
         }
       });

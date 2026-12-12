@@ -880,7 +880,9 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
         ? detail!.authorsPlain
         : (detail?.author.isNotEmpty == true
             ? detail!.author
-            : (summary?.author ?? ''));
+            : (summary?.authorsPlain.isNotEmpty == true
+                ? summary!.authorsPlain
+                : (summary?.author ?? '')));
     final translator = detail?.translator.isNotEmpty == true
         ? detail!.translator
         : (summary?.translator ?? '');

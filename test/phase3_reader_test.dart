@@ -229,8 +229,10 @@ void main() {
       TextDirection.rtl,
     );
     expect(find.text('اشتراک‌گذاری'), findsOneWidget);
-    expect(find.text('«پشت‌سرت را نگاه نکن»'), findsOneWidget);
-    expect(find.text('فردریک براون'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp('پشت‌سرت را نگاه نکن.*فردریک براون')),
+      findsOneWidget,
+    );
     expect(QuoteCardThemeSpec.all, hasLength(6));
     expect(
       QuoteCardThemeSpec.byId('gold').background,

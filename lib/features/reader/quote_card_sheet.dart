@@ -1,20 +1,108 @@
+import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../core/theme/asb_tokens.dart';
-import '../gift/gift_card_widget.dart';
+import '../../core/utils/persian_utils.dart';
 
-const String _kShareQuoteMarkSvg =
-    '<svg viewBox="0 -960 960 960" aria-hidden="true">'
-    '<path fill="currentColor" d="m248-240 94-162q-5 1-11 1.5t-11 .5q-66 0-113-47t-47-113q0-66 47-113t113-47q66 0 113 47t47 113q0 21-5.5 41T458-480L320-240h-72Zm360 0 94-162q-5 1-11 1.5t-11 .5q-66 0-113-47t-47-113q0-66 47-113t113-47q66 0 113 47t47 113q0 21-5.5 41T818-480L680-240h-72Z"/>'
-    '</svg>';
+/// Exact horse vector (`1024×1024` viewBox) matching `asbpub/js/src/14-e-reader-engine.js:1961`.
+const String _kShareHorsePathD =
+    'M378 172.1c-46.5 5.2-97.7 22.5-133.7 45.2-4.6 2.8-8.3 5.4-8.3 5.7s2.2 '
+    '1.6 4.8 3.1c5.2 2.8 38.5 21.9 39.1 22.5.2.1-1.5 4.5-3.7 9.6-8.7 20.4-'
+    '13.7 42.7-14.8 66.9-1.1 23.8 1.4 41.8 11.1 80.9 10.2 41.1 14.8 70.3 '
+    '16.4 105.3 1.2 24.4 1.8 26 12.9 34.8 17.5 14 27.9 19.5 34.5 18.5 7.4-'
+    '1.2 35.7-20.4 40.4-27.4 3-4.6 4.3-11.6 4.3-23.7 0-27.1 6-45.4 19.5-59.1 '
+    '5.9-6.1 8.9-8.1 19.4-13.4 20.1-10 27.7-19.9 32.3-41.6 4.3-21.1 0-55.1-'
+    '9.4-73.7-3.5-7-1.1-5 4.9 4 11.5 17.1 17.2 29.7 21.4 46.4 2 8 2.3 11.9 '
+    '2.3 25.9 0 17.5-1.3 24.8-8 46.9-7.9 25.9-25.5 56.6-56.5 98.1-37.2 50-'
+    '56.3 85.3-69.2 128-9.1 29.9-12 51.7-12.1 91l-.1 29.5 2.8 5.7c3.4 6.9 '
+    '9.2 12 16.2 14.2 4.6 1.5 24.2 1.6 219 1.4l214-.3 5.1-2.7c5.3-2.8 10.1-'
+    '7.6 13.1-13.1 1.6-2.9 1.8-6.4 1.7-34.7-.1-41.1-2.5-72.6-8.5-113.9-3.7-'
+    '25.1-11.5-65.5-13.6-69.8-2.7-5.7-6.6-6.7-23.3-5.9-56.7 2.6-120.5 17.1-'
+    '175.2 40-45.9 19.1-89.6 46.2-126.7 78.2-17.6 15.3-19.3 16.5-9.6 6.5 '
+    '11.3-11.6 28.3-26.9 43.1-38.7C551 608.5 644.1 570.5 744.5 556c17.2-2.5 '
+    '20.2-3.2 21.8-5.1.9-1.2 1.7-3 1.7-4 0-2.6-9.5-31.1-18.1-54-50.2-135-'
+    '106.9-218-185.3-271.4-43.2-29.4-85.2-44.8-135.1-49.5-12.7-1.2-40.6-1.1-'
+    '51.5.1z';
+
+/// Exact quote mark path (`viewBox="0 -960 960 960"`) matching `14-e-reader-engine.js:1962`.
+const String _kShareQuotePathD =
+    'm248-240 94-162q-5 1-11 1.5t-11 .5q-66 0-113-47t-47-113q0-66 47-113t'
+    '113-47q66 0 113 47t47 113q0 21-5.5 41T458-480L320-240h-72Zm360 0 94-162q'
+    '-5 1-11 1.5t-11 .5q-66 0-113-47t-47-113q0-66 47-113t113-47q66 0 113 47t'
+    '47 113q0 21-5.5 41T818-480L680-240h-72Z';
 
 const String _kShareCloseSvg =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">'
     '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>'
     '</svg>';
+
+/// Builds the exact quote-share caption matching `asbpub/js/src/14-e-reader-engine.js:2284-2339`.
+String buildQuoteShareCaption({
+  required String title,
+  String author = '',
+  String translator = '',
+  String editor = '',
+  required String canonicalUrl,
+  bool isPremium = false,
+  bool isUpcoming = false,
+  int readingTimeMinutes = 0,
+  String readingTimeText = '',
+}) {
+  final cleanTitle = title.trim();
+  final cleanAuthor = author.trim();
+  final cleanTranslator = translator.trim();
+  final cleanEditor = editor.trim();
+  final cleanUrl = canonicalUrl.trim();
+
+  final String readLine;
+  if (isUpcoming) {
+    readLine = 'در نشر اسب بخوانید:';
+  } else if (isPremium) {
+    readLine = 'بخشی از این اثر را می‌توانید رایگان در نشر اسب بخوانید:';
+  } else {
+    readLine = 'در نشر اسب رایگان بخوانید:';
+  }
+
+  final parts = <String>[];
+  if (cleanTitle.isNotEmpty) {
+    parts.add(
+      cleanAuthor.isNotEmpty
+          ? 'گزیده‌ای از «$cleanTitle» نوشته‌ی $cleanAuthor'
+          : 'گزیده‌ای از «$cleanTitle»',
+    );
+  }
+  final credits = <String>[
+    if (cleanTranslator.isNotEmpty) 'ترجمه‌ی $cleanTranslator',
+    if (cleanEditor.isNotEmpty) 'ویراسته‌ی $cleanEditor',
+  ];
+  if (credits.isNotEmpty) {
+    parts.add(credits.join(' | '));
+  }
+  parts.add(readLine);
+
+  var caption = parts.join('\n▪\n');
+  if (cleanUrl.isNotEmpty) {
+    caption += '\n$cleanUrl';
+  }
+
+  final rawRt = readingTimeText.trim();
+  if (rawRt.isNotEmpty) {
+    final rtLine = rawRt.startsWith('زمان مطالعه:') ? rawRt : 'زمان مطالعه: $rawRt';
+    caption += '\n$rtLine';
+  } else if (readingTimeMinutes > 0) {
+    caption +=
+        '\nزمان مطالعه: ${PersianUtils.toPersianDigits(readingTimeMinutes)} دقیقه';
+  }
+
+  return caption;
+}
 
 /// Exact 6 quote-card themes from `asbpub/css/src/21-reader-annotations.css:33-214`.
 class QuoteCardThemeSpec {
@@ -156,13 +244,397 @@ class QuoteStyledRun {
   final bool italic;
 }
 
+/// Pure vector & Canvas renderer for `400×560` quote cards (`1200×1680` at 3× export),
+/// matching `asbpub/js/src/14-e-reader-engine.js:1980-2251` pixel-for-pixel.
+abstract final class QuoteCardRenderer {
+  static const double cardW = 400.0;
+  static const double cardH = 560.0;
+  static const double exportScale = 3.0; // 1200x1680
+
+  static double leadingForSize(double px) =>
+      px >= 25 ? 1.60 : px >= 21 ? 1.70 : px >= 18 ? 1.78 : 1.86;
+
+  static String _hexRgb(Color c) {
+    final r = (c.r * 255).round().toRadixString(16).padLeft(2, '0');
+    final g = (c.g * 255).round().toRadixString(16).padLeft(2, '0');
+    final b = (c.b * 255).round().toRadixString(16).padLeft(2, '0');
+    return '#$r$g$b';
+  }
+
+  static Future<PictureInfo?> loadHorseVector(Color color) async {
+    try {
+      final svg =
+          '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" '
+          'viewBox="0 0 1024 1024"><path fill="${_hexRgb(color)}" d="$_kShareHorsePathD"/></svg>';
+      return await vg.loadPicture(SvgStringLoader(svg), null);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<PictureInfo?> loadQuoteVector(Color color) async {
+    try {
+      final svg =
+          '<svg xmlns="http://www.w3.org/2000/svg" width="960" height="960" '
+          'viewBox="0 -960 960 960"><path fill="${_hexRgb(color)}" d="$_kShareQuotePathD"/></svg>';
+      return await vg.loadPicture(SvgStringLoader(svg), null);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static TextSpan buildStyledQuoteSpan({
+    required String quote,
+    List<List<QuoteStyledRun>>? styledParagraphs,
+    required TextStyle baseStyle,
+  }) {
+    final paras = styledParagraphs;
+    if (paras == null || paras.isEmpty) {
+      return TextSpan(text: quote, style: baseStyle);
+    }
+    final children = <InlineSpan>[];
+    for (var pIdx = 0; pIdx < paras.length; pIdx++) {
+      if (pIdx > 0) {
+        children.add(TextSpan(text: '\n', style: baseStyle));
+      }
+      for (final run in paras[pIdx]) {
+        children.add(
+          TextSpan(
+            text: run.text,
+            style: baseStyle.copyWith(
+              fontWeight: run.bold ? FontWeight.w700 : FontWeight.w400,
+              fontStyle: run.italic ? FontStyle.italic : FontStyle.normal,
+            ),
+          ),
+        );
+      }
+    }
+    return TextSpan(style: baseStyle, children: children);
+  }
+
+  static void paintCard({
+    required Canvas canvas,
+    required Size size,
+    required String quote,
+    List<List<QuoteStyledRun>>? styledParagraphs,
+    required String bookTitle,
+    required String author,
+    required QuoteCardThemeSpec theme,
+    PictureInfo? horsePicture,
+    PictureInfo? quotePicture,
+  }) {
+    canvas.save();
+    canvas.scale(size.width / cardW, size.height / cardH);
+
+    // 1. Pre-measure footer band height (bandW = 374, bandTextW = 330)
+    const bandW = cardW - 26.0;
+    const bandTextW = bandW - 44.0;
+    final cleanAuthor = author.trim();
+    final quotedTitle = '«${bookTitle.trim()}»';
+
+    var authorPx = 13.0;
+    var titlePx = 12.5;
+    late TextPainter authorTp;
+    late TextPainter titleTp;
+    double computeBandHeight() {
+      if (cleanAuthor.isNotEmpty) {
+        authorTp = TextPainter(
+          text: TextSpan(
+            text: cleanAuthor,
+            style: TextStyle(
+              fontFamily: AsbFonts.cardUi,
+              fontWeight: FontWeight.w600,
+              fontSize: authorPx,
+              height: 1.35,
+              color: theme.textPrimary,
+            ),
+          ),
+          strutStyle: StrutStyle(
+            fontFamily: AsbFonts.cardUi,
+            fontSize: authorPx,
+            height: 1.35,
+            forceStrutHeight: true,
+          ),
+          textDirection: TextDirection.rtl,
+          textAlign: TextAlign.center,
+        )..layout(minWidth: bandTextW, maxWidth: bandTextW);
+      } else {
+        authorTp = TextPainter(textDirection: TextDirection.rtl);
+      }
+      titleTp = TextPainter(
+        text: TextSpan(
+          text: quotedTitle,
+          style: TextStyle(
+            fontFamily: AsbFonts.cardUi,
+            fontWeight: FontWeight.w400,
+            fontSize: titlePx,
+            height: 1.35,
+            color: theme.ink,
+          ),
+        ),
+        strutStyle: StrutStyle(
+          fontFamily: AsbFonts.cardUi,
+          fontSize: titlePx,
+          height: 1.35,
+          forceStrutHeight: true,
+        ),
+        textDirection: TextDirection.rtl,
+        textAlign: TextAlign.center,
+      )..layout(minWidth: bandTextW, maxWidth: bandTextW);
+
+      final authorH = cleanAuthor.isNotEmpty ? (authorTp.height + 5 + 1 + 5) : 0.0;
+      return 1.0 + 11.0 + authorH + titleTp.height + 13.0;
+    }
+
+    var bandH = computeBandHeight();
+    while (bandH > 492.0 && authorPx > 8.0) {
+      authorPx -= 0.5;
+      titlePx -= 0.5;
+      bandH = computeBandHeight();
+    }
+    final bandTop = 548.0 - bandH;
+
+    // 2. Fit quote text into exact (328 x availH) region matching 14-e-reader-engine.js:2160-2172
+    const quoteTop = 97.0;
+    const maxQuoteW = 328.0;
+    final availH = math.max(24.0, (bandTop - 24.0) - quoteTop);
+
+    TextPainter layoutQuote(double fontSize, double lead) {
+      final baseStyle = TextStyle(
+        fontFamily: AsbFonts.cardUi,
+        fontWeight: FontWeight.w400,
+        fontSize: fontSize,
+        height: lead,
+        color: theme.textPrimary,
+      );
+      return TextPainter(
+        text: buildStyledQuoteSpan(
+          quote: quote,
+          styledParagraphs: styledParagraphs,
+          baseStyle: baseStyle,
+        ),
+        strutStyle: StrutStyle(
+          fontFamily: AsbFonts.cardUi,
+          fontSize: fontSize,
+          height: lead,
+          forceStrutHeight: true,
+        ),
+        textDirection: TextDirection.rtl,
+        textAlign: TextAlign.start,
+      )..layout(minWidth: maxQuoteW, maxWidth: maxQuoteW);
+    }
+
+    var px = 30.0;
+    var lead = leadingForSize(px);
+    var quoteTp = layoutQuote(px, lead);
+
+    while (quoteTp.height > availH + 0.5 && px > 15.0) {
+      px -= 0.5;
+      lead = leadingForSize(px);
+      quoteTp = layoutQuote(px, lead);
+    }
+    while (quoteTp.height > availH + 0.5 && px > 13.0) {
+      px -= 0.5;
+      lead = leadingForSize(px);
+      quoteTp = layoutQuote(px, lead);
+    }
+    while (quoteTp.height > availH + 0.5 && lead > 1.40) {
+      lead -= 0.03;
+      quoteTp = layoutQuote(px, lead);
+    }
+    while (quoteTp.height > availH + 0.5 && px > 9.0) {
+      px -= 0.5;
+      lead = leadingForSize(px);
+      quoteTp = layoutQuote(px, lead);
+    }
+    while (quoteTp.height > availH + 0.5 && lead > 1.20) {
+      lead -= 0.03;
+      quoteTp = layoutQuote(px, lead);
+    }
+
+    // 3. Paint card frame, inner background, clipped footer band, then clean 1px border ON TOP
+    canvas.drawRect(
+      const Rect.fromLTWH(0, 0, cardW, cardH),
+      Paint()..color = theme.frame,
+    );
+    final innerRRect = RRect.fromLTRBR(
+      12.0,
+      12.0,
+      cardW - 12.0,
+      cardH - 12.0,
+      const Radius.circular(12.0),
+    );
+    canvas.save();
+    canvas.clipRRect(innerRRect);
+    canvas.drawRect(
+      const Rect.fromLTWH(12.0, 12.0, cardW - 24.0, cardH - 24.0),
+      Paint()..color = theme.background,
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(12.0, bandTop, cardW - 24.0, cardH - 12.0 - bandTop),
+      Paint()..color = theme.band,
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(13.0, bandTop, bandW, 1.0),
+      Paint()..color = theme.rule,
+    );
+    canvas.restore();
+
+    canvas.drawRRect(
+      innerRRect,
+      Paint()
+        ..color = theme.rule
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0,
+    );
+
+    // 4. Top row: horse logo at (35, 33) 40x40; quote mark at (325, 27) 40x40
+    if (horsePicture != null && horsePicture.size.width > 0) {
+      canvas.save();
+      canvas.translate(35.0, 33.0);
+      canvas.scale(40.0 / horsePicture.size.width, 40.0 / horsePicture.size.height);
+      canvas.drawPicture(horsePicture.picture);
+      canvas.restore();
+    }
+    if (quotePicture != null && quotePicture.size.width > 0) {
+      canvas.save();
+      canvas.translate(325.0, 27.0);
+      canvas.scale(40.0 / quotePicture.size.width, 40.0 / quotePicture.size.height);
+      canvas.drawPicture(quotePicture.picture);
+      canvas.restore();
+    }
+
+    // 5. Quote prose centered vertically in availH, anchored right edge at x=365 (37 + 328)
+    final qy = quoteTop + math.max(0.0, (availH - quoteTp.height) / 2.0);
+    quoteTp.paint(canvas, Offset(37.0, qy));
+
+    // 6. Footer band contents: author -> separator -> book title
+    const bandCX = 13.0 + bandW / 2.0;
+    var by = bandTop + 1.0 + 11.0;
+    if (cleanAuthor.isNotEmpty) {
+      authorTp.paint(canvas, Offset(bandCX - bandTextW / 2.0, by));
+      by += authorTp.height + 5.0;
+      final sepColor = theme.useMutedRule
+          ? theme.ink.withValues(alpha: 0.55)
+          : theme.mark;
+      canvas.drawRect(
+        Rect.fromLTWH(bandCX - 23.0, by, 46.0, theme.useMutedRule ? 1.0 : 2.0),
+        Paint()..color = sepColor,
+      );
+      by += 1.0 + 5.0;
+    }
+    titleTp.paint(canvas, Offset(bandCX - bandTextW / 2.0, by));
+
+    canvas.restore();
+  }
+
+  /// Renders a razor-sharp `1200×1680` PNG byte buffer matching Website export scale `3.0`.
+  static Future<Uint8List?> renderPng({
+    required String quote,
+    List<List<QuoteStyledRun>>? styledParagraphs,
+    required String bookTitle,
+    String author = '',
+    required QuoteCardThemeSpec theme,
+  }) async {
+    PictureInfo? horsePic;
+    PictureInfo? quotePic;
+    try {
+      horsePic = await loadHorseVector(theme.mark);
+      quotePic = await loadQuoteVector(theme.mark);
+
+      final outW = (cardW * exportScale).toInt();
+      final outH = (cardH * exportScale).toInt();
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(
+        recorder,
+        Rect.fromLTWH(0, 0, outW.toDouble(), outH.toDouble()),
+      );
+      paintCard(
+        canvas: canvas,
+        size: Size(outW.toDouble(), outH.toDouble()),
+        quote: quote,
+        styledParagraphs: styledParagraphs,
+        bookTitle: bookTitle,
+        author: author,
+        theme: theme,
+        horsePicture: horsePic,
+        quotePicture: quotePic,
+      );
+      final pic = recorder.endRecording();
+      final img = await pic.toImage(outW, outH);
+      pic.dispose();
+      try {
+        final data = await img.toByteData(format: ui.ImageByteFormat.png);
+        return data?.buffer.asUint8List();
+      } finally {
+        img.dispose();
+      }
+    } finally {
+      horsePic?.picture.dispose();
+      quotePic?.picture.dispose();
+    }
+  }
+}
+
+class _QuoteCardPainter extends CustomPainter {
+  const _QuoteCardPainter({
+    required this.quote,
+    this.styledParagraphs,
+    required this.bookTitle,
+    required this.author,
+    required this.theme,
+    this.horsePicture,
+    this.quotePicture,
+  });
+
+  final String quote;
+  final List<List<QuoteStyledRun>>? styledParagraphs;
+  final String bookTitle;
+  final String author;
+  final QuoteCardThemeSpec theme;
+  final PictureInfo? horsePicture;
+  final PictureInfo? quotePicture;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    QuoteCardRenderer.paintCard(
+      canvas: canvas,
+      size: size,
+      quote: quote,
+      styledParagraphs: styledParagraphs,
+      bookTitle: bookTitle,
+      author: author,
+      theme: theme,
+      horsePicture: horsePicture,
+      quotePicture: quotePicture,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _QuoteCardPainter oldDelegate) =>
+      oldDelegate.quote != quote ||
+      oldDelegate.styledParagraphs != styledParagraphs ||
+      oldDelegate.bookTitle != bookTitle ||
+      oldDelegate.author != author ||
+      oldDelegate.theme != theme ||
+      oldDelegate.horsePicture != horsePicture ||
+      oldDelegate.quotePicture != quotePicture;
+}
+
 class QuoteCardSheet extends StatefulWidget {
   const QuoteCardSheet({
     super.key,
     required this.quote,
     required this.bookTitle,
     this.author = '',
-    this.fontFamily = AsbFonts.ui,
+    this.translator = '',
+    this.editor = '',
+    this.canonicalUrl = '',
+    this.isPremium = false,
+    this.isUpcoming = false,
+    this.readingTimeMinutes = 0,
+    this.readingTimeText = '',
+    this.fontFamily = AsbFonts.cardUi,
     this.initialThemeId = 'light',
     this.styledParagraphs,
   });
@@ -170,6 +642,13 @@ class QuoteCardSheet extends StatefulWidget {
   final String quote;
   final String bookTitle;
   final String author;
+  final String translator;
+  final String editor;
+  final String canonicalUrl;
+  final bool isPremium;
+  final bool isUpcoming;
+  final int readingTimeMinutes;
+  final String readingTimeText;
   final String fontFamily;
   final String initialThemeId;
   final List<List<QuoteStyledRun>>? styledParagraphs;
@@ -179,23 +658,88 @@ class QuoteCardSheet extends StatefulWidget {
 }
 
 class _QuoteCardSheetState extends State<QuoteCardSheet> {
-  final _boundaryKey = GlobalKey();
   late QuoteCardThemeSpec _theme;
+  PictureInfo? _horsePic;
+  PictureInfo? _quotePic;
+  int _vectorEpoch = 0;
   bool _sharing = false;
 
   @override
   void initState() {
     super.initState();
     _theme = QuoteCardThemeSpec.byId(widget.initialThemeId);
+    _reloadVectors(_theme.mark);
+  }
+
+  Future<void> _reloadVectors(Color markColor) async {
+    final epoch = ++_vectorEpoch;
+    final h = await QuoteCardRenderer.loadHorseVector(markColor);
+    final q = await QuoteCardRenderer.loadQuoteVector(markColor);
+    if (!mounted || epoch != _vectorEpoch) {
+      h?.picture.dispose();
+      q?.picture.dispose();
+      return;
+    }
+    final oldH = _horsePic;
+    final oldQ = _quotePic;
+    setState(() {
+      _horsePic = h;
+      _quotePic = q;
+    });
+    oldH?.picture.dispose();
+    oldQ?.picture.dispose();
+  }
+
+  @override
+  void dispose() {
+    _vectorEpoch++;
+    _horsePic?.picture.dispose();
+    _quotePic?.picture.dispose();
+    super.dispose();
+  }
+
+  void _selectTheme(QuoteCardThemeSpec spec) {
+    if (_theme.id == spec.id) return;
+    setState(() => _theme = spec);
+    _reloadVectors(spec.mark);
   }
 
   Future<void> _sharePng() async {
     setState(() => _sharing = true);
     try {
-      await shareBoundaryAsPng(
-        boundaryKey: _boundaryKey,
-        filename: 'asbpub-quote-${DateTime.now().millisecondsSinceEpoch}.png',
-        shareText: '«${widget.quote}»\n— ${widget.bookTitle} | نشر اسب',
+      final pngBytes = await QuoteCardRenderer.renderPng(
+        quote: widget.quote,
+        styledParagraphs: widget.styledParagraphs,
+        bookTitle: widget.bookTitle,
+        author: widget.author,
+        theme: _theme,
+      );
+      if (pngBytes == null || pngBytes.isEmpty) return;
+
+      final dir = await getTemporaryDirectory();
+      final file = File(
+        '${dir.path}/asbpub-quote-${DateTime.now().millisecondsSinceEpoch}.png',
+      );
+      await file.writeAsBytes(pngBytes, flush: true);
+
+      final caption = buildQuoteShareCaption(
+        title: widget.bookTitle,
+        author: widget.author,
+        translator: widget.translator,
+        editor: widget.editor,
+        canonicalUrl: widget.canonicalUrl,
+        isPremium: widget.isPremium,
+        isUpcoming: widget.isUpcoming,
+        readingTimeMinutes: widget.readingTimeMinutes,
+        readingTimeText: widget.readingTimeText,
+      );
+
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(file.path, mimeType: 'image/png')],
+          text: caption,
+          title: 'نشر اسب',
+        ),
       );
     } finally {
       if (mounted) setState(() => _sharing = false);
@@ -226,7 +770,6 @@ class _QuoteCardSheetState extends State<QuoteCardSheet> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Bottom-sheet drag handle + website top-left close icon (no header title)
               Container(
                 width: 36,
                 height: 4,
@@ -266,25 +809,25 @@ class _QuoteCardSheetState extends State<QuoteCardSheet> {
               const SizedBox(height: 4),
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: cardMaxW),
-                child: RepaintBoundary(
-                  key: _boundaryKey,
+                child: Semantics(
+                  label: '${widget.quote} — «${widget.bookTitle}» ${widget.author}',
                   child: AspectRatio(
                     aspectRatio: 400 / 560,
-                    child: FittedBox(
-                      fit: BoxFit.contain,
-                      child: _QuoteCardCanvas(
+                    child: CustomPaint(
+                      painter: _QuoteCardPainter(
                         quote: widget.quote,
                         styledParagraphs: widget.styledParagraphs,
                         bookTitle: widget.bookTitle,
                         author: widget.author,
                         theme: _theme,
+                        horsePicture: _horsePic,
+                        quotePicture: _quotePic,
                       ),
                     ),
                   ),
                 ),
               ),
               const SizedBox(height: 14),
-              // 6 two-tone ring swatches (`21-reader-annotations.css:395-419`)
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -292,7 +835,7 @@ class _QuoteCardSheetState extends State<QuoteCardSheet> {
                     _TwoToneCardSwatch(
                       spec: spec,
                       selected: _theme.id == spec.id,
-                      onTap: () => setState(() => _theme = spec),
+                      onTap: () => _selectTheme(spec),
                     ),
                     if (spec != QuoteCardThemeSpec.all.last)
                       const SizedBox(width: 10),
@@ -326,255 +869,6 @@ class _QuoteCardSheetState extends State<QuoteCardSheet> {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// Fixed 400×560 virtual canvas matching `.share-card-export-wrapper` + `.share-card-canvas`.
-class _QuoteCardCanvas extends StatelessWidget {
-  const _QuoteCardCanvas({
-    required this.quote,
-    this.styledParagraphs,
-    required this.bookTitle,
-    required this.author,
-    required this.theme,
-  });
-
-  final String quote;
-  final List<List<QuoteStyledRun>>? styledParagraphs;
-  final String bookTitle;
-  final String author;
-  final QuoteCardThemeSpec theme;
-
-  @override
-  Widget build(BuildContext context) {
-    final sepColor = theme.useMutedRule
-        ? theme.ink.withValues(alpha: 0.55)
-        : theme.mark;
-
-    return Container(
-      width: 400,
-      height: 560,
-      color: theme.frame,
-      padding: const EdgeInsets.all(12),
-      child: Container(
-        decoration: BoxDecoration(
-          color: theme.background,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: theme.rule, width: 1),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Directionality(
-          textDirection: TextDirection.rtl,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // `.share-card-top` (20px 22px 0, 44px high, 40×40 quote mark + 40×40 horse)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(22, 20, 22, 0),
-                child: SizedBox(
-                  height: 44,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Transform.translate(
-                        offset: const Offset(0, -3),
-                        child: SvgPicture.string(
-                          _kShareQuoteMarkSvg,
-                          width: 40,
-                          height: 40,
-                          colorFilter: ColorFilter.mode(
-                            theme.mark,
-                            BlendMode.srcIn,
-                          ),
-                        ),
-                      ),
-                      SvgPicture.asset(
-                        'assets/images/favicon.svg',
-                        width: 40,
-                        height: 40,
-                        colorFilter: ColorFilter.mode(
-                          theme.mark,
-                          BlendMode.srcIn,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              // `.share-card-text-container` (`padding: 20px 23px 24px`, centered, fitted)
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(23, 20, 23, 24),
-                  child: _FittedQuoteText(
-                    quote: quote,
-                    styledParagraphs: styledParagraphs,
-                    color: theme.textPrimary,
-                  ),
-                ),
-              ),
-              // `.share-card-bar` (`margin: 0` inside canvas, `padding: 11px 22px 13px`)
-              Container(
-                padding: const EdgeInsets.fromLTRB(22, 11, 22, 13),
-                decoration: BoxDecoration(
-                  color: theme.band,
-                  border: Border(
-                    top: BorderSide(color: theme.rule, width: 1),
-                  ),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (author.trim().isNotEmpty) ...[
-                      Text(
-                        author.trim(),
-                        textAlign: TextAlign.center,
-                        textScaler: TextScaler.noScaling,
-                        style: TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          height: 1.35,
-                          color: theme.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      Container(
-                        width: 46,
-                        height: theme.useMutedRule ? 1 : 2,
-                        color: sepColor,
-                      ),
-                      const SizedBox(height: 5),
-                    ],
-                    Text(
-                      '«${bookTitle.trim()}»',
-                      textAlign: TextAlign.center,
-                      textScaler: TextScaler.noScaling,
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w400,
-                        height: 1.35,
-                        color: theme.ink,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Exact Flutter port of `14-e-reader-engine.js:scaleShareCardText()`.
-class _FittedQuoteText extends StatelessWidget {
-  const _FittedQuoteText({
-    required this.quote,
-    this.styledParagraphs,
-    required this.color,
-  });
-
-  final String quote;
-  final List<List<QuoteStyledRun>>? styledParagraphs;
-  final Color color;
-
-  static double _leading(double px) =>
-      px >= 25 ? 1.60 : px >= 21 ? 1.70 : px >= 18 ? 1.78 : 1.86;
-
-  TextSpan _buildSpan(TextStyle baseStyle) {
-    final paras = styledParagraphs;
-    if (paras == null || paras.isEmpty) {
-      return TextSpan(text: quote, style: baseStyle);
-    }
-    final children = <InlineSpan>[];
-    for (var pIdx = 0; pIdx < paras.length; pIdx++) {
-      if (pIdx > 0) {
-        children.add(TextSpan(text: '\n', style: baseStyle));
-      }
-      for (final run in paras[pIdx]) {
-        children.add(
-          TextSpan(
-            text: run.text,
-            style: baseStyle.copyWith(
-              fontWeight: run.bold ? FontWeight.w700 : FontWeight.w400,
-              fontStyle: run.italic ? FontStyle.italic : FontStyle.normal,
-            ),
-          ),
-        );
-      }
-    }
-    return TextSpan(style: baseStyle, children: children);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final maxW = constraints.maxWidth;
-        final maxH = constraints.maxHeight;
-
-        bool fits(double fontSize, double height) {
-          final span = _buildSpan(
-            TextStyle(
-              fontFamily: AsbFonts.ui,
-              fontWeight: FontWeight.w400,
-              fontSize: fontSize,
-              height: height,
-            ),
-          );
-          final painter = TextPainter(
-            text: span,
-            textAlign: TextAlign.start,
-            textDirection: TextDirection.rtl,
-            textScaler: TextScaler.noScaling,
-          )..layout(maxWidth: maxW);
-          return painter.height <= maxH + 0.5;
-        }
-
-        var px = 30.0;
-        var lead = _leading(px);
-
-        while (!fits(px, lead) && px > 15.0) {
-          px -= 0.5;
-          lead = _leading(px);
-        }
-        while (!fits(px, lead) && px > 13.0) {
-          px -= 0.5;
-          lead = _leading(px);
-        }
-        while (!fits(px, lead) && lead > 1.40) {
-          lead -= 0.03;
-        }
-        while (!fits(px, _leading(px)) && px > 9.0) {
-          px -= 0.5;
-          lead = _leading(px);
-        }
-        while (!fits(px, lead) && lead > 1.20) {
-          lead -= 0.03;
-        }
-
-        return Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: Text.rich(
-            _buildSpan(
-              TextStyle(
-                fontFamily: AsbFonts.ui,
-                fontWeight: FontWeight.w400,
-                fontSize: px,
-                height: lead,
-                color: color,
-              ),
-            ),
-            textAlign: TextAlign.start,
-            textDirection: TextDirection.rtl,
-            textScaler: TextScaler.noScaling,
-          ),
-        );
-      },
     );
   }
 }
