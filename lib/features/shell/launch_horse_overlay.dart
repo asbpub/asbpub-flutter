@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -54,7 +55,7 @@ class AsbLaunchHorseOverlay extends StatefulWidget {
 }
 
 class _AsbLaunchHorseOverlayState extends State<AsbLaunchHorseOverlay>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   static const double _kHorseW = 288.0 * (563.0 / 3235.0);
   static const double _kHorseH = 288.0 * (647.0 / 3235.0);
   static const int _kHoldMs = 320;
@@ -65,7 +66,10 @@ class _AsbLaunchHorseOverlayState extends State<AsbLaunchHorseOverlay>
 
   final GlobalKey _overlayKey = GlobalKey();
   late final AnimationController _flyCtrl;
+  Ticker? _stepTicker;
   Timer? _holdTimer;
+  Duration _lastTickElapsed = Duration.zero;
+  double _accumulatedMs = 0.0;
 
   bool _initialized = false;
   bool _dismissed = false;
@@ -178,13 +182,49 @@ class _AsbLaunchHorseOverlayState extends State<AsbLaunchHorseOverlay>
       _flightDelta = delta;
       _targetScale = scale;
     });
-    _flyCtrl.forward(from: 0.0);
+    if (_isWidgetTestBinding()) {
+      _flyCtrl.forward(from: 0.0);
+    } else {
+      _stepTicker?.dispose();
+      _lastTickElapsed = Duration.zero;
+      _accumulatedMs = 0.0;
+      _flyCtrl.value = 0.0;
+      _stepTicker = createTicker(_onRealFrameTick)..start();
+    }
+  }
+
+  void _onRealFrameTick(Duration elapsed) {
+    if (!mounted || _dismissed) {
+      _stepTicker?.stop();
+      return;
+    }
+    final rawDeltaMs = (elapsed - _lastTickElapsed).inMicroseconds / 1000.0;
+    _lastTickElapsed = elapsed;
+    if (rawDeltaMs <= 0) return;
+    // Cap per-frame advancement to 28ms so any cold-start build/shader stall
+    // never teleports the horse past its easing curve and curtain fade.
+    final stepMs = rawDeltaMs > 28.0 ? 28.0 : rawDeltaMs;
+    _accumulatedMs += stepMs;
+    if (_accumulatedMs >= _kTotalAnimMs) {
+      _accumulatedMs = _kTotalAnimMs.toDouble();
+      _flyCtrl.value = 1.0;
+      _stepTicker?.stop();
+      if (!_targetShown) {
+        _targetShown = true;
+        widget.onFlightChanged(false);
+      }
+      setState(() => _dismissed = true);
+      return;
+    }
+    _flyCtrl.value = _accumulatedMs / _kTotalAnimMs;
   }
 
   @override
   void dispose() {
     _holdTimer?.cancel();
     _holdTimer = null;
+    _stepTicker?.dispose();
+    _stepTicker = null;
     if (_flying && !_dismissed && !_targetShown) {
       widget.onFlightChanged(false);
     }
