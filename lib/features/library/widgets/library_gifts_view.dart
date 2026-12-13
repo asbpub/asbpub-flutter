@@ -909,12 +909,13 @@ class _EditGiftDialogState extends ConsumerState<_EditGiftDialog> {
                   required isFocused,
                   required maxLength,
                 }) {
-                  final used = GiftMessageWordLimit.countWords(_msgCtrl.text);
-                  final left =
-                      math.max(0, GiftMessageWordLimit.maxWords - used);
+                  final left = math.max(
+                    0,
+                    GiftMessageWordLimit.maxChars - _msgCtrl.text.length,
+                  );
                   final isFull = left == 0;
                   return Text(
-                    '${PersianUtils.toPersianDigits(left)} واژه باقی‌مانده',
+                    '${PersianUtils.toPersianDigits(left)} نویسه باقی‌مانده',
                     style: TextStyle(
                       fontFamily: AsbFonts.ui,
                       fontSize: 11.5,

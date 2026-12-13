@@ -16,26 +16,17 @@ import '../../core/utils/asb_gallery_saver.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../library/library_service.dart';
 
-/// Shared gift dedication word limit matching web checkout/edit forms.
+/// Shared gift dedication limit matching web checkout/edit forms (`140` chars).
 abstract final class GiftMessageWordLimit {
-  static const int maxWords = 17;
-  static const int maxChars = 130;
-
-  static int countWords(String value) {
-    final trimmed = value.trim();
-    if (trimmed.isEmpty) return 0;
-    return trimmed.split(RegExp(r'\s+')).length;
-  }
+  static const int maxChars = 140;
 }
 
-/// Enforces at most [maxWords] whitespace-separated words (and [maxChars]).
+/// Enforces at most [maxChars] characters cleanly.
 class MaxWordsTextInputFormatter extends TextInputFormatter {
   const MaxWordsTextInputFormatter({
-    this.maxWords = GiftMessageWordLimit.maxWords,
     this.maxChars = GiftMessageWordLimit.maxChars,
   });
 
-  final int maxWords;
   final int maxChars;
 
   @override
@@ -43,47 +34,15 @@ class MaxWordsTextInputFormatter extends TextInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    var nextText = newValue.text;
-    if (nextText.length <= oldValue.text.length) {
+    final nextText = newValue.text;
+    if (nextText.length <= oldValue.text.length || nextText.length <= maxChars) {
       return newValue;
     }
-    if (nextText.length > maxChars) {
-      nextText = nextText.substring(0, maxChars);
-    }
-    final trimmed = nextText.trim();
-    if (trimmed.isEmpty) {
-      return newValue.copyWith(text: nextText);
-    }
-    final words = trimmed.split(RegExp(r'\s+'));
-    final oldTrimmed = oldValue.text.trim();
-    final oldWords = oldTrimmed.isEmpty ? 0 : oldTrimmed.split(RegExp(r'\s+')).length;
-    if (words.length > maxWords) {
-      if (oldWords >= maxWords) {
-        return oldValue;
-      }
-      final clamped = words.take(maxWords).join(' ');
-      return TextEditingValue(
-        text: clamped,
-        selection: TextSelection.collapsed(offset: clamped.length),
-      );
-    }
-    if (words.length == maxWords && RegExp(r'\s$').hasMatch(nextText)) {
-      if (oldWords >= maxWords && nextText.trimRight() == oldValue.text.trimRight()) {
-        return oldValue;
-      }
-      final stripped = nextText.replaceFirst(RegExp(r'\s+$'), '');
-      return TextEditingValue(
-        text: stripped,
-        selection: TextSelection.collapsed(offset: stripped.length),
-      );
-    }
-    if (nextText != newValue.text) {
-      return TextEditingValue(
-        text: nextText,
-        selection: TextSelection.collapsed(offset: nextText.length),
-      );
-    }
-    return newValue;
+    final clamped = nextText.substring(0, maxChars);
+    return TextEditingValue(
+      text: clamped,
+      selection: TextSelection.collapsed(offset: clamped.length),
+    );
   }
 }
 

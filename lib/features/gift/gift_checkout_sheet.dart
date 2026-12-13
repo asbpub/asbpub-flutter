@@ -622,14 +622,14 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
                   const SizedBox(height: 4),
                   Builder(
                     builder: (_) {
-                      final used = GiftMessageWordLimit.countWords(
-                        _messageController.text,
+                      final left = math.max(
+                        0,
+                        GiftMessageWordLimit.maxChars -
+                            _messageController.text.length,
                       );
-                      final left =
-                          math.max(0, GiftMessageWordLimit.maxWords - used);
                       final isFull = left == 0;
                       return Text(
-                        '${PersianUtils.toPersianDigits(left)} واژه باقی‌مانده',
+                        '${PersianUtils.toPersianDigits(left)} نویسه باقی‌مانده',
                         textAlign: TextAlign.start,
                         style: TextStyle(
                           fontFamily: AsbFonts.ui,

@@ -4,12 +4,14 @@ import 'package:asbpub_app/core/network/api_client.dart';
 import 'package:asbpub_app/core/theme/asb_theme.dart';
 import 'package:asbpub_app/features/commerce/checkout_sheet.dart';
 import 'package:asbpub_app/features/commerce/discount_code_field.dart';
+import 'package:asbpub_app/features/commerce/payment_celebrations.dart';
 import 'package:asbpub_app/features/commerce/payment_service.dart';
 import 'package:asbpub_app/features/gift/gift_card_widget.dart';
 import 'package:asbpub_app/features/gift/gift_checkout_sheet.dart';
 import 'package:asbpub_app/features/library/library_service.dart';
 import 'package:asbpub_app/features/reader/quote_card_sheet.dart';
 import 'package:asbpub_app/features/work/work_share_card.dart';
+import 'package:asbpub_app/shared/widgets/asb_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -347,7 +349,7 @@ void main() {
     expect(fakePayment.initCalls.single['discountCode'], 'FREE100');
   });
 
-  testWidgets('GiftCheckoutSheet shows tier cards, 17-word counter, and discount field',
+  testWidgets('GiftCheckoutSheet shows tier cards, 140-char counter, and discount field',
       (tester) async {
     final fakePayment = _MockDiscountPaymentService();
     await tester.pumpWidget(
@@ -385,7 +387,7 @@ void main() {
       tester.getTopLeft(noteLabel).dy,
       lessThan(tester.getTopLeft(senderLabel).dy),
     );
-    expect(find.textContaining('واژه باقی‌مانده'), findsOneWidget);
+    expect(find.text('۱۴۰ نویسه باقی‌مانده'), findsOneWidget);
     expect(find.text('کد تخفیف دارید؟'), findsOneWidget);
     expect(find.byType(AsbGiftCard), findsNothing);
   });
@@ -469,5 +471,49 @@ void main() {
     for (final y in ys) {
       expect((y - ys.first).abs(), lessThan(2.0));
     }
+  });
+
+  testWidgets(
+      'showAsbPurchaseThanksDialog renders thank-you message with beating heart and closes cleanly',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AsbTheme.light(),
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => ElevatedButton(
+              onPressed: () => showAsbPurchaseThanksDialog(
+                ctx,
+                autoCloseDelay: const Duration(seconds: 5),
+              ),
+              child: const Text('تشکر'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('تشکر'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    expect(
+      find.textContaining('امیدواریم از خواندن این اثر لذت ببرید.'),
+      findsOneWidget,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is AsbSvgIcon && w.svg == AsbIcons.heartFilled,
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byTooltip('بستن'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(
+      find.textContaining('امیدواریم از خواندن این اثر لذت ببرید.'),
+      findsNothing,
+    );
   });
 }

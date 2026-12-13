@@ -28,6 +28,72 @@ Future<void> showAsbTipThanksOverlay(
   );
 }
 
+/// Shared double-beat gold heart matching `@keyframes tip-heart-beat` in
+/// `css/src/14-support-box.css:449-454`.
+class _AsbBeatingHeart extends StatefulWidget {
+  const _AsbBeatingHeart({required this.size});
+
+  final double size;
+
+  @override
+  State<_AsbBeatingHeart> createState() => _AsbBeatingHeartState();
+}
+
+class _AsbBeatingHeartState extends State<_AsbBeatingHeart>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _beatCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _beatCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    )..repeat();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _beatCtrl.stop();
+      _beatCtrl.value = 0;
+    } else if (!_beatCtrl.isAnimating) {
+      _beatCtrl.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _beatCtrl.dispose();
+    super.dispose();
+  }
+
+  double _scaleAt(double t) {
+    if (t < 0.15) return 1.0 + 0.22 * (t / 0.15);
+    if (t < 0.30) return 1.22 - 0.26 * ((t - 0.15) / 0.15);
+    if (t < 0.45) return 0.96 + 0.18 * ((t - 0.30) / 0.15);
+    if (t < 0.60) return 1.14 - 0.14 * ((t - 0.45) / 0.15);
+    return 1.0;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _beatCtrl,
+      builder: (_, child) => Transform.scale(
+        scale: _scaleAt(_beatCtrl.value),
+        child: child,
+      ),
+      child: AsbSvgIcon(
+        AsbIcons.heartFilled,
+        size: widget.size,
+        color: AsbColors.ochre,
+      ),
+    );
+  }
+}
+
 class _TipThanksVeil extends StatefulWidget {
   const _TipThanksVeil({required this.holdDuration});
 
@@ -37,35 +103,19 @@ class _TipThanksVeil extends StatefulWidget {
   State<_TipThanksVeil> createState() => _TipThanksVeilState();
 }
 
-class _TipThanksVeilState extends State<_TipThanksVeil>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _beatCtrl;
+class _TipThanksVeilState extends State<_TipThanksVeil> {
   Timer? _autoCloseTimer;
   bool _closing = false;
 
   @override
   void initState() {
     super.initState();
-    _beatCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1100),
-    )..repeat();
     _autoCloseTimer = Timer(widget.holdDuration, _dismiss);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _beatCtrl.stop();
-      _beatCtrl.value = 0;
-    }
   }
 
   @override
   void dispose() {
     _autoCloseTimer?.cancel();
-    _beatCtrl.dispose();
     super.dispose();
   }
 
@@ -73,15 +123,6 @@ class _TipThanksVeilState extends State<_TipThanksVeil>
     if (_closing || !mounted) return;
     _closing = true;
     Navigator.of(context).pop();
-  }
-
-  double _scaleAt(double t) {
-    // Two quick beats and a rest (`@keyframes tip-heart-beat` in 14-support-box.css:449-454)
-    if (t < 0.15) return 1.0 + 0.22 * (t / 0.15);
-    if (t < 0.30) return 1.22 - 0.26 * ((t - 0.15) / 0.15);
-    if (t < 0.45) return 0.96 + 0.18 * ((t - 0.30) / 0.15);
-    if (t < 0.60) return 1.14 - 0.14 * ((t - 0.45) / 0.15);
-    return 1.0;
   }
 
   @override
@@ -99,18 +140,7 @@ class _TipThanksVeilState extends State<_TipThanksVeil>
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  AnimatedBuilder(
-                    animation: _beatCtrl,
-                    builder: (_, child) => Transform.scale(
-                      scale: _scaleAt(_beatCtrl.value),
-                      child: child,
-                    ),
-                    child: const AsbSvgIcon(
-                      AsbIcons.heartFilled,
-                      size: 26,
-                      color: AsbColors.ochre,
-                    ),
-                  ),
+                  const _AsbBeatingHeart(size: 26),
                   const SizedBox(width: 10),
                   Text(
                     'سپاسگزاریم',
@@ -220,8 +250,19 @@ class _PurchaseThanksModalState extends State<_PurchaseThanksModal> {
                         ),
                       ),
                       const SizedBox(height: 4),
-                      Text(
-                        'امیدواریم از خواندن این اثر لذت ببرید. حمایت شما بسیار ارزشمند است. سپاسگزاریم. 💛',
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            const TextSpan(
+                              text:
+                                  'امیدواریم از خواندن این اثر لذت ببرید. حمایت شما بسیار ارزشمند است. سپاسگزاریم. ',
+                            ),
+                            const WidgetSpan(
+                              alignment: PlaceholderAlignment.middle,
+                              child: _AsbBeatingHeart(size: 20),
+                            ),
+                          ],
+                        ),
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontFamily: AsbFonts.ui,

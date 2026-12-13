@@ -77,29 +77,24 @@ void main() {
     }
   });
 
-  test('GiftMessageWordLimit and MaxWordsTextInputFormatter cap at 17 words', () {
-    const sample17 =
-        'تقدیم به ماه‌سا گیان که گیان‌ترین گیانِ دنیاست. اما حواست باشد که پشت‌سرت را هیچ‌وقت نگاه نکنی.';
-    expect(GiftMessageWordLimit.countWords(sample17), 17);
+  test('GiftMessageWordLimit and MaxWordsTextInputFormatter cap at 140 characters', () {
+    expect(GiftMessageWordLimit.maxChars, 140);
+    final exact140 = 'آ' * 140;
+    final over140 = '$exact140بپت';
 
     const formatter = MaxWordsTextInputFormatter();
     final okPaste = formatter.formatEditUpdate(
       TextEditingValue.empty,
-      const TextEditingValue(text: sample17),
+      TextEditingValue(text: exact140),
     );
-    expect(okPaste.text, sample17);
+    expect(okPaste.text, exact140);
 
-    final blockedSpace = formatter.formatEditUpdate(
-      const TextEditingValue(text: sample17),
-      const TextEditingValue(text: '$sample17 '),
+    final clamped = formatter.formatEditUpdate(
+      TextEditingValue(text: exact140),
+      TextEditingValue(text: over140),
     );
-    expect(blockedSpace.text, sample17);
-
-    final blockedWord18 = formatter.formatEditUpdate(
-      const TextEditingValue(text: sample17),
-      const TextEditingValue(text: '$sample17 هرگز'),
-    );
-    expect(blockedWord18.text, sample17);
+    expect(clamped.text.length, 140);
+    expect(clamped.text, exact140);
   });
 
   test('GiftCardPalette maps legacy theme names and LibraryGiftItem parses API rows', () {

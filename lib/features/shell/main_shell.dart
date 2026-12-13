@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/providers/core_providers.dart';
 import '../../core/services/update_service.dart';
 import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
@@ -17,6 +18,8 @@ import '../../shared/widgets/asb_icons.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
 import '../auth/turnstile_service.dart';
+import '../gift/gift_card_widget.dart';
+import '../library/library_service.dart';
 import '../library/library_tab_screen.dart';
 import '../search/search_overlay.dart';
 import 'categories_drawer.dart';
@@ -67,13 +70,16 @@ class AsbPersistentShell extends ConsumerStatefulWidget {
 
 class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
   static bool _updatePromptedThisSession = false;
+  static final Set<String> _promptedIncomingGiftCodes = <String>{};
 
   final GlobalKey _searchHorseKey = GlobalKey();
   bool _searchOpen = false;
   bool _hideSearchHorse = false;
   bool _exitDialogOpen = false;
+  bool _checkingIncomingGifts = false;
   Timer? _updateTimer;
   Timer? _turnstileWarmTimer;
+  Timer? _incomingGiftTimer;
 
   @override
   void initState() {
@@ -84,6 +90,12 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
       if (!_updatePromptedThisSession) {
         _updateTimer = Timer(const Duration(seconds: 2), _maybePromptUpdate);
       }
+      _incomingGiftTimer = Timer(
+        const Duration(milliseconds: 1200),
+        () {
+          if (mounted) unawaited(_checkIncomingGifts());
+        },
+      );
       _turnstileWarmTimer = Timer(const Duration(milliseconds: 1500), () {
         if (!mounted) return;
         if (!ref.read(authProvider).isLoggedIn) {
@@ -102,7 +114,79 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
   void dispose() {
     _updateTimer?.cancel();
     _turnstileWarmTimer?.cancel();
+    _incomingGiftTimer?.cancel();
     super.dispose();
+  }
+
+  Future<void> _redeemIncomingGift(LibraryGiftItem gift) async {
+    if (!mounted) return;
+    final res = await ref.read(libraryServiceProvider).redeemGiftCode(gift.code);
+    if (!mounted) return;
+    if (res.ok) {
+      ref.invalidate(librarySnapshotProvider);
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: Text(
+          res.ok
+              ? 'هدیه به کتابخانه‌ی شما اضافه شد. 💛'
+              : (res.message.isNotEmpty ? res.message : 'دریافت هدیه انجام نشد.'),
+          style: const TextStyle(fontFamily: AsbFonts.ui),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _checkIncomingGifts() async {
+    if (!mounted ||
+        _checkingIncomingGifts ||
+        !ref.read(authProvider).isLoggedIn ||
+        ref.read(readerImmersiveProvider) ||
+        _searchOpen) {
+      return;
+    }
+    _checkingIncomingGifts = true;
+    try {
+      final res = await ref
+          .read(apiClientProvider)
+          .getApi('/my/gifts')
+          .timeout(const Duration(seconds: 8));
+      if (!mounted ||
+          ref.read(readerImmersiveProvider) ||
+          _searchOpen) {
+        return;
+      }
+      final rawWaiting = res['waiting'];
+      if (rawWaiting is! List) return;
+      LibraryGiftItem? unseen;
+      for (final raw in rawWaiting) {
+        if (raw is! Map<String, dynamic>) continue;
+        final item = LibraryGiftItem.fromJson(
+          raw,
+          isWaiting: true,
+          isSent: false,
+        );
+        if (item.code.isNotEmpty &&
+            !_promptedIncomingGiftCodes.contains(item.code)) {
+          unseen = item;
+          break;
+        }
+      }
+      if (unseen == null || !mounted) return;
+      _promptedIncomingGiftCodes.add(unseen.code);
+      final giftToShow = unseen;
+      await showAsbGiftCardPreviewSheet(
+        context,
+        gift: giftToShow,
+        readOnly: true,
+        onRedeem: () => unawaited(_redeemIncomingGift(giftToShow)),
+      );
+    } catch (_) {
+      // Non-blocking background arrival check.
+    } finally {
+      _checkingIncomingGifts = false;
+    }
   }
 
   Future<void> _confirmExitApp() async {
@@ -302,6 +386,11 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
   Widget build(BuildContext context) {
     final palette = context.asb;
     final auth = ref.watch(authProvider);
+    ref.listen<AsbAuthState>(authProvider, (prev, next) {
+      if (next.isLoggedIn && prev?.isLoggedIn != true) {
+        unawaited(_checkIncomingGifts());
+      }
+    });
     final current = resolveAsbBottomNavTabIndex(widget.location);
     final headerBottom = MediaQuery.paddingOf(context).top + 64.0;
 
