@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:asbpub_app/core/database/app_database.dart';
 import 'package:asbpub_app/core/network/api_client.dart';
 import 'package:asbpub_app/core/network/asb_work_detail_cache.dart';
+import 'package:asbpub_app/features/reader/reader_html_parser.dart';
 import 'package:asbpub_app/features/reader/reader_sync_service.dart';
 import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
@@ -235,5 +236,75 @@ void main() {
     mode = '403';
     final locked = await sync.loadWorkHtml('exit-west');
     expect(locked.isPaywallLocked, isTrue);
+  });
+
+  test('ReaderHtmlParser.parseAsync parses >24KB Persian HTML in Isolate and caches in RAM',
+      () async {
+    ReaderHtmlParser.clearCacheForTest();
+    final longHtml = List.generate(
+      400,
+      (i) => '<p id="p-$i">بند شماره‌ی $i از رمان بلند برای آزمایش پارس موازی خارج از رشته‌ی اصلی.</p>',
+    ).join('\n');
+    expect(longHtml.length, greaterThan(24000));
+
+    final key = ReaderHtmlParser.buildCacheKey(
+      slug: 'exit-west',
+      html: longHtml,
+      isSampleLocked: false,
+      stopAtSoftPaywall: false,
+    );
+    expect(ReaderHtmlParser.getCached(key), isNull);
+
+    final doc = await ReaderHtmlParser.parseAsync(longHtml, cacheKey: key);
+    expect(doc.blocks.length, 400);
+    expect(identical(ReaderHtmlParser.getCached(key), doc), isTrue);
+  });
+
+  test('ReaderSyncService.loadWorkHtml deduplicates concurrent in-flight loads',
+      () async {
+    final tempDir = Directory.systemTemp.createTempSync('asb_singleflight_test_');
+    AsbWorkDetailCache.overrideDirForTest = tempDir;
+    AsbWorkDetailCache.clearMemoryCacheForTest();
+    addTearDown(() async {
+      AsbWorkDetailCache.overrideDirForTest = null;
+      AsbWorkDetailCache.clearMemoryCacheForTest();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      try {
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      } catch (_) {}
+    });
+
+    final db = AsbDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+
+    var chunk0Requests = 0;
+    final dio = Dio(BaseOptions(headers: const {'Accept': 'application/json'}));
+    dio.httpClientAdapter = _FakeHttpAdapter((options) async {
+      if (options.path.contains('/data/works/')) {
+        return _jsonBody(_premiumWorkJson('exit-west'));
+      }
+      chunk0Requests += 1;
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      return _jsonBody({
+        'chunk': '<p id="p-0">متن یکپارچه</p>',
+        'total': 1,
+        'isLast': true,
+      });
+    });
+
+    final api = AsbApiClient(
+      dio: dio,
+      accessTokenProvider: () => 'valid-token',
+    );
+    final sync = ReaderSyncService(api: api, db: db, supabase: null);
+
+    final results = await Future.wait([
+      sync.loadWorkHtml('exit-west'),
+      sync.loadWorkHtml('exit-west'),
+    ]);
+
+    expect(chunk0Requests, 1);
+    expect(results[0].html, results[1].html);
+    expect(results[0].html, contains('متن یکپارچه'));
   });
 }

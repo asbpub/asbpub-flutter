@@ -156,7 +156,7 @@ class _LibraryOfflineViewState extends ConsumerState<LibraryOfflineView> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    '${PersianUtils.toPersianDigits(rows.length)} اثر در این دستگاه ذخیره شده و بدون اینترنت در دسترس است',
+                    '${PersianUtils.toPersianDigits(rows.length)} اثر در این دستگاه ذخیره شده و بدون اینترنت در دسترس است.',
                     style: TextStyle(
                       fontFamily: AsbFonts.ui,
                       fontSize: 12.5,

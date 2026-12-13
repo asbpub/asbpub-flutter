@@ -20,6 +20,7 @@ import '../../shared/widgets/asb_site_footer.dart';
 import '../../shared/widgets/asb_support_animations.dart';
 import '../../shared/widgets/asb_tag_works_sheet.dart';
 import '../../shared/widgets/work_card.dart';
+import '../reader/reader_sync_service.dart';
 import '../work/preorder_screen.dart';
 
 /// Exact shelf specs mirrored from `asbpub/build.py:101-111`.
@@ -216,6 +217,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
     for (final w in magazineWorks) {
       ref.watch(workSnippetProvider(w.slug));
+    }
+
+    var prewarmedCount = 0;
+    for (final row in continueRows) {
+      if (prewarmedCount >= 2) break;
+      final w = bookBySlug[row.contentSlug];
+      if (w != null &&
+          w.isPremium &&
+          w.isReaderEnabled &&
+          ownedSlugs.contains(w.slug)) {
+        prewarmedCount += 1;
+        unawaited(ref.read(readerSyncServiceProvider).prewarmPaidWork(w.slug));
+      }
     }
 
     return Stack(

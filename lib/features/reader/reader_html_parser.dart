@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart' show TextAlign;
+import 'dart:isolate';
+
+import 'package:flutter/material.dart' show TextAlign, visibleForTesting;
 
 import '../../core/config/app_config.dart';
 import '../../core/models/work_detail.dart';
@@ -11,6 +13,77 @@ import 'reader_models.dart';
 /// Preserves exact UTF-16 character offsets per paragraph so highlights and
 /// notes stay 100% compatible with the web reader in Supabase.
 abstract final class ReaderHtmlParser {
+  static const int _maxCachedDocs = 6;
+  static const int _isolateThresholdChars = 24000;
+  static final Map<String, ParsedReaderDocument> _parsedCache =
+      <String, ParsedReaderDocument>{};
+
+  @visibleForTesting
+  static void clearCacheForTest() => _parsedCache.clear();
+
+  static String buildCacheKey({
+    required String slug,
+    required String html,
+    required bool isSampleLocked,
+    required bool stopAtSoftPaywall,
+    int lockedHeadingsCount = 0,
+  }) =>
+      '${slug.trim()}:${html.length}:${html.hashCode}:${isSampleLocked ? 1 : 0}:${stopAtSoftPaywall ? 1 : 0}:$lockedHeadingsCount';
+
+  static ParsedReaderDocument? getCached(String cacheKey) {
+    if (cacheKey.isEmpty) return null;
+    final hit = _parsedCache.remove(cacheKey);
+    if (hit != null) {
+      _parsedCache[cacheKey] = hit;
+    }
+    return hit;
+  }
+
+  static void _rememberDoc(String cacheKey, ParsedReaderDocument doc) {
+    if (cacheKey.isEmpty || doc.blocks.isEmpty) return;
+    _parsedCache.remove(cacheKey);
+    _parsedCache[cacheKey] = doc;
+    while (_parsedCache.length > _maxCachedDocs) {
+      _parsedCache.remove(_parsedCache.keys.first);
+    }
+  }
+
+  /// Parses [html] off the UI isolate when large and caches the result in RAM.
+  static Future<ParsedReaderDocument> parseAsync(
+    String html, {
+    String? cacheKey,
+    List<LockedHeading> lockedHeadings = const [],
+    bool isSampleLocked = false,
+    bool stopAtSoftPaywall = false,
+  }) async {
+    if (cacheKey != null) {
+      final cached = getCached(cacheKey);
+      if (cached != null) return cached;
+    }
+    final ParsedReaderDocument parsed;
+    if (html.length > _isolateThresholdChars) {
+      final headingsCopy = List<LockedHeading>.from(lockedHeadings);
+      parsed = await Isolate.run(
+        () => ReaderHtmlParser.parse(
+          html,
+          lockedHeadings: headingsCopy,
+          isSampleLocked: isSampleLocked,
+          stopAtSoftPaywall: stopAtSoftPaywall,
+        ),
+      );
+    } else {
+      parsed = ReaderHtmlParser.parse(
+        html,
+        lockedHeadings: lockedHeadings,
+        isSampleLocked: isSampleLocked,
+        stopAtSoftPaywall: stopAtSoftPaywall,
+      );
+    }
+    if (cacheKey != null) {
+      _rememberDoc(cacheKey, parsed);
+    }
+    return parsed;
+  }
   static final _footnoteSectionRe = RegExp(
     r'<div[^>]*class="[^"]*\bfootnote\b[^"]*"[^>]*>([\s\S]*?)</div>',
     caseSensitive: false,

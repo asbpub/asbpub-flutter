@@ -18,6 +18,7 @@ import '../../core/network/asb_paid_content_cache.dart';
 import '../../core/network/asb_work_detail_cache.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/providers/core_providers.dart';
+import 'reader_html_parser.dart';
 import 'reader_models.dart';
 
 class OfflineWorkNotDownloadedException implements Exception {
@@ -113,6 +114,10 @@ class ReaderSyncService {
   AsbDatabase get _db => db;
   SupabaseClient? get _supabase => supabase;
 
+  final Map<String, Future<LoadedReaderContent>> _inFlightLoads =
+      <String, Future<LoadedReaderContent>>{};
+  final Set<String> _prewarmedSlugs = <String>{};
+
   Future<Map<String, dynamic>> _fetchChunkWithRetry(
     String slug,
     int index,
@@ -133,10 +138,72 @@ class ReaderSyncService {
     }
   }
 
+  /// Silently pre-warms owned paid work content and parsed blocks in the
+  /// background so opening the reader takes ~0ms on long titles.
+  Future<void> prewarmPaidWork(String slug) async {
+    final key = normalizeWorkSlug(slug);
+    if (key.isEmpty || _prewarmedSlugs.contains(key)) return;
+    final userId = _supabase?.auth.currentUser?.id ?? '';
+    if (userId.isEmpty) return;
+    _prewarmedSlugs.add(key);
+    try {
+      final cached = AsbPaidContentCache.getSync(userId, key) ??
+          await AsbPaidContentCache.get(userId, key);
+      if (cached != null && cached.trim().isNotEmpty) {
+        final cacheKey = ReaderHtmlParser.buildCacheKey(
+          slug: key,
+          html: cached,
+          isSampleLocked: false,
+          stopAtSoftPaywall: false,
+        );
+        if (ReaderHtmlParser.getCached(cacheKey) == null) {
+          await ReaderHtmlParser.parseAsync(
+            cached,
+            cacheKey: cacheKey,
+            isSampleLocked: false,
+          );
+        }
+        return;
+      }
+      final loaded = await loadWorkHtml(key);
+      if (!loaded.isPaywallLocked &&
+          !loaded.isIncomplete &&
+          loaded.html.trim().isNotEmpty) {
+        final cacheKey = ReaderHtmlParser.buildCacheKey(
+          slug: key,
+          html: loaded.html,
+          isSampleLocked: false,
+          stopAtSoftPaywall: false,
+        );
+        if (ReaderHtmlParser.getCached(cacheKey) == null) {
+          await ReaderHtmlParser.parseAsync(
+            loaded.html,
+            cacheKey: cacheKey,
+            isSampleLocked: false,
+          );
+        }
+      }
+    } catch (_) {
+      _prewarmedSlugs.remove(key);
+    }
+  }
+
   /// Loads work HTML offline-first: checks SQLite `OfflineWorks`, then fetches
   /// `data/works/<slug>.json` + `/api/content/chunk` for owned premium works,
   /// falling back to `AsbWorkDetailCache` for previously viewed free works.
-  Future<LoadedReaderContent> loadWorkHtml(String slug) async {
+  Future<LoadedReaderContent> loadWorkHtml(String slug) {
+    final key = normalizeWorkSlug(slug);
+    final inflightKey = key.isNotEmpty ? key : slug.trim();
+    final existing = _inFlightLoads[inflightKey];
+    if (existing != null) return existing;
+    final future = _loadWorkHtmlImpl(slug).whenComplete(() {
+      _inFlightLoads.remove(inflightKey);
+    });
+    _inFlightLoads[inflightKey] = future;
+    return future;
+  }
+
+  Future<LoadedReaderContent> _loadWorkHtmlImpl(String slug) async {
     final offline = await _db.getOfflineWork(slug);
     if (offline != null) {
       if (offline.contentHtml.trim().isEmpty) {
@@ -287,7 +354,7 @@ class ReaderSyncService {
         reachedEnd = true;
       } else if (total != null && total > 1) {
         final lastIdx = min(total - 1, 200);
-        const batchSize = 6;
+        const batchSize = 8;
         try {
           for (var start = 1; start <= lastIdx; start += batchSize) {
             final end = min(start + batchSize - 1, lastIdx);

@@ -15,8 +15,10 @@ import '../../core/config/app_config.dart';
 import '../../core/models/work_detail.dart';
 import '../../core/models/work_summary.dart';
 import '../../core/network/asb_image_cache.dart';
+import '../../core/network/asb_paid_content_cache.dart';
 import '../../core/network/asb_work_detail_cache.dart';
 import '../../core/providers/catalog_providers.dart';
+import '../../core/providers/core_providers.dart';
 import '../../core/services/reading_time_tracker.dart';
 import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
@@ -102,6 +104,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   ReaderImmersiveNotifier? _immersiveNotifier;
   bool _disposing = false;
   bool _isRestoringScroll = false;
+  bool _awaitingInitialRestore = false;
   bool _blockProgressSaveUntilScroll = false;
   bool _hasAutoCompletedThisSession = false;
   bool _hasUserScrolled = false;
@@ -128,18 +131,40 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     unawaited(AsbOrientation.allowAll());
     if (widget.initialHtmlOverride == null) {
       final memDetail = AsbWorkDetailCache.getSync(widget.slug);
+      String? hydratedHtml;
       if (memDetail != null &&
           !memDetail.isPremium &&
           memDetail.contentHtml.trim().isNotEmpty) {
-        final parsed = ReaderHtmlParser.parse(memDetail.contentHtml);
-        if (parsed.blocks.isNotEmpty) {
+        hydratedHtml = memDetail.contentHtml;
+      } else if (memDetail != null && memDetail.isPremium) {
+        final uid = ref.read(supabaseClientProvider)?.auth.currentUser?.id ?? '';
+        if (uid.isNotEmpty) {
+          final memPaid = AsbPaidContentCache.getSync(uid, widget.slug);
+          if (memPaid != null && memPaid.trim().isNotEmpty) {
+            hydratedHtml = memPaid;
+          }
+        }
+      }
+      if (hydratedHtml != null && memDetail != null) {
+        final cacheKey = ReaderHtmlParser.buildCacheKey(
+          slug: widget.slug,
+          html: hydratedHtml,
+          isSampleLocked: false,
+          stopAtSoftPaywall: false,
+        );
+        final parsed = ReaderHtmlParser.getCached(cacheKey) ??
+            (hydratedHtml.length <= 24000
+                ? ReaderHtmlParser.parse(hydratedHtml)
+                : null);
+        if (parsed != null && parsed.blocks.isNotEmpty) {
           _loaded = LoadedReaderContent(
-            html: memDetail.contentHtml,
+            html: hydratedHtml,
             isOfflineSaved: false,
             detail: memDetail,
           );
           _doc = parsed;
           _loading = false;
+          _awaitingInitialRestore = true;
           if (parsed.toc.isNotEmpty) {
             _activeTocId = parsed.toc.first.id;
           }
@@ -231,8 +256,16 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       }
 
       final loaded = await sync.loadWorkHtml(widget.slug);
-      final parsed = ReaderHtmlParser.parse(
+      final cacheKey = ReaderHtmlParser.buildCacheKey(
+        slug: widget.slug,
+        html: loaded.html,
+        isSampleLocked: loaded.isPaywallLocked,
+        stopAtSoftPaywall: false,
+        lockedHeadingsCount: loaded.lockedHeadings.length,
+      );
+      final parsed = await ReaderHtmlParser.parseAsync(
         loaded.html,
+        cacheKey: cacheKey,
         lockedHeadings: loaded.lockedHeadings,
         isSampleLocked: loaded.isPaywallLocked,
       );
@@ -241,6 +274,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           setState(() {
             _loaded = loaded;
             _loading = false;
+            _awaitingInitialRestore = false;
             _chromeVisible = true;
             _error =
                 'متن این اثر به‌طور کامل بارگیری نشد. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.';
@@ -249,6 +283,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         return;
       }
       final annotations = await sync.loadLocalAnnotations(widget.slug);
+      final needsRestore = annotations.lastParagraphId.isNotEmpty ||
+          annotations.scrollPercent > 1.0;
 
       if (mounted) {
         setState(() {
@@ -264,6 +300,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           if (parsed.toc.isNotEmpty) {
             _activeTocId = parsed.toc.first.id;
           }
+          _awaitingInitialRestore = needsRestore;
           _loading = false;
         });
         _syncTimeTracker();
@@ -284,14 +321,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           ),
         );
 
-        if (annotations.lastParagraphId.isNotEmpty ||
-            annotations.scrollPercent > 1.0) {
+        if (needsRestore) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted) return;
             unawaited(
               _scrollToParagraphId(
                 annotations.lastParagraphId,
                 fallbackPercent: annotations.scrollPercent,
+                instant: true,
               ),
             );
           });
@@ -304,6 +341,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             : 'بارگذاری متن اثر ناموفق بود. اگر آفلاین هستید، ابتدا هنگام اتصال به اینترنت اثر را برای مطالعه‌ی آفلاین بارگیری کنید.';
         setState(() {
           _loading = false;
+          _awaitingInitialRestore = false;
           _chromeVisible = true;
           _error = msg;
         });
@@ -910,16 +948,22 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   Future<void> _scrollToParagraphId(
     String paragraphId, {
     double? fallbackPercent,
+    bool instant = false,
   }) async {
     final doc = _doc;
-    if (doc == null || !_scrollController.hasClients) return;
+    if (doc == null || !_scrollController.hasClients) {
+      if (mounted && _awaitingInitialRestore) {
+        setState(() => _awaitingInitialRestore = false);
+      }
+      return;
+    }
     _isRestoringScroll = true;
     try {
       var jumped = false;
       if (paragraphId.isNotEmpty) {
         final idx = doc.blocks.indexWhere((b) => b.id == paragraphId);
         if (idx >= 0) {
-          await _jumpToTarget(idx, flash: false);
+          await _jumpToTarget(idx, flash: false, instant: instant);
           jumped = true;
         }
       }
@@ -944,10 +988,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           if (paragraphId.startsWith('p-')) {
             _lastParagraphId = paragraphId;
           }
+          _awaitingInitialRestore = false;
         });
       }
     } finally {
       _isRestoringScroll = false;
+      if (mounted && _awaitingInitialRestore) {
+        setState(() => _awaitingInitialRestore = false);
+      }
     }
   }
 
@@ -1166,6 +1214,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     bool isBookmark = false,
     bool isHeading = false,
     bool flash = true,
+    bool instant = false,
   }) async {
     final doc = _doc;
     if (doc == null || index < 0 || index >= doc.blocks.length) return;
@@ -1276,11 +1325,15 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         final targetScroll =
             (_scrollController.offset + (targetGlobalY - desiredScreenY))
                 .clamp(0.0, curMax);
-        await _scrollController.animateTo(
-          targetScroll,
-          duration: const Duration(milliseconds: 320),
-          curve: Curves.easeOutCubic,
-        );
+        if (instant) {
+          _scrollController.jumpTo(targetScroll);
+        } else {
+          await _scrollController.animateTo(
+            targetScroll,
+            duration: const Duration(milliseconds: 320),
+            curve: Curves.easeOutCubic,
+          );
+        }
       } else {
         final ro = ctx.mounted ? ctx.findRenderObject() : null;
         if (ro is RenderBox && ro.attached) {
@@ -1290,15 +1343,20 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           final targetScroll =
               (_scrollController.offset + (blockTopY - desiredScreenY))
                   .clamp(0.0, curMax);
-          await _scrollController.animateTo(
-            targetScroll,
-            duration: const Duration(milliseconds: 320),
-            curve: Curves.easeOutCubic,
-          );
+          if (instant) {
+            _scrollController.jumpTo(targetScroll);
+          } else {
+            await _scrollController.animateTo(
+              targetScroll,
+              duration: const Duration(milliseconds: 320),
+              curve: Curves.easeOutCubic,
+            );
+          }
         } else if (ctx.mounted) {
           await Scrollable.ensureVisible(
             ctx,
-            duration: const Duration(milliseconds: 320),
+            duration:
+                instant ? Duration.zero : const Duration(milliseconds: 320),
             curve: Curves.easeOutCubic,
             alignment: 0.25,
           );
@@ -2413,10 +2471,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                   ),
                 )
               else if (_doc != null)
-                GestureDetector(
-                  behavior: HitTestBehavior.translucent,
-                  onTap: _handleProseTap,
-                  child: Center(
+                AnimatedOpacity(
+                  opacity: _awaitingInitialRestore ? 0.0 : 1.0,
+                  duration: const Duration(milliseconds: 160),
+                  curve: Curves.easeOut,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onTap: _handleProseTap,
+                    child: Center(
                     child: ConstrainedBox(
                       constraints: BoxConstraints(
                         maxWidth: isMobile ? 700.0 : 740.0,
@@ -2576,6 +2638,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                       ),
                     ),
                   ),
+                ),
                 ),
 
               // Hidden-chrome thin 2px bottom progress edge + muted percentage

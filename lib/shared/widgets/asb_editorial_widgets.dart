@@ -74,7 +74,7 @@ class AsbWordmarkHeader extends ConsumerWidget implements PreferredSizeWidget {
                 final update = ref.watch(availableUpdateProvider).valueOrNull;
                 if (update == null) return const SizedBox(width: 56);
                 return IconButton(
-                  tooltip: 'نسخه‌ی جدیدی در دسترس است',
+                  tooltip: 'نسخه‌ی جدیدی در دسترس است.',
                   onPressed: () async {
                     ScaffoldMessenger.of(context)
                       ..hideCurrentSnackBar()

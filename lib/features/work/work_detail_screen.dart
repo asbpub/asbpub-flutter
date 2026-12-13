@@ -337,6 +337,11 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
         final cat = _detail?.category ?? summary?.category ?? '';
         final noReader =
             isAsbNoReaderCategory(cat) || (_detail?.isReaderEnabled == false);
+        final isPremiumWork =
+            _detail?.isPremium ?? summary?.isPremium ?? false;
+        if (owned.owned && isPremiumWork && !noReader) {
+          unawaited(ref.read(readerSyncServiceProvider).prewarmPaidWork(widget.slug));
+        }
         if (owned.owned &&
             noReader &&
             (_detail?.contentHtml.isEmpty ?? true)) {
