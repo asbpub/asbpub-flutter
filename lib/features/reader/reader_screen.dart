@@ -2471,10 +2471,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                   ),
                 )
               else if (_doc != null)
-                AnimatedOpacity(
+                Opacity(
                   opacity: _awaitingInitialRestore ? 0.0 : 1.0,
-                  duration: const Duration(milliseconds: 160),
-                  curve: Curves.easeOut,
                   child: GestureDetector(
                     behavior: HitTestBehavior.translucent,
                     onTap: _handleProseTap,
