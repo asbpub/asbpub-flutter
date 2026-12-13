@@ -27,11 +27,12 @@ class OwnershipStatus {
 }
 
 class GiftEligibilityResult {
-  const GiftEligibilityResult({this.role = ''});
+  const GiftEligibilityResult({this.role = '', this.verified = false});
 
   /// Empty for regular paid buyers; `'admin'` or `'creator'` when eligible to
   /// issue a free instant gift card without checkout.
   final String role;
+  final bool verified;
 
   bool get eligible => role == 'admin' || role == 'creator';
   bool get isAdmin => role == 'admin';
@@ -396,7 +397,10 @@ class PaymentService {
         queryParameters: {'slug': slug},
       );
       if (res['ok'] == true) {
-        return GiftEligibilityResult(role: (res['role'] ?? '').toString());
+        return GiftEligibilityResult(
+          role: (res['role'] ?? '').toString(),
+          verified: true,
+        );
       }
       return const GiftEligibilityResult();
     } catch (_) {

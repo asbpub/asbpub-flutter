@@ -3,10 +3,13 @@ import 'dart:ui' as ui;
 import 'package:asbpub_app/core/network/api_client.dart';
 import 'package:asbpub_app/core/services/app_link_handler.dart';
 import 'package:asbpub_app/core/theme/asb_theme.dart';
+import 'package:asbpub_app/core/theme/asb_tokens.dart';
+import 'package:asbpub_app/features/auth/auth_provider.dart';
 import 'package:asbpub_app/features/commerce/checkout_sheet.dart';
 import 'package:asbpub_app/features/commerce/discount_code_field.dart';
 import 'package:asbpub_app/features/commerce/payment_celebrations.dart';
 import 'package:asbpub_app/features/commerce/payment_service.dart';
+import 'package:asbpub_app/features/commerce/tip_sheet.dart';
 import 'package:asbpub_app/features/gift/gift_card_widget.dart';
 import 'package:asbpub_app/features/gift/gift_checkout_sheet.dart';
 import 'package:asbpub_app/features/library/library_service.dart';
@@ -17,6 +20,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+class _TestAdminAuthNotifier extends AuthNotifier {
+  @override
+  AsbAuthState build() => const AsbAuthState(
+        user: User(
+          id: 'u-admin',
+          appMetadata: {},
+          userMetadata: {},
+          aud: 'authenticated',
+          createdAt: '',
+        ),
+      );
+}
 
 class _MockDiscountPaymentService extends PaymentService {
   _MockDiscountPaymentService() : super(AsbApiClient());
@@ -528,5 +545,91 @@ void main() {
     );
     expect(apex?.routePath, '/gift/GIFT-1234-ABCD');
     expect(www?.routePath, '/gift/GIFT-1234-ABCD');
+  });
+
+  testWidgets(
+      'TipSheet formats translator role, uses close icon, omits duplicate chips, and honors sepia theme',
+      (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AsbTheme.sepia(),
+          home: const Scaffold(
+            body: TipSheet(
+              slug: 'the-skull',
+              creatorName: 'امیرمحمد شیرازیان',
+              workTitle: 'جمجمه',
+              isTranslator: true,
+              initialAmount: 40000,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('امیرمحمد شیرازیان، مترجم «جمجمه»'), findsOneWidget);
+    expect(find.byType(ChoiceChip), findsNothing);
+    expect(
+      find.byWidgetPredicate((w) => w is AsbSvgIcon && w.svg == AsbIcons.close),
+      findsOneWidget,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is AsbSvgIcon && w.svg == AsbIcons.chevronDown,
+      ),
+      findsNothing,
+    );
+    final sheetContainer = tester.widget<Container>(
+      find
+          .descendant(
+            of: find.byType(TipSheet),
+            matching: find.byWidgetPredicate(
+              (w) =>
+                  w is Container &&
+                  w.decoration is BoxDecoration &&
+                  (w.decoration! as BoxDecoration).color ==
+                      AsbColors.sepiaSurface,
+            ),
+          )
+          .first,
+    );
+    expect(
+      (sheetContainer.decoration! as BoxDecoration).color,
+      AsbColors.sepiaSurface,
+    );
+  });
+
+  testWidgets('GiftCheckoutSheet renders admin instant card on frame 0 when cached',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    AsbRoleCache.clear();
+    AsbRoleCache.setKnownAdmin('u-admin', true);
+    addTearDown(AsbRoleCache.clear);
+    final fakePayment = _MockDiscountPaymentService();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authProvider.overrideWith(_TestAdminAuthNotifier.new),
+          paymentServiceProvider.overrideWithValue(fakePayment),
+        ],
+        child: MaterialApp(
+          theme: AsbTheme.dark(),
+          home: const Scaffold(
+            body: GiftCheckoutSheet(
+              slug: 'the-phoenix',
+              title: 'نامه به ققنوس',
+              price: 60000,
+              specialPrice: 120000,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('صدور آنی کارت هدیه (مدیر)'), findsOneWidget);
+    expect(find.text('قیمت پایه'), findsNothing);
   });
 }

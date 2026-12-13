@@ -2540,6 +2540,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                                         creatorName: translator.isNotEmpty
                                             ? translator
                                             : author,
+                                        isTranslator: translator.isNotEmpty,
                                         initialAmount: amount,
                                       ),
                                     ),
@@ -2552,8 +2553,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                                         isLoggedIn:
                                             ref.watch(authProvider).isLoggedIn,
                                         onRequireAuth: () async {
-                                          final ok =
-                                              await showAsbAuthModal(context);
+                                          final ok = await showAsbAuthModal(
+                                            context,
+                                            themeOverride: _readerModalTheme(),
+                                          );
                                           if (ok && mounted) {
                                             await _load();
                                           }
@@ -2574,8 +2577,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                                               isScrollControlled: true,
                                               backgroundColor:
                                                   Colors.transparent,
-                                              builder: (sheetCtx) =>
-                                                  CheckoutSheet(
+                                              builder: (sheetCtx) => Theme(
+                                                data: _readerModalTheme(),
+                                                child: CheckoutSheet(
                                                 slug: widget.slug,
                                                 title: title,
                                                 price: detail.activePrice,
@@ -2603,6 +2607,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                                                   Navigator.of(sheetCtx).pop();
                                                   unawaited(_load());
                                                 },
+                                                ),
                                               ),
                                             );
                                           } else {
@@ -3360,16 +3365,27 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     );
   }
 
+  ThemeData _readerModalTheme() {
+    return switch (ref.read(readerSettingsProvider).theme) {
+      ReaderThemeKind.light => AsbTheme.light(),
+      ReaderThemeKind.sepia => AsbTheme.sepia(),
+      ReaderThemeKind.dark => AsbTheme.dark(),
+    };
+  }
+
   Future<void> _openReaderTip({
     required String workTitle,
     required String creatorName,
+    bool? isTranslator,
     required int initialAmount,
   }) async {
+    final modalTheme = _readerModalTheme();
     if (!ref.read(authProvider).isLoggedIn) {
       final ok = await showAsbAuthModal(
         context,
         description:
             'برای حمایت از آثار رایگان ما، لطفاً وارد حسابتان شوید یا ثبت‌نام کنید.',
+        themeOverride: modalTheme,
       );
       if (!ok || !mounted) return;
     }
@@ -3379,16 +3395,20 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => TipSheet(
-        slug: widget.slug,
-        creatorName: creatorName,
-        workTitle: workTitle,
-        initialAmount: initialAmount,
-        returnTo: _loaded?.detail?.url.isNotEmpty == true
-            ? _loaded!.detail!.url
-            : (widget.initialWork?.url.isNotEmpty == true
-                ? widget.initialWork!.url
-                : '/'),
+      builder: (_) => Theme(
+        data: modalTheme,
+        child: TipSheet(
+          slug: widget.slug,
+          creatorName: creatorName,
+          workTitle: workTitle,
+          isTranslator: isTranslator,
+          initialAmount: initialAmount,
+          returnTo: _loaded?.detail?.url.isNotEmpty == true
+              ? _loaded!.detail!.url
+              : (widget.initialWork?.url.isNotEmpty == true
+                  ? widget.initialWork!.url
+                  : '/'),
+        ),
       ),
     );
   }

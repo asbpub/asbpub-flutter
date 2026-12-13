@@ -850,6 +850,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
   Future<void> _openTip(
     String creatorName, {
     String workTitle = '',
+    bool? isTranslator,
     int? initialAmount,
   }) async {
     if (!ref.read(authProvider).isLoggedIn) {
@@ -870,6 +871,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
         slug: widget.slug,
         creatorName: creatorName,
         workTitle: workTitle,
+        isTranslator: isTranslator,
         initialAmount: initialAmount,
         returnTo: _canonicalWorkPath(),
       ),
@@ -2111,6 +2113,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                                 onOpenTip: (amount) => _openTip(
                                   translator.isNotEmpty ? translator : author,
                                   workTitle: title,
+                                  isTranslator: translator.isNotEmpty,
                                   initialAmount: amount,
                                 ),
                               ),
@@ -2166,6 +2169,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                             onOpenTip: (amount) => _openTip(
                               translator.isNotEmpty ? translator : author,
                               workTitle: title,
+                              isTranslator: translator.isNotEmpty,
                               initialAmount: amount,
                             ),
                           ),

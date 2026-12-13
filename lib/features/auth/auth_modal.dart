@@ -20,6 +20,7 @@ Future<bool> showAsbAuthModal(
   BuildContext context, {
   String? title,
   String? description,
+  ThemeData? themeOverride,
 }) async {
   AsbAuthModalBox.isOpen.value = true;
   try {
@@ -31,7 +32,7 @@ Future<bool> showAsbAuthModal(
       barrierColor: Colors.black.withValues(alpha: 0.55),
       transitionDuration: const Duration(milliseconds: 220),
       pageBuilder: (ctx, _, _) {
-        return SizedBox.expand(
+        final modal = SizedBox.expand(
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () {},
@@ -54,6 +55,9 @@ Future<bool> showAsbAuthModal(
             ),
           ),
         );
+        return themeOverride != null
+            ? Theme(data: themeOverride, child: modal)
+            : modal;
       },
       transitionBuilder: (ctx, anim, _, child) {
         final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);

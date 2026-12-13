@@ -20,6 +20,7 @@ class TipSheet extends ConsumerStatefulWidget {
     required this.slug,
     required this.creatorName,
     this.workTitle = '',
+    this.isTranslator,
     this.initialAmount,
     this.returnTo,
   });
@@ -27,6 +28,7 @@ class TipSheet extends ConsumerStatefulWidget {
   final String slug;
   final String creatorName;
   final String workTitle;
+  final bool? isTranslator;
   final int? initialAmount;
   final String? returnTo;
 
@@ -159,11 +161,24 @@ class _TipSheetState extends ConsumerState<TipSheet> {
     final palette = context.asb;
     final creator = widget.creatorName.trim();
     final workTitle = widget.workTitle.trim();
-    final subtitle = [
-      if (creator.isNotEmpty) creator,
-      if (workTitle.isNotEmpty) '«$workTitle»',
-    ].join(' · ');
+    final String subtitle;
+    if (creator.isNotEmpty && workTitle.isNotEmpty) {
+      final roleWord = widget.isTranslator == null
+          ? null
+          : (widget.isTranslator! ? 'مترجم' : 'نویسنده‌ی');
+      subtitle = roleWord != null
+          ? '$creator، $roleWord «$workTitle»'
+          : '$creator · «$workTitle»';
+    } else if (creator.isNotEmpty) {
+      subtitle = creator;
+    } else if (workTitle.isNotEmpty) {
+      subtitle = '«$workTitle»';
+    } else {
+      subtitle = '';
+    }
 
+    final showPresetChips =
+        widget.initialAmount == null || widget.initialAmount! < _minTipAmount;
     final presetSet = <int>{..._tipPresets, _selectedAmount}.toList()..sort();
 
     return Directionality(
@@ -231,61 +246,71 @@ class _TipSheetState extends ConsumerState<TipSheet> {
                     onPressed: () => Navigator.of(context).pop(),
                     tooltip: 'بستن',
                     icon: AsbSvgIcon(
-                      AsbIcons.chevronDown,
+                      AsbIcons.close,
                       size: 20,
                       color: palette.textMuted,
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
-              Divider(height: 1, color: palette.border),
               const SizedBox(height: 12),
-              Text.rich(
-                TextSpan(
-                  style: TextStyle(
-                    fontFamily: AsbFonts.ui,
-                    fontSize: 14,
-                    color: palette.textSecondary,
-                  ),
-                  children: [
-                    const TextSpan(text: 'مبلغ: '),
-                    TextSpan(
-                      text: _formatRoundToman(_selectedAmount),
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: palette.textPrimary,
-                      ),
-                    ),
-                  ],
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
                 ),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final amount in presetSet)
-                    ChoiceChip(
-                      label: Text(
-                        _formatRoundToman(amount),
-                        style: const TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 12.5,
+                decoration: BoxDecoration(
+                  color: AsbColors.ochre.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text.rich(
+                  TextSpan(
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 14,
+                      color: palette.textSecondary,
+                    ),
+                    children: [
+                      const TextSpan(text: 'مبلغ: '),
+                      TextSpan(
+                        text: _formatRoundToman(_selectedAmount),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: palette.textPrimary,
                         ),
                       ),
-                      selected: _selectedAmount == amount,
-                      selectedColor: AsbColors.ochre.withValues(alpha: 0.16),
-                      side: BorderSide(
-                        color: _selectedAmount == amount
-                            ? AsbColors.ochre
-                            : palette.border,
-                      ),
-                      onSelected: (_) =>
-                          setState(() => _selectedAmount = amount),
-                    ),
-                ],
+                    ],
+                  ),
+                ),
               ),
+              if (showPresetChips) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final amount in presetSet)
+                      ChoiceChip(
+                        label: Text(
+                          _formatRoundToman(amount),
+                          style: const TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                        selected: _selectedAmount == amount,
+                        selectedColor: AsbColors.ochre.withValues(alpha: 0.16),
+                        side: BorderSide(
+                          color: _selectedAmount == amount
+                              ? AsbColors.ochre
+                              : palette.border,
+                        ),
+                        onSelected: (_) =>
+                            setState(() => _selectedAmount = amount),
+                      ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 14),
               Text(
                 'نام و نام خانوادگی شما (اختیاری)',
@@ -338,7 +363,7 @@ class _TipSheetState extends ConsumerState<TipSheet> {
                 buildCounter: (_, {required currentLength, required isFocused, maxLength}) =>
                     null,
                 decoration: InputDecoration(
-                  hintText: 'می‌توانید نظرتان را درباره‌ی این اثر بنویسید…',
+                  hintText: 'می‌توانید دیدگاهتان را درباره‌ی این اثر بنویسید…',
                   hintStyle: TextStyle(
                     fontFamily: AsbFonts.ui,
                     fontSize: 13,
@@ -391,7 +416,7 @@ class _TipSheetState extends ConsumerState<TipSheet> {
                   foregroundColor: const Color(0xFF100F0D),
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(999),
                   ),
                 ),
                 child: _busy

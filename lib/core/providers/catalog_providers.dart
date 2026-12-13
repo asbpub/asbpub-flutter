@@ -651,6 +651,9 @@ final ownedSlugsProvider = FutureProvider<Set<String>>((ref) async {
         .where((s) => s.isNotEmpty)
         .toSet();
     cachedAdmin = prefs.getBool('$_isAdminPrefix${user.id}') ?? false;
+    if (cachedAdmin) {
+      AsbRoleCache.setKnownAdmin(user.id, true);
+    }
   } catch (_) {}
 
   if (client == null) return cached;
@@ -680,6 +683,7 @@ final ownedSlugsProvider = FutureProvider<Set<String>>((ref) async {
     final adminRes = results[1] as Map<String, dynamic>?;
     final isAdmin =
         adminRes != null ? (adminRes['isAdmin'] == true) : cachedAdmin;
+    AsbRoleCache.setKnownAdmin(user.id, isAdmin);
     if (isAdmin) {
       for (final b in books) {
         if (b.isPremium) owned.add(b.slug);

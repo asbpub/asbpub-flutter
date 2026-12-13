@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../auth/auth_provider.dart';
 import '../commerce/checkout_sheet.dart';
 import '../commerce/discount_code_field.dart';
 import '../commerce/payment_service.dart';
@@ -88,14 +89,42 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
   @override
   void initState() {
     super.initState();
+    final uid = ref.read(authProvider).user?.id;
+    final knownRole = AsbRoleCache.knownGiftRole(uid, widget.slug);
+    if (knownRole.isNotEmpty) {
+      _eligibility = GiftEligibilityResult(role: knownRole);
+    } else if (AsbRoleCache.isKnownAdmin(uid)) {
+      _eligibility = const GiftEligibilityResult(role: 'admin');
+    }
     unawaited(_refreshEligibility());
   }
 
   Future<void> _refreshEligibility() async {
+    final uid = ref.read(authProvider).user?.id;
+    if (_eligibility.role.isEmpty && uid != null && uid.isNotEmpty) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        if (prefs.getBool('asb_is_admin_v1_$uid') == true) {
+          AsbRoleCache.setKnownAdmin(uid, true);
+          if (mounted && _eligibility.role.isEmpty) {
+            setState(() => _eligibility = const GiftEligibilityResult(role: 'admin'));
+          }
+        }
+      } catch (_) {}
+    }
     final next = await ref
         .read(paymentServiceProvider)
         .checkGiftEligibility(widget.slug);
-    if (mounted) {
+    if (!next.verified) return;
+    if (uid != null && uid.isNotEmpty) {
+      AsbRoleCache.setKnownGiftRole(uid, widget.slug, next.role);
+      AsbRoleCache.setKnownAdmin(uid, next.isAdmin);
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool('asb_is_admin_v1_$uid', next.isAdmin);
+      } catch (_) {}
+    }
+    if (mounted && next.role != _eligibility.role) {
       setState(() => _eligibility = next);
     }
   }

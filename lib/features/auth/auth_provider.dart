@@ -12,9 +12,40 @@ import '../../core/utils/persian_utils.dart';
 
 const String kLastSignedInUserIdKey = 'asb_last_signed_in_uid_v1';
 
+/// In-memory session cache for admin and per-work gift-role eligibility so
+/// checkout sheets render immediately on frame 0 without flashing paid tiers.
+abstract final class AsbRoleCache {
+  static final Map<String, bool> _adminByUid = <String, bool>{};
+  static final Map<String, String> _giftRoleByKey = <String, String>{};
+
+  static bool isKnownAdmin(String? uid) =>
+      uid != null && uid.isNotEmpty && _adminByUid[uid] == true;
+
+  static void setKnownAdmin(String uid, bool isAdmin) {
+    if (uid.isEmpty) return;
+    _adminByUid[uid] = isAdmin;
+  }
+
+  static String knownGiftRole(String? uid, String slug) {
+    if (uid == null || uid.isEmpty || slug.isEmpty) return '';
+    return _giftRoleByKey['$uid:$slug'] ?? '';
+  }
+
+  static void setKnownGiftRole(String uid, String slug, String role) {
+    if (uid.isEmpty || slug.isEmpty) return;
+    _giftRoleByKey['$uid:$slug'] = role;
+  }
+
+  static void clear() {
+    _adminByUid.clear();
+    _giftRoleByKey.clear();
+  }
+}
+
 /// Clears all local user-owned tables and SharedPreferences entries when
 /// signing out, deleting an account, or switching accounts.
 Future<void> clearLocalAccountCaches(AsbDatabase? db) async {
+  AsbRoleCache.clear();
   if (db != null) {
     try {
       await db.clearUserData();

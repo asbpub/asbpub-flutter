@@ -261,6 +261,7 @@ abstract final class AsbTheme {
   }
 
   static ThemeData light() => _build(Brightness.light, AsbPalette.light);
+  static ThemeData sepia() => _build(Brightness.light, AsbPalette.sepia);
   static ThemeData dark() => _build(Brightness.dark, AsbPalette.dark);
 
   static ThemeData _build(Brightness brightness, AsbPalette palette) {
