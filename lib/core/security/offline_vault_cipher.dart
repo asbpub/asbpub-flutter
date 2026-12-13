@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -6,14 +7,55 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:pointycastle/export.dart';
 
+const String _cipherPrefix = 'ASBENC1:';
+const int _cipherNonceBytes = 12;
+const int _cipherTagBits = 128;
+
+String _encryptAesGcmPayload((Uint8List key, Uint8List nonce, String plain) args) {
+  final (key, nonce, plain) = args;
+  final cipher = GCMBlockCipher(AESEngine())
+    ..init(
+      true,
+      AEADParameters(KeyParameter(key), _cipherTagBits, nonce, Uint8List(0)),
+    );
+  final input = Uint8List.fromList(utf8.encode(plain));
+  final encrypted = cipher.process(input);
+
+  final packed = Uint8List(_cipherNonceBytes + encrypted.length)
+    ..setRange(0, _cipherNonceBytes, nonce)
+    ..setRange(_cipherNonceBytes, _cipherNonceBytes + encrypted.length, encrypted);
+  return '$_cipherPrefix${base64Encode(packed)}';
+}
+
+String? _decryptAesGcmPayload((Uint8List key, String bodyBase64) args) {
+  final (key, bodyBase64) = args;
+  try {
+    final raw = base64Decode(bodyBase64);
+    if (raw.length <= _cipherNonceBytes + (_cipherTagBits ~/ 8)) return null;
+
+    final nonce = Uint8List.sublistView(raw, 0, _cipherNonceBytes);
+    final body = Uint8List.sublistView(raw, _cipherNonceBytes);
+
+    final cipher = GCMBlockCipher(AESEngine())
+      ..init(
+        false,
+        AEADParameters(KeyParameter(key), _cipherTagBits, nonce, Uint8List(0)),
+      );
+    final decrypted = cipher.process(body);
+    return utf8.decode(decrypted);
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Encrypts and authenticates offline books stored on disk using AES-256-GCM
 /// backed by a 256-bit key persisted inside Android Keystore / Keychain.
 abstract final class OfflineVaultCipher {
-  static const String prefix = 'ASBENC1:';
+  static const String prefix = _cipherPrefix;
   static const String _storageKey = 'asb_offline_vault_key_v1';
   static const int _keyBytes = 32;
-  static const int _nonceBytes = 12;
-  static const int _tagBits = 128;
+  static const int _nonceBytes = _cipherNonceBytes;
+  static const int _isolateThresholdChars = 16384;
 
   static const FlutterSecureStorage _secureStorage = FlutterSecureStorage(
     aOptions: AndroidOptions(encryptedSharedPreferences: true),
@@ -92,18 +134,11 @@ abstract final class OfflineVaultCipher {
       nonce[i] = _secureRandom.nextInt(256);
     }
 
-    final cipher = GCMBlockCipher(AESEngine())
-      ..init(
-        true,
-        AEADParameters(KeyParameter(key), _tagBits, nonce, Uint8List(0)),
-      );
-    final input = Uint8List.fromList(utf8.encode(plain));
-    final encrypted = cipher.process(input);
-
-    final packed = Uint8List(_nonceBytes + encrypted.length)
-      ..setRange(0, _nonceBytes, nonce)
-      ..setRange(_nonceBytes, _nonceBytes + encrypted.length, encrypted);
-    return '$prefix${base64Encode(packed)}';
+    if (plain.length > _isolateThresholdChars) {
+      final keyCopy = Uint8List.fromList(key);
+      return Isolate.run(() => _encryptAesGcmPayload((keyCopy, nonce, plain)));
+    }
+    return _encryptAesGcmPayload((key, nonce, plain));
   }
 
   /// Decrypts [stored] if prefixed with `ASBENC1:`; passes through legacy
@@ -111,23 +146,14 @@ abstract final class OfflineVaultCipher {
   static Future<String?> decryptString(String stored) async {
     if (!stored.startsWith(prefix)) return stored;
 
-    try {
-      final raw = base64Decode(stored.substring(prefix.length));
-      if (raw.length <= _nonceBytes + (_tagBits ~/ 8)) return null;
+    final bodyBase64 = stored.substring(prefix.length);
+    if (bodyBase64.isEmpty) return null;
 
-      final key = await _resolveKey();
-      final nonce = Uint8List.sublistView(raw, 0, _nonceBytes);
-      final body = Uint8List.sublistView(raw, _nonceBytes);
-
-      final cipher = GCMBlockCipher(AESEngine())
-        ..init(
-          false,
-          AEADParameters(KeyParameter(key), _tagBits, nonce, Uint8List(0)),
-        );
-      final decrypted = cipher.process(body);
-      return utf8.decode(decrypted);
-    } catch (_) {
-      return null;
+    final key = await _resolveKey();
+    if (stored.length > _isolateThresholdChars) {
+      final keyCopy = Uint8List.fromList(key);
+      return Isolate.run(() => _decryptAesGcmPayload((keyCopy, bodyBase64)));
     }
+    return _decryptAesGcmPayload((key, bodyBase64));
   }
 }

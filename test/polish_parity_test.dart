@@ -201,4 +201,41 @@ void main() {
     await container.read(themeModeProvider.notifier).toggle();
     expect(container.read(themeModeProvider), isNot(toggled));
   });
+
+  testWidgets(
+      'AsbExcerptDeck applies ShaderMask fade only when excerpt overflows 5 lines',
+      (tester) async {
+    final longText = List.filled(
+      14,
+      'متن طولانی برای آزمایش محوشدگی سطر آخر برش روی صفحه‌ی اثر.',
+    ).join(' ');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AsbTheme.light(),
+        home: Scaffold(
+          body: Directionality(
+            textDirection: TextDirection.rtl,
+            child: AsbExcerptDeck(
+              workTitle: 'برش آزمایشی',
+              items: [
+                WorkExcerpt(text: longText, source: 'صفحه‌ی ۱'),
+                const WorkExcerpt(text: 'برش کوتاه دو خطی.', source: 'صفحه‌ی ۲'),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byType(ShaderMask), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey<String>('excerpt_next_btn')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump(const Duration(milliseconds: 380));
+
+    expect(find.byType(ShaderMask), findsNothing);
+  });
 }

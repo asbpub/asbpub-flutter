@@ -8,9 +8,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:asbpub_app/core/database/app_database.dart';
 import 'package:asbpub_app/core/models/work_detail.dart';
 import 'package:asbpub_app/core/models/work_summary.dart';
+import 'package:asbpub_app/core/network/asb_paid_content_cache.dart';
 import 'package:asbpub_app/core/network/asb_work_detail_cache.dart';
 import 'package:asbpub_app/core/providers/currency_preference.dart';
 import 'package:asbpub_app/core/security/offline_vault_cipher.dart';
+import 'package:asbpub_app/features/auth/auth_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   final testKey = Uint8List.fromList(List<int>.generate(32, (i) => i + 1));
@@ -27,6 +30,8 @@ void main() {
     OfflineVaultCipher.resetCacheForTest();
     AsbWorkDetailCache.overrideDirForTest = null;
     AsbWorkDetailCache.clearMemoryCacheForTest();
+    AsbPaidContentCache.overrideDirForTest = null;
+    AsbPaidContentCache.clearMemoryCacheForTest();
     AsbCurrencyPreference.preferEuro.value = false;
   });
 
@@ -179,5 +184,84 @@ void main() {
       AsbCurrencyPreference.formatAccessPillPrice(tomanOnly, preferEuro: true),
       '۴۰٬۰۰۰ تومان',
     );
+  });
+
+  test('OfflineVaultCipher encrypts/decrypts >16KB Persian HTML via Isolate.run and detects tamper', () async {
+    final chunk = '<p>این متن طولانی برای آزمایش رمزنگاری جدا از رشته‌ی اصلی رابط کاربری است.</p>\n';
+    final largeHtml = List.filled(400, chunk).join();
+    expect(largeHtml.length, greaterThan(16384));
+
+    final enc = await OfflineVaultCipher.encryptString(largeHtml);
+    expect(enc.startsWith(OfflineVaultCipher.prefix), isTrue);
+    expect(enc.contains('رابط کاربری'), isFalse);
+
+    final dec = await OfflineVaultCipher.decryptString(enc);
+    expect(dec, largeHtml);
+
+    final tampered = '${enc.substring(0, enc.length - 4)}ZZZZ';
+    expect(await OfflineVaultCipher.decryptString(tampered), isNull);
+  });
+
+  test('AsbPaidContentCache enforces per-user encrypted isolation and clearAll wipe', () async {
+    final tempDir = await Directory.systemTemp.createTemp('asb_paid_vault_');
+    addTearDown(() {
+      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    });
+    AsbPaidContentCache.overrideDirForTest = tempDir;
+
+    const secretHtml = '<p id="p-1">متن کامل کتاب خروجی غربی</p>';
+    await AsbPaidContentCache.put('user-a', 'exit-west', secretHtml);
+
+    expect(AsbPaidContentCache.getSync('user-a', 'exit-west'), secretHtml);
+    expect(AsbPaidContentCache.getSync('user-b', 'exit-west'), isNull);
+    expect(await AsbPaidContentCache.get('user-b', 'exit-west'), isNull);
+
+    final diskFile = File('${tempDir.path}/asb_paid_content_cache/user-a/exit-west.enc');
+    expect(diskFile.existsSync(), isTrue);
+    final rawDisk = await diskFile.readAsString();
+    expect(rawDisk.startsWith(OfflineVaultCipher.prefix), isTrue);
+    expect(rawDisk.contains('خروجی غربی'), isFalse);
+
+    AsbPaidContentCache.clearMemoryCacheForTest();
+    expect(await AsbPaidContentCache.get('user-a', 'exit-west'), secretHtml);
+
+    await AsbPaidContentCache.remove('user-a', 'exit-west');
+    expect(diskFile.existsSync(), isFalse);
+    expect(await AsbPaidContentCache.get('user-a', 'exit-west'), isNull);
+
+    await AsbPaidContentCache.put('user-a', 'exit-west', secretHtml);
+    await AsbPaidContentCache.clearAll();
+    expect(await AsbPaidContentCache.get('user-a', 'exit-west'), isNull);
+  });
+
+  test('clearLocalAccountCaches wipes encrypted paid cache and all user-scoped prefs keys', () async {
+    final tempDir = await Directory.systemTemp.createTemp('asb_logout_wipe_');
+    addTearDown(() {
+      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    });
+    AsbPaidContentCache.overrideDirForTest = tempDir;
+
+    SharedPreferences.setMockInitialValues({
+      'asb_owned_slugs_v1_u1': '["exit-west"]',
+      'asb_is_admin_v1_u1': true,
+      'asb_cloud_progress_v1_u1': '{"exit-west":{"percentage":44}}',
+      'asb_push_view': 'notifications',
+      'asb_notifications_enabled': true,
+      'asb_app_push_auto': true,
+      'asb_reader_font_size': 18.0, // device reading preference, not user-owned
+    });
+    await AsbPaidContentCache.put('u1', 'exit-west', '<p>محتوای خصوصی</p>');
+
+    await clearLocalAccountCaches(null);
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.containsKey('asb_owned_slugs_v1_u1'), isFalse);
+    expect(prefs.containsKey('asb_is_admin_v1_u1'), isFalse);
+    expect(prefs.containsKey('asb_cloud_progress_v1_u1'), isFalse);
+    expect(prefs.containsKey('asb_push_view'), isFalse);
+    expect(prefs.containsKey('asb_notifications_enabled'), isFalse);
+    expect(prefs.containsKey('asb_app_push_auto'), isFalse);
+    expect(prefs.getDouble('asb_reader_font_size'), 18.0);
+    expect(await AsbPaidContentCache.get('u1', 'exit-west'), isNull);
   });
 }

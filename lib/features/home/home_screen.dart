@@ -981,19 +981,48 @@ class _HeroObsidianSlide extends ConsumerWidget {
           ],
           const SizedBox(height: 12),
           SizedBox(
-            height: 50,
+            height: 52,
+            width: double.infinity,
             child: summaryText.isNotEmpty
-                ? Text(
-                    summaryText,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontFamily: AsbFonts.primary,
-                      fontSize: 14,
-                      color: Color(0xFFC9C1AE),
-                      height: 1.78,
-                    ),
+                ? LayoutBuilder(
+                    builder: (context, constraints) {
+                      const summaryStyle = TextStyle(
+                        fontFamily: AsbFonts.primary,
+                        fontSize: 14,
+                        color: Color(0xFFC9C1AE),
+                        height: 1.78,
+                      );
+                      final tp = TextPainter(
+                        text: TextSpan(text: summaryText, style: summaryStyle),
+                        textDirection: TextDirection.rtl,
+                        textAlign: TextAlign.center,
+                        textScaler: MediaQuery.textScalerOf(context),
+                        maxLines: 2,
+                      )..layout(maxWidth: constraints.maxWidth);
+                      final overflows = tp.didExceedMaxLines;
+                      final textWidget = Text(
+                        summaryText,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.clip,
+                        style: summaryStyle,
+                      );
+                      if (!overflows) return textWidget;
+                      return ShaderMask(
+                        blendMode: BlendMode.dstIn,
+                        shaderCallback: (bounds) => const LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          stops: [0.0, 0.50, 1.0],
+                          colors: [
+                            Colors.white,
+                            Colors.white,
+                            Colors.transparent,
+                          ],
+                        ).createShader(bounds),
+                        child: textWidget,
+                      );
+                    },
                   )
                 : const SizedBox.shrink(),
           ),

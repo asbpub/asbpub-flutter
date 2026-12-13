@@ -1422,15 +1422,17 @@ class LibraryService {
   Future<void> toggleWorkFinished({
     required String slug,
     required bool finished,
+    bool startReadingAgain = false,
   }) async {
     final normalized = normalizeWorkSlug(slug);
     if (normalized.isEmpty) return;
     final now = DateTime.now();
+    final double nextPct = finished ? 100.0 : (startReadingAgain ? 1.0 : 0.0);
     await db.upsertProgress(
       LocalProgressCompanion.insert(
         contentSlug: normalized,
         paragraphId: const Value(''),
-        scrollPercent: Value(finished ? 100.0 : 0.0),
+        scrollPercent: Value(nextPct),
         updatedAt: Value(now),
         synced: const Value(false),
       ),
@@ -1459,7 +1461,8 @@ class LibraryService {
           'user_id': user.id,
           'content_slug': normalized,
           'chunk_key': 'full',
-          'percentage': finished ? 100 : 0,
+          'paragraph_id': '',
+          'percentage': nextPct.round(),
           'is_completed': finished,
           'updated_at': now.toUtc().toIso8601String(),
         };
@@ -1468,6 +1471,15 @@ class LibraryService {
               onConflict: 'user_id,content_slug',
             );
         await upsertCloudProgressCacheEntry(user.id, row);
+        await db.upsertProgress(
+          LocalProgressCompanion.insert(
+            contentSlug: normalized,
+            paragraphId: const Value(''),
+            scrollPercent: Value(nextPct),
+            updatedAt: Value(now),
+            synced: const Value(true),
+          ),
+        );
         if (finished) {
           await supabase!.rpc(
             'add_reading_seconds',

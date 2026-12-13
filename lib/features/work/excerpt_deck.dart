@@ -475,6 +475,7 @@ class _ExcerptFrontCard extends StatelessWidget {
                   text: TextSpan(text: item.text, style: textStyle),
                   textDirection: TextDirection.rtl,
                   textAlign: TextAlign.justify,
+                  textScaler: MediaQuery.textScalerOf(context),
                   maxLines: 5,
                 )..layout(maxWidth: innerWidth);
                 final hasMore = tp.didExceedMaxLines || tp.height > 160.0;
@@ -521,7 +522,7 @@ class _ExcerptFrontCard extends StatelessWidget {
                                         const LinearGradient(
                                       begin: Alignment.topCenter,
                                       end: Alignment.bottomCenter,
-                                      stops: [0.0, 0.82, 1.0],
+                                      stops: [0.0, 0.72, 1.0],
                                       colors: [
                                         Colors.white,
                                         Colors.white,

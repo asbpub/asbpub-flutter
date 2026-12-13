@@ -14,6 +14,7 @@ import '../../core/models/work_detail.dart';
 import '../../core/models/work_summary.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/asb_image_cache.dart';
+import '../../core/network/asb_paid_content_cache.dart';
 import '../../core/network/asb_work_detail_cache.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/providers/core_providers.dart';
@@ -212,7 +213,26 @@ class ReaderSyncService {
       );
     }
 
-    // Premium work: start with teaser and append owned chunks via /api/content/chunk
+    // Premium work: serve owner-scoped encrypted cache immediately on repeat
+    // opens (and verify entitlement silently in background), otherwise start
+    // with teaser and append owned chunks via /api/content/chunk.
+    final userId = _supabase?.auth.currentUser?.id ?? '';
+    if (userId.isNotEmpty) {
+      final cachedPaid = AsbPaidContentCache.getSync(userId, slug) ??
+          await AsbPaidContentCache.get(userId, slug);
+      if (cachedPaid != null && cachedPaid.trim().isNotEmpty) {
+        unawaited(_revalidatePaidCache(userId, slug));
+        return LoadedReaderContent(
+          html: cachedPaid,
+          isOfflineSaved: false,
+          detail: detail,
+          lockedHeadings: const [],
+          isPaywallLocked: false,
+          isIncomplete: false,
+        );
+      }
+    }
+
     final buffer = StringBuffer(detail.teaserHtml);
     var unlocked = false;
     var reachedEnd = false;
@@ -267,7 +287,7 @@ class ReaderSyncService {
         reachedEnd = true;
       } else if (total != null && total > 1) {
         final lastIdx = min(total - 1, 200);
-        const batchSize = 4;
+        const batchSize = 6;
         try {
           for (var start = 1; start <= lastIdx; start += batchSize) {
             final end = min(start + batchSize - 1, lastIdx);
@@ -341,14 +361,34 @@ class ReaderSyncService {
       }
     }
 
+    final fullHtml = buffer.toString();
+    if (unlocked && reachedEnd && !isIncomplete && userId.isNotEmpty) {
+      unawaited(AsbPaidContentCache.put(userId, slug, fullHtml));
+    }
+
     return LoadedReaderContent(
-      html: buffer.toString(),
+      html: fullHtml,
       isOfflineSaved: false,
       detail: detail,
       lockedHeadings: unlocked ? const [] : detail.lockedHeadings,
       isPaywallLocked: detail.isPremium && !unlocked,
       isIncomplete: isIncomplete,
     );
+  }
+
+  Future<void> _revalidatePaidCache(String userId, String slug) async {
+    try {
+      await _api.getApi(
+        '/content/chunk',
+        queryParameters: {'slug': slug, 'index': 0},
+      );
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 403) {
+        await AsbPaidContentCache.remove(userId, slug);
+      }
+    } catch (_) {
+      // Preserve encrypted cache when offline or hit by transient errors.
+    }
   }
 
   static final RegExp _imgSrcRe = RegExp(
@@ -1389,9 +1429,29 @@ class ReaderSyncService {
             .eq('content_slug', slug)
             .maybeSingle();
 
-        final alreadyDone =
-            (existing != null && existing['is_completed'] == true) ||
-                prevLocalDone;
+        final cloudDone = existing != null && existing['is_completed'] == true;
+        final alreadyDone = existing != null ? cloudDone : prevLocalDone;
+
+        // Postgres trigger `update_reading_progress_modtime` unconditionally sets
+        // `updated_at = now()` on UPDATE. Keep the reader's local position on
+        // this device without sending a cloud upsert that overwrites completion date.
+        if (alreadyDone && !forceCompleted) {
+          final preservedStamp = DateTime.tryParse(
+                existing?['updated_at']?.toString() ?? '',
+              ) ??
+              prevLocal?.updatedAt ??
+              stamp;
+          await saveLocalProgressOnly(
+            contentSlug: slug,
+            paragraphId: paragraphId,
+            scrollPercent: 100.0,
+            additionalSeconds: 0,
+            updatedAtOverride: preservedStamp,
+            synced: true,
+          );
+          return preservedStamp;
+        }
+
         final nowDone =
             forceCompleted || alreadyDone || scrollPercent.round().clamp(0, 100) >= 99;
         final upsertPct = nowDone

@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/database/app_database.dart';
+import '../../core/network/asb_paid_content_cache.dart';
 import '../../core/providers/core_providers.dart';
 import '../../core/utils/persian_utils.dart';
 
@@ -20,6 +21,9 @@ Future<void> clearLocalAccountCaches(AsbDatabase? db) async {
     } catch (_) {}
   }
   try {
+    await AsbPaidContentCache.clearAll();
+  } catch (_) {}
+  try {
     final prefs = await SharedPreferences.getInstance();
     const fixedKeys = <String>[
       'asb_custom_shelves_v1',
@@ -27,6 +31,9 @@ Future<void> clearLocalAccountCaches(AsbDatabase? db) async {
       'asb_liked_works',
       'asb_welcomed',
       'asb_pending_payment_last_slug',
+      'asb_push_view',
+      'asb_notifications_enabled',
+      'asb_app_push_auto',
       kLastSignedInUserIdKey,
     ];
     for (final k in fixedKeys) {
@@ -40,7 +47,10 @@ Future<void> clearLocalAccountCaches(AsbDatabase? db) async {
               k.startsWith('asb_profile_orders_v1_') ||
               k.startsWith('asb_profile_newsletter_v1_') ||
               k.startsWith('asb_lib_snapshot_v1_') ||
-              k.startsWith('asb_pending_gift_order_'),
+              k.startsWith('asb_pending_gift_order_') ||
+              k.startsWith('asb_owned_slugs_v1_') ||
+              k.startsWith('asb_is_admin_v1_') ||
+              k.startsWith('asb_cloud_progress_v1_'),
         )
         .toList(growable: false);
     for (final k in dynamicKeys) {

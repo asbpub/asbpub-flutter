@@ -578,30 +578,64 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
                       Divider(height: 1, color: palette.border),
                       ListTile(
                         contentPadding: EdgeInsets.zero,
-                        leading: AsbSvgIcon(
-                          AsbIcons.libTileRead,
-                          size: 20,
-                          color: isFinished
-                              ? AsbColors.ochre
-                              : palette.textSecondary,
+                        leading: isFinished
+                            ? const Icon(
+                                Icons.replay_rounded,
+                                size: 20,
+                                color: AsbColors.ochre,
+                              )
+                            : AsbSvgIcon(
+                                AsbIcons.libTileRead,
+                                size: 20,
+                                color: palette.textSecondary,
+                              ),
+                        title: Text(
+                          isFinished ? 'خواندن دوباره' : 'مطالعه کرده‌ام',
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 14,
+                            fontWeight:
+                                isFinished ? FontWeight.w600 : FontWeight.w400,
+                          ),
                         ),
-                        title: const Text(
-                          'مطالعه کرده‌اید',
-                          style: TextStyle(fontFamily: AsbFonts.ui, fontSize: 14),
-                        ),
-                        trailing: isFinished
-                            ? const Icon(Icons.check_rounded,
-                                color: AsbColors.ochre)
+                        subtitle: isFinished
+                            ? Text(
+                                'حذف از مطالعه‌شده‌ها و بازگشت به در حال مطالعه',
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  fontSize: 11.5,
+                                  color: palette.textMuted,
+                                ),
+                              )
                             : null,
                         onTap: () async {
+                          final messenger = ScaffoldMessenger.of(context);
+                          Navigator.of(ctx).pop();
                           await lib.toggleWorkFinished(
                             slug: slug,
                             finished: !isFinished,
+                            startReadingAgain: isFinished,
                           );
                           await ref
                               .read(librarySnapshotProvider.notifier)
                               .refresh();
                           ref.invalidate(continueReadingProvider);
+                          if (!mounted) return;
+                          messenger
+                            ..hideCurrentSnackBar()
+                            ..showSnackBar(
+                              SnackBar(
+                                behavior: SnackBarBehavior.floating,
+                                content: Text(
+                                  isFinished
+                                      ? 'به «در حال مطالعه» بازگشت.'
+                                      : 'در مطالعه‌شده‌ها ثبت شد.',
+                                  style:
+                                      const TextStyle(fontFamily: AsbFonts.ui),
+                                ),
+                                duration: const Duration(seconds: 2),
+                              ),
+                            );
                         },
                       ),
                       ListTile(
@@ -914,12 +948,29 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
                   final isCompleted =
                       prog?.isCompleted == true || pct >= 99.5;
                   String? stateLabel;
-                  if (isCompleted && widget.headingTitle != 'مطالعه‌شده') {
-                    stateLabel = 'مطالعه‌شده';
-                  } else if (!isCompleted && !isFlash && pct > 0) {
+                  if (!isCompleted && !isFlash && pct > 0) {
                     final clamped = pct.round().clamp(1, 99);
                     stateLabel = '${PersianUtils.toPersianDigits(clamped)}٪';
                   }
+
+                  final coverWidget = work != null && work.fullCoverUrl.isNotEmpty
+                      ? CachedNetworkImage(
+                          cacheManager: AsbImageCacheManager.instance,
+                          imageUrl: work.fullCoverUrl,
+                          fit: BoxFit.cover,
+                          errorWidget: (_, _, _) => Center(
+                            child: Icon(
+                              Icons.menu_book_rounded,
+                              color: palette.textMuted,
+                            ),
+                          ),
+                        )
+                      : Center(
+                          child: Icon(
+                            Icons.menu_book_rounded,
+                            color: palette.textMuted,
+                          ),
+                        );
 
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -936,24 +987,54 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
                               border: Border.all(color: palette.border),
                             ),
                             clipBehavior: Clip.antiAlias,
-                            child: work != null && work.fullCoverUrl.isNotEmpty
-                                ? CachedNetworkImage(
-                                    cacheManager: AsbImageCacheManager.instance,
-                                    imageUrl: work.fullCoverUrl,
-                                    fit: BoxFit.cover,
-                                    errorWidget: (_, _, _) => Center(
-                                      child: Icon(
-                                        Icons.menu_book_rounded,
-                                        color: palette.textMuted,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                coverWidget,
+                                if (isCompleted)
+                                  PositionedDirectional(
+                                    start: 5,
+                                    bottom: 5,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xD6151515),
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                        border: Border.all(
+                                          color: AsbColors.ochre
+                                              .withValues(alpha: 0.50),
+                                          width: 0.9,
+                                        ),
+                                      ),
+                                      child: const Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.check_rounded,
+                                            size: 11,
+                                            color: AsbColors.ochre,
+                                          ),
+                                          SizedBox(width: 3),
+                                          Text(
+                                            'مطالعه‌شده',
+                                            style: TextStyle(
+                                              fontFamily: AsbFonts.ui,
+                                              fontSize: 9.8,
+                                              fontWeight: FontWeight.w600,
+                                              color: Color(0xFFF5EFE2),
+                                              height: 1.2,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                  )
-                                : Center(
-                                    child: Icon(
-                                      Icons.menu_book_rounded,
-                                      color: palette.textMuted,
-                                    ),
                                   ),
+                              ],
+                            ),
                           ),
                         ),
                       ),

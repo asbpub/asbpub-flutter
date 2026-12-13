@@ -333,4 +333,32 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(await db.getProgress('no-scroll-test'), isNull);
   });
+
+  test(
+      'LibraryService.toggleWorkFinished(finished: false, startReadingAgain: true) returns finished work to 1% inProgress',
+      () async {
+    SharedPreferences.setMockInitialValues(const {});
+    final db = AsbDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final lib = LibraryService(api: AsbApiClient(), db: db, supabase: null);
+
+    await lib.toggleWorkFinished(slug: 'adams-task', finished: true);
+    var row = await db.getProgress('adams-task');
+    expect(row?.scrollPercent, 100.0);
+
+    await lib.toggleWorkFinished(
+      slug: 'adams-task',
+      finished: false,
+      startReadingAgain: true,
+    );
+    row = await db.getProgress('adams-task');
+    expect(row?.scrollPercent, 1.0);
+
+    final merged = LibraryService.mergeProgressRows(
+      cloudItems: const [],
+      localRows: [row!],
+    );
+    final snap = LibrarySnapshot(progressItems: merged);
+    expect(snap.inProgressItems.map((e) => e.slug), ['adams-task']);
+  });
 }
