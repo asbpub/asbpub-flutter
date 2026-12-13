@@ -1194,8 +1194,9 @@ class AsbGiftThemeSwatches extends StatelessWidget {
               child: InkWell(
                 onTap: () => onSelected(theme.id),
                 borderRadius: BorderRadius.circular(10),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: 40, minHeight: 36),
+                child: SizedBox(
+                  width: 40,
+                  height: 36,
                   child: Center(
                     child: Container(
                       padding: const EdgeInsets.all(2.5),

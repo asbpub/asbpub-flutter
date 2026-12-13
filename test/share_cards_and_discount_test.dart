@@ -424,4 +424,32 @@ void main() {
     expect(find.text('بارگیری تصویر کارت'), findsOneWidget);
     expect(find.text('کپی متن و لینک'), findsOneWidget);
   });
+
+  testWidgets(
+      'AsbGiftThemeSwatches arranges all 5 swatches on one horizontal row',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AsbTheme.light(),
+        home: Scaffold(
+          body: SizedBox(
+            width: 380,
+            child: AsbGiftThemeSwatches(
+              selectedId: 'night',
+              onSelected: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final ys = [
+      for (final p in GiftCardPalette.all)
+        tester.getCenter(find.byTooltip(p.label)).dy,
+    ];
+    for (final y in ys) {
+      expect((y - ys.first).abs(), lessThan(2.0));
+    }
+  });
 }
