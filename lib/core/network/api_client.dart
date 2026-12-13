@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -10,12 +11,16 @@ import '../models/work_detail.dart';
 import '../models/work_summary.dart';
 
 typedef AccessTokenProvider = String? Function();
+typedef TokenExpiredChecker = bool Function();
+typedef AccessTokenRefresher = Future<String?> Function();
 
 /// Typed HTTP client for Asb Publishing static JSON feeds and `/api/*` Worker endpoints.
 class AsbApiClient {
   AsbApiClient({
     Dio? dio,
     this.accessTokenProvider,
+    this.isTokenExpired,
+    this.refreshAccessToken,
   }) : _dio = dio ??
             Dio(
               BaseOptions(
@@ -29,14 +34,43 @@ class AsbApiClient {
             ) {
     _dio.interceptors.add(
       InterceptorsWrapper(
-        onRequest: (options, handler) {
-          final token = accessTokenProvider?.call();
-          if (token != null &&
-              token.isNotEmpty &&
-              options.uri.toString().startsWith(AppConfig.apiBaseUrl)) {
-            options.headers['Authorization'] = 'Bearer $token';
+        onRequest: (options, handler) async {
+          if (options.uri.toString().startsWith(AppConfig.apiBaseUrl)) {
+            var token = accessTokenProvider?.call();
+            if (refreshAccessToken != null &&
+                (isTokenExpired?.call() == true) &&
+                options.extra['_skipAuthRefresh'] != true) {
+              final fresh = await _ensureFreshToken();
+              if (fresh != null && fresh.isNotEmpty) {
+                token = fresh;
+              }
+            }
+            if (token != null && token.isNotEmpty) {
+              options.headers['Authorization'] = 'Bearer $token';
+            }
           }
           handler.next(options);
+        },
+        onError: (err, handler) async {
+          final req = err.requestOptions;
+          if (err.response?.statusCode == 401 &&
+              req.uri.toString().startsWith(AppConfig.apiBaseUrl) &&
+              req.extra['_retriedAuth'] != true &&
+              refreshAccessToken != null) {
+            final fresh = await _ensureFreshToken();
+            if (fresh != null && fresh.isNotEmpty) {
+              req.extra['_retriedAuth'] = true;
+              req.extra['_skipAuthRefresh'] = true;
+              req.headers['Authorization'] = 'Bearer $fresh';
+              try {
+                final retryRes = await _dio.fetch<dynamic>(req);
+                return handler.resolve(retryRes);
+              } on DioException catch (retryErr) {
+                return handler.next(retryErr);
+              } catch (_) {}
+            }
+          }
+          handler.next(err);
         },
       ),
     );
@@ -44,6 +78,23 @@ class AsbApiClient {
 
   final Dio _dio;
   final AccessTokenProvider? accessTokenProvider;
+  final TokenExpiredChecker? isTokenExpired;
+  final AccessTokenRefresher? refreshAccessToken;
+  Future<String?>? _refreshInFlight;
+
+  bool get hasAuthToken => (accessTokenProvider?.call() ?? '').isNotEmpty;
+
+  Future<String?> _ensureFreshToken() {
+    final existing = _refreshInFlight;
+    if (existing != null) return existing;
+    final refresher = refreshAccessToken;
+    if (refresher == null) return Future.value(null);
+    final future = refresher().whenComplete(() {
+      _refreshInFlight = null;
+    });
+    _refreshInFlight = future;
+    return future;
+  }
 
   Dio get dio => _dio;
 

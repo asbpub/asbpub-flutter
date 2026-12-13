@@ -18,6 +18,24 @@ final apiClientProvider = Provider<AsbApiClient>((ref) {
   final supabase = ref.watch(supabaseClientProvider);
   return AsbApiClient(
     accessTokenProvider: () => supabase?.auth.currentSession?.accessToken,
+    isTokenExpired: () {
+      final session = supabase?.auth.currentSession;
+      if (session == null) return false;
+      final exp = session.expiresAt;
+      if (exp == null) return session.isExpired;
+      final nowSec = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      return session.isExpired || exp <= nowSec + 60;
+    },
+    refreshAccessToken: () async {
+      if (supabase == null) return null;
+      try {
+        final res = await supabase.auth.refreshSession();
+        return res.session?.accessToken ??
+            supabase.auth.currentSession?.accessToken;
+      } catch (_) {
+        return supabase.auth.currentSession?.accessToken;
+      }
+    },
   );
 });
 

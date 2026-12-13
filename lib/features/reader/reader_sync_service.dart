@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/foundation.dart' show VoidCallback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -111,6 +112,26 @@ class ReaderSyncService {
   AsbDatabase get _db => db;
   SupabaseClient? get _supabase => supabase;
 
+  Future<Map<String, dynamic>> _fetchChunkWithRetry(
+    String slug,
+    int index,
+  ) async {
+    try {
+      return await _api.getApi(
+        '/content/chunk',
+        queryParameters: {'slug': slug, 'index': index},
+      );
+    } on DioException catch (e) {
+      final code = e.response?.statusCode;
+      if (code == 401 || code == 403) rethrow;
+      await Future<void>.delayed(const Duration(milliseconds: 450));
+      return _api.getApi(
+        '/content/chunk',
+        queryParameters: {'slug': slug, 'index': index},
+      );
+    }
+  }
+
   /// Loads work HTML offline-first: checks SQLite `OfflineWorks`, then fetches
   /// `data/works/<slug>.json` + `/api/content/chunk` for owned premium works,
   /// falling back to `AsbWorkDetailCache` for previously viewed free works.
@@ -196,37 +217,127 @@ class ReaderSyncService {
     var unlocked = false;
     var reachedEnd = false;
     var isIncomplete = false;
+
+    late final Map<String, dynamic> res0;
     try {
-      var index = 0;
-      while (true) {
-        final res = await _api.getApi(
-          '/content/chunk',
-          queryParameters: {'slug': slug, 'index': index},
+      res0 = await _fetchChunkWithRetry(slug, 0);
+    } on DioException catch (e) {
+      final code = e.response?.statusCode;
+      if (code != 401 && code != 403 && _api.hasAuthToken) {
+        throw const OfflineWorkNotDownloadedException(
+          'اتصال برای بارگیری متن کامل این اثر برقرار نشد. اینترنت را بررسی کنید و دوباره تلاش کنید.',
         );
-        if (res['end'] == true) {
-          reachedEnd = true;
-          break;
-        }
-        final chunk = res['chunk']?.toString() ?? '';
-        if (chunk.isNotEmpty) {
-          buffer.write('\n');
-          buffer.write(chunk);
-          unlocked = true;
-        }
-        if (res['isLast'] == true || chunk.isEmpty) {
-          reachedEnd = true;
-          break;
-        }
-        index += 1;
-        if (index > 200) {
-          reachedEnd = true;
-          break; // safety guard
-        }
       }
+      return LoadedReaderContent(
+        html: buffer.toString(),
+        isOfflineSaved: false,
+        detail: detail,
+        lockedHeadings: detail.lockedHeadings,
+        isPaywallLocked: detail.isPremium,
+        isIncomplete: false,
+      );
     } catch (_) {
-      // Mid-download interruption after receiving at least one chunk marks incomplete.
-      if (unlocked && !reachedEnd) {
-        isIncomplete = true;
+      if (_api.hasAuthToken) {
+        throw const OfflineWorkNotDownloadedException(
+          'اتصال برای بارگیری متن کامل این اثر برقرار نشد. اینترنت را بررسی کنید و دوباره تلاش کنید.',
+        );
+      }
+      return LoadedReaderContent(
+        html: buffer.toString(),
+        isOfflineSaved: false,
+        detail: detail,
+        lockedHeadings: detail.lockedHeadings,
+        isPaywallLocked: detail.isPremium,
+        isIncomplete: false,
+      );
+    }
+
+    if (res0['end'] == true) {
+      reachedEnd = true;
+    } else {
+      final chunk0 = res0['chunk']?.toString() ?? '';
+      if (chunk0.isNotEmpty) {
+        buffer.write('\n');
+        buffer.write(chunk0);
+        unlocked = true;
+      }
+      final totalRaw = res0['total'];
+      final total = totalRaw is num ? totalRaw.toInt() : null;
+      if (res0['isLast'] == true || chunk0.isEmpty) {
+        reachedEnd = true;
+      } else if (total != null && total > 1) {
+        final lastIdx = min(total - 1, 200);
+        const batchSize = 4;
+        try {
+          for (var start = 1; start <= lastIdx; start += batchSize) {
+            final end = min(start + batchSize - 1, lastIdx);
+            final indices = [for (var i = start; i <= end; i++) i];
+            final batch = await Future.wait(
+              indices.map((i) async {
+                try {
+                  return await _fetchChunkWithRetry(slug, i);
+                } catch (_) {
+                  return null;
+                }
+              }),
+            );
+            var batchBroken = false;
+            for (final res in batch) {
+              if (res == null) {
+                batchBroken = true;
+                break;
+              }
+              if (res['end'] == true) {
+                reachedEnd = true;
+                break;
+              }
+              final chunk = res['chunk']?.toString() ?? '';
+              if (chunk.isNotEmpty) {
+                buffer.write('\n');
+                buffer.write(chunk);
+              }
+              if (res['isLast'] == true || chunk.isEmpty) {
+                reachedEnd = true;
+                break;
+              }
+            }
+            if (batchBroken) {
+              if (!reachedEnd) isIncomplete = true;
+              break;
+            }
+            if (reachedEnd) break;
+          }
+          if (!isIncomplete) reachedEnd = true;
+        } catch (_) {
+          if (unlocked && !reachedEnd) isIncomplete = true;
+        }
+      } else {
+        try {
+          var index = 1;
+          while (true) {
+            final res = await _fetchChunkWithRetry(slug, index);
+            if (res['end'] == true) {
+              reachedEnd = true;
+              break;
+            }
+            final chunk = res['chunk']?.toString() ?? '';
+            if (chunk.isNotEmpty) {
+              buffer.write('\n');
+              buffer.write(chunk);
+            }
+            if (res['isLast'] == true || chunk.isEmpty) {
+              reachedEnd = true;
+              break;
+            }
+            index += 1;
+            if (index > 200) {
+              reachedEnd = true;
+              break; // safety guard
+            }
+          }
+        } catch (_) {
+          if (unlocked && !reachedEnd) isIncomplete = true;
+        }
       }
     }
 
@@ -1002,7 +1113,6 @@ class ReaderSyncService {
     final user = client?.auth.currentUser;
     if (client != null && user != null && cloudId != null) {
       try {
-        await client.from('highlights').delete().eq('id', cloudId);
         await client.from('annotation_tombstones').upsert(
           {
             'user_id': user.id,
@@ -1011,6 +1121,11 @@ class ReaderSyncService {
           },
           onConflict: 'user_id,highlight_id',
         );
+        await client
+            .from('highlights')
+            .delete()
+            .eq('id', cloudId)
+            .eq('user_id', user.id);
       } catch (_) {}
     }
   }
@@ -1097,12 +1212,7 @@ class ReaderSyncService {
     final user = client?.auth.currentUser;
     if (client != null && user != null && (hlCloudId != null || noteCloudId != null)) {
       try {
-        if (noteCloudId != null) {
-          await client.from('notes').delete().eq('id', noteCloudId);
-        }
         if (hlCloudId != null) {
-          await client.from('notes').delete().eq('highlight_id', hlCloudId);
-          await client.from('highlights').delete().eq('id', hlCloudId);
           await client.from('annotation_tombstones').upsert(
             {
               'user_id': user.id,
@@ -1111,6 +1221,25 @@ class ReaderSyncService {
             },
             onConflict: 'user_id,highlight_id',
           );
+        }
+        if (noteCloudId != null) {
+          await client
+              .from('notes')
+              .delete()
+              .eq('id', noteCloudId)
+              .eq('user_id', user.id);
+        }
+        if (hlCloudId != null) {
+          await client
+              .from('notes')
+              .delete()
+              .eq('highlight_id', hlCloudId)
+              .eq('user_id', user.id);
+          await client
+              .from('highlights')
+              .delete()
+              .eq('id', hlCloudId)
+              .eq('user_id', user.id);
         }
       } catch (_) {}
     }
@@ -1138,12 +1267,6 @@ class ReaderSyncService {
       final user = client?.auth.currentUser;
       if (client != null && user != null) {
         try {
-          await client
-              .from('bookmarks')
-              .delete()
-              .eq('user_id', user.id)
-              .eq('content_slug', contentSlug)
-              .eq('paragraph_id', paragraphId);
           await client.from('bookmark_tombstones').upsert(
             {
               'id': generateUuid(),
@@ -1155,6 +1278,12 @@ class ReaderSyncService {
             },
             onConflict: 'id',
           );
+          await client
+              .from('bookmarks')
+              .delete()
+              .eq('user_id', user.id)
+              .eq('content_slug', contentSlug)
+              .eq('paragraph_id', paragraphId);
         } catch (_) {}
       }
       return;
@@ -1226,10 +1355,14 @@ class ReaderSyncService {
     DateTime? updatedAtOverride,
     VoidCallback? onLocalSaved,
   }) async {
-    if (isSampleLocked) {
+    final slug = normalizeWorkSlug(contentSlug);
+    if (isSampleLocked || slug.isEmpty) {
       return updatedAtOverride ?? DateTime.now();
     }
-    final prevLocal = await _db.getProgress(contentSlug);
+    if (!forceCompleted && scrollPercent.round().clamp(0, 100) <= 0) {
+      return updatedAtOverride ?? DateTime.now();
+    }
+    final prevLocal = await _db.getProgress(slug);
     final prevLocalDone = (prevLocal?.scrollPercent ?? 0.0) >= 99.5;
     final effectiveLocalPercent =
         (forceCompleted || prevLocalDone) ? 100.0 : scrollPercent;
@@ -1237,7 +1370,7 @@ class ReaderSyncService {
         ? prevLocal.updatedAt
         : updatedAtOverride;
     final stamp = await saveLocalProgressOnly(
-      contentSlug: contentSlug,
+      contentSlug: slug,
       paragraphId: paragraphId,
       scrollPercent: effectiveLocalPercent,
       additionalSeconds: additionalSeconds,
@@ -1253,7 +1386,7 @@ class ReaderSyncService {
             .from('reading_progress')
             .select('chunk_key, percentage, is_completed, updated_at')
             .eq('user_id', user.id)
-            .eq('content_slug', contentSlug)
+            .eq('content_slug', slug)
             .maybeSingle();
 
         final alreadyDone =
@@ -1264,6 +1397,9 @@ class ReaderSyncService {
         final upsertPct = nowDone
             ? 100
             : scrollPercent.round().clamp(0, 100);
+        if (!nowDone && upsertPct <= 0) {
+          return stamp;
+        }
         final existingUpdatedAt = existing?['updated_at']?.toString();
         final cloudUpdatedAt =
             (alreadyDone && !forceCompleted && existingUpdatedAt != null && existingUpdatedAt.isNotEmpty)
@@ -1272,7 +1408,7 @@ class ReaderSyncService {
 
         final upsertedRow = {
           'user_id': user.id,
-          'content_slug': contentSlug,
+          'content_slug': slug,
           'chunk_key': 'full',
           'paragraph_id': paragraphId,
           'percentage': upsertPct,
@@ -1289,14 +1425,14 @@ class ReaderSyncService {
           try {
             await client.from('entitlements').insert({
               'user_id': user.id,
-              'content_slug': contentSlug,
+              'content_slug': slug,
               'access_type': 'saved',
             });
           } catch (_) {}
         }
 
         await saveLocalProgressOnly(
-          contentSlug: contentSlug,
+          contentSlug: slug,
           paragraphId: paragraphId,
           scrollPercent: nowDone ? 100.0 : scrollPercent,
           updatedAtOverride: stamp,

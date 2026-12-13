@@ -104,6 +104,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   bool _isRestoringScroll = false;
   bool _blockProgressSaveUntilScroll = false;
   bool _hasAutoCompletedThisSession = false;
+  bool _hasUserScrolled = false;
   DateTime? _localProgressUpdatedAt;
   ReadingTimeTracker? _timeTracker;
   ProviderContainer? _container;
@@ -210,6 +211,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   Future<void> _load({bool showSpinner = true}) async {
     _hasAutoCompletedThisSession = false;
+    _hasUserScrolled = false;
     setState(() {
       if (showSpinner) _loading = true;
       _error = null;
@@ -1073,6 +1075,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
     if (_isRestoringScroll) return;
     _blockProgressSaveUntilScroll = false;
+    if (reachedEndNow || _scrollController.offset > 0) {
+      _hasUserScrolled = true;
+    }
     _timeTracker?.touch();
 
     if (widget.initialHtmlOverride == null) {
@@ -1090,6 +1095,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   }
 
   void _persistProgressNow({bool forceCompleted = false}) {
+    if (!forceCompleted && (!_hasUserScrolled || _scrollPercent <= 0.0)) {
+      return;
+    }
     if (widget.initialHtmlOverride != null ||
         _doc == null ||
         _isSampleLocked ||
@@ -1145,6 +1153,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     if (!_scrollController.hasClients) return;
     final max = _scrollController.position.maxScrollExtent;
     _scrollController.jumpTo(((pct / 100.0) * max).clamp(0.0, max));
+    if (pct > 0) _hasUserScrolled = true;
     setState(() => _scrollPercent = pct);
   }
 

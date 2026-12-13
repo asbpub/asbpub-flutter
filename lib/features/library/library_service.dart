@@ -1203,9 +1203,73 @@ class LibraryService {
     } catch (_) {}
   }
 
+  Future<bool> _loadWantSeeded() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_localShelvesKey);
+      if (raw == null || raw.isEmpty) return false;
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return false;
+      for (final item in decoded.whereType<Map<String, dynamic>>()) {
+        final s = ReadingShelf.fromJson(item);
+        if (s.id == kWantShelfId) return s.seeded;
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<({List<ReadingShelf> customShelves, List<String> wantSlugs, bool seeded})>
+      _loadLatestShelvesForMutation() async {
+    final user = supabase?.auth.currentUser;
+    if (supabase != null && user != null) {
+      try {
+        final rows = await supabase!
+            .from('library_shelves')
+            .select('shelves')
+            .eq('user_id', user.id)
+            .limit(1)
+            .timeout(const Duration(seconds: 3));
+        if (rows.isNotEmpty) {
+          final first = rows.first;
+          if (first['shelves'] is List) {
+            final parsed = (first['shelves'] as List<dynamic>)
+                .whereType<Map<String, dynamic>>()
+                .map(ReadingShelf.fromJson)
+                .toList(growable: false);
+            final wantRow =
+                parsed.where((s) => s.id == kWantShelfId).firstOrNull;
+            final wantSlugs = wantRow?.bookSlugs ?? const <String>[];
+            final customShelves = parsed
+                .where((s) => s.id != kWantShelfId)
+                .toList(growable: false);
+            final seeded = wantRow?.seeded ?? false;
+            await _saveAllLocalShelves(
+              customShelves: customShelves,
+              wantSlugs: wantSlugs,
+              seeded: seeded,
+            );
+            return (
+              customShelves: customShelves,
+              wantSlugs: wantSlugs,
+              seeded: seeded,
+            );
+          }
+        }
+      } catch (_) {}
+    }
+    return (
+      customShelves: await loadShelves(),
+      wantSlugs: await loadWantSlugs(),
+      seeded: await _loadWantSeeded(),
+    );
+  }
+
   Future<void> _pushShelvesToSupabase({
     required List<ReadingShelf> customShelves,
     required List<String> wantSlugs,
+    bool seeded = true,
   }) async {
     final user = supabase?.auth.currentUser;
     if (supabase == null || user == null) return;
@@ -1216,7 +1280,7 @@ class LibraryService {
           id: kWantShelfId,
           name: 'آن‌چه می‌خواهم مطالعه کنم',
           bookSlugs: wantSlugs,
-          seeded: true,
+          seeded: seeded,
         ).toJson(),
       ];
       await supabase!.from('library_shelves').upsert(
@@ -1231,40 +1295,77 @@ class LibraryService {
   }
 
   Future<void> saveShelves(List<ReadingShelf> shelves) async {
-    final wantSlugs = await loadWantSlugs();
-    await _saveAllLocalShelves(customShelves: shelves, wantSlugs: wantSlugs);
-    await _pushShelvesToSupabase(customShelves: shelves, wantSlugs: wantSlugs);
+    final latest = await _loadLatestShelvesForMutation();
+    await _saveAllLocalShelves(
+      customShelves: shelves,
+      wantSlugs: latest.wantSlugs,
+      seeded: latest.seeded,
+    );
+    await _pushShelvesToSupabase(
+      customShelves: shelves,
+      wantSlugs: latest.wantSlugs,
+      seeded: latest.seeded,
+    );
   }
 
   Future<List<ReadingShelf>> createShelf(String name) async {
-    final current = await loadShelves();
+    final latest = await _loadLatestShelvesForMutation();
     final next = [
-      ...current,
+      ...latest.customShelves,
       ReadingShelf(
         id: 'shelf_${DateTime.now().millisecondsSinceEpoch}',
         name: name.trim(),
         createdAt: DateTime.now().toUtc().toIso8601String(),
       ),
     ];
-    await saveShelves(next);
+    await _saveAllLocalShelves(
+      customShelves: next,
+      wantSlugs: latest.wantSlugs,
+      seeded: latest.seeded,
+    );
+    await _pushShelvesToSupabase(
+      customShelves: next,
+      wantSlugs: latest.wantSlugs,
+      seeded: latest.seeded,
+    );
     return next;
   }
 
   Future<List<ReadingShelf>> renameShelf(String id, String nextName) async {
     final clean = nextName.trim();
     if (clean.isEmpty) return loadShelves();
-    final current = await loadShelves();
+    final latest = await _loadLatestShelvesForMutation();
     final next = [
-      for (final s in current) s.id == id ? s.copyWith(name: clean) : s,
+      for (final s in latest.customShelves)
+        s.id == id ? s.copyWith(name: clean) : s,
     ];
-    await saveShelves(next);
+    await _saveAllLocalShelves(
+      customShelves: next,
+      wantSlugs: latest.wantSlugs,
+      seeded: latest.seeded,
+    );
+    await _pushShelvesToSupabase(
+      customShelves: next,
+      wantSlugs: latest.wantSlugs,
+      seeded: latest.seeded,
+    );
     return next;
   }
 
   Future<List<ReadingShelf>> deleteShelf(String id) async {
-    final current = await loadShelves();
-    final next = current.where((s) => s.id != id).toList(growable: false);
-    await saveShelves(next);
+    final latest = await _loadLatestShelvesForMutation();
+    final next =
+        latest.customShelves.where((s) => s.id != id).toList(growable: false);
+    await _saveAllLocalShelves(
+      customShelves: next,
+      wantSlugs: latest.wantSlugs,
+      seeded: latest.seeded,
+    );
+    await _pushShelvesToSupabase(
+      customShelves: next,
+      wantSlugs: latest.wantSlugs,
+      seeded: latest.seeded,
+    );
     return next;
   }
 
@@ -1274,22 +1375,29 @@ class LibraryService {
   }) async {
     final normalized = normalizeWorkSlug(slug);
     if (normalized.isEmpty) return;
+    final latest = await _loadLatestShelvesForMutation();
     if (shelfId == kWantShelfId) {
-      final want = List<String>.from(await loadWantSlugs());
+      final want = List<String>.from(latest.wantSlugs);
       if (want.contains(normalized)) {
         want.remove(normalized);
       } else {
         want.add(normalized);
       }
-      final shelves = await loadShelves();
-      await _saveAllLocalShelves(customShelves: shelves, wantSlugs: want);
-      await _pushShelvesToSupabase(customShelves: shelves, wantSlugs: want);
+      await _saveAllLocalShelves(
+        customShelves: latest.customShelves,
+        wantSlugs: want,
+        seeded: true,
+      );
+      await _pushShelvesToSupabase(
+        customShelves: latest.customShelves,
+        wantSlugs: want,
+        seeded: true,
+      );
       return;
     }
 
-    final current = await loadShelves();
     final next = [
-      for (final s in current)
+      for (final s in latest.customShelves)
         if (s.id == shelfId)
           s.copyWith(
             bookSlugs: s.bookSlugs.contains(normalized)
@@ -1299,7 +1407,16 @@ class LibraryService {
         else
           s,
     ];
-    await saveShelves(next);
+    await _saveAllLocalShelves(
+      customShelves: next,
+      wantSlugs: latest.wantSlugs,
+      seeded: latest.seeded,
+    );
+    await _pushShelvesToSupabase(
+      customShelves: next,
+      wantSlugs: latest.wantSlugs,
+      seeded: latest.seeded,
+    );
   }
 
   Future<void> toggleWorkFinished({
@@ -1319,11 +1436,19 @@ class LibraryService {
       ),
     );
     if (finished) {
-      final want = List<String>.from(await loadWantSlugs());
+      final latest = await _loadLatestShelvesForMutation();
+      final want = List<String>.from(latest.wantSlugs);
       if (want.remove(normalized)) {
-        final shelves = await loadShelves();
-        await _saveAllLocalShelves(customShelves: shelves, wantSlugs: want);
-        await _pushShelvesToSupabase(customShelves: shelves, wantSlugs: want);
+        await _saveAllLocalShelves(
+          customShelves: latest.customShelves,
+          wantSlugs: want,
+          seeded: true,
+        );
+        await _pushShelvesToSupabase(
+          customShelves: latest.customShelves,
+          wantSlugs: want,
+          seeded: true,
+        );
       }
       await ensureWorkSavedInLibrary(normalized);
     }
@@ -1380,9 +1505,9 @@ class LibraryService {
     if (clean.isEmpty) return loadShelves();
     final safeName = clean.length > 60 ? clean.substring(0, 60) : clean;
     final normalized = normalizeWorkSlug(slug);
-    final current = await loadShelves();
+    final latest = await _loadLatestShelvesForMutation();
     final next = [
-      ...current,
+      ...latest.customShelves,
       ReadingShelf(
         id: 'shelf-${DateTime.now().millisecondsSinceEpoch}',
         name: safeName,
@@ -1390,7 +1515,16 @@ class LibraryService {
         createdAt: DateTime.now().toUtc().toIso8601String(),
       ),
     ];
-    await saveShelves(next);
+    await _saveAllLocalShelves(
+      customShelves: next,
+      wantSlugs: latest.wantSlugs,
+      seeded: latest.seeded,
+    );
+    await _pushShelvesToSupabase(
+      customShelves: next,
+      wantSlugs: latest.wantSlugs,
+      seeded: latest.seeded,
+    );
     if (normalized.isNotEmpty) {
       await ensureWorkSavedInLibrary(normalized);
     }
@@ -1498,19 +1632,27 @@ class LibraryService {
 
   Future<void> removeSavedWorkFromLibrary(String slug) async {
     final normalized = normalizeWorkSlug(slug);
-    final shelves = await loadShelves();
+    final latest = await _loadLatestShelvesForMutation();
     final cleanedShelves = [
-      for (final s in shelves)
+      for (final s in latest.customShelves)
         s.copyWith(
           bookSlugs:
               s.bookSlugs.where((x) => x != normalized).toList(growable: false),
         ),
     ];
-    final want = (await loadWantSlugs())
+    final want = latest.wantSlugs
         .where((x) => x != normalized)
         .toList(growable: false);
-    await _saveAllLocalShelves(customShelves: cleanedShelves, wantSlugs: want);
-    await _pushShelvesToSupabase(customShelves: cleanedShelves, wantSlugs: want);
+    await _saveAllLocalShelves(
+      customShelves: cleanedShelves,
+      wantSlugs: want,
+      seeded: latest.seeded,
+    );
+    await _pushShelvesToSupabase(
+      customShelves: cleanedShelves,
+      wantSlugs: want,
+      seeded: latest.seeded,
+    );
 
     final user = supabase?.auth.currentUser;
     if (supabase != null && user != null) {
@@ -1559,15 +1701,6 @@ class LibraryService {
     if (supabase != null && user != null && item.remoteId != null) {
       final rid = item.remoteId!;
       try {
-        await supabase!.from('notes').delete().eq('highlight_id', rid);
-      } catch (_) {}
-      try {
-        await supabase!.from('highlights').delete().eq('id', rid);
-      } catch (_) {}
-      try {
-        await supabase!.from('notes').delete().eq('id', rid);
-      } catch (_) {}
-      try {
         await supabase!.from('annotation_tombstones').upsert(
           {
             'user_id': user.id,
@@ -1576,6 +1709,27 @@ class LibraryService {
           },
           onConflict: 'user_id,highlight_id',
         );
+      } catch (_) {}
+      try {
+        await supabase!
+            .from('notes')
+            .delete()
+            .eq('highlight_id', rid)
+            .eq('user_id', user.id);
+      } catch (_) {}
+      try {
+        await supabase!
+            .from('highlights')
+            .delete()
+            .eq('id', rid)
+            .eq('user_id', user.id);
+      } catch (_) {}
+      try {
+        await supabase!
+            .from('notes')
+            .delete()
+            .eq('id', rid)
+            .eq('user_id', user.id);
       } catch (_) {}
     }
   }

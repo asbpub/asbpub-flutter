@@ -245,4 +245,92 @@ void main() {
     expect(continueBuilds, greaterThan(initialContinueBuilds));
     expect(countingLibrary.buildCount, greaterThan(initialLibBuilds));
   });
+
+  test(
+      'ReaderSyncService.saveProgress does not overwrite existing progress with non-forced 0%',
+      () async {
+    SharedPreferences.setMockInitialValues(const {});
+    final db = AsbDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final syncService = ReaderSyncService(
+      api: AsbApiClient(),
+      db: db,
+      supabase: null,
+    );
+
+    await syncService.saveProgress(
+      contentSlug: 'short-story/author/sample-work',
+      paragraphId: 'p-40',
+      scrollPercent: 40.0,
+    );
+    await syncService.saveProgress(
+      contentSlug: 'sample-work',
+      paragraphId: 'p-1',
+      scrollPercent: 0.0,
+      forceCompleted: false,
+    );
+
+    final row = await db.getProgress('sample-work');
+    expect(row, isNotNull);
+    expect(row!.paragraphId, 'p-40');
+    expect(row.scrollPercent, 40.0);
+  });
+
+  testWidgets(
+      'Popping ReaderScreen without scrolling does not persist 0% progress',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(const {});
+    final db = AsbDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+
+    final countingLibrary = _CountingLibraryNotifier();
+    final syncService = _FakeSyncService(
+      api: AsbApiClient(),
+      db: db,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          authProvider.overrideWith(_TestAuthNotifier.new),
+          readerSyncServiceProvider.overrideWithValue(syncService),
+          librarySnapshotProvider.overrideWith(() => countingLibrary),
+          continueReadingProvider.overrideWith(
+            (ref) => db.select(db.localProgress).get(),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AsbTheme.dark(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            const ReaderScreen(slug: 'no-scroll-test'),
+                      ),
+                    );
+                  },
+                  child: const Text('باز کردن'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('باز کردن'));
+    await tester.pumpAndSettle();
+
+    Navigator.of(tester.element(find.byType(ReaderScreen))).pop();
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(await db.getProgress('no-scroll-test'), isNull);
+  });
 }
