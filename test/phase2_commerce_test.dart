@@ -5,6 +5,7 @@ import 'package:asbpub_app/features/gift/gift_card_widget.dart';
 import 'package:asbpub_app/features/gift/gift_redeem_screen.dart';
 import 'package:asbpub_app/features/library/library_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -39,7 +40,8 @@ void main() {
     expect(normalizeGiftCode('GIFT-9988-7766'), 'GIFT-9988-7766');
   });
 
-  testWidgets('AsbGiftCard renders all 4 themes cleanly in RTL', (tester) async {
+  testWidgets('AsbGiftCard renders all 5 themes cleanly in RTL', (tester) async {
+    expect(GiftCardPalette.all.length, 5);
     for (final palette in GiftCardPalette.all) {
       await tester.pumpWidget(
         MaterialApp(
@@ -48,15 +50,18 @@ void main() {
             textDirection: TextDirection.rtl,
             child: Scaffold(
               body: Center(
-                child: AsbGiftCard(
-                  bookTitle: 'خروجی غربی',
-                  author: 'محسن حامد',
-                  translator: 'امیرمحمد شیرازیان',
-                  recipientName: 'سارا',
-                  senderName: 'امیر',
-                  message: 'لذت ببر!',
-                  giftCode: 'GIFT-1234-ABCD',
-                  themeId: palette.id,
+                child: SizedBox(
+                  width: 360,
+                  child: AsbGiftCard(
+                    bookTitle: 'خروجی غربی',
+                    author: 'محسن حامد',
+                    translator: 'امیرمحمد شیرازیان',
+                    recipientName: 'سارا',
+                    senderName: 'امیر',
+                    message: 'لذت ببر!',
+                    giftCode: 'GIFT-1234-ABCD',
+                    themeId: palette.id,
+                  ),
                 ),
               ),
             ),
@@ -64,10 +69,11 @@ void main() {
         ),
       );
 
-      expect(find.text('«خروجی غربی»'), findsOneWidget);
-      expect(find.text('GIFT-1234-ABCD'), findsOneWidget);
-      expect(find.text('نشر اسب | کارت هدیه'), findsOneWidget);
-      expect(find.text('تقدیم به سارا، از طرف امیر.'), findsOneWidget);
+      expect(find.byType(AsbGiftCard), findsOneWidget);
+      final semantics = tester.getSemantics(find.byType(AsbGiftCard));
+      expect(semantics.label, contains('«خروجی غربی»'));
+      expect(semantics.label, contains('GIFT-1234-ABCD'));
+      expect(semantics.label, contains('تقدیم به سارا، از طرف امیر.'));
     }
   });
 
@@ -96,9 +102,12 @@ void main() {
     expect(blockedWord18.text, sample17);
   });
 
-  test('GiftCardPalette maps web theme names and LibraryGiftItem parses API rows', () {
-    expect(GiftCardPalette.byId('night').id, 'ink');
-    expect(GiftCardPalette.byId('paper').id, 'cream');
+  test('GiftCardPalette maps legacy theme names and LibraryGiftItem parses API rows', () {
+    expect(GiftCardPalette.byId('night').id, 'night');
+    expect(GiftCardPalette.byId('ink').id, 'night');
+    expect(GiftCardPalette.byId('paper').id, 'paper');
+    expect(GiftCardPalette.byId('cream').id, 'paper');
+    expect(GiftCardPalette.byId('forest').id, 'night');
     expect(GiftCardPalette.byId('blue').id, 'blue');
     expect(GiftCardPalette.byId('red').id, 'red');
 
@@ -134,18 +143,21 @@ void main() {
 
     var redeemedTapped = false;
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AsbTheme.light(),
-        home: Scaffold(
-          body: Builder(
-            builder: (ctx) => Center(
-              child: ElevatedButton(
-                onPressed: () => showAsbGiftCardPreviewSheet(
-                  ctx,
-                  gift: waitingGift,
-                  onRedeem: () => redeemedTapped = true,
+      ProviderScope(
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => Center(
+                child: ElevatedButton(
+                  onPressed: () => showAsbGiftCardPreviewSheet(
+                    ctx,
+                    gift: waitingGift,
+                    readOnly: true,
+                    onRedeem: () => redeemedTapped = true,
+                  ),
+                  child: const Text('مشاهده‌ی کارت'),
                 ),
-                child: const Text('مشاهده‌ی کارت'),
               ),
             ),
           ),
@@ -157,8 +169,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('کارت هدیه‌ی شما'), findsOneWidget);
-    expect(find.text('هدیه‌ی پیش از دریافت'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is AsbGiftCard && w.message == 'هدیه‌ی پیش از دریافت',
+      ),
+      findsOneWidget,
+    );
     expect(find.text('دریافت هدیه'), findsOneWidget);
+    expect(find.text('اشتراک‌گذاری کارت'), findsOneWidget);
+    expect(find.text('بارگیری تصویر کارت'), findsOneWidget);
 
     await tester.tap(find.text('دریافت هدیه'));
     await tester.pumpAndSettle();

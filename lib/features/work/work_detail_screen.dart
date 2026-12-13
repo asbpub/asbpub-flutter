@@ -24,6 +24,7 @@ import '../../core/providers/catalog_providers.dart';
 import '../../core/providers/core_providers.dart';
 import '../../core/services/reading_time_tracker.dart';
 import '../../core/theme/asb_tokens.dart';
+import '../../core/utils/asb_gallery_saver.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_footnote_popover.dart';
@@ -834,11 +835,13 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
         slug: widget.slug,
         title: title,
         price: price,
+        specialPrice: _detail?.specialPrice ?? 0,
         author: author,
         translator: translator,
         cover: cover,
         hasPaypal: _detail?.paypal ?? sum?.paypal ?? false,
         paypalPrice: _detail?.paypalPrice ?? sum?.paypalPrice,
+        specialPaypalPrice: _detail?.specialPaypalPrice,
         returnTo: _canonicalWorkPath(),
       ),
     );
@@ -4044,6 +4047,7 @@ Future<void> _openShareModal(
   required bool isPremium,
   required Future<Uint8List?> bytesFuture,
 }) {
+  final cleanUrl = cleanShareCanonicalUrl(url);
   final sentenceText = buildWorkShareSentence(
     title: title,
     isPremium: isPremium,
@@ -4051,9 +4055,9 @@ Future<void> _openShareModal(
   final caption = buildWorkShareCaption(
     title: title,
     isPremium: isPremium,
-    canonicalUrl: url,
+    canonicalUrl: cleanUrl,
   );
-  final encodedUrl = Uri.encodeComponent(url);
+  final encodedUrl = Uri.encodeComponent(cleanUrl);
   final encodedSentence = Uri.encodeComponent(sentenceText);
   return showDialog<void>(
     context: context,
@@ -4211,6 +4215,52 @@ Future<void> _openShareModal(
                               ),
                             ),
                           ),
+                          const SizedBox(height: 8),
+                          SizedBox(
+                            height: 44,
+                            child: OutlinedButton.icon(
+                              onPressed: () async {
+                                final saved = await AsbGallerySaver.savePng(
+                                  cardBytes,
+                                  filename: workShareFilename(slug),
+                                );
+                                if (!dlgCtx.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    behavior: SnackBarBehavior.floating,
+                                    content: Text(
+                                      saved
+                                          ? 'تصویر کارت در گالری ذخیره شد.'
+                                          : 'ذخیره‌ی تصویر انجام نشد.',
+                                      style: const TextStyle(
+                                        fontFamily: AsbFonts.ui,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                              icon: Icon(
+                                Icons.download_outlined,
+                                size: 17,
+                                color: palette.textPrimary,
+                              ),
+                              label: Text(
+                                'بارگیری تصویر کارت',
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: palette.textPrimary,
+                                ),
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                side: BorderSide(color: palette.border),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                            ),
+                          ),
                           const SizedBox(height: 16),
                         ],
                       );
@@ -4245,7 +4295,7 @@ Future<void> _openShareModal(
                         svgIcon: AsbIcons.instagram,
                         tooltip: 'کپی پیوند برای اینستاگرام',
                         onTap: () async {
-                          await Clipboard.setData(ClipboardData(text: url));
+                          await Clipboard.setData(ClipboardData(text: cleanUrl));
                           if (!dlgCtx.mounted) return;
                           Navigator.of(dlgCtx).pop();
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -4277,7 +4327,7 @@ Future<void> _openShareModal(
                     height: 44,
                     child: OutlinedButton.icon(
                       onPressed: () async {
-                        await Clipboard.setData(ClipboardData(text: url));
+                        await Clipboard.setData(ClipboardData(text: cleanUrl));
                         if (!dlgCtx.mounted) return;
                         Navigator.of(dlgCtx).pop();
                         ScaffoldMessenger.of(context).showSnackBar(

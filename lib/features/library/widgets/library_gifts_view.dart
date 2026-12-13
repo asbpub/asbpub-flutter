@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -220,6 +222,7 @@ class _LibraryGiftsViewState extends ConsumerState<LibraryGiftsView> {
                         gift: gift,
                         fallbackCoverUrl:
                             widget.bookBySlug[gift.contentSlug]?.fullCoverUrl,
+                        readOnly: true,
                         onRedeem: () => _openRedeemDialog(
                           initialCode: gift.code,
                         ),
@@ -377,6 +380,7 @@ class _LibraryGiftsViewState extends ConsumerState<LibraryGiftsView> {
                 gift: shownList[i],
                 fallbackCoverUrl:
                     widget.bookBySlug[shownList[i].contentSlug]?.fullCoverUrl,
+                readOnly: !(_dir == 'sent' && shownList[i].stateKey == 'pending'),
               ),
               onEdit: () => _openEditGiftDialog(shownList[i]),
               onDelete: () => _confirmRevoke(shownList[i]),
@@ -845,7 +849,7 @@ class _EditGiftDialogState extends ConsumerState<_EditGiftDialog> {
     super.initState();
     _nameCtrl = TextEditingController(text: widget.gift.recipientName);
     _msgCtrl = TextEditingController(text: widget.gift.message);
-    _theme = widget.gift.cardTheme.isNotEmpty ? widget.gift.cardTheme : 'night';
+    _theme = GiftCardPalette.normalizeId(widget.gift.cardTheme);
   }
 
   @override
@@ -906,9 +910,11 @@ class _EditGiftDialogState extends ConsumerState<_EditGiftDialog> {
                   required maxLength,
                 }) {
                   final used = GiftMessageWordLimit.countWords(_msgCtrl.text);
-                  final isFull = used >= GiftMessageWordLimit.maxWords;
+                  final left =
+                      math.max(0, GiftMessageWordLimit.maxWords - used);
+                  final isFull = left == 0;
                   return Text(
-                    '${PersianUtils.toPersianDigits(used)} از ۱۷ واژه',
+                    '${PersianUtils.toPersianDigits(left)} واژه باقی‌مانده',
                     style: TextStyle(
                       fontFamily: AsbFonts.ui,
                       fontSize: 11.5,
@@ -924,17 +930,10 @@ class _EditGiftDialogState extends ConsumerState<_EditGiftDialog> {
                   border: OutlineInputBorder(),
                 ),
               ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                children: [
-                  for (final p in GiftCardPalette.all)
-                    ChoiceChip(
-                      label: Text(p.label),
-                      selected: _theme == p.id,
-                      onSelected: (_) => setState(() => _theme = p.id),
-                    ),
-                ],
+              const SizedBox(height: 10),
+              AsbGiftThemeSwatches(
+                selectedId: _theme,
+                onSelected: (id) => setState(() => _theme = id),
               ),
             ],
           ),

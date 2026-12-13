@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.UiModeManager
 import android.content.BroadcastReceiver
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -12,12 +13,15 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
@@ -222,6 +226,15 @@ class MainActivity : FlutterActivity() {
                         mainHandler.postDelayed({
                             finish(computeOffsetDp() ?: 0.0)
                         }, 130)
+                    }
+                }
+                "saveImageToGallery" -> {
+                    val bytes = call.argument<ByteArray>("bytes")
+                    val rawName = call.argument<String>("filename") ?: "asbpub-card.png"
+                    if (bytes == null || bytes.isEmpty()) {
+                        result.error("INVALID_BYTES", "Missing PNG bytes", null)
+                    } else {
+                        savePngToGallery(bytes, rawName, result)
                     }
                 }
                 else -> result.notImplemented()
@@ -625,6 +638,81 @@ class MainActivity : FlutterActivity() {
                 Log.e("AsbUpdater", "APK update error", t)
                 mainHandler.post {
                     result.error("UPDATE_FAILED", t.message ?: "خطا در دریافت به‌روزرسانی", null)
+                }
+            }
+        }.start()
+    }
+
+    private fun savePngToGallery(
+        bytes: ByteArray,
+        rawName: String,
+        result: MethodChannel.Result,
+    ) {
+        val base = rawName.trim()
+            .replace(Regex("""[^A-Za-z0-9._-]"""), "-")
+            .trim('-')
+            .ifEmpty { "asbpub-card" }
+        val filename = if (base.lowercase().endsWith(".png")) base else "$base.png"
+
+        Thread {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Images.Media.DISPLAY_NAME, filename)
+                        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                        put(
+                            MediaStore.Images.Media.RELATIVE_PATH,
+                            "${Environment.DIRECTORY_PICTURES}/AsbPub",
+                        )
+                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                    }
+                    val resolver = applicationContext.contentResolver
+                    val uri = resolver.insert(
+                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                        values,
+                    ) ?: throw IllegalStateException("MediaStore insert returned null")
+                    try {
+                        resolver.openOutputStream(uri)?.use { out ->
+                            out.write(bytes)
+                            out.flush()
+                        } ?: throw IllegalStateException("Unable to open output stream")
+                        values.clear()
+                        values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                        resolver.update(uri, values, null, null)
+                    } catch (inner: Throwable) {
+                        try {
+                            resolver.delete(uri, null, null)
+                        } catch (_: Throwable) {
+                        }
+                        throw inner
+                    }
+                } else {
+                    @Suppress("DEPRECATION")
+                    val picturesDir = Environment.getExternalStoragePublicDirectory(
+                        Environment.DIRECTORY_PICTURES,
+                    )
+                    val outDir = File(picturesDir, "AsbPub").apply { mkdirs() }
+                    val outFile = File(outDir, filename)
+                    FileOutputStream(outFile).use { out ->
+                        out.write(bytes)
+                        out.flush()
+                    }
+                    MediaScannerConnection.scanFile(
+                        applicationContext,
+                        arrayOf(outFile.absolutePath),
+                        arrayOf("image/png"),
+                        null,
+                    )
+                }
+                mainHandler.post { result.success(true) }
+            } catch (t: Throwable) {
+                Log.e("AsbGallery", "Failed to save image to gallery", t)
+                mainHandler.post {
+                    result.error(
+                        "SAVE_FAILED",
+                        t.message ?: "خطا در ذخیره‌ی تصویر در گالری",
+                        null,
+                    )
                 }
             }
         }.start()

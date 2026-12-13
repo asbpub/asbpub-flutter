@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../auth/auth_provider.dart';
+import 'discount_code_field.dart';
 import 'payment_celebrations.dart';
 import 'payment_service.dart';
 import 'paywall_tier_picker.dart';
@@ -57,6 +58,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
   bool _manualFallbackAvailable = false;
   final _buyerNameController = TextEditingController();
   bool _busy = false;
+  DiscountPreviewResult? _appliedDiscount;
   PaymentInitResult? _pendingOrder;
   PaymentInitResult? _decisionPending;
   String? _message;
@@ -126,6 +128,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
             buyerName: _buyerNameController.text,
             returnTo: widget.returnTo ?? '/',
             adoptOrderId: adoptOrderId,
+            discountCode: _appliedDiscount?.code,
           );
       if (result.error != null && result.error!.isNotEmpty) {
         setState(() {
@@ -145,6 +148,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
               tier: _specialTier ? 'special' : 'standard',
               buyerName: _buyerNameController.text,
               returnTo: widget.returnTo ?? '/',
+              discountCode: _appliedDiscount?.code,
             );
         if (result.error != null && result.error!.isNotEmpty) {
           setState(() {
@@ -154,6 +158,21 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
           });
           return;
         }
+      }
+      if (result.completedInstant) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.remove(kPendingPaymentLastSlugKey);
+          await prefs.remove(pendingPaymentCodeKey(widget.slug));
+        } catch (_) {}
+        if (!mounted) return;
+        final rootCtx = Navigator.of(context, rootNavigator: true).context;
+        widget.onUnlocked?.call();
+        Navigator.of(context).pop(true);
+        if (rootCtx.mounted) {
+          unawaited(showAsbPurchaseThanksDialog(rootCtx));
+        }
+        return;
       }
       if (result.needsDecision) {
         setState(() {
@@ -468,7 +487,8 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                       ],
                     ),
                   ),
-            if (_method == _PaymentMethod.bitpay) ...[
+            if (_method == _PaymentMethod.bitpay &&
+                !(_appliedDiscount?.isFree ?? false)) ...[
               const SizedBox(height: 10),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -722,6 +742,17 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                 ),
               ),
             ],
+            if (_decisionPending == null && _pendingOrder == null) ...[
+              const SizedBox(height: 12),
+              AsbDiscountCodeField(
+                slug: widget.slug,
+                tier: _specialTier ? 'special' : 'standard',
+                lane: _euroLane ? 'eur' : 'rial',
+                isGift: false,
+                enabled: !_busy,
+                onChanged: (d) => setState(() => _appliedDiscount = d),
+              ),
+            ],
             const SizedBox(height: 16),
             if (_decisionPending == null && _pendingOrder == null)
               FilledButton(
@@ -740,7 +771,13 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                           color: Colors.white,
                         ),
                       )
-                    : const Text('پرداخت'),
+                    : Text(
+                        _appliedDiscount != null
+                            ? (_appliedDiscount!.isFree
+                                ? 'دریافت رایگان با کد تخفیف'
+                                : 'پرداخت (${formatDiscountMoney(_appliedDiscount!.finalAmount, isEuro: _appliedDiscount!.isEuro)})')
+                            : 'پرداخت',
+                      ),
               )
             else if (_pendingOrder != null) ...[
               FilledButton(

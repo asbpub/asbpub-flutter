@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,7 +10,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../shared/widgets/asb_icons.dart';
 import '../commerce/checkout_sheet.dart';
+import '../commerce/discount_code_field.dart';
 import '../commerce/payment_service.dart';
 import '../commerce/paywall_tier_picker.dart';
 import '../commerce/vpn_notice_dialog.dart';
@@ -25,22 +28,26 @@ class GiftCheckoutSheet extends ConsumerStatefulWidget {
     required this.slug,
     required this.title,
     required this.price,
+    this.specialPrice = 0,
     this.author = '',
     this.translator = '',
     this.cover = '',
     this.hasPaypal = false,
     this.paypalPrice,
+    this.specialPaypalPrice,
     this.returnTo,
   });
 
   final String slug;
   final String title;
   final int price;
+  final int specialPrice;
   final String author;
   final String translator;
   final String cover;
   final bool hasPaypal;
   final double? paypalPrice;
+  final double? specialPaypalPrice;
   final String? returnTo;
 
   @override
@@ -52,9 +59,11 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
   final _recipientContactController = TextEditingController();
   final _senderNameController = TextEditingController();
   final _messageController = TextEditingController();
-  String _themeId = 'night';
+  static const String _defaultThemeId = 'night';
   GiftEligibilityResult _eligibility = const GiftEligibilityResult();
+  bool _specialTier = false;
   bool _euroLane = false;
+  DiscountPreviewResult? _appliedDiscount;
   PaymentInitResult? _pendingOrder;
   String? _statusNote;
   bool _busy = false;
@@ -62,6 +71,19 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
 
   bool get _hasEurOption =>
       widget.hasPaypal && (widget.paypalPrice ?? 0) > 0;
+
+  double? get _activeEurPrice {
+    final base = widget.paypalPrice;
+    if (base == null || base <= 0) return null;
+    final spec = widget.specialPaypalPrice;
+    if (_specialTier && spec != null && spec > base) return spec;
+    return base;
+  }
+
+  int get _activeTomanPrice =>
+      (_specialTier && widget.specialPrice > widget.price)
+          ? widget.specialPrice
+          : widget.price;
 
   @override
   void initState() {
@@ -95,6 +117,23 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
     return emailOk || phoneOk;
   }
 
+  Future<void> _openIssuedGiftSheet(LibraryGiftItem item) async {
+    ref.invalidate(librarySnapshotProvider);
+    final rootNav = Navigator.of(context, rootNavigator: true);
+    final hostContext = rootNav.context;
+    Navigator.of(context).pop();
+    if (hostContext.mounted) {
+      unawaited(
+        showAsbGiftCardPreviewSheet(
+          hostContext,
+          gift: item,
+          fallbackCoverUrl: widget.cover,
+          readOnly: false,
+        ),
+      );
+    }
+  }
+
   Future<void> _submitGift() async {
     final recName = _recipientNameController.text.trim();
     final recContact = _recipientContactController.text.trim();
@@ -121,7 +160,7 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
               recipientName: recName,
               recipientEmail: recContact,
               giftMessage: _messageController.text.trim(),
-              cardTheme: _themeId,
+              cardTheme: _defaultThemeId,
             );
         if (!mounted) return;
         final status = answer['status'];
@@ -166,25 +205,16 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
           senderName:
               (cardMap['senderName'] ?? _senderNameController.text).toString(),
           recipientName: (cardMap['recipientName'] ?? recName).toString(),
-          message: (cardMap['giftMessage'] ?? _messageController.text).toString(),
-          cardTheme: (cardMap['cardTheme'] ?? _themeId).toString(),
+          message:
+              (cardMap['giftMessage'] ?? _messageController.text).toString(),
+          cardTheme: GiftCardPalette.normalizeId(
+            (cardMap['cardTheme'] ?? _defaultThemeId).toString(),
+          ),
           isSent: true,
           canEdit: cardMap['canEdit'] == true,
           canDelete: cardMap['canDelete'] == true,
         );
-        ref.invalidate(librarySnapshotProvider);
-        final rootNav = Navigator.of(context, rootNavigator: true);
-        final hostContext = rootNav.context;
-        Navigator.of(context).pop();
-        if (hostContext.mounted) {
-          unawaited(
-            showAsbGiftCardPreviewSheet(
-              hostContext,
-              gift: giftItem,
-              fallbackCoverUrl: widget.cover,
-            ),
-          );
-        }
+        await _openIssuedGiftSheet(giftItem);
       } catch (_) {
         if (mounted) {
           setState(() {
@@ -209,7 +239,8 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
     }
 
     final usePaypal = _euroLane && _hasEurOption;
-    if (!usePaypal) {
+    final isFreeDiscount = _appliedDiscount?.isFree ?? false;
+    if (!usePaypal && !isFreeDiscount) {
       final proceed = await showVpnOffBeforeGatewayDialog(context);
       if (!proceed || !mounted) return;
     }
@@ -221,29 +252,34 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
     });
     try {
       var type = usePaypal ? 'paypal' : 'bitpay';
+      final tier = _specialTier ? 'special' : 'standard';
       var res = await ref.read(paymentServiceProvider).initPayment(
             slug: widget.slug,
             type: type,
+            tier: tier,
+            discountCode: _appliedDiscount?.code,
             returnTo: widget.returnTo ?? '/',
             isGift: true,
             senderName: _senderNameController.text.trim(),
             recipientName: recName,
             recipientEmail: recContact,
             giftMessage: _messageController.text.trim(),
-            cardTheme: _themeId,
+            cardTheme: _defaultThemeId,
           );
       if (!usePaypal && res.isManualFallback) {
         type = 'telegram';
         res = await ref.read(paymentServiceProvider).initPayment(
               slug: widget.slug,
               type: 'telegram',
+              tier: tier,
+              discountCode: _appliedDiscount?.code,
               returnTo: widget.returnTo ?? '/',
               isGift: true,
               senderName: _senderNameController.text.trim(),
               recipientName: recName,
               recipientEmail: recContact,
               giftMessage: _messageController.text.trim(),
-              cardTheme: _themeId,
+              cardTheme: _defaultThemeId,
             );
         _statusNote =
             'درگاه بانکی شتاب موقتاً در دسترس نیست؛ می‌توانید با کارت‌به‌کارت هدیه را پرداخت کنید.';
@@ -254,6 +290,39 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
           _busy = false;
           _error = res.error;
         });
+        return;
+      }
+
+      if (res.completedInstant &&
+          res.isGift &&
+          (res.giftCode ?? '').trim().isNotEmpty) {
+        final giftItem = LibraryGiftItem(
+          code: res.giftCode!.trim(),
+          status: 'pending',
+          contentSlug: widget.slug,
+          workTitle: (res.workTitle ?? '').isNotEmpty
+              ? res.workTitle!
+              : widget.title,
+          workCreator: (res.workCreator ?? '').isNotEmpty
+              ? res.workCreator!
+              : widget.author,
+          workTranslator: (res.workTranslator ?? '').isNotEmpty
+              ? res.workTranslator!
+              : widget.translator,
+          cover: (res.workCover ?? '').isNotEmpty
+              ? res.workCover!
+              : widget.cover,
+          senderName: (res.senderName ?? _senderNameController.text).trim(),
+          recipientName: (res.recipientName ?? recName).trim(),
+          message: (res.giftMessage ?? _messageController.text).trim(),
+          cardTheme: GiftCardPalette.normalizeId(
+            res.cardTheme ?? _defaultThemeId,
+          ),
+          isSent: true,
+          canEdit: true,
+          canDelete: true,
+        );
+        await _openIssuedGiftSheet(giftItem);
         return;
       }
 
@@ -272,7 +341,7 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
               'senderName': _senderNameController.text.trim(),
               'recipientName': recName,
               'message': _messageController.text.trim(),
-              'cardTheme': _themeId,
+              'cardTheme': _defaultThemeId,
             }),
           );
         } catch (_) {}
@@ -328,32 +397,23 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
           contentSlug: (res['slug'] ?? widget.slug).toString(),
           workTitle: (res['workTitle'] ?? widget.title).toString(),
           workCreator: (res['workCreator'] ?? widget.author).toString(),
-          workTranslator: widget.translator,
-          cover: widget.cover,
+          workTranslator:
+              (res['workTranslator'] ?? widget.translator).toString(),
+          cover: (res['cover'] ?? widget.cover).toString(),
           senderName:
               (res['senderName'] ?? _senderNameController.text).toString(),
           recipientName:
               (res['recipientName'] ?? _recipientNameController.text)
                   .toString(),
           message: (res['giftMessage'] ?? _messageController.text).toString(),
-          cardTheme: _themeId,
+          cardTheme: GiftCardPalette.normalizeId(
+            (res['cardTheme'] ?? _defaultThemeId).toString(),
+          ),
           isSent: true,
           canEdit: true,
           canDelete: true,
         );
-        ref.invalidate(librarySnapshotProvider);
-        final rootNav = Navigator.of(context, rootNavigator: true);
-        final hostContext = rootNav.context;
-        Navigator.of(context).pop();
-        if (hostContext.mounted) {
-          unawaited(
-            showAsbGiftCardPreviewSheet(
-              hostContext,
-              gift: giftItem,
-              fallbackCoverUrl: widget.cover,
-            ),
-          );
-        }
+        await _openIssuedGiftSheet(giftItem);
         return;
       }
 
@@ -391,9 +451,32 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
     }
   }
 
+  String _submitButtonLabel() {
+    if (_eligibility.eligible) {
+      return _eligibility.isCreator
+          ? 'صدور رایگان کارت هدیه'
+          : 'صدور آنی کارت هدیه (مدیر)';
+    }
+    final disc = _appliedDiscount;
+    if (disc != null) {
+      if (disc.isFree) return 'ساخت رایگان کارت هدیه با کد تخفیف';
+      final amtText =
+          formatDiscountMoney(disc.finalAmount, isEuro: disc.isEuro);
+      return 'پرداخت و ساخت کارت هدیه ($amtText)';
+    }
+    final baseLabel = (_euroLane && _hasEurOption && _activeEurPrice != null)
+        ? formatEuroFa(_activeEurPrice!)
+        : PersianUtils.formatToman(_activeTomanPrice);
+    return 'پرداخت و ساخت کارت هدیه ($baseLabel)';
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
+    final hasTierPicker = !_eligibility.eligible &&
+        _pendingOrder == null &&
+        (widget.specialPrice > widget.price || _hasEurOption);
+
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Material(
@@ -424,267 +507,286 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'هدیه دادن «${widget.title}»',
-                    style: TextStyle(
-                      fontFamily: AsbFonts.display,
-                      fontSize: 18.5,
-                      fontWeight: FontWeight.w700,
-                      color: palette.textPrimary,
-                    ),
-                  ),
-            const SizedBox(height: 14),
-            AsbGiftCard(
-              bookTitle: widget.title,
-              author: widget.author,
-              translator: widget.translator,
-              coverUrl: widget.cover,
-              recipientName: _recipientNameController.text,
-              senderName: _senderNameController.text,
-              message: _messageController.text,
-              themeId: _themeId,
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final p in GiftCardPalette.all)
-                  ChoiceChip(
-                    label: Text(p.label),
-                    selected: _themeId == p.id,
-                    onSelected: (_) => setState(() => _themeId = p.id),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _recipientNameController,
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
-                labelText: 'نام گیرنده',
-                border: OutlineInputBorder(),
-                isDense: true,
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _recipientContactController,
-              textDirection: TextDirection.ltr,
-              decoration: const InputDecoration(
-                labelText: 'ایمیل یا شماره‌ی موبایل گیرنده (اختیاری)',
-                border: OutlineInputBorder(),
-                isDense: true,
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _senderNameController,
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
-                labelText: 'نام شما (فرستنده)',
-                border: OutlineInputBorder(),
-                isDense: true,
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _messageController,
-              onChanged: (_) => setState(() {}),
-              maxLines: 3,
-              maxLength: GiftMessageWordLimit.maxChars,
-              inputFormatters: const [MaxWordsTextInputFormatter()],
-              buildCounter: (
-                context, {
-                required currentLength,
-                required isFocused,
-                required maxLength,
-              }) {
-                final used = GiftMessageWordLimit.countWords(
-                  _messageController.text,
-                );
-                final isFull = used >= GiftMessageWordLimit.maxWords;
-                return Text(
-                  '${PersianUtils.toPersianDigits(used)} از ۱۷ واژه',
-                  style: TextStyle(
-                    fontFamily: AsbFonts.ui,
-                    fontSize: 11.5,
-                    fontWeight: isFull ? FontWeight.w700 : FontWeight.w400,
-                    color: isFull
-                        ? AsbColors.danger
-                        : palette.textSecondary.withValues(alpha: 0.72),
-                  ),
-                );
-              },
-              decoration: const InputDecoration(
-                labelText: 'پیام شخصی روی کارت هدیه',
-                border: OutlineInputBorder(),
-                isDense: true,
-              ),
-            ),
-            if (!_eligibility.eligible && _hasEurOption && _pendingOrder == null) ...[
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                children: [
-                  ChoiceChip(
-                    label: Text(
-                      'داخل ایران (${PersianUtils.formatToman(widget.price)})',
-                    ),
-                    selected: !_euroLane,
-                    onSelected: (_) => setState(() => _euroLane = false),
-                  ),
-                  ChoiceChip(
-                    label: Text(
-                      'خارج از ایران (${formatEuroFa(widget.paypalPrice!)})',
-                    ),
-                    selected: _euroLane,
-                    onSelected: (_) => setState(() => _euroLane = true),
-                  ),
-                ],
-              ),
-            ],
-            if (_pendingOrder != null) ...[
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: palette.surfaceAlt,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: palette.border),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (_pendingOrder!.provider == 'paypal' || _euroLane) ...[
-                      Text(
-                        'کد پیگیری: ${_pendingOrder!.trackingCode ?? '—'}',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Text(
-                            'ایمیل پی‌پال:',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: palette.textSecondary,
-                            ),
+                  const SizedBox(height: 10),
+                  Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 38),
+                        child: Text(
+                          'هدیه',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: AsbFonts.display,
+                            fontSize: 19,
+                            fontWeight: FontWeight.w700,
+                            color: palette.textPrimary,
                           ),
-                          const SizedBox(width: 6),
-                          const Expanded(
-                            child: Directionality(
-                              textDirection: TextDirection.ltr,
-                              child: SelectableText(
-                                'ashoolius@yahoo.com',
-                                style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      PositionedDirectional(
+                        end: 0,
+                        child: IconButton(
+                          tooltip: 'بستن',
+                          onPressed: () => Navigator.of(context).pop(),
+                          icon: AsbSvgIcon(
+                            AsbIcons.close,
+                            size: 18,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    '«${widget.title}» — پس از پرداخت، کارت و کد هدیه در همین پنجره آماده می‌شود تا برای گیرنده بفرستید.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 12.5,
+                      height: 1.7,
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  if (hasTierPicker) ...[
+                    AsbPaywallTierPicker(
+                      price: widget.price,
+                      specialPrice: widget.specialPrice,
+                      hasPaypal: widget.hasPaypal,
+                      paypalPrice: widget.paypalPrice,
+                      specialPaypalPrice: widget.specialPaypalPrice,
+                      selectedSpecial: _specialTier,
+                      selectedEuro: _euroLane,
+                      onChanged: ({required special, required euro}) {
+                        setState(() {
+                          _specialTier = special;
+                          _euroLane = euro;
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                  TextField(
+                    controller: _recipientNameController,
+                    decoration: const InputDecoration(
+                      labelText: 'نام گیرنده',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _recipientContactController,
+                    textDirection: TextDirection.ltr,
+                    decoration: const InputDecoration(
+                      labelText: 'ایمیل یا شماره‌ی موبایل گیرنده (اختیاری)',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _senderNameController,
+                    decoration: const InputDecoration(
+                      labelText: 'نام شما (فرستنده)',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _messageController,
+                    onChanged: (_) => setState(() {}),
+                    maxLines: 3,
+                    maxLength: GiftMessageWordLimit.maxChars,
+                    inputFormatters: const [MaxWordsTextInputFormatter()],
+                    buildCounter: (
+                      context, {
+                      required currentLength,
+                      required isFocused,
+                      required maxLength,
+                    }) {
+                      final used = GiftMessageWordLimit.countWords(
+                        _messageController.text,
+                      );
+                      final left =
+                          math.max(0, GiftMessageWordLimit.maxWords - used);
+                      final isFull = left == 0;
+                      return Text(
+                        '${PersianUtils.toPersianDigits(left)} واژه باقی‌مانده',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 11.5,
+                          fontWeight:
+                              isFull ? FontWeight.w700 : FontWeight.w400,
+                          color: isFull
+                              ? AsbColors.danger
+                              : palette.textSecondary.withValues(alpha: 0.72),
+                        ),
+                      );
+                    },
+                    decoration: const InputDecoration(
+                      labelText: 'یادداشت برای گیرنده (اختیاری)',
+                      hintText: 'یادداشتی کوتاه برای گیرنده…',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  if (!_eligibility.eligible && _pendingOrder == null) ...[
+                    const SizedBox(height: 10),
+                    AsbDiscountCodeField(
+                      slug: widget.slug,
+                      tier: _specialTier ? 'special' : 'standard',
+                      lane: _euroLane ? 'eur' : 'rial',
+                      isGift: true,
+                      enabled: !_busy,
+                      onChanged: (d) => setState(() => _appliedDiscount = d),
+                    ),
+                  ],
+                  if (_pendingOrder != null) ...[
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: palette.surfaceAlt,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: palette.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (_pendingOrder!.provider == 'paypal' ||
+                              _euroLane) ...[
+                            Text(
+                              'کد پیگیری: ${_pendingOrder!.trackingCode ?? '—'}',
+                              style: const TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Text(
+                                  'ایمیل پی‌پال:',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: palette.textSecondary,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                const Expanded(
+                                  child: Directionality(
+                                    textDirection: TextDirection.ltr,
+                                    child: SelectableText(
+                                      'ashoolius@yahoo.com',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: () => Clipboard.setData(
+                                    const ClipboardData(
+                                      text: 'ashoolius@yahoo.com',
+                                    ),
+                                  ),
+                                  child: const Text('کپی ایمیل'),
+                                ),
+                              ],
+                            ),
+                            Text(
+                              'مبلغ: ${formatEuroFa(double.tryParse(_pendingOrder!.amountEur ?? '') ?? (_activeEurPrice ?? widget.paypalPrice ?? 0))} — کد پیگیری را در یادداشت (Note) بنویسید.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: palette.textSecondary,
                               ),
                             ),
-                          ),
-                          TextButton(
-                            onPressed: () => Clipboard.setData(
-                              const ClipboardData(text: 'ashoolius@yahoo.com'),
+                          ] else if (_pendingOrder!.provider == 'telegram' ||
+                              (_pendingOrder!.cardNumber ?? '').isNotEmpty)
+                            AsbCardToCardDetailsBox(order: _pendingOrder!)
+                          else
+                            Text(
+                              'سفارش هدیه با کد ${_pendingOrder!.trackingCode ?? ''} ثبت شد. پس از پرداخت در درگاه، دکمه‌ی زیر را بزنید.',
+                              style: TextStyle(
+                                fontSize: 13,
+                                height: 1.7,
+                                color: palette.textPrimary,
+                              ),
                             ),
-                            child: const Text('کپی ایمیل'),
-                          ),
                         ],
                       ),
-                      Text(
-                        'مبلغ: ${formatEuroFa(double.tryParse(_pendingOrder!.amountEur ?? '') ?? (widget.paypalPrice ?? 0))} — کد پیگیری را در یادداشت (Note) بنویسید.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: palette.textSecondary,
-                        ),
-                      ),
-                    ] else if (_pendingOrder!.provider == 'telegram' ||
-                        (_pendingOrder!.cardNumber ?? '').isNotEmpty)
-                      AsbCardToCardDetailsBox(order: _pendingOrder!)
-                    else
-                      Text(
-                        'سفارش هدیه با کد ${_pendingOrder!.trackingCode ?? ''} ثبت شد. پس از پرداخت در درگاه، دکمه‌ی زیر را بزنید.',
-                        style: TextStyle(
-                          fontSize: 13,
-                          height: 1.7,
-                          color: palette.textPrimary,
-                        ),
-                      ),
+                    ),
                   ],
-                ),
-              ),
-            ],
-            if (_statusNote != null) ...[
-              const SizedBox(height: 10),
-              Text(
-                _statusNote!,
-                style: const TextStyle(
-                  color: AsbColors.ochre,
-                  fontSize: 12.5,
-                  height: 1.6,
-                ),
-              ),
-            ],
-            if (_error != null) ...[
-              const SizedBox(height: 10),
-              Text(_error!, style: const TextStyle(color: AsbColors.danger)),
-            ],
-            const SizedBox(height: 16),
-            if (_pendingOrder != null) ...[
-              FilledButton(
-                onPressed: _busy ? null : _verifyGiftOrder,
-                style: FilledButton.styleFrom(
-                  backgroundColor: AsbColors.ochre,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                ),
-                child: _busy
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Text('بررسی وضعیت پرداخت و ساخت کارت هدیه'),
-              ),
-              TextButton(
-                onPressed: _busy
-                    ? null
-                    : () => setState(() {
-                          _pendingOrder = null;
-                          _statusNote = null;
-                          _error = null;
-                        }),
-                child: const Text('بازگشت و تغییر روش'),
-              ),
-            ] else
-              FilledButton(
-                onPressed: _busy ? null : _submitGift,
-                style: FilledButton.styleFrom(
-                  backgroundColor: AsbColors.ochre,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                ),
-                child: _busy
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : Text(
-                        _eligibility.eligible
-                            ? (_eligibility.isCreator
-                                ? 'صدور رایگان کارت هدیه'
-                                : 'صدور آنی کارت هدیه (مدیر)')
-                            : 'پرداخت و ساخت کارت هدیه (${_euroLane && _hasEurOption ? formatEuroFa(widget.paypalPrice!) : PersianUtils.formatToman(widget.price)})',
+                  if (_statusNote != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      _statusNote!,
+                      style: const TextStyle(
+                        color: AsbColors.ochre,
+                        fontSize: 12.5,
+                        height: 1.6,
                       ),
+                    ),
+                  ],
+                  if (_error != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      _error!,
+                      style: const TextStyle(color: AsbColors.danger),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  if (_pendingOrder != null) ...[
+                    FilledButton(
+                      onPressed: _busy ? null : _verifyGiftOrder,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AsbColors.ochre,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                      ),
+                      child: _busy
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text('بررسی وضعیت پرداخت و ساخت کارت هدیه'),
+                    ),
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() {
+                                _pendingOrder = null;
+                                _statusNote = null;
+                                _error = null;
+                              }),
+                      child: const Text('بازگشت و تغییر روش'),
+                    ),
+                  ] else
+                    FilledButton(
+                      onPressed: _busy ? null : _submitGift,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AsbColors.ochre,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                      ),
+                      child: _busy
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Text(_submitButtonLabel()),
+                    ),
+                ],
               ),
-          ],
-        ),
-      ),
+            ),
           ),
         ),
       ),

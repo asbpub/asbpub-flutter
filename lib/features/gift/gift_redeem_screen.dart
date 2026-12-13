@@ -1,6 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../core/theme/asb_tokens.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
@@ -26,7 +30,6 @@ class GiftRedeemScreen extends ConsumerStatefulWidget {
 
 class _GiftRedeemScreenState extends ConsumerState<GiftRedeemScreen> {
   final _codeController = TextEditingController();
-  final _cardKey = GlobalKey();
   GiftLookupResult? _lookup;
   bool _busy = false;
   String? _statusMessage;
@@ -183,19 +186,16 @@ class _GiftRedeemScreenState extends ConsumerState<GiftRedeemScreen> {
                 ],
                 if (_lookup != null) ...[
                   const SizedBox(height: 20),
-                  RepaintBoundary(
-                    key: _cardKey,
-                    child: AsbGiftCard(
-                      bookTitle: _lookup!.title,
-                      author: _lookup!.author,
-                      translator: _lookup!.translator,
-                      coverUrl: _lookup!.cover,
-                      recipientName: _lookup!.recipientName,
-                      senderName: _lookup!.senderName,
-                      message: _lookup!.message,
-                      giftCode: _lookup!.code,
-                      themeId: _lookup!.cardTheme,
-                    ),
+                  AsbGiftCard(
+                    bookTitle: _lookup!.title,
+                    author: _lookup!.author,
+                    translator: _lookup!.translator,
+                    coverUrl: _lookup!.cover,
+                    recipientName: _lookup!.recipientName,
+                    senderName: _lookup!.senderName,
+                    message: _lookup!.message,
+                    giftCode: _lookup!.code,
+                    themeId: _lookup!.cardTheme,
                   ),
                   const SizedBox(height: 14),
                   Row(
@@ -213,15 +213,38 @@ class _GiftRedeemScreenState extends ConsumerState<GiftRedeemScreen> {
                       ),
                       const SizedBox(width: 10),
                       OutlinedButton.icon(
-                        onPressed: () => shareBoundaryAsPng(
-                          boundaryKey: _cardKey,
-                          filename: 'asbpub-gift-${_lookup!.code}.png',
-                          shareText: buildGiftShareCaption(
-                            code: _lookup!.code,
-                            recipientName: _lookup!.recipientName,
-                            senderName: _lookup!.senderName,
-                          ),
-                        ),
+                        onPressed: _busy ? null : () async {
+                          final lookup = _lookup;
+                          if (lookup == null) return;
+                          final png = await GiftCardRenderer.renderPng(
+                            bookTitle: lookup.title,
+                            author: lookup.author,
+                            translator: lookup.translator,
+                            coverUrl: lookup.cover,
+                            recipientName: lookup.recipientName,
+                            senderName: lookup.senderName,
+                            message: lookup.message,
+                            giftCode: lookup.code,
+                            themeId: lookup.cardTheme,
+                          );
+                          if (png == null || png.isEmpty) return;
+                          final dir = await getTemporaryDirectory();
+                          final file = File(
+                            '${dir.path}/${giftDownloadFilename(slug: lookup.slug, code: lookup.code)}',
+                          );
+                          await file.writeAsBytes(png, flush: true);
+                          await SharePlus.instance.share(
+                            ShareParams(
+                              files: [XFile(file.path, mimeType: 'image/png')],
+                              text: buildGiftShareCaption(
+                                code: lookup.code,
+                                recipientName: lookup.recipientName,
+                                senderName: lookup.senderName,
+                              ),
+                              title: 'نشر اسب',
+                            ),
+                          );
+                        },
                         icon: const Icon(Icons.share_rounded, size: 18),
                         label: const Text('کارت'),
                       ),

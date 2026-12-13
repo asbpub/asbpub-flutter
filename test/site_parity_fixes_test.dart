@@ -1582,6 +1582,7 @@ class _FakeFallbackGiftPaymentService extends PaymentService {
     String? buyerName,
     String? returnTo,
     String? adoptOrderId,
+    String? discountCode,
     bool isGift = false,
     String? senderName,
     String? recipientName,

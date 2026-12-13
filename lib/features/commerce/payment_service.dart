@@ -38,6 +38,61 @@ class GiftEligibilityResult {
   bool get isCreator => role == 'creator';
 }
 
+class DiscountPreviewResult {
+  const DiscountPreviewResult({
+    required this.ok,
+    this.code = '',
+    this.discountType = '',
+    this.discountValue = 0,
+    this.originalAmount = 0,
+    this.discountAmount = 0,
+    this.finalAmount = 0,
+    this.currency = 'toman',
+    this.label = '',
+    this.error,
+  });
+
+  final bool ok;
+  final String code;
+  final String discountType;
+  final int discountValue;
+  final int originalAmount;
+  final int discountAmount;
+  final int finalAmount;
+  final String currency;
+  final String label;
+  final String? error;
+
+  bool get isEuro => currency == 'eur';
+  bool get isFree => ok && finalAmount <= 0;
+
+  static int _asInt(Object? raw) {
+    if (raw is int) return raw;
+    if (raw is num) return raw.round();
+    if (raw is String) return int.tryParse(raw.trim()) ?? 0;
+    return 0;
+  }
+
+  factory DiscountPreviewResult.fromJson(Map<String, dynamic> json) {
+    final hasValidFlag = json.containsKey('valid');
+    final isValid = hasValidFlag
+        ? json['valid'] == true
+        : (json['ok'] == true && (json['code'] ?? '').toString().isNotEmpty);
+    return DiscountPreviewResult(
+      ok: isValid,
+      code: (json['code'] ?? '').toString().trim().toUpperCase(),
+      discountType: (json['discountType'] ?? '').toString(),
+      discountValue: _asInt(json['discountValue']),
+      originalAmount: _asInt(json['originalAmount']),
+      discountAmount: _asInt(json['discountAmount']),
+      finalAmount: _asInt(json['finalAmount']),
+      currency: (json['currency'] ?? 'toman').toString(),
+      label: (json['label'] ?? '').toString(),
+      error: json['error']?.toString(),
+    );
+  }
+}
+
 class PaymentInitResult {
   const PaymentInitResult({
     this.paymentUrl,
@@ -57,6 +112,20 @@ class PaymentInitResult {
     this.pendingCode,
     this.pendingProvider,
     this.pendingAmount,
+    this.completedInstant = false,
+    this.isGift = false,
+    this.giftCode,
+    this.cardTheme,
+    this.recipientName,
+    this.senderName,
+    this.giftMessage,
+    this.workTitle,
+    this.workCreator,
+    this.workTranslator,
+    this.workCover,
+    this.originalAmount,
+    this.discountAmount,
+    this.discountCode,
     this.error,
   });
 
@@ -77,6 +146,20 @@ class PaymentInitResult {
   final String? pendingCode;
   final String? pendingProvider;
   final int? pendingAmount;
+  final bool completedInstant;
+  final bool isGift;
+  final String? giftCode;
+  final String? cardTheme;
+  final String? recipientName;
+  final String? senderName;
+  final String? giftMessage;
+  final String? workTitle;
+  final String? workCreator;
+  final String? workTranslator;
+  final String? workCover;
+  final int? originalAmount;
+  final int? discountAmount;
+  final String? discountCode;
   final String? error;
 
   bool get isManualFallback => fallback == 'manual';
@@ -109,6 +192,20 @@ class PaymentInitResult {
       pendingCode: json['pendingCode']?.toString(),
       pendingProvider: json['pendingProvider']?.toString(),
       pendingAmount: _parseInt(json['pendingAmount']),
+      completedInstant: json['completedInstant'] == true,
+      isGift: json['isGift'] == true,
+      giftCode: json['giftCode']?.toString(),
+      cardTheme: json['cardTheme']?.toString(),
+      recipientName: json['recipientName']?.toString(),
+      senderName: json['senderName']?.toString(),
+      giftMessage: json['giftMessage']?.toString(),
+      workTitle: json['workTitle']?.toString(),
+      workCreator: json['workCreator']?.toString(),
+      workTranslator: json['workTranslator']?.toString(),
+      workCover: (json['cover'] ?? json['workCover'])?.toString(),
+      originalAmount: _parseInt(json['originalAmount']),
+      discountAmount: _parseInt(json['discountAmount']),
+      discountCode: json['discountCode']?.toString(),
       error: json['error']?.toString(),
     );
   }
@@ -126,7 +223,7 @@ class GiftLookupResult {
     this.senderName = '',
     this.recipientName = '',
     this.message = '',
-    this.cardTheme = 'cream',
+    this.cardTheme = 'night',
     this.status = '',
     this.error,
   });
@@ -161,7 +258,7 @@ class GiftLookupResult {
       recipientName:
           (gift['recipient_name'] ?? gift['recipientName'] ?? '').toString(),
       message: (gift['message'] ?? gift['gift_message'] ?? '').toString(),
-      cardTheme: (gift['card_theme'] ?? gift['cardTheme'] ?? 'cream').toString(),
+      cardTheme: (gift['card_theme'] ?? gift['cardTheme'] ?? 'night').toString(),
       status: (gift['status'] ?? '').toString(),
       error: json['error']?.toString(),
     );
@@ -208,6 +305,40 @@ class PaymentService {
     return OwnershipStatus.fromJson(res);
   }
 
+  Future<DiscountPreviewResult> previewDiscount({
+    required String code,
+    required String slug,
+    String tier = 'standard',
+    String lane = 'rial',
+    bool isGift = false,
+  }) async {
+    try {
+      final res = await _api.postApi(
+        '/discount/preview',
+        data: {
+          'code': code.trim().toUpperCase(),
+          'slug': slug,
+          'tier': tier == 'special' ? 'special' : 'base',
+          'lane': lane == 'eur' ? 'eur' : 'rial',
+          'isGift': isGift,
+        },
+      );
+      return DiscountPreviewResult.fromJson(res);
+    } on DioException catch (e) {
+      final decoded = _decodeErrorBody(e.response?.data);
+      return DiscountPreviewResult(
+        ok: false,
+        error: decoded?['error']?.toString() ??
+            'خطا در بررسی کد تخفیف.',
+      );
+    } catch (_) {
+      return const DiscountPreviewResult(
+        ok: false,
+        error: 'خطا در بررسی کد تخفیف.',
+      );
+    }
+  }
+
   Future<PaymentInitResult> initPayment({
     required String slug,
     required String type, // bitpay | telegram | paypal
@@ -215,6 +346,7 @@ class PaymentService {
     String? buyerName,
     String? returnTo,
     String? adoptOrderId,
+    String? discountCode,
     bool isGift = false,
     String? senderName,
     String? recipientName,
@@ -223,12 +355,14 @@ class PaymentService {
     String? cardTheme,
   }) async {
     try {
+      final cleanDiscount = discountCode?.trim().toUpperCase() ?? '';
       final res = await _api.postApi(
         '/payment/init',
         data: {
           'slug': slug,
           'type': type,
           'tier': ?tier,
+          if (cleanDiscount.isNotEmpty) 'discountCode': cleanDiscount,
           if (returnTo != null && returnTo.trim().isNotEmpty)
             'returnTo': returnTo.trim(),
           if (buyerName != null && buyerName.trim().isNotEmpty)
@@ -241,7 +375,7 @@ class PaymentService {
             'recipientName': recipientName ?? '',
             'recipientEmail': recipientEmail ?? '',
             'giftMessage': giftMessage ?? '',
-            'cardTheme': cardTheme ?? 'cream',
+            'cardTheme': cardTheme ?? 'night',
           },
         },
       );

@@ -25,6 +25,23 @@ String buildWorkShareSentence({
       : '«$cleanTitle» را در نشر اسب رایگان مطالعه کنید:';
 }
 
+/// Strips `?query` and `#fragment` from a canonical URL so shared links stay clean.
+String cleanShareCanonicalUrl(String rawUrl) {
+  final trimmed = rawUrl.trim();
+  if (trimmed.isEmpty) return '';
+  final parsed = Uri.tryParse(trimmed);
+  if (parsed != null && parsed.hasScheme && parsed.host.isNotEmpty) {
+    return Uri(
+      scheme: parsed.scheme,
+      userInfo: parsed.userInfo,
+      host: parsed.host,
+      port: parsed.hasPort ? parsed.port : null,
+      path: parsed.path,
+    ).toString();
+  }
+  return trimmed.split('#').first.split('?').first.trim();
+}
+
 /// Builds the share-sheet text (`sentence\ncanonicalUrl`) matching `54-work-share-card.js`.
 String buildWorkShareCaption({
   required String title,
@@ -32,7 +49,8 @@ String buildWorkShareCaption({
   required String canonicalUrl,
 }) {
   final sentence = buildWorkShareSentence(title: title, isPremium: isPremium);
-  return '$sentence\n${canonicalUrl.trim()}';
+  final cleanUrl = cleanShareCanonicalUrl(canonicalUrl);
+  return cleanUrl.isNotEmpty ? '$sentence\n$cleanUrl' : sentence;
 }
 
 /// Builds the PNG attachment filename (`asbpub-<slug>.png`).

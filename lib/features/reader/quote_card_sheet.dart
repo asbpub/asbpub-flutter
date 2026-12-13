@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../work/work_share_card.dart';
 
 /// Exact horse vector (`1024×1024` viewBox) matching `asbpub/js/src/14-e-reader-engine.js:1961`.
 const String _kShareHorsePathD =
@@ -59,7 +60,7 @@ String buildQuoteShareCaption({
   final cleanAuthor = author.trim();
   final cleanTranslator = translator.trim();
   final cleanEditor = editor.trim();
-  final cleanUrl = canonicalUrl.trim();
+  final cleanUrl = cleanShareCanonicalUrl(canonicalUrl);
 
   final String readLine;
   if (isUpcoming) {
@@ -717,9 +718,7 @@ class _QuoteCardSheetState extends State<QuoteCardSheet> {
       if (pngBytes == null || pngBytes.isEmpty) return;
 
       final dir = await getTemporaryDirectory();
-      final file = File(
-        '${dir.path}/asbpub-quote-${DateTime.now().millisecondsSinceEpoch}.png',
-      );
+      final file = File('${dir.path}/asb-quote.png');
       await file.writeAsBytes(pngBytes, flush: true);
 
       final caption = buildQuoteShareCaption(

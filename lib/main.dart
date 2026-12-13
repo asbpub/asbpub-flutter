@@ -187,7 +187,7 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
             ref.invalidate(librarySnapshotProvider);
             final navCtx = _rootNavigatorContext;
             if (navCtx != null && navCtx.mounted) {
-              final cover = (meta['cover'] ?? '').toString();
+              final cover = (res['cover'] ?? meta['cover'] ?? '').toString();
               final giftItem = LibraryGiftItem(
                 code: giftCode,
                 status: (res['giftStatus'] ?? 'pending').toString(),
@@ -195,7 +195,9 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
                 workTitle: (res['workTitle'] ?? meta['title'] ?? '').toString(),
                 workCreator:
                     (res['workCreator'] ?? meta['author'] ?? '').toString(),
-                workTranslator: (meta['translator'] ?? '').toString(),
+                workTranslator:
+                    (res['workTranslator'] ?? meta['translator'] ?? '')
+                        .toString(),
                 cover: cover,
                 senderName:
                     (res['senderName'] ?? meta['senderName'] ?? '').toString(),
@@ -204,7 +206,8 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
                         .toString(),
                 message:
                     (res['giftMessage'] ?? meta['message'] ?? '').toString(),
-                cardTheme: (meta['cardTheme'] ?? 'night').toString(),
+                cardTheme: (res['cardTheme'] ?? meta['cardTheme'] ?? 'night')
+                    .toString(),
                 isSent: true,
                 canEdit: true,
                 canDelete: true,
@@ -214,6 +217,7 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
                   navCtx,
                   gift: giftItem,
                   fallbackCoverUrl: cover,
+                  readOnly: false,
                 ),
               );
             }
