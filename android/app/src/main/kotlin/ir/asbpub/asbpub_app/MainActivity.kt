@@ -188,21 +188,41 @@ class MainActivity : FlutterActivity() {
                 }
                 "getSplashOffset" -> {
                     val density = resources.displayMetrics.density.toDouble().takeIf { it > 0.0 } ?: 1.0
-                    val decorH = window.decorView.height
+                    val decor = window.decorView
                     val contentView = findViewById<View>(android.R.id.content)
-                    val contentH = contentView?.height ?: 0
-                    val offsetDp = if (decorH > 0 && contentH > 0) {
-                        val loc = IntArray(2)
-                        contentView.getLocationOnScreen(loc)
-                        ((decorH / 2.0) - (loc[1] + contentH / 2.0)) / density
-                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        val navBottom = windowManager.currentWindowMetrics.windowInsets
-                            .getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom
-                        (navBottom / 2.0) / density
-                    } else {
-                        0.0
+                    fun computeOffsetDp(): Double? {
+                        val dh = decor.height
+                        val ch = contentView?.height ?: 0
+                        if (dh > 0 && ch > 0 && contentView != null) {
+                            val loc = IntArray(2)
+                            contentView.getLocationOnScreen(loc)
+                            return ((dh / 2.0) - (loc[1] + ch / 2.0)) / density
+                        }
+                        return null
                     }
-                    result.success(offsetDp)
+                    val immediate = computeOffsetDp()
+                    if (immediate != null) {
+                        result.success(immediate)
+                    } else {
+                        var replied = false
+                        var layoutListener: View.OnLayoutChangeListener? = null
+                        fun finish(value: Double) {
+                            if (replied) return
+                            replied = true
+                            layoutListener?.let { decor.removeOnLayoutChangeListener(it) }
+                            result.success(value)
+                        }
+                        layoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                            val measured = computeOffsetDp()
+                            if (measured != null) {
+                                finish(measured)
+                            }
+                        }
+                        decor.addOnLayoutChangeListener(layoutListener)
+                        mainHandler.postDelayed({
+                            finish(computeOffsetDp() ?: 0.0)
+                        }, 130)
+                    }
                 }
                 else -> result.notImplemented()
             }
