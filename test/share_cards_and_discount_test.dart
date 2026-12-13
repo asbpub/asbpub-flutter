@@ -170,7 +170,7 @@ void main() {
         recipientName: 'دانا',
         senderName: 'امیر',
       ),
-      '🎁 تقدیم به دانا، از طرف امیر.\n«خروجی غربی» — نشر اسب\nasbpub.ir/library',
+      '🎁 تقدیم به دانا، از طرف امیر.\n«خروجی غربی» | نشر اسب\nasbpub.ir/library',
     );
   });
 
@@ -371,6 +371,20 @@ void main() {
 
     expect(find.text('قیمت پایه'), findsOneWidget);
     expect(find.text('حمایت ویژه'), findsOneWidget);
+    expect(
+      find.text('پس از پرداخت، کارت و کد هدیه در همین پنجره آماده می‌شود تا برای گیرنده بفرستید.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('—'), findsNothing);
+    expect(find.text('ایمیل یا شماره‌ی گیرنده (اختیاری)'), findsOneWidget);
+    final noteLabel = find.text('یادداشت برای گیرنده (اختیاری)');
+    final senderLabel = find.text('نام شما (فرستنده)');
+    expect(noteLabel, findsOneWidget);
+    expect(senderLabel, findsOneWidget);
+    expect(
+      tester.getTopLeft(noteLabel).dy,
+      lessThan(tester.getTopLeft(senderLabel).dy),
+    );
     expect(find.textContaining('واژه باقی‌مانده'), findsOneWidget);
     expect(find.text('کد تخفیف دارید؟'), findsOneWidget);
     expect(find.byType(AsbGiftCard), findsNothing);
@@ -418,7 +432,11 @@ void main() {
     await tester.tap(find.text('باز کردن کارت'));
     await tester.pumpAndSettle();
 
-    expect(find.text('کارت هدیه آماده است'), findsOneWidget);
+    expect(find.text('کارت هدیه‌ی شما آماده است'), findsOneWidget);
+    expect(
+      find.text('تصویر کارت یا لینک دریافت را برای گیرنده بفرستید.'),
+      findsOneWidget,
+    );
     expect(find.byType(AsbGiftThemeSwatches), findsOneWidget);
     expect(find.text('فرستادن کارت و متن هدیه'), findsOneWidget);
     expect(find.text('بارگیری تصویر کارت'), findsOneWidget);

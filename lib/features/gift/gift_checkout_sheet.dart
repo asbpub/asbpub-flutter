@@ -538,17 +538,20 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
                       ),
                     ],
                   ),
-                  Text(
-                    '«${widget.title}» — پس از پرداخت، کارت و کد هدیه در همین پنجره آماده می‌شود تا برای گیرنده بفرستید.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: AsbFonts.ui,
-                      fontSize: 12.5,
-                      height: 1.7,
-                      color: palette.textSecondary,
+                  if (!_eligibility.eligible) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'پس از پرداخت، کارت و کد هدیه در همین پنجره آماده می‌شود تا برای گیرنده بفرستید.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 12.2,
+                        height: 1.65,
+                        color: palette.textSecondary,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 14),
+                  ],
+                  const SizedBox(height: 12),
                   if (hasTierPicker) ...[
                     AsbPaywallTierPicker(
                       price: widget.price,
@@ -565,48 +568,60 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
                         });
                       },
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
                   ],
+                  _GiftFieldLabel('نام گیرنده', palette: palette),
+                  const SizedBox(height: 5),
                   TextField(
                     controller: _recipientNameController,
-                    decoration: const InputDecoration(
-                      labelText: 'نام گیرنده',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
+                    style: _giftInputStyle(palette),
+                    decoration: _giftInputDecoration(palette),
                   ),
                   const SizedBox(height: 10),
+                  _GiftFieldLabel(
+                    'ایمیل یا شماره‌ی گیرنده (اختیاری)',
+                    palette: palette,
+                  ),
+                  const SizedBox(height: 5),
                   TextField(
                     controller: _recipientContactController,
                     textDirection: TextDirection.ltr,
-                    decoration: const InputDecoration(
-                      labelText: 'ایمیل یا شماره‌ی موبایل گیرنده (اختیاری)',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
+                    style: _giftInputStyle(palette),
+                    decoration: _giftInputDecoration(palette),
                   ),
                   const SizedBox(height: 10),
-                  TextField(
-                    controller: _senderNameController,
-                    decoration: const InputDecoration(
-                      labelText: 'نام شما (فرستنده)',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
+                  _GiftFieldLabel(
+                    'یادداشت برای گیرنده (اختیاری)',
+                    palette: palette,
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 5),
                   TextField(
                     controller: _messageController,
                     onChanged: (_) => setState(() {}),
-                    maxLines: 3,
+                    minLines: 2,
+                    maxLines: 2,
                     maxLength: GiftMessageWordLimit.maxChars,
                     inputFormatters: const [MaxWordsTextInputFormatter()],
+                    style: _giftInputStyle(palette),
                     buildCounter: (
                       context, {
                       required currentLength,
                       required isFocused,
                       required maxLength,
-                    }) {
+                    }) =>
+                        null,
+                    decoration: _giftInputDecoration(
+                      palette,
+                      hintText: 'یادداشتی کوتاه برای گیرنده…',
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 9,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Builder(
+                    builder: (_) {
                       final used = GiftMessageWordLimit.countWords(
                         _messageController.text,
                       );
@@ -615,6 +630,7 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
                       final isFull = left == 0;
                       return Text(
                         '${PersianUtils.toPersianDigits(left)} واژه باقی‌مانده',
+                        textAlign: TextAlign.start,
                         style: TextStyle(
                           fontFamily: AsbFonts.ui,
                           fontSize: 11.5,
@@ -626,12 +642,14 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
                         ),
                       );
                     },
-                    decoration: const InputDecoration(
-                      labelText: 'یادداشت برای گیرنده (اختیاری)',
-                      hintText: 'یادداشتی کوتاه برای گیرنده…',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  _GiftFieldLabel('نام شما (فرستنده)', palette: palette),
+                  const SizedBox(height: 5),
+                  TextField(
+                    controller: _senderNameController,
+                    style: _giftInputStyle(palette),
+                    decoration: _giftInputDecoration(palette),
                   ),
                   if (!_eligibility.eligible && _pendingOrder == null) ...[
                     const SizedBox(height: 10),
@@ -695,7 +713,7 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
                               ],
                             ),
                             Text(
-                              'مبلغ: ${formatEuroFa(double.tryParse(_pendingOrder!.amountEur ?? '') ?? (_activeEurPrice ?? widget.paypalPrice ?? 0))} — کد پیگیری را در یادداشت (Note) بنویسید.',
+                              'مبلغ: ${formatEuroFa(double.tryParse(_pendingOrder!.amountEur ?? '') ?? (_activeEurPrice ?? widget.paypalPrice ?? 0))}، کد پیگیری را در یادداشت (Note) بنویسید.',
                               style: TextStyle(
                                 fontSize: 12,
                                 color: palette.textSecondary,
@@ -792,4 +810,64 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
       ),
     );
   }
+}
+
+class _GiftFieldLabel extends StatelessWidget {
+  const _GiftFieldLabel(this.text, {required this.palette});
+
+  final String text;
+  final AsbPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: TextStyle(
+        fontFamily: AsbFonts.ui,
+        fontSize: 13.0,
+        fontWeight: FontWeight.w600,
+        color: palette.textPrimary,
+      ),
+    );
+  }
+}
+
+TextStyle _giftInputStyle(AsbPalette palette) => TextStyle(
+      fontFamily: AsbFonts.ui,
+      fontSize: 14.0,
+      color: palette.textPrimary,
+    );
+
+InputDecoration _giftInputDecoration(
+  AsbPalette palette, {
+  String? hintText,
+  EdgeInsetsGeometry contentPadding = const EdgeInsets.symmetric(
+    horizontal: 12,
+    vertical: 10,
+  ),
+}) {
+  return InputDecoration(
+    hintText: hintText,
+    hintStyle: TextStyle(
+      fontFamily: AsbFonts.ui,
+      fontSize: 13.2,
+      color: palette.textSecondary.withValues(alpha: 0.62),
+    ),
+    filled: true,
+    fillColor: palette.surface,
+    isDense: true,
+    contentPadding: contentPadding,
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: BorderSide(color: palette.border),
+    ),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: BorderSide(color: palette.border),
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(8),
+      borderSide: const BorderSide(color: AsbColors.ochre, width: 1.4),
+    ),
+  );
 }

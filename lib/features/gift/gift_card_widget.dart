@@ -292,7 +292,7 @@ String buildGiftReadOnlyShareCaption({
   final cleanTitle = bookTitle.trim();
   return [
     '🎁 $greeting',
-    if (cleanTitle.isNotEmpty) '«$cleanTitle» — نشر اسب',
+    if (cleanTitle.isNotEmpty) '«$cleanTitle» | نشر اسب',
     'asbpub.ir/library',
   ].join('\n');
 }
@@ -1481,10 +1481,10 @@ class _GiftCardSheetBodyState extends ConsumerState<_GiftCardSheetBody> {
   Widget build(BuildContext context) {
     final palette = context.asb;
     final heading =
-        widget.readOnly ? 'کارت هدیه‌ی شما' : 'کارت هدیه آماده است';
+        widget.readOnly ? 'کارت هدیه‌ی شما' : 'کارت هدیه‌ی شما آماده است';
     final sub = widget.readOnly
         ? 'این کارت هدیه همیشه در کتابخانه‌ی شما می‌ماند.'
-        : 'کارت و کد را برای گیرنده بفرستید؛ همیشه در کتابخانه ← هدیه‌ها هم می‌ماند.';
+        : 'تصویر کارت یا لینک دریافت را برای گیرنده بفرستید.';
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -1556,7 +1556,14 @@ class _GiftCardSheetBodyState extends ConsumerState<_GiftCardSheetBody> {
                   color: palette.textSecondary,
                 ),
               ),
-              const SizedBox(height: 14),
+              if (_canSwitchTheme) ...[
+                const SizedBox(height: 12),
+                AsbGiftThemeSwatches(
+                  selectedId: _themeId,
+                  onSelected: _selectTheme,
+                ),
+              ],
+              const SizedBox(height: 12),
               AsbGiftCard(
                 bookTitle: widget.gift.workTitle,
                 author: widget.gift.workCreator,
@@ -1568,13 +1575,6 @@ class _GiftCardSheetBodyState extends ConsumerState<_GiftCardSheetBody> {
                 giftCode: widget.gift.code,
                 themeId: _themeId,
               ),
-              if (_canSwitchTheme) ...[
-                const SizedBox(height: 12),
-                AsbGiftThemeSwatches(
-                  selectedId: _themeId,
-                  onSelected: _selectTheme,
-                ),
-              ],
               const SizedBox(height: 14),
               if (!widget.readOnly) ...[
                 FilledButton.icon(
