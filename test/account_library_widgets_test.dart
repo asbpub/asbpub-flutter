@@ -3,6 +3,7 @@ import 'package:asbpub_app/core/models/preorder_model.dart';
 import 'package:asbpub_app/core/models/work_summary.dart';
 import 'package:asbpub_app/core/providers/catalog_providers.dart';
 import 'package:asbpub_app/core/theme/asb_theme.dart';
+import 'package:asbpub_app/core/theme/asb_tokens.dart';
 import 'package:asbpub_app/features/auth/auth_provider.dart';
 import 'package:asbpub_app/features/library/library_service.dart';
 import 'package:asbpub_app/features/library/library_tab_screen.dart';
@@ -37,12 +38,12 @@ class _FakeEmptyCatalogNotifier extends CatalogNotifier {
   CatalogState build() => const CatalogState();
 }
 
-User _fakeUser() => const User(
+User _fakeUser({String? email = 'amir@example.com'}) => User(
       id: 'user-123',
-      appMetadata: {},
-      userMetadata: {'full_name': 'امیرمحمد شیرازیان'},
+      appMetadata: const {},
+      userMetadata: const {'full_name': 'امیرمحمد شیرازیان'},
       aud: 'authenticated',
-      email: 'amir@example.com',
+      email: email,
       phone: '+989102549245',
       createdAt: '2026-07-11T10:00:00Z',
     );
@@ -144,6 +145,39 @@ void main() {
     expect(find.text('حریم خصوصی'), findsOneWidget);
     expect(find.textContaining('نسخه‌ی ۰.۷'), findsOneWidget);
     expect(find.text('طراح و توسعه‌دهنده: امیرمحمد شیرازیان'), findsOneWidget);
+    expect(find.text('خبرنامه'), findsOneWidget);
+    expect(find.text('شما عضو خبرنامه نیستید.'), findsOneWidget);
+    expect(find.textContaining('(شما عضو خبرنامه'), findsNothing);
+  });
+
+  testWidgets('ProfileTabScreen keeps newsletter title for phone-only users without email',
+      (tester) async {
+    final snapshot = _sampleSnapshot();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authProvider.overrideWith(() => _FakeAuthNotifier(_fakeUser(email: null))),
+          librarySnapshotProvider
+              .overrideWith(() => _FakeLibrarySnapshotNotifier(snapshot)),
+          profileOrdersProvider.overrideWith((ref) async => const []),
+          profileNewsletterProvider.overrideWith((ref) async => false),
+        ],
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: const Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(body: ProfileTabScreen()),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('خبرنامه'), findsOneWidget);
+    expect(
+      find.text('برای استفاده از خبرنامه لطفاً در قسمت اطلاعات حساب ایمیل خود را اضافه کنید.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('LibraryTabScreen shows continue reading, 3x2 tiles, and shelves',
@@ -352,6 +386,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+
+    final subscribedText = tester.widget<Text>(find.text('شما عضو خبرنامه هستید.'));
+    expect(subscribedText.style?.color, AsbColors.ochre);
+    expect(find.textContaining('(شما عضو خبرنامه'), findsNothing);
 
     // Expand transactions
     final txRow = find.text('تراکنش‌ها');

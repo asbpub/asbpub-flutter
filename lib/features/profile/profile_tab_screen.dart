@@ -977,45 +977,41 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                             ),
                             const SizedBox(width: 12.8),
                             Expanded(
-                              child: email.isEmpty
-                                  ? Text(
-                                      'برای استفاده از خبرنامه لطفاً در قسمت اطلاعات حساب ایمیل خود را اضافه کنید.',
-                                      style: TextStyle(
-                                        fontFamily: AsbFonts.ui,
-                                        fontSize: 12.5,
-                                        color: palette.textSecondary,
-                                      ),
-                                    )
-                                  : Wrap(
-                                      crossAxisAlignment:
-                                          WrapCrossAlignment.center,
-                                      spacing: 6,
-                                      runSpacing: 2,
-                                      children: [
-                                        Text(
-                                          'خبرنامه',
-                                          style: TextStyle(
-                                            fontFamily: AsbFonts.ui,
-                                            fontSize: 14.72,
-                                            color: palette.textPrimary,
-                                          ),
-                                        ),
-                                        Text(
-                                          newsletterSubscribed
-                                              ? '(شما عضو خبرنامه هستید)'
-                                              : '(شما عضو خبرنامه نیستید)',
-                                          style: TextStyle(
-                                            fontFamily: AsbFonts.ui,
-                                            fontSize: 12,
-                                            color: newsletterSubscribed
-                                                ? (isDark
-                                                    ? const Color(0xFF81C784)
-                                                    : const Color(0xFF3B6D11))
-                                                : palette.textSecondary,
-                                          ),
-                                        ),
-                                      ],
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'خبرنامه',
+                                    style: TextStyle(
+                                      fontFamily: AsbFonts.ui,
+                                      fontSize: 14.72,
+                                      color: palette.textPrimary,
                                     ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    email.isEmpty
+                                        ? 'برای استفاده از خبرنامه لطفاً در قسمت اطلاعات حساب ایمیل خود را اضافه کنید.'
+                                        : newsletterSubscribed
+                                            ? 'شما عضو خبرنامه هستید.'
+                                            : 'شما عضو خبرنامه نیستید.',
+                                    style: TextStyle(
+                                      fontFamily: AsbFonts.ui,
+                                      fontSize: email.isEmpty ? 12.5 : 12.8,
+                                      height: 1.6,
+                                      fontWeight:
+                                          (email.isNotEmpty &&
+                                                  newsletterSubscribed)
+                                              ? FontWeight.w500
+                                              : FontWeight.w400,
+                                      color: (email.isNotEmpty &&
+                                              newsletterSubscribed)
+                                          ? AsbColors.ochre
+                                          : palette.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                             if (email.isNotEmpty) ...[
                               const SizedBox(width: 10),

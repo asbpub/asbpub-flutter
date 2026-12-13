@@ -59,10 +59,19 @@ class _AsbLaunchHorseOverlayState extends State<AsbLaunchHorseOverlay>
   static const double _kHorseW = 288.0 * (563.0 / 3235.0);
   static const double _kHorseH = 288.0 * (647.0 / 3235.0);
   static const int _kHoldMs = 320;
-  static const int _kFlightMs = 680;
+  static const int _kFlightMs = 640;
   static const int _kFadeMs = 70;
   static const int _kTotalAnimMs = _kFlightMs + _kFadeMs;
-  static const Curve _kFlightCurve = Cubic(0.38, 0.0, 0.12, 1.0);
+  static const Curve _kFlightCurve = Cubic(0.22, 0.80, 0.20, 1.0);
+
+  late final Widget _cachedHorseSvg = RepaintBoundary(
+    child: SvgPicture.string(
+      kAsbLaunchHorseSvg,
+      width: _kHorseW,
+      height: _kHorseH,
+      colorFilter: const ColorFilter.mode(Colors.white, BlendMode.srcIn),
+    ),
+  );
 
   final GlobalKey _overlayKey = GlobalKey();
   late final AnimationController _flyCtrl;
@@ -76,8 +85,11 @@ class _AsbLaunchHorseOverlayState extends State<AsbLaunchHorseOverlay>
   bool _flying = false;
   bool _targetShown = false;
   double _startOffsetY = 0.0;
+  double _safeBottomShift = 0.0;
   Offset _flightDelta = Offset.zero;
   double _targetScale = 1.0;
+
+  double get _effectiveStartOffsetY => _startOffsetY + _safeBottomShift;
 
   @override
   void initState() {
@@ -160,8 +172,11 @@ class _AsbLaunchHorseOverlayState extends State<AsbLaunchHorseOverlay>
         overlayObj.hasSize &&
         targetObj is RenderBox &&
         targetObj.hasSize) {
+      final fullH = MediaQuery.sizeOf(context).height;
+      _safeBottomShift =
+          ((fullH - overlayObj.size.height) / 2.0).clamp(0.0, 120.0);
       final startCenter =
-          overlayObj.size.center(Offset.zero) + Offset(0, _startOffsetY);
+          overlayObj.size.center(Offset.zero) + Offset(0, _effectiveStartOffsetY);
       // Match the optical center of the silhouette inside kAsbBottomNavHorseSvg
       // (`viewBox="0 0 1024 1024"`, x in [236, 799], y in [171, 818]).
       final targetOpticalLocal = Offset(
@@ -201,9 +216,9 @@ class _AsbLaunchHorseOverlayState extends State<AsbLaunchHorseOverlay>
     final rawDeltaMs = (elapsed - _lastTickElapsed).inMicroseconds / 1000.0;
     _lastTickElapsed = elapsed;
     if (rawDeltaMs <= 0) return;
-    // Cap per-frame advancement to 28ms so any cold-start build/shader stall
+    // Cap per-frame advancement to 20ms so any cold-start build/shader stall
     // never teleports the horse past its easing curve and curtain fade.
-    final stepMs = rawDeltaMs > 28.0 ? 28.0 : rawDeltaMs;
+    final stepMs = rawDeltaMs > 20.0 ? 20.0 : rawDeltaMs;
     _accumulatedMs += stepMs;
     if (_accumulatedMs >= _kTotalAnimMs) {
       _accumulatedMs = _kTotalAnimMs.toDouble();
@@ -243,71 +258,82 @@ class _AsbLaunchHorseOverlayState extends State<AsbLaunchHorseOverlay>
         child: RepaintBoundary(
           child: SizedBox.expand(
             key: _overlayKey,
-            child: AnimatedBuilder(
-              animation: _flyCtrl,
-              builder: (context, _) {
-                final elapsedMs = _flyCtrl.value * _kTotalAnimMs;
-                final rawMoveT = (elapsedMs / _kFlightMs).clamp(0.0, 1.0);
-                final moveT = _flying ? _kFlightCurve.transform(rawMoveT) : 0.0;
-
-                // Curtain veil fades from 1 -> 0 across t in [0.16, 0.72] of flight.
-                double veilOpacity;
-                if (!_flying || rawMoveT <= 0.16) {
-                  veilOpacity = 1.0;
-                } else if (rawMoveT >= 0.72) {
-                  veilOpacity = 0.0;
-                } else {
-                  final localT = (rawMoveT - 0.16) / 0.56;
-                  veilOpacity = 1.0 - Curves.easeInOutCubic.transform(localT);
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                if (!_flying) {
+                  final fullH = MediaQuery.sizeOf(context).height;
+                  _safeBottomShift =
+                      ((fullH - constraints.maxHeight) / 2.0).clamp(0.0, 120.0);
                 }
+                return AnimatedBuilder(
+                  animation: _flyCtrl,
+                  child: _cachedHorseSvg,
+                  builder: (context, horseChild) {
+                    final elapsedMs = _flyCtrl.value * _kTotalAnimMs;
+                    final rawMoveT = (elapsedMs / _kFlightMs).clamp(0.0, 1.0);
+                    final moveT =
+                        _flying ? _kFlightCurve.transform(rawMoveT) : 0.0;
 
-                // Smoothly fade the flying horse over the final 70ms handoff
-                // once the underlying nav search horse becomes visible again.
-                double horseOpacity = 1.0;
-                if (_flying && elapsedMs > _kFlightMs) {
-                  final fadeT = ((elapsedMs - _kFlightMs) / _kFadeMs).clamp(0.0, 1.0);
-                  horseOpacity = 1.0 - fadeT;
-                }
+                    // Curtain veil fades from 1 -> 0 across t in [0.16, 0.72] of flight.
+                    double veilOpacity;
+                    if (!_flying || rawMoveT <= 0.16) {
+                      veilOpacity = 1.0;
+                    } else if (rawMoveT >= 0.72) {
+                      veilOpacity = 0.0;
+                    } else {
+                      final localT = (rawMoveT - 0.16) / 0.56;
+                      veilOpacity = 1.0 - Curves.easeInOutCubic.transform(localT);
+                    }
 
-                final dx = _flightDelta.dx * moveT;
-                final dy = _startOffsetY + _flightDelta.dy * moveT;
-                final scale = 1.0 + (_targetScale - 1.0) * moveT;
-                final horseColor = Color.lerp(
-                      palette.textPrimary,
-                      palette.textSecondary,
-                      moveT,
-                    ) ??
-                    palette.textPrimary;
+                    // Smoothly fade the flying horse over the final 70ms handoff
+                    // once the underlying nav search horse becomes visible again.
+                    double horseOpacity = 1.0;
+                    if (_flying && elapsedMs > _kFlightMs) {
+                      final fadeT =
+                          ((elapsedMs - _kFlightMs) / _kFadeMs).clamp(0.0, 1.0);
+                      horseOpacity = 1.0 - fadeT;
+                    }
 
-                return Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (veilOpacity > 0.001)
-                      Opacity(
-                        opacity: veilOpacity.clamp(0.0, 1.0),
-                        child: ColoredBox(color: palette.body),
-                      ),
-                    Center(
-                      child: Opacity(
-                        opacity: horseOpacity.clamp(0.0, 1.0),
-                        child: Transform.translate(
-                          offset: Offset(dx, dy),
-                          child: Transform.scale(
-                            scale: scale,
-                            child: SvgPicture.string(
-                              kAsbLaunchHorseSvg,
-                              width: _kHorseW,
-                              height: _kHorseH,
-                              colorFilter: ColorFilter.mode(
-                                horseColor,
-                                BlendMode.srcIn,
+                    final dx = _flightDelta.dx * moveT;
+                    final dy =
+                        _effectiveStartOffsetY + _flightDelta.dy * moveT;
+                    final scale = 1.0 + (_targetScale - 1.0) * moveT;
+                    final horseColor = Color.lerp(
+                          palette.textPrimary,
+                          palette.textSecondary,
+                          moveT,
+                        ) ??
+                        palette.textPrimary;
+
+                    return Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (veilOpacity > 0.001)
+                          ColoredBox(
+                            color: palette.body.withValues(
+                              alpha: veilOpacity.clamp(0.0, 1.0),
+                            ),
+                          ),
+                        Center(
+                          child: Transform.translate(
+                            offset: Offset(dx, dy),
+                            child: Transform.scale(
+                              scale: scale,
+                              child: ColorFiltered(
+                                colorFilter: ColorFilter.mode(
+                                  horseColor.withValues(
+                                    alpha: horseOpacity.clamp(0.0, 1.0),
+                                  ),
+                                  BlendMode.srcIn,
+                                ),
+                                child: horseChild,
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                  ],
+                      ],
+                    );
+                  },
                 );
               },
             ),
