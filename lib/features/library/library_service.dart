@@ -835,13 +835,15 @@ class LibraryService {
             .catchError((_) => null),
         api
             .getApi('/my/comments')
+            .timeout(const Duration(seconds: 9))
             .then<Object?>((v) => v)
             .catchError((_) => null),
         api
             .getApi('/my/gifts')
+            .timeout(const Duration(seconds: 9))
             .then<Object?>((v) => v)
             .catchError((_) => null),
-      ]).timeout(const Duration(seconds: 5));
+      ]).timeout(const Duration(seconds: 10));
 
       final entRows =
           (results[0] as List<dynamic>).whereType<Map<String, dynamic>>();
@@ -1046,11 +1048,19 @@ class LibraryService {
       }
 
       // 6. My Comments
-      final myComments = (commentsRes != null && commentsRes['data'] is List)
-          ? (commentsRes['data'] as List)
-              .whereType<Map<String, dynamic>>()
-              .toList(growable: false)
-          : (cached?.myComments ?? const <Map<String, dynamic>>[]);
+      List<Map<String, dynamic>> myComments;
+      if (commentsRes != null) {
+        final rawList = commentsRes['data'] is List
+            ? commentsRes['data'] as List
+            : (commentsRes['comments'] is List
+                ? commentsRes['comments'] as List
+                : const <dynamic>[]);
+        myComments = rawList
+            .whereType<Map<String, dynamic>>()
+            .toList(growable: false);
+      } else {
+        myComments = cached?.myComments ?? const <Map<String, dynamic>>[];
+      }
 
       // 7. Gifts
       var waitingGifts = cached?.waitingGifts ?? const <LibraryGiftItem>[];

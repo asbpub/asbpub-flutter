@@ -31,9 +31,11 @@ import 'features/gift/gift_card_widget.dart';
 import 'features/gift/gift_checkout_sheet.dart';
 import 'features/library/library_service.dart';
 import 'features/profile/profile_service.dart';
+import 'features/shell/launch_horse_overlay.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AsbLaunchHorseOverlay.preloadNativeSplashOffset();
   await AsbOrientation.applyAppDefault();
   ThemeMode initialThemeMode = ThemeMode.system;
   try {

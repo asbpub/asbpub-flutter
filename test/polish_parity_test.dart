@@ -184,8 +184,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     expect(flightStates, [true]);
 
-    // Flight + 60ms crossfade finishes cleanly
-    await tester.pump(const Duration(milliseconds: 680));
+    // Flight + 70ms crossfade finishes cleanly
+    await tester.pump(const Duration(milliseconds: 800));
     expect(flightStates, [true, false]);
   });
 

@@ -93,6 +93,11 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { splashScreenView ->
+                splashScreenView.remove()
+            }
+        }
         activeInstance = WeakReference(this)
         applyOrientationPolicy()
         AsbFirebaseMessagingService.ensureChannel(this)
@@ -180,6 +185,24 @@ class MainActivity : FlutterActivity() {
                     allowLandscape = call.argument<Boolean>("allowLandscape") ?: false
                     applyOrientationPolicy()
                     result.success(null)
+                }
+                "getSplashOffset" -> {
+                    val density = resources.displayMetrics.density.toDouble().takeIf { it > 0.0 } ?: 1.0
+                    val decorH = window.decorView.height
+                    val contentView = findViewById<View>(android.R.id.content)
+                    val contentH = contentView?.height ?: 0
+                    val offsetDp = if (decorH > 0 && contentH > 0) {
+                        val loc = IntArray(2)
+                        contentView.getLocationOnScreen(loc)
+                        ((decorH / 2.0) - (loc[1] + contentH / 2.0)) / density
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        val navBottom = windowManager.currentWindowMetrics.windowInsets
+                            .getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom
+                        (navBottom / 2.0) / density
+                    } else {
+                        0.0
+                    }
+                    result.success(offsetDp)
                 }
                 else -> result.notImplemented()
             }

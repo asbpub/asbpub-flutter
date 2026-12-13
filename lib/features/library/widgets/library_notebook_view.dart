@@ -56,6 +56,52 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
     };
   }
 
+  String _commentBody(Map<String, dynamic> c) {
+    final raw =
+        c['excerpt'] ?? c['content'] ?? c['text'] ?? c['comment'] ?? c['body'];
+    return (raw ?? '').toString().trim();
+  }
+
+  int _parseTimestampMs(Object? raw) {
+    if (raw == null) return 0;
+    if (raw is num) {
+      final n = raw.toInt();
+      if (n <= 0) return 0;
+      return n < 1000000000000 ? n * 1000 : n;
+    }
+    final str = raw.toString().trim();
+    if (str.isEmpty) return 0;
+    final asNum = num.tryParse(str);
+    if (asNum != null && asNum > 0) {
+      final n = asNum.toInt();
+      return n < 1000000000000 ? n * 1000 : n;
+    }
+    return DateTime.tryParse(str)?.millisecondsSinceEpoch ?? 0;
+  }
+
+  String _formatFlexibleDate(Object? raw) {
+    if (raw == null) return '';
+    if (raw is String) {
+      final trimmed = raw.trim();
+      if (trimmed.isEmpty) return '';
+      final iso = PersianUtils.formatJalaliIso(trimmed);
+      if (iso.isNotEmpty) return iso;
+    }
+    final ms = _parseTimestampMs(raw);
+    if (ms <= 0) return '';
+    final tehran = DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true)
+        .add(const Duration(hours: 3, minutes: 30));
+    return PersianUtils.formatJalaliDate(
+      DateTime(tehran.year, tehran.month, tehran.day),
+    );
+  }
+
+  String _commentDate(Map<String, dynamic> c) {
+    final formatted = (c['date'] ?? '').toString().trim();
+    if (formatted.isNotEmpty) return formatted;
+    return _formatFlexibleDate(c['created_at']);
+  }
+
   Future<void> _confirmDelete(LibraryAnnotationItem item) async {
     if (!item.isNote) {
       await ref.read(libraryServiceProvider).deleteAnnotation(item);
@@ -163,6 +209,33 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
     );
   }
 
+  Widget _buildCommentStatusBadge(AsbPalette palette, bool isApproved) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: 3,
+      ),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: isApproved ? palette.badgeFree : AsbColors.ochre,
+        ),
+        color: isApproved
+            ? palette.badgeFreeBg
+            : AsbColors.ochre.withValues(alpha: 0.12),
+      ),
+      child: Text(
+        isApproved ? 'تأییدشده' : 'در انتظار تأیید',
+        style: TextStyle(
+          fontFamily: AsbFonts.ui,
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: isApproved ? palette.badgeFree : AsbColors.ochre,
+        ),
+      ),
+    );
+  }
+
   Widget _buildCommentsList(AsbPalette palette) {
     final comments = widget.snapshot.myComments;
     if (comments.isEmpty) {
@@ -202,10 +275,8 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
               final work = widget.bookBySlug[slug];
               final status = (c['status'] ?? '').toString();
               final isApproved = status == 'approved';
-              final body =
-                  (c['text'] ?? c['comment'] ?? c['body'] ?? '').toString();
-              final dateStr =
-                  PersianUtils.formatJalaliIso((c['created_at'] ?? '').toString());
+              final body = _commentBody(c);
+              final dateStr = _commentDate(c);
 
               return Container(
                 margin: const EdgeInsets.only(bottom: 12),
@@ -220,34 +291,7 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
                   children: [
                     Row(
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(
-                              color: isApproved
-                                  ? palette.badgeFree
-                                  : AsbColors.ochre,
-                            ),
-                            color: isApproved
-                                ? palette.badgeFreeBg
-                                : AsbColors.ochre.withValues(alpha: 0.12),
-                          ),
-                          child: Text(
-                            isApproved ? 'تأییدشده' : 'در انتظار تأیید',
-                            style: TextStyle(
-                              fontFamily: AsbFonts.ui,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: isApproved
-                                  ? palette.badgeFree
-                                  : AsbColors.ochre,
-                            ),
-                          ),
-                        ),
+                        _buildCommentStatusBadge(palette, isApproved),
                         const Spacer(),
                         if (dateStr.isNotEmpty)
                           Text(
@@ -270,24 +314,26 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
                         color: palette.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: palette.body.withValues(alpha: 0.65),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: palette.border),
-                      ),
-                      child: Text(
-                        body,
-                        style: TextStyle(
-                          fontFamily: AsbFonts.primary,
-                          fontSize: 14,
-                          height: 1.75,
-                          color: palette.textPrimary,
+                    if (body.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: palette.body.withValues(alpha: 0.65),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: palette.border),
+                        ),
+                        child: Text(
+                          body,
+                          style: TextStyle(
+                            fontFamily: AsbFonts.primary,
+                            fontSize: 14,
+                            height: 1.75,
+                            color: palette.textPrimary,
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                     const SizedBox(height: 10),
                     Align(
                       alignment: AlignmentDirectional.centerEnd,
@@ -337,7 +383,21 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
       return true;
     }).toList();
 
-    if (items.isEmpty) {
+    final comments = _filter == NotebookFilter.all
+        ? widget.snapshot.myComments
+            .where((c) =>
+                normalizeWorkSlug((c['url'] ?? '').toString()).isNotEmpty ||
+                _commentBody(c).isNotEmpty)
+            .toList()
+        : const <Map<String, dynamic>>[];
+
+    if (items.isEmpty && comments.isEmpty) {
+      final emptyMsg = switch (_filter) {
+        NotebookFilter.highlights => 'هنوز برجسته‌سازی‌ای ثبت نکرده‌اید.',
+        NotebookFilter.notes => 'هنوز یادداشتی ننوشته‌اید.',
+        _ =>
+          'دفترچه‌ی شما خالی است. هنگام مطالعه بخش‌های برجسته‌شده، یادداشت‌ها و دیدگاه‌هایتان این‌جا ذخیره می‌شوند.',
+      };
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 34),
         decoration: BoxDecoration(
@@ -350,7 +410,7 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
             AsbSvgIcon(AsbIcons.pencil, size: 28, color: AsbColors.ochre),
             const SizedBox(height: 12),
             Text(
-              'دفترچه هنوز خالی است. در کتاب‌خوان می‌توانید جمله‌ها را برجسته کنید یا یادداشت بنویسید.',
+              emptyMsg,
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontFamily: AsbFonts.primary,
@@ -363,17 +423,50 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
       );
     }
 
-    // Group by work slug while preserving newest-work-first order.
-    final grouped = <String, List<LibraryAnnotationItem>>{};
+    // Group annotations and comments by normalized work slug, newest activity first.
+    final groupedAnnotations = <String, List<LibraryAnnotationItem>>{};
     for (final item in items) {
-      grouped.putIfAbsent(item.slug, () => []).add(item);
+      groupedAnnotations.putIfAbsent(item.slug, () => []).add(item);
+    }
+    final groupedComments = <String, List<Map<String, dynamic>>>{};
+    for (final c in comments) {
+      final slug = normalizeWorkSlug((c['url'] ?? '').toString());
+      groupedComments.putIfAbsent(slug, () => []).add(c);
+    }
+
+    final allSlugs = <String>{
+      ...groupedAnnotations.keys,
+      ...groupedComments.keys,
+    }.toList();
+
+    int latestSlugMs(String slug) {
+      var best = 0;
+      for (final a in groupedAnnotations[slug] ?? const <LibraryAnnotationItem>[]) {
+        final ms = _parseTimestampMs(a.createdAt);
+        if (ms > best) best = ms;
+      }
+      for (final c in groupedComments[slug] ?? const <Map<String, dynamic>>[]) {
+        final ms = _parseTimestampMs(c['created_at']);
+        if (ms > best) best = ms;
+      }
+      return best;
+    }
+
+    allSlugs.sort((a, b) => latestSlugMs(b).compareTo(latestSlugMs(a)));
+    if (allSlugs.length == 1) {
+      _expandedSlugs.add(allSlugs.first);
     }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final entry in grouped.entries) ...[
-          _buildWorkGroup(entry.key, entry.value, palette),
+        for (final slug in allSlugs) ...[
+          _buildWorkGroup(
+            slug,
+            groupedAnnotations[slug] ?? const [],
+            groupedComments[slug] ?? const [],
+            palette,
+          ),
           const SizedBox(height: 10),
         ],
       ],
@@ -383,16 +476,27 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
   Widget _buildWorkGroup(
     String slug,
     List<LibraryAnnotationItem> items,
+    List<Map<String, dynamic>> comments,
     AsbPalette palette,
   ) {
     final work = widget.bookBySlug[slug];
     final isExpanded = _expandedSlugs.contains(slug);
     final countNotes = items.where((i) => i.isNote).length;
     final countHl = items.length - countNotes;
+    final countComments = comments.length;
     final subtitleParts = [
       if (countHl > 0) '${PersianUtils.toPersianDigits(countHl)} برجسته',
       if (countNotes > 0) '${PersianUtils.toPersianDigits(countNotes)} یادداشت',
-    ].join(' و ');
+      if (countComments > 0)
+        '${PersianUtils.toPersianDigits(countComments)} دیدگاه',
+    ].join(' · ');
+
+    final entries = <({int ts, LibraryAnnotationItem? annotation, Map<String, dynamic>? comment})>[
+      for (final item in items)
+        (ts: _parseTimestampMs(item.createdAt), annotation: item, comment: null),
+      for (final c in comments)
+        (ts: _parseTimestampMs(c['created_at']), annotation: null, comment: c),
+    ]..sort((a, b) => b.ts.compareTo(a.ts));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -465,8 +569,138 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
         ),
         if (isExpanded) ...[
           const SizedBox(height: 6),
-          for (final item in items)
+          for (final entry in entries)
+            if (entry.comment != null)
+              _buildGroupCommentCard(entry.comment!, slug, work, palette)
+            else if (entry.annotation != null)
+              _buildAnnotationCard(entry.annotation!, work, palette),
+        ],
+        Divider(height: 1, color: palette.border),
+      ],
+    );
+  }
+
+  Widget _buildGroupCommentCard(
+    Map<String, dynamic> c,
+    String slug,
+    WorkSummary? work,
+    AsbPalette palette,
+  ) {
+    final status = (c['status'] ?? '').toString();
+    final isApproved = status == 'approved';
+    final body = _commentBody(c);
+    final dateStr = _commentDate(c);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: palette.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 3,
+                ),
+                decoration: BoxDecoration(
+                  color: AsbColors.ochre.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: AsbColors.ochre.withValues(alpha: 0.5),
+                  ),
+                ),
+                child: const Text(
+                  'دیدگاه',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: AsbColors.ochre,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              _buildCommentStatusBadge(palette, isApproved),
+              const Spacer(),
+              if (dateStr.isNotEmpty)
+                Text(
+                  dateStr,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 11.5,
+                    color: palette.textMuted,
+                  ),
+                ),
+            ],
+          ),
+          if (body.isNotEmpty) ...[
+            const SizedBox(height: 10),
             Container(
+              padding: const EdgeInsets.all(11),
+              decoration: BoxDecoration(
+                color: palette.body.withValues(alpha: 0.65),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: palette.border),
+              ),
+              child: Text(
+                body,
+                style: TextStyle(
+                  fontFamily: AsbFonts.primary,
+                  fontSize: 13.5,
+                  height: 1.7,
+                  color: palette.textPrimary,
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: OutlinedButton(
+              onPressed:
+                  slug.isEmpty ? null : () => context.push('/work/$slug', extra: work),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AsbColors.ochre,
+                side: BorderSide(
+                  color: AsbColors.ochre.withValues(alpha: 0.55),
+                ),
+                backgroundColor: AsbColors.ochre.withValues(alpha: 0.08),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 6,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              child: const Text(
+                'رفتن به دیدگاه‌های اثر',
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAnnotationCard(
+    LibraryAnnotationItem item,
+    WorkSummary? work,
+    AsbPalette palette,
+  ) {
+    return Container(
               margin: const EdgeInsets.only(bottom: 10),
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -504,7 +738,7 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
                       const Spacer(),
                       if (item.createdAt.isNotEmpty)
                         Text(
-                          PersianUtils.formatJalaliIso(item.createdAt),
+                          _formatFlexibleDate(item.createdAt),
                           style: TextStyle(
                             fontFamily: AsbFonts.ui,
                             fontSize: 11.5,
@@ -604,11 +838,7 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
                   ),
                 ],
               ),
-            ),
-        ],
-        Divider(height: 1, color: palette.border),
-      ],
-    );
+            );
   }
 }
 

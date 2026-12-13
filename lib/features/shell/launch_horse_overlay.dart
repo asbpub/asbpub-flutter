@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/theme/asb_tokens.dart';
@@ -24,6 +25,26 @@ class AsbLaunchHorseOverlay extends StatefulWidget {
   /// Plays once per cold process launch.
   static bool hasPlayed = false;
 
+  /// Native splash vertical offset (dp) between Android's full-screen center
+  /// and Flutter's content center, preloaded before `runApp`.
+  static double? nativeStartOffsetY;
+
+  static const MethodChannel _barsChannel =
+      MethodChannel('ir.asbpub.app/system_bars');
+
+  /// Fetches the native splash vertical center delta before `runApp` so frame 0
+  /// matches Android 12+'s splash icon position with zero jump.
+  static Future<void> preloadNativeSplashOffset() async {
+    try {
+      final raw = await _barsChannel
+          .invokeMethod<num>('getSplashOffset')
+          .timeout(const Duration(milliseconds: 150));
+      if (raw != null) {
+        nativeStartOffsetY = raw.toDouble();
+      }
+    } catch (_) {}
+  }
+
   final GlobalKey targetHorseKey;
   final ValueChanged<bool> onFlightChanged;
   final bool forceShowForTest;
@@ -34,13 +55,13 @@ class AsbLaunchHorseOverlay extends StatefulWidget {
 
 class _AsbLaunchHorseOverlayState extends State<AsbLaunchHorseOverlay>
     with SingleTickerProviderStateMixin {
-  static const double _kHorseW = 50.1;
-  static const double _kHorseH = 57.6;
+  static const double _kHorseW = 288.0 * (563.0 / 3235.0);
+  static const double _kHorseH = 288.0 * (647.0 / 3235.0);
   static const int _kHoldMs = 320;
-  static const int _kFlightMs = 600;
-  static const int _kFadeMs = 60;
+  static const int _kFlightMs = 680;
+  static const int _kFadeMs = 70;
   static const int _kTotalAnimMs = _kFlightMs + _kFadeMs;
-  static const Curve _kFlightCurve = Cubic(0.2, 0.8, 0.2, 1.0);
+  static const Curve _kFlightCurve = Cubic(0.38, 0.0, 0.12, 1.0);
 
   final GlobalKey _overlayKey = GlobalKey();
   late final AnimationController _flyCtrl;
@@ -86,7 +107,9 @@ class _AsbLaunchHorseOverlayState extends State<AsbLaunchHorseOverlay>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _startOffsetY = MediaQuery.viewPaddingOf(context).bottom / 2;
+    if (!_flying) {
+      _startOffsetY = AsbLaunchHorseOverlay.nativeStartOffsetY ?? 0.0;
+    }
     if (_initialized) return;
     _initialized = true;
 
@@ -102,7 +125,23 @@ class _AsbLaunchHorseOverlayState extends State<AsbLaunchHorseOverlay>
       AsbLaunchHorseOverlay.hasPlayed = true;
     }
 
-    _holdTimer = Timer(const Duration(milliseconds: _kHoldMs), _startFlight);
+    if (AsbLaunchHorseOverlay.nativeStartOffsetY == null &&
+        !_isWidgetTestBinding()) {
+      unawaited(() async {
+        await AsbLaunchHorseOverlay.preloadNativeSplashOffset();
+        if (mounted && !_flying && !_dismissed) {
+          setState(() {
+            _startOffsetY = AsbLaunchHorseOverlay.nativeStartOffsetY ?? 0.0;
+          });
+        }
+      }());
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _dismissed || _flying) return;
+      _holdTimer ??=
+          Timer(const Duration(milliseconds: _kHoldMs), _startFlight);
+    });
   }
 
   void _startFlight() {
@@ -119,9 +158,13 @@ class _AsbLaunchHorseOverlayState extends State<AsbLaunchHorseOverlay>
         targetObj.hasSize) {
       final startCenter =
           overlayObj.size.center(Offset.zero) + Offset(0, _startOffsetY);
-      final targetGlobal = targetObj.localToGlobal(
-        targetObj.size.center(Offset.zero),
+      // Match the optical center of the silhouette inside kAsbBottomNavHorseSvg
+      // (`viewBox="0 0 1024 1024"`, x in [236, 799], y in [171, 818]).
+      final targetOpticalLocal = Offset(
+        targetObj.size.width * (517.5 / 1024.0),
+        targetObj.size.height * (494.5 / 1024.0),
       );
+      final targetGlobal = targetObj.localToGlobal(targetOpticalLocal);
       final targetLocal = overlayObj.globalToLocal(targetGlobal);
       delta = targetLocal - startCenter;
       final targetHorseH = targetObj.size.height * (647.0 / 1024.0);
@@ -167,18 +210,18 @@ class _AsbLaunchHorseOverlayState extends State<AsbLaunchHorseOverlay>
                 final rawMoveT = (elapsedMs / _kFlightMs).clamp(0.0, 1.0);
                 final moveT = _flying ? _kFlightCurve.transform(rawMoveT) : 0.0;
 
-                // Curtain veil fades from 1 -> 0 across t in [0.20, 0.70] of flight.
+                // Curtain veil fades from 1 -> 0 across t in [0.16, 0.72] of flight.
                 double veilOpacity;
-                if (!_flying || rawMoveT <= 0.20) {
+                if (!_flying || rawMoveT <= 0.16) {
                   veilOpacity = 1.0;
-                } else if (rawMoveT >= 0.70) {
+                } else if (rawMoveT >= 0.72) {
                   veilOpacity = 0.0;
                 } else {
-                  final localT = (rawMoveT - 0.20) / 0.50;
-                  veilOpacity = 1.0 - Curves.easeOut.transform(localT);
+                  final localT = (rawMoveT - 0.16) / 0.56;
+                  veilOpacity = 1.0 - Curves.easeInOutCubic.transform(localT);
                 }
 
-                // Smoothly fade the flying horse over the final 60ms handoff
+                // Smoothly fade the flying horse over the final 70ms handoff
                 // once the underlying nav search horse becomes visible again.
                 double horseOpacity = 1.0;
                 if (_flying && elapsedMs > _kFlightMs) {
