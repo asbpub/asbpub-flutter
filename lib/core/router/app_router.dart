@@ -41,6 +41,10 @@ GoRouter createAsbRouter({String initialLocation = '/'}) {
         );
         if (resolved != null) return resolved.routePath;
       }
+      if (uri.path == '/library' &&
+          (uri.queryParameters['gift'] ?? '').trim().isNotEmpty) {
+        return '/gift/${Uri.encodeComponent(uri.queryParameters['gift']!.trim())}';
+      }
       return null;
     },
     errorBuilder: (context, state) => const AsbPersistentShell(

@@ -17,6 +17,7 @@ import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
+import '../auth/onboarding_modals.dart';
 import '../auth/turnstile_service.dart';
 import '../gift/gift_card_widget.dart';
 import '../library/library_service.dart';
@@ -138,11 +139,25 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
     );
   }
 
+  void _scheduleIncomingGiftsCheck([
+    Duration delay = const Duration(milliseconds: 450),
+  ]) {
+    _incomingGiftTimer?.cancel();
+    _incomingGiftTimer = Timer(delay, () {
+      if (mounted) unawaited(_checkIncomingGifts());
+    });
+  }
+
   Future<void> _checkIncomingGifts() async {
+    final auth = ref.read(authProvider);
     if (!mounted ||
         _checkingIncomingGifts ||
-        !ref.read(authProvider).isLoggedIn ||
+        !auth.isLoggedIn ||
+        AsbAuthModalBox.isOpen.value ||
+        ref.read(asbOnboardingBusyProvider) ||
+        !asbHasDisplayName(auth.user?.userMetadata) ||
         ref.read(readerImmersiveProvider) ||
+        widget.location.startsWith('/gift') ||
         _searchOpen) {
       return;
     }
@@ -152,8 +167,14 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
           .read(apiClientProvider)
           .getApi('/my/gifts')
           .timeout(const Duration(seconds: 8));
+      final latestAuth = ref.read(authProvider);
       if (!mounted ||
+          !latestAuth.isLoggedIn ||
+          AsbAuthModalBox.isOpen.value ||
+          ref.read(asbOnboardingBusyProvider) ||
+          !asbHasDisplayName(latestAuth.user?.userMetadata) ||
           ref.read(readerImmersiveProvider) ||
+          widget.location.startsWith('/gift') ||
           _searchOpen) {
         return;
       }
@@ -388,7 +409,12 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
     final auth = ref.watch(authProvider);
     ref.listen<AsbAuthState>(authProvider, (prev, next) {
       if (next.isLoggedIn && prev?.isLoggedIn != true) {
-        unawaited(_checkIncomingGifts());
+        _scheduleIncomingGiftsCheck();
+      }
+    });
+    ref.listen<int>(asbOnboardingReadyTickProvider, (prev, next) {
+      if (next != prev) {
+        _scheduleIncomingGiftsCheck();
       }
     });
     final current = resolveAsbBottomNavTabIndex(widget.location);

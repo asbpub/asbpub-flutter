@@ -335,6 +335,7 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
         final navCtx = _rootNavigatorContext;
         if (navCtx == null || !navCtx.mounted) return;
         _onboardingActive = true;
+        ref.read(asbOnboardingBusyProvider.notifier).state = true;
         try {
           await showFirstRunNameModal(
             navCtx,
@@ -343,11 +344,14 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
           );
         } finally {
           _onboardingActive = false;
+          ref.read(asbOnboardingBusyProvider.notifier).state = false;
+          ref.read(asbOnboardingReadyTickProvider.notifier).state++;
         }
         _schedulePushPrompt();
       });
       return;
     }
+    ref.read(asbOnboardingReadyTickProvider.notifier).state++;
     _schedulePushPrompt();
   }
 

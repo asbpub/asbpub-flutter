@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:asbpub_app/core/network/api_client.dart';
+import 'package:asbpub_app/core/services/app_link_handler.dart';
 import 'package:asbpub_app/core/theme/asb_theme.dart';
 import 'package:asbpub_app/features/commerce/checkout_sheet.dart';
 import 'package:asbpub_app/features/commerce/discount_code_field.dart';
@@ -515,5 +516,17 @@ void main() {
       find.textContaining('امیدواریم از خواندن این اثر لذت ببرید.'),
       findsNothing,
     );
+  });
+
+  test('AsbAppLinkHandler resolves /library?gift=CODE on apex and www domains',
+      () {
+    final apex = AsbAppLinkHandler.resolveUri(
+      Uri.parse('https://asbpub.ir/library?gift=GIFT-1234-ABCD'),
+    );
+    final www = AsbAppLinkHandler.resolveUri(
+      Uri.parse('https://www.asbpub.ir/library?gift=GIFT-1234-ABCD'),
+    );
+    expect(apex?.routePath, '/gift/GIFT-1234-ABCD');
+    expect(www?.routePath, '/gift/GIFT-1234-ABCD');
   });
 }

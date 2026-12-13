@@ -16,6 +16,12 @@ import '../profile/profile_service.dart';
 
 const String kAsbWelcomedPrefsKey = 'asb_welcomed';
 
+/// Tracks whether Name/Welcome onboarding dialogs are open.
+final asbOnboardingBusyProvider = StateProvider<bool>((ref) => false);
+
+/// Increments once onboarding dialogs finish (or immediately for named users).
+final asbOnboardingReadyTickProvider = StateProvider<int>((ref) => 0);
+
 /// Returns `true` when [metadata] already carries a non-empty user name.
 bool asbHasDisplayName(Map<String, dynamic>? metadata) {
   if (metadata == null) return false;
