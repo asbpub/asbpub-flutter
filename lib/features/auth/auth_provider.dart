@@ -34,6 +34,7 @@ Future<void> clearLocalAccountCaches(AsbDatabase? db) async {
       'asb_push_view',
       'asb_notifications_enabled',
       'asb_app_push_auto',
+      'asb_push_user_opted_out',
       kLastSignedInUserIdKey,
     ];
     for (final k in fixedKeys) {

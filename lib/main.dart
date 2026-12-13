@@ -353,25 +353,12 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
 
   void _schedulePushPrompt() {
     _pushPromptTimer?.cancel();
-    _pushPromptTimer = Timer(const Duration(seconds: 4), () async {
+    _pushPromptTimer = Timer(const Duration(milliseconds: 1500), () async {
       if (!mounted || _onboardingActive) return;
       final user = ref.read(authProvider).user;
       if (user == null || !asbHasDisplayName(user.userMetadata)) return;
       final push = ref.read(pushNotificationServiceProvider);
-      if (!(await push.shouldShowFirstRunPrompt()) || !mounted) return;
-      final navCtx = _rootNavigatorContext;
-      if (navCtx == null || !navCtx.mounted) return;
-      final navState = _router?.routerDelegate.navigatorKey.currentState;
-      if (navState != null && navState.canPop()) {
-        // Another modal or sub-route is open on top; leave the first-run prompt quiet.
-        return;
-      }
-      _onboardingActive = true;
-      try {
-        await showAsbPushPromptDialog(navCtx, ref);
-      } finally {
-        _onboardingActive = false;
-      }
+      await push.ensureDefaultSubscribed();
     });
   }
 

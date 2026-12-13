@@ -22,6 +22,9 @@ import '../search/search_overlay.dart';
 import 'categories_drawer.dart';
 import 'launch_horse_overlay.dart';
 
+final tabScrollToTopTickProvider =
+    StateProvider.family<int, int>((ref, tabIndex) => 0);
+
 /// Resolves the highlighted bottom-nav tab index for the active [location],
 /// returning `-1` on work/info pages where no single tab is active.
 int resolveAsbBottomNavTabIndex(String location) {
@@ -267,6 +270,22 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
 
   void _goRoute(String target) {
     if (_searchOpen) setState(() => _searchOpen = false);
+    if (target == '/' && widget.location == '/') {
+      ref.read(tabScrollToTopTickProvider(0).notifier).state++;
+      return;
+    }
+    if (target == '/library' && widget.location.startsWith('/library')) {
+      if (ref.read(libraryActiveSubViewProvider)) {
+        ref.read(libraryResetToHomeTickProvider.notifier).state++;
+      } else {
+        ref.read(tabScrollToTopTickProvider(3).notifier).state++;
+      }
+      return;
+    }
+    if (target == '/profile' && widget.location == '/profile') {
+      ref.read(tabScrollToTopTickProvider(4).notifier).state++;
+      return;
+    }
     context.go(target);
   }
 
@@ -468,7 +487,13 @@ class MainShell extends ConsumerWidget {
             navigationShell.goBranch(0);
           }
         },
-        onLogoTap: () => navigationShell.goBranch(0, initialLocation: true),
+        onLogoTap: () {
+          if (navigationShell.currentIndex == 0) {
+            ref.read(tabScrollToTopTickProvider(0).notifier).state++;
+          } else {
+            navigationShell.goBranch(0, initialLocation: true);
+          }
+        },
       ),
       body: navigationShell,
     );

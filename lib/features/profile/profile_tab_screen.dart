@@ -23,6 +23,7 @@ import '../auth/auth_provider.dart';
 import '../library/library_service.dart';
 import '../library/library_tab_screen.dart';
 import '../library/widgets/library_notebook_view.dart';
+import '../shell/main_shell.dart';
 import 'profile_service.dart';
 
 class ProfileTabScreen extends ConsumerStatefulWidget {
@@ -33,6 +34,8 @@ class ProfileTabScreen extends ConsumerStatefulWidget {
 }
 
 class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
+  final _scrollController = ScrollController();
+  PushNotificationService? _pushService;
   NotificationPrefs _notifPrefs = const NotificationPrefs();
   bool _notifTypesExpanded = false;
   bool _notifBusy = false;
@@ -60,7 +63,24 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
   @override
   void initState() {
     super.initState();
+    final push = ref.read(pushNotificationServiceProvider);
+    _pushService = push;
+    push.prefsListenable.addListener(_onPushPrefsChanged);
     Future.microtask(_loadNotifPrefs);
+  }
+
+  @override
+  void dispose() {
+    _pushService?.prefsListenable.removeListener(_onPushPrefsChanged);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onPushPrefsChanged() {
+    final next = _pushService?.prefsListenable.value;
+    if (next != null && mounted) {
+      setState(() => _notifPrefs = next);
+    }
   }
 
   Future<void> _loadNotifPrefs() async {
@@ -279,6 +299,22 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<int>(tabScrollToTopTickProvider(4), (prev, next) {
+      if (prev != next &&
+          _scrollController.hasClients &&
+          _scrollController.offset > 0) {
+        _scrollController.animateTo(
+          0,
+          duration: const Duration(milliseconds: 380),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    });
+    ref.listen<AsbAuthState>(authProvider, (prev, next) {
+      if (prev?.user?.id != next.user?.id) {
+        _loadNotifPrefs();
+      }
+    });
     final auth = ref.watch(authProvider);
     final palette = context.asb;
     const double bottomInset = AsbSpacing.screenBottomClearance;
@@ -287,6 +323,7 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
       return AsbPullToRefresh(
         onRefresh: () => ref.read(catalogProvider.notifier).refresh(),
         child: ListView(
+          controller: _scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.zero,
           children: [
@@ -387,6 +424,7 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
         ]);
       },
       child: ListView(
+        controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.zero,
         children: [

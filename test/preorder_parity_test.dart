@@ -4,6 +4,7 @@ import 'package:asbpub_app/core/models/work_summary.dart';
 import 'package:asbpub_app/core/providers/catalog_providers.dart';
 import 'package:asbpub_app/core/theme/asb_theme.dart';
 import 'package:asbpub_app/features/home/home_screen.dart';
+import 'package:asbpub_app/features/shell/main_shell.dart';
 import 'package:asbpub_app/features/work/preorder_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -141,6 +142,24 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('در دست انتشار'), findsOneWidget);
+
+    // Floating back-to-top button is removed from Home; retapping tab scrolls to top.
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is Positioned && w.right == 22 && w.bottom == 20,
+      ),
+      findsNothing,
+    );
+    final homeScroll =
+        tester.widget<ListView>(find.byType(ListView).first).controller!;
+    expect(homeScroll.offset, greaterThan(0));
+    final scopeContainer = ProviderScope.containerOf(
+      tester.element(find.byType(HomeScreen)),
+    );
+    scopeContainer.read(tabScrollToTopTickProvider(0).notifier).state++;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(homeScroll.offset, 0);
 
     // Replace widget tree so countdown timers dispose cleanly.
     await tester.pumpWidget(const SizedBox.shrink());

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -26,15 +27,27 @@ class PushNotificationService {
     required this.api,
     required this.supabase,
     MethodChannel? channel,
+    this.isSignedInOverride,
   }) : _channel = channel ?? const MethodChannel('ir.asbpub.app/push');
 
   final AsbApiClient api;
   final SupabaseClient? supabase;
   final MethodChannel _channel;
+  @visibleForTesting
+  final bool Function()? isSignedInOverride;
+
+  bool get _hasSignedInUser =>
+      isSignedInOverride?.call() ?? (supabase?.auth.currentUser != null);
 
   static const String _deviceTokenKey = 'asb_push_device_token';
   static const String _pushViewCacheKey = 'asb_push_view';
   static const String _firstRunPromptKey = 'asb_app_push_auto';
+  static const String _userOptedOutKey = 'asb_push_user_opted_out';
+
+  final ValueNotifier<NotificationPrefs?> _prefsNotifier =
+      ValueNotifier<NotificationPrefs?>(null);
+
+  ValueListenable<NotificationPrefs?> get prefsListenable => _prefsNotifier;
 
   static const Map<String, String> channelColumnByKey = {
     'newWorks': 'notify_new_works',
@@ -190,6 +203,7 @@ class PushNotificationService {
   }
 
   Future<void> _saveCachedView(NotificationPrefs state) async {
+    _prefsNotifier.value = state;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('asb_notifications_enabled', state.enabled);
@@ -273,6 +287,11 @@ class PushNotificationService {
     try {
       await api.postApi('/push/subscribe', data: {'fcm_token': token});
       await _saveCachedView(base.copyWith(enabled: true));
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool(_userOptedOutKey, false);
+        await prefs.setBool(_firstRunPromptKey, true);
+      } catch (_) {}
       return const PushActionResult(
         ok: true,
         message: 'از این پس اعلان‌های اسب را دریافت می‌کنید.',
@@ -301,6 +320,12 @@ class PushNotificationService {
             : <String, dynamic>{},
       );
       await _saveCachedView(base.copyWith(enabled: false));
+      if (!silent) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setBool(_userOptedOutKey, true);
+        } catch (_) {}
+      }
       return const PushActionResult(
         ok: true,
         message: 'اعلان‌ها غیرفعال شدند.',
@@ -378,6 +403,38 @@ class PushNotificationService {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(_firstRunPromptKey, true);
     } catch (_) {}
+  }
+
+  /// Ensures push notifications default to ON in the Flutter app unless the
+  /// user explicitly turned them off in Profile.
+  Future<PushActionResult?> ensureDefaultSubscribed() async {
+    if (!_hasSignedInUser) return null;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(_userOptedOutKey) == true) return null;
+      final cached = await loadCachedPrefs();
+      if (await hasPermission()) {
+        if (cached.enabled) {
+          _prefsNotifier.value = cached;
+          return null;
+        }
+        final token = await getFcmToken();
+        if (token == null || token.isEmpty) return null;
+        await api.postApi('/push/subscribe', data: {'fcm_token': token});
+        await _saveCachedView(cached.copyWith(enabled: true));
+        await prefs.setBool(_userOptedOutKey, false);
+        await prefs.setBool(_firstRunPromptKey, true);
+        return const PushActionResult(
+          ok: true,
+          message: 'از این پس اعلان‌های اسب را دریافت می‌کنید.',
+        );
+      }
+      if (prefs.getBool(_firstRunPromptKey) == true) return null;
+      await prefs.setBool(_firstRunPromptKey, true);
+      return await subscribe(current: cached);
+    } catch (_) {
+      return null;
+    }
   }
 }
 

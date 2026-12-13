@@ -12,6 +12,7 @@ import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
+import '../shell/main_shell.dart';
 import 'library_service.dart';
 import 'widgets/library_books_view.dart';
 import 'widgets/library_gifts_view.dart';
@@ -50,9 +51,16 @@ class LibraryTabScreen extends ConsumerStatefulWidget {
 }
 
 class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
+  final _scrollController = ScrollController();
   LibraryView _view = LibraryView.home;
   String? _selectedShelfId;
   NotebookFilter _notebookFilter = NotebookFilter.all;
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -144,6 +152,18 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<int>(tabScrollToTopTickProvider(3), (prev, next) {
+      if (prev != next &&
+          _view == LibraryView.home &&
+          _scrollController.hasClients &&
+          _scrollController.offset > 0) {
+        _scrollController.animateTo(
+          0,
+          duration: const Duration(milliseconds: 380),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    });
     ref.listen<({LibraryView view, NotebookFilter? filter, int seq})?>(
       libraryNavigationCommandProvider,
       (prev, next) {
@@ -219,6 +239,7 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
       return AsbPullToRefresh(
         onRefresh: () => ref.read(catalogProvider.notifier).refresh(),
         child: ListView(
+          controller: _scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(
             16,
@@ -312,6 +333,7 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
         ]);
       },
       child: ListView(
+        controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(
           16,

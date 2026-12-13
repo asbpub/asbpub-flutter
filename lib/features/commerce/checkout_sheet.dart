@@ -487,30 +487,6 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                       ],
                     ),
                   ),
-            if (_method == _PaymentMethod.bitpay &&
-                !(_appliedDiscount?.isFree ?? false)) ...[
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                decoration: BoxDecoration(
-                  color: AsbColors.ochre.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: AsbColors.ochre.withValues(alpha: 0.4),
-                  ),
-                ),
-                child: Text(
-                  'لطفاً قبل از پرداخت فیلترشکن خود را خاموش کنید. 💛',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: AsbFonts.ui,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: palette.textPrimary,
-                  ),
-                ),
-              ),
-            ],
             if (_method != _PaymentMethod.bitpay) ...[
               const SizedBox(height: 8),
               TextField(
@@ -751,6 +727,32 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                 isGift: false,
                 enabled: !_busy,
                 onChanged: (d) => setState(() => _appliedDiscount = d),
+              ),
+            ],
+            if (_decisionPending == null &&
+                _pendingOrder == null &&
+                _method == _PaymentMethod.bitpay &&
+                !(_appliedDiscount?.isFree ?? false)) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: AsbColors.ochre.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: AsbColors.ochre.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Text(
+                  'لطفاً قبل از پرداخت فیلترشکن خود را خاموش کنید. 💛',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: palette.textPrimary,
+                  ),
+                ),
               ),
             ],
             const SizedBox(height: 16),

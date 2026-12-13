@@ -21,6 +21,7 @@ import '../../shared/widgets/asb_support_animations.dart';
 import '../../shared/widgets/asb_tag_works_sheet.dart';
 import '../../shared/widgets/work_card.dart';
 import '../reader/reader_sync_service.dart';
+import '../shell/main_shell.dart';
 import '../work/preorder_screen.dart';
 
 /// Exact shelf specs mirrored from `asbpub/build.py:101-111`.
@@ -75,22 +76,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   int _heroPage = _kHeroVirtualBase;
   int _heroCount = 0;
   int _magActiveIndex = 0;
-  bool _showBackToTop = false;
   _TopRankTab _topTab = _TopRankTab.views;
 
   @override
   void initState() {
     super.initState();
     _heroController = PageController(initialPage: _kHeroVirtualBase);
-    _scrollController.addListener(_onScroll);
     _startHeroTimer();
-  }
-
-  void _onScroll() {
-    final next = _scrollController.hasClients && _scrollController.offset > 420;
-    if (next != _showBackToTop && mounted) {
-      setState(() => _showBackToTop = next);
-    }
   }
 
   int _heroLogicalIndex(int virtualPage) {
@@ -127,13 +119,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   void dispose() {
     _heroTimer?.cancel();
     _heroController.dispose();
-    _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<int>(tabScrollToTopTickProvider(0), (prev, next) {
+      if (prev != next &&
+          _scrollController.hasClients &&
+          _scrollController.offset > 0) {
+        _scrollController.animateTo(
+          0,
+          duration: const Duration(milliseconds: 380),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    });
     final catalog = ref.watch(catalogProvider);
     final palette = context.asb;
     final screenW = MediaQuery.sizeOf(context).width;
@@ -232,12 +234,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       }
     }
 
-    return Stack(
-      children: [
-        AsbPullToRefresh(
-          onRefresh: () async {
-            await ref.read(catalogProvider.notifier).refresh();
-            ref.invalidate(preorderProvider);
+    return AsbPullToRefresh(
+      onRefresh: () async {
+        await ref.read(catalogProvider.notifier).refresh();
+        ref.invalidate(preorderProvider);
             ref.invalidate(homeTopStatsProvider);
             ref.invalidate(continueReadingProvider);
           },
@@ -862,38 +862,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               const AsbSiteFooter(topSpacing: 44),
             ],
           ),
-        ),
-        if (_showBackToTop)
-          Positioned(
-            right: 22,
-            bottom: 20,
-            child: Material(
-              color: AsbColors.ochre,
-              shape: const CircleBorder(),
-              elevation: 3,
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: () => _scrollController.animateTo(
-                  0,
-                  duration: const Duration(milliseconds: 420),
-                  curve: Curves.easeOutCubic,
-                ),
-                child: SizedBox(
-                  width: screenW <= 767 ? 38 : 42,
-                  height: screenW <= 767 ? 38 : 42,
-                  child: Center(
-                    child: AsbSvgIcon(
-                      AsbIcons.chevronUp,
-                      size: screenW <= 767 ? 20 : 24,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
+        );
   }
 }
 

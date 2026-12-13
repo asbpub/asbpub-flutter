@@ -164,7 +164,7 @@ class _AsbDiscountCodeFieldState extends ConsumerState<AsbDiscountCodeField> {
             )
           else if (_applied != null) ...[
             Container(
-              padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
               decoration: BoxDecoration(
                 color: AsbColors.ochre.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(12),
@@ -182,18 +182,43 @@ class _AsbDiscountCodeFieldState extends ConsumerState<AsbDiscountCodeField> {
                         size: 17,
                         color: AsbColors.ochre,
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 7),
                       Expanded(
-                        child: Text(
-                          _applied!.label.isNotEmpty
-                              ? 'کد ${_applied!.code} اعمال شد — ${_applied!.label}'
-                              : 'کد ${_applied!.code} اعمال شد',
-                          style: TextStyle(
-                            fontFamily: AsbFonts.ui,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: palette.textPrimary,
-                          ),
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              'کد تخفیف اعمال شد',
+                              style: TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: palette.textPrimary,
+                              ),
+                            ),
+                            if (_applied!.label.isNotEmpty)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AsbColors.ochre.withValues(alpha: 0.16),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  _applied!.label,
+                                  style: const TextStyle(
+                                    fontFamily: AsbFonts.ui,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: AsbColors.ochre,
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                       if (_loading)
@@ -223,7 +248,7 @@ class _AsbDiscountCodeFieldState extends ConsumerState<AsbDiscountCodeField> {
                         ),
                     ],
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 8),
                   Row(
                     children: [
                       Text(
@@ -238,23 +263,39 @@ class _AsbDiscountCodeFieldState extends ConsumerState<AsbDiscountCodeField> {
                           decoration: TextDecoration.lineThrough,
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
                       const Icon(
-                        Icons.arrow_back_rounded,
-                        size: 14,
+                        Icons.west_rounded,
+                        size: 15,
                         color: AsbColors.ochre,
+                        textDirection: TextDirection.ltr,
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
                       Text(
-                        formatDiscountMoney(
-                          _applied!.finalAmount,
-                          isEuro: _applied!.isEuro,
-                        ),
+                        _applied!.isFree
+                            ? 'رایگان'
+                            : formatDiscountMoney(
+                                _applied!.finalAmount,
+                                isEuro: _applied!.isEuro,
+                              ),
                         style: const TextStyle(
                           fontFamily: AsbFonts.ui,
                           fontSize: 13.5,
                           fontWeight: FontWeight.w700,
                           color: AsbColors.ochre,
+                        ),
+                      ),
+                      const Spacer(),
+                      Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: Text(
+                          _applied!.code,
+                          style: TextStyle(
+                            fontFamily: 'monospace',
+                            fontSize: 11.5,
+                            letterSpacing: 0.4,
+                            color: palette.textMuted,
+                          ),
                         ),
                       ),
                     ],
@@ -273,10 +314,15 @@ class _AsbDiscountCodeFieldState extends ConsumerState<AsbDiscountCodeField> {
                     textDirection: TextDirection.ltr,
                     textCapitalization: TextCapitalization.characters,
                     onSubmitted: (_) => _validate(_ctrl.text),
-                    decoration: const InputDecoration(
-                      labelText: 'کد تخفیف',
-                      hintText: 'مثلاً: NOROOZ30',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                      hintText: 'کد تخفیف خود را بنویسید…',
+                      hintTextDirection: TextDirection.rtl,
+                      hintStyle: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 13.5,
+                        color: palette.textMuted.withValues(alpha: 0.65),
+                      ),
+                      border: const OutlineInputBorder(),
                       isDense: true,
                     ),
                   ),

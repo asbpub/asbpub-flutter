@@ -126,4 +126,98 @@ void main() {
     expect(resolved?.routePath, '/short-story/fredric-brown/dont-look-behind-you');
     push.dispose();
   });
+
+  test('ensureDefaultSubscribed auto-enables silently when permission granted and notifies listeners',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    var requestCalls = 0;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(pushChannel, (call) async {
+      switch (call.method) {
+        case 'hasPermission':
+          return true;
+        case 'requestPermission':
+          requestCalls++;
+          return true;
+        case 'getToken':
+          return 'fcm-default-on-token';
+      }
+      return null;
+    });
+
+    final fakeApi = _FakeApiClient();
+    final push = PushNotificationService(
+      api: fakeApi,
+      supabase: null,
+      channel: pushChannel,
+      isSignedInOverride: () => true,
+    );
+
+    NotificationPrefs? notified;
+    push.prefsListenable.addListener(() {
+      notified = push.prefsListenable.value;
+    });
+
+    final res = await push.ensureDefaultSubscribed();
+    expect(res?.ok, isTrue);
+    expect(requestCalls, 0);
+    expect(fakeApi.calls.single.$1, '/push/subscribe');
+    expect(notified?.enabled, isTrue);
+
+    // Explicit opt-out in Profile prevents subsequent auto-subscribe.
+    await push.unsubscribe(current: notified);
+    expect(notified?.enabled, isFalse);
+    fakeApi.calls.clear();
+
+    final afterOptOut = await push.ensureDefaultSubscribed();
+    expect(afterOptOut, isNull);
+    expect(fakeApi.calls, isEmpty);
+  });
+
+  test('ensureDefaultSubscribed asks native permission once when not granted and syncs prefsListenable',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    var requestCalls = 0;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(pushChannel, (call) async {
+      switch (call.method) {
+        case 'hasPermission':
+          return false;
+        case 'requestPermission':
+          requestCalls++;
+          return true;
+        case 'getToken':
+          return 'fcm-android13-token';
+      }
+      return null;
+    });
+
+    final fakeApi = _FakeApiClient();
+    final push = PushNotificationService(
+      api: fakeApi,
+      supabase: null,
+      channel: pushChannel,
+      isSignedInOverride: () => true,
+    );
+
+    final first = await push.ensureDefaultSubscribed();
+    expect(first?.ok, isTrue);
+    expect(requestCalls, 1);
+    expect(push.prefsListenable.value?.enabled, isTrue);
+    expect(fakeApi.calls.single.$1, '/push/subscribe');
+
+    // Does not repeat prompt on subsequent runs if permission stays ungranted or after prompt shown.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(pushChannel, (call) async {
+      if (call.method == 'hasPermission') return false;
+      if (call.method == 'requestPermission') {
+        requestCalls++;
+        return false;
+      }
+      return null;
+    });
+    final second = await push.ensureDefaultSubscribed();
+    expect(second, isNull);
+    expect(requestCalls, 1);
+  });
 }

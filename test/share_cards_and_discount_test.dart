@@ -257,12 +257,19 @@ void main() {
     await tester.tap(find.text('کد تخفیف دارید؟'));
     await tester.pumpAndSettle();
 
+    expect(find.text('کد تخفیف خود را بنویسید…'), findsOneWidget);
+    expect(find.text('مثلاً: NOROOZ30'), findsNothing);
+
     await tester.enterText(find.byType(TextField), 'no_special');
     await tester.tap(find.text('اعمال'));
     await tester.pumpAndSettle();
 
     expect(currentDiscount?.code, 'NO_SPECIAL');
     expect(find.textContaining('اعمال شد'), findsOneWidget);
+    expect(find.textContaining('—'), findsNothing);
+    final arrowIcon = tester.widget<Icon>(find.byIcon(Icons.west_rounded));
+    expect(arrowIcon.textDirection, TextDirection.ltr);
+    expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
 
     await tester.tap(find.text('تغییر به ویژه'));
     await tester.pumpAndSettle();
@@ -310,6 +317,12 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     final toggle = find.text('کد تخفیف دارید؟');
+    final vpnNote = find.text('لطفاً قبل از پرداخت فیلترشکن خود را خاموش کنید. 💛');
+    expect(vpnNote, findsOneWidget);
+    expect(
+      tester.getTopLeft(vpnNote).dy,
+      greaterThan(tester.getTopLeft(toggle).dy),
+    );
     await tester.ensureVisible(toggle);
     await tester.pump();
     await tester.tap(toggle);
@@ -321,6 +334,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
+    expect(vpnNote, findsNothing);
     expect(find.text('دریافت رایگان با کد تخفیف'), findsOneWidget);
     final freeBtn = find.text('دریافت رایگان با کد تخفیف');
     await tester.ensureVisible(freeBtn);
