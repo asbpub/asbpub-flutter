@@ -153,7 +153,7 @@ class ReaderTopBarPill extends StatelessWidget {
             svg: ReaderOverlaySvgs.close,
             tooltip: 'خروج از حالت مطالعه',
             size: 38,
-            iconSize: 18,
+            iconSize: 20,
             splashColor: AsbColors.highlightRed.withValues(alpha: 0.25),
             onTap: onClose,
           ),
@@ -1428,8 +1428,8 @@ class _ReaderSearchSheetState extends State<ReaderSearchSheet> {
                     : IconButton(
                         icon: SvgPicture.string(
                           ReaderOverlaySvgs.close,
-                          width: 15,
-                          height: 15,
+                          width: 20,
+                          height: 20,
                           colorFilter:
                               ColorFilter.mode(t.textSecondary, BlendMode.srcIn),
                         ),
@@ -1916,15 +1916,15 @@ class _NotebookItemCard extends StatelessWidget {
                 message: deleteTooltip,
                 child: InkWell(
                   onTap: onDelete,
-                  borderRadius: BorderRadius.circular(13),
+                  borderRadius: BorderRadius.circular(9),
                   child: SizedBox(
-                    width: 26,
-                    height: 26,
+                    width: 30,
+                    height: 30,
                     child: Center(
                       child: SvgPicture.string(
                         ReaderOverlaySvgs.close,
-                        width: 14,
-                        height: 14,
+                        width: 20,
+                        height: 20,
                         colorFilter: ColorFilter.mode(
                           theme.textSecondary,
                           BlendMode.srcIn,
@@ -2208,8 +2208,8 @@ class _ReaderNoteEditorDialogState extends State<ReaderNoteEditorDialog> {
                         child: Center(
                           child: SvgPicture.string(
                             ReaderOverlaySvgs.close,
-                            width: 17,
-                            height: 17,
+                            width: 20,
+                            height: 20,
                             colorFilter: ColorFilter.mode(
                               t.textSecondary,
                               BlendMode.srcIn,
@@ -2348,8 +2348,8 @@ class ReaderCrossDeviceSyncDialog extends StatelessWidget {
                         child: Center(
                           child: SvgPicture.string(
                             ReaderOverlaySvgs.close,
-                            width: 17,
-                            height: 17,
+                            width: 20,
+                            height: 20,
                             colorFilter: ColorFilter.mode(
                               t.textSecondary,
                               BlendMode.srcIn,

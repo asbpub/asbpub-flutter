@@ -2210,7 +2210,7 @@ class _AccountInfoModalState extends State<_AccountInfoModal> {
                         child: Center(
                           child: AsbSvgIcon(
                             AsbIcons.close,
-                            size: 18,
+                            size: 20,
                             color: palette.textSecondary,
                           ),
                         ),
@@ -3101,7 +3101,7 @@ class _DeleteAccountConfirmDialogState
                       child: Center(
                         child: AsbSvgIcon(
                           AsbIcons.close,
-                          size: 17,
+                          size: 20,
                           color: palette.textSecondary,
                         ),
                       ),

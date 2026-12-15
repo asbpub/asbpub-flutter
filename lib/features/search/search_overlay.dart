@@ -9,6 +9,7 @@ import '../../core/network/asb_image_cache.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../shared/widgets/asb_icons.dart';
 import 'search_screen.dart';
 
 /// Slide-down instant search bar anchored directly under `AsbWordmarkHeader`,
@@ -113,9 +114,9 @@ class _AsbSlideDownSearchState extends ConsumerState<AsbSlideDownSearch> {
                             _controller.clear();
                             setState(() => _query = '');
                           },
-                          icon: Icon(
-                            Icons.close_rounded,
-                            size: 19,
+                          icon: AsbSvgIcon(
+                            AsbIcons.close,
+                            size: 20,
                             color: palette.textMuted,
                           ),
                         )

@@ -316,12 +316,12 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                       ),
                       InkWell(
                         onTap: () => Navigator.of(context).pop(),
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(9),
                         child: Padding(
                           padding: const EdgeInsets.all(6),
                           child: AsbSvgIcon(
                             AsbIcons.close,
-                            size: 18,
+                            size: 20,
                             color: palette.textSecondary,
                           ),
                         ),
@@ -486,11 +486,12 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                                       InkWell(
                                         onTap: () =>
                                             setState(() => _replyTarget = null),
+                                        borderRadius: BorderRadius.circular(9),
                                         child: Padding(
                                           padding: const EdgeInsets.all(4),
                                           child: AsbSvgIcon(
                                             AsbIcons.close,
-                                            size: 16,
+                                            size: 20,
                                             color: palette.textSecondary,
                                           ),
                                         ),

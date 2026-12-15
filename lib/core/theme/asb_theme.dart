@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'asb_tokens.dart';
@@ -260,6 +262,14 @@ abstract final class AsbTheme {
     }
   }
 
+  static Future<void> setKeepScreenOn(bool on) async {
+    try {
+      await _barsChannel.invokeMethod<void>('setKeepScreenOn', {'on': on});
+    } catch (_) {
+      // Ignore in widget tests / non-Android embedders.
+    }
+  }
+
   static ThemeData light() => _build(Brightness.light, AsbPalette.light);
   static ThemeData sepia() => _build(Brightness.light, AsbPalette.sepia);
   static ThemeData dark() => _build(Brightness.dark, AsbPalette.dark);
@@ -391,4 +401,47 @@ abstract final class AsbTheme {
 extension AsbThemeContext on BuildContext {
   AsbPalette get asb =>
       Theme.of(this).extension<AsbPalette>() ?? AsbPalette.light;
+}
+
+/// Keeps the screen awake during active reading and automatically releases
+/// after [idleTimeout] of inactivity (no scroll/tap) so battery never drains
+/// overnight if the reader falls asleep.
+class AsbKeepAwakeGuard {
+  AsbKeepAwakeGuard({
+    this.idleTimeout = const Duration(minutes: 5),
+    Future<void> Function(bool on)? onToggle,
+  }) : _onToggle = onToggle ?? AsbTheme.setKeepScreenOn;
+
+  final Duration idleTimeout;
+  final Future<void> Function(bool on) _onToggle;
+
+  Timer? _idleTimer;
+  bool _active = false;
+  bool _disposed = false;
+
+  bool get isActive => _active;
+
+  void touch() {
+    if (_disposed) return;
+    if (!_active) {
+      _active = true;
+      unawaited(_onToggle(true));
+    }
+    _idleTimer?.cancel();
+    _idleTimer = Timer(idleTimeout, pause);
+  }
+
+  void pause() {
+    _idleTimer?.cancel();
+    _idleTimer = null;
+    if (_active) {
+      _active = false;
+      unawaited(_onToggle(false));
+    }
+  }
+
+  void dispose() {
+    _disposed = true;
+    pause();
+  }
 }

@@ -185,6 +185,17 @@ class MainActivity : FlutterActivity() {
                     applyImmersiveMode(on)
                     result.success(null)
                 }
+                "setKeepScreenOn" -> {
+                    val on = call.argument<Boolean>("on") ?: false
+                    runOnUiThread {
+                        if (on) {
+                            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        } else {
+                            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        }
+                    }
+                    result.success(null)
+                }
                 "setOrientation" -> {
                     allowLandscape = call.argument<Boolean>("allowLandscape") ?: false
                     applyOrientationPolicy()

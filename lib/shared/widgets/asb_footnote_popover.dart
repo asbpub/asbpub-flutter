@@ -349,17 +349,17 @@ class _AsbFootnoteOverlayState extends State<_AsbFootnoteOverlay>
                                   ),
                                 ),
                                 Positioned(
-                                  left: 7,
+                                  left: 5,
                                   child: InkWell(
                                     onTap: widget.onDismiss,
-                                    borderRadius: BorderRadius.circular(8),
+                                    borderRadius: BorderRadius.circular(9),
                                     child: SizedBox(
-                                      width: 26,
-                                      height: 26,
+                                      width: 32,
+                                      height: 32,
                                       child: Center(
                                         child: AsbSvgIcon(
                                           AsbIcons.close,
-                                          size: 14,
+                                          size: 20,
                                           color: cardTextSecondary,
                                         ),
                                       ),

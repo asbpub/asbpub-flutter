@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../shared/widgets/asb_icons.dart';
 import 'payment_service.dart';
 import 'paywall_tier_picker.dart';
 
@@ -240,9 +241,9 @@ class _AsbDiscountCodeFieldState extends ConsumerState<AsbDiscountCodeField> {
                             minHeight: 28,
                           ),
                           onPressed: _clear,
-                          icon: Icon(
-                            Icons.close_rounded,
-                            size: 17,
+                          icon: AsbSvgIcon(
+                            AsbIcons.close,
+                            size: 20,
                             color: palette.textSecondary,
                           ),
                         ),

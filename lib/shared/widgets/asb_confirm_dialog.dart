@@ -5,12 +5,13 @@ import 'asb_icons.dart';
 
 /// Confirmation tone controlling safe default focus and button emphasis.
 enum AsbConfirmTone {
-  /// Standard destructive or irreversible action (mirrors Website
-  /// `#global-confirm-modal`: red `بله` + calm neutral `لغو` with focus).
+  /// Standard destructive or irreversible action: red `بله` on right (start)
+  /// + calm neutral `خیر` on left (end) with focus.
   destructive,
 
-  /// Safe-cancel prompt such as exiting the app: emphasizes and focuses `خیر`
-  /// so an accidental tap or key press keeps the user inside the app.
+  /// Safe-cancel prompt such as exiting the app: calm outlined `بله` on right
+  /// (start) + emphasized ochre `خیر` on left (end) with focus so an accidental
+  /// tap or key press keeps the user inside the app.
   safeCancel,
 }
 
@@ -38,9 +39,32 @@ Future<bool?> showAsbConfirmDialog(
       final secFg = secondaryTextColor ?? palette.textSecondary;
       final cancelBg = cancelBgColor ?? palette.surfaceAlt;
 
+      // In RTL, first in Row = Right (start) = همیشه «بله»,
+      // second in Row = Left (end) = همیشه «خیر» (with safe focus).
       final List<Widget> actionButtons;
       if (tone == AsbConfirmTone.safeCancel) {
         actionButtons = [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: secFg,
+                side: BorderSide(color: border),
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              child: Text(
+                confirmLabel ?? 'بله',
+                style: const TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
           Expanded(
             child: FilledButton(
               autofocus: true,
@@ -58,27 +82,6 @@ Future<bool?> showAsbConfirmDialog(
                 style: const TextStyle(
                   fontFamily: AsbFonts.ui,
                   fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: OutlinedButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: secFg,
-                side: BorderSide(color: border),
-                padding: const EdgeInsets.symmetric(vertical: 11),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              child: Text(
-                confirmLabel ?? 'بله',
-                style: const TextStyle(
-                  fontFamily: AsbFonts.ui,
-                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
@@ -122,7 +125,7 @@ Future<bool?> showAsbConfirmDialog(
                 ),
               ),
               child: Text(
-                cancelLabel ?? 'لغو',
+                cancelLabel ?? 'خیر',
                 style: const TextStyle(
                   fontFamily: AsbFonts.ui,
                   fontWeight: FontWeight.w600,
@@ -165,7 +168,7 @@ Future<bool?> showAsbConfirmDialog(
                           child: Center(
                             child: AsbSvgIcon(
                               AsbIcons.close,
-                              size: 18,
+                              size: 20,
                               color: secFg,
                             ),
                           ),

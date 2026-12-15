@@ -2,6 +2,8 @@ import 'package:asbpub_app/core/network/api_client.dart';
 import 'package:asbpub_app/core/theme/asb_theme.dart';
 import 'package:asbpub_app/core/theme/asb_tokens.dart';
 import 'package:asbpub_app/features/comments/comments_service.dart';
+import 'package:asbpub_app/features/reader/reader_models.dart';
+import 'package:asbpub_app/features/reader/reader_touch_selection.dart';
 import 'package:asbpub_app/shared/widgets/asb_confirm_dialog.dart';
 import 'package:asbpub_app/shared/widgets/asb_editorial_widgets.dart';
 import 'package:asbpub_app/shared/widgets/asb_rounded_frame.dart';
@@ -82,13 +84,18 @@ void main() {
       ),
     );
 
-    // 1. Cancel via لغو
+    // 1. Cancel via خیر and verify RTL order: بله right, خیر left
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey<String>('confirm_dialog_close_btn')), findsOneWidget);
     expect(find.text('بله'), findsOneWidget);
-    expect(find.text('لغو'), findsOneWidget);
-    await tester.tap(find.text('لغو'));
+    expect(find.text('خیر'), findsOneWidget);
+    expect(find.text('لغو'), findsNothing);
+    expect(
+      tester.getCenter(find.text('بله')).dx,
+      greaterThan(tester.getCenter(find.text('خیر')).dx),
+    );
+    await tester.tap(find.text('خیر'));
     await tester.pumpAndSettle();
     expect(result, isFalse);
 
@@ -135,6 +142,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('خیر'), findsOneWidget);
     expect(find.text('بله'), findsOneWidget);
+    expect(
+      tester.getCenter(find.text('بله')).dx,
+      greaterThan(tester.getCenter(find.text('خیر')).dx),
+    );
     await tester.tap(find.text('خیر'));
     await tester.pumpAndSettle();
     expect(result, isFalse);
@@ -196,5 +207,88 @@ void main() {
     await tester.pump();
 
     expect(find.byType(ShaderMask), findsOneWidget);
+  });
+
+  test('footnoteSpanText glues isolated Persian digits to preceding word with Word Joiner',
+      () {
+    expect(footnoteSpanText(3), '\u2060\u2068۳\u2069');
+    expect(footnoteSpanText(49), '\u2060\u2068۴۹\u2069');
+
+    const block = ReaderBlock(
+      id: 'p-1',
+      type: ReaderBlockType.paragraph,
+      plainText: 'سلام دنیا',
+      indentFirstLine: true,
+      footnoteRefs: [
+        ReaderFootnoteRef(number: 3, id: 'fn-3', offset: 4),
+      ],
+    );
+    final spanOff = plainOffsetToSpanOffset(block, 5);
+    expect(spanOff, 1 + 5 + footnoteSpanText(3).length);
+    expect(spanOffsetToPlainOffset(block, spanOff), 5);
+  });
+
+  test('AsbKeepAwakeGuard activates on touch, releases on idle timeout, and cleans up on dispose',
+      () async {
+    final events = <bool>[];
+    final guard = AsbKeepAwakeGuard(
+      idleTimeout: const Duration(milliseconds: 60),
+      onToggle: (on) async => events.add(on),
+    );
+
+    guard.touch();
+    expect(guard.isActive, isTrue);
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    guard.touch();
+    expect(guard.isActive, isTrue);
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    expect(guard.isActive, isFalse);
+    expect(events, [true, false]);
+
+    guard.touch();
+    expect(guard.isActive, isTrue);
+    guard.dispose();
+    expect(guard.isActive, isFalse);
+    expect(events, [true, false, true, false]);
+  });
+
+  test('Weighted reading progress helpers stay monotonic across 1000 variable-size blocks',
+      () {
+    final blocks = List<ReaderBlock>.generate(1000, (i) {
+      if (i % 100 == 0) {
+        return ReaderBlock(
+          id: 'h-$i',
+          type: ReaderBlockType.heading2,
+          plainText: 'فصل',
+        );
+      }
+      final len = i < 200 ? 40 : 600;
+      return ReaderBlock(
+        id: 'p-$i',
+        type: ReaderBlockType.paragraph,
+        plainText: 'ا' * len,
+      );
+    });
+    final cum = buildCumulativeBlockWeights(blocks);
+    expect(cum.length, 1001);
+
+    var prevPct = -1.0;
+    for (var i = 0; i < 1000; i += 50) {
+      final p = computeWeightedReadingProgress(
+        cumWeights: cum,
+        topIdx: i,
+        topIntra: 0.25,
+        botIdx: (i + 3).clamp(0, 999),
+        botIntra: 0.75,
+      );
+      expect(p, greaterThan(prevPct));
+      prevPct = p;
+    }
+
+    // Seeking to 80% lands past short intro blocks (~index 810+), not linear 800
+    final seek80 = blockIndexForProgressPercent(cum, 80.0);
+    expect(seek80, greaterThan(780));
+    expect(blockIndexForProgressPercent(cum, 0.0), 0);
+    expect(blockIndexForProgressPercent(cum, 100.0), 999);
   });
 }

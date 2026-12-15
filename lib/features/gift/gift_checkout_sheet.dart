@@ -560,7 +560,7 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
                           onPressed: () => Navigator.of(context).pop(),
                           icon: AsbSvgIcon(
                             AsbIcons.close,
-                            size: 18,
+                            size: 20,
                             color: palette.textSecondary,
                           ),
                         ),

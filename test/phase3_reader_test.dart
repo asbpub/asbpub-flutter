@@ -616,7 +616,7 @@ void main() {
     expect(find.text('این بخش از قبل نشان دارد.'), findsOneWidget);
 
     // 7. Reveal bars -> open Notebook -> delete Highlight & Bookmark instantly (no confirm),
-    // and delete Note ONLY after confirming dialog ('لغو' / 'بله').
+    // and delete Note ONLY after confirming dialog ('خیر' / 'بله').
     await tester.pump(const Duration(milliseconds: 350));
     await tester.tapAt(const Offset(100, 560));
     await tester.pumpAndSettle();
@@ -644,7 +644,7 @@ void main() {
     await tester.tap(find.byTooltip('حذف یادداشت').first);
     await tester.pumpAndSettle();
     expect(find.text('آیا از حذف این یادداشت اطمینان دارید؟'), findsOneWidget);
-    await tester.tap(find.text('لغو'));
+    await tester.tap(find.text('خیر'));
     await tester.pumpAndSettle();
     expect(find.text('یادداشت تست یک‌به‌یک'), findsOneWidget);
 

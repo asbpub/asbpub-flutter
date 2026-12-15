@@ -61,15 +61,19 @@ class ReaderScreen extends ConsumerStatefulWidget {
   ConsumerState<ReaderScreen> createState() => _ReaderScreenState();
 }
 
-class _ReaderScreenState extends ConsumerState<ReaderScreen> {
+class _ReaderScreenState extends ConsumerState<ReaderScreen>
+    with WidgetsBindingObserver {
   final _scrollController = ScrollController();
   final _readerStackKey = GlobalKey();
   final _footnotesSectionKey = GlobalKey();
   final _paywallSectionKey = GlobalKey();
   final _footnotePopover = AsbFootnotePopoverController();
+  final AsbKeepAwakeGuard _keepAwake = AsbKeepAwakeGuard();
   final Map<int, GlobalKey> _blockKeys = {};
   final Map<int, GlobalKey> _proseRichTextKeys = {};
   final Set<String> _leavingBookmarkIds = {};
+  List<double> _cumWeights = const [];
+  int _seekGeneration = 0;
 
   ReaderSelectionRange? _selection;
   String? _draggingHandle;
@@ -129,6 +133,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _keepAwake.touch();
     _scrollController.addListener(_onScroll);
     unawaited(AsbOrientation.allowAll());
     if (widget.initialHtmlOverride == null) {
@@ -165,6 +171,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             detail: memDetail,
           );
           _doc = parsed;
+          _cumWeights = buildCumulativeBlockWeights(parsed.blocks);
           _loading = false;
           _awaitingInitialRestore = true;
           if (parsed.toc.isNotEmpty) {
@@ -212,8 +219,19 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_disposing) {
+      _keepAwake.touch();
+    } else if (state != AppLifecycleState.resumed) {
+      _keepAwake.pause();
+    }
+  }
+
+  @override
   void dispose() {
     _disposing = true;
+    WidgetsBinding.instance.removeObserver(this);
+    _keepAwake.dispose();
     _progressDebounce?.cancel();
     _flashTimer?.cancel();
     _toastHideTimer?.cancel();
@@ -251,6 +269,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         if (mounted) {
           setState(() {
             _doc = parsed;
+            _cumWeights = buildCumulativeBlockWeights(parsed.blocks);
             _loading = false;
           });
         }
@@ -292,6 +311,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         setState(() {
           _loaded = loaded;
           _doc = parsed;
+          _cumWeights = buildCumulativeBlockWeights(parsed.blocks);
           _isOfflineSaved = loaded.isOfflineSaved;
           _highlights = annotations.highlights;
           _notes = annotations.notes;
@@ -981,10 +1001,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         }
       }
       if (mounted && _scrollController.hasClients) {
-        final maxExtent = _scrollController.position.maxScrollExtent;
-        final pct = maxExtent > 0
-            ? (_scrollController.offset / maxExtent * 100.0).clamp(0.0, 100.0)
-            : (fallbackPercent ?? 0.0);
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted || !_scrollController.hasClients) return;
+        final weighted = _computeWeightedReadingState(doc);
+        final pct = !_isSampleLocked && _hasReachedStoryEnd(doc)
+            ? 100.0
+            : (weighted.pct > 0.0 ? weighted.pct : (fallbackPercent ?? 0.0));
         setState(() {
           _scrollPercent = pct;
           if (paragraphId.startsWith('p-')) {
@@ -1046,9 +1068,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     );
   }
 
-  bool _hasReachedStoryEnd(ParsedReaderDocument doc, double pct) {
+  bool _hasReachedStoryEnd(ParsedReaderDocument doc) {
     if (_isSampleLocked) return false;
-    if (pct >= 98.0) return true;
+    final viewportH = MediaQuery.sizeOf(context).height;
     int? lastProseIdx;
     for (var i = doc.blocks.length - 1; i >= 0; i--) {
       final type = doc.blocks[i].type;
@@ -1065,13 +1087,111 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final ro = _blockKeys[lastProseIdx]?.currentContext?.findRenderObject();
     if (ro is RenderBox && ro.attached && ro.hasSize) {
       final bottomY = ro.localToGlobal(Offset(0, ro.size.height)).dy;
-      final viewportH = MediaQuery.sizeOf(context).height;
       return bottomY <= viewportH + 40.0;
+    }
+    final fnRo = _footnotesSectionKey.currentContext?.findRenderObject();
+    if (fnRo is RenderBox && fnRo.attached && fnRo.hasSize) {
+      final topY = fnRo.localToGlobal(Offset.zero).dy;
+      if (topY < viewportH) return true;
     }
     return false;
   }
 
+  ({double pct, int topBlockIdx}) _computeWeightedReadingState(
+    ParsedReaderDocument doc,
+  ) {
+    if (doc.blocks.isEmpty) return (pct: 0.0, topBlockIdx: 0);
+    if (_cumWeights.length != doc.blocks.length + 1) {
+      _cumWeights = buildCumulativeBlockWeights(doc.blocks);
+    }
+    if (_scrollController.hasClients && _scrollController.offset <= 2.0) {
+      return (pct: 0.0, topBlockIdx: 0);
+    }
+
+    final media = MediaQuery.of(context);
+    final topLine = math.max(media.padding.top, 16.0) + 24.0;
+    final botLine =
+        math.max(topLine + 40.0, media.size.height - media.padding.bottom);
+
+    int? topIdx;
+    double topIntra = 0.0;
+    int? botIdx;
+    double botIntra = 0.0;
+    int? firstMountedIdx;
+    double firstMountedTopY = 0.0;
+    int? maxMountedIdx;
+
+    for (final entry in _blockKeys.entries) {
+      final idx = entry.key;
+      if (idx < 0 || idx >= doc.blocks.length) continue;
+      final ro = entry.value.currentContext?.findRenderObject();
+      if (ro is! RenderBox || !ro.attached || !ro.hasSize) continue;
+      final topY = ro.localToGlobal(Offset.zero).dy;
+      final h = math.max(1.0, ro.size.height);
+      final bottomY = topY + h;
+
+      if (firstMountedIdx == null || idx < firstMountedIdx) {
+        firstMountedIdx = idx;
+        firstMountedTopY = topY;
+      }
+      if (maxMountedIdx == null || idx > maxMountedIdx) {
+        maxMountedIdx = idx;
+      }
+
+      if (bottomY > topLine && (topIdx == null || idx < topIdx)) {
+        topIdx = idx;
+        topIntra = ((topLine - topY) / h).clamp(0.0, 1.0);
+      }
+      if (topY < botLine && (botIdx == null || idx > botIdx)) {
+        botIdx = idx;
+        botIntra = ((botLine - topY) / h).clamp(0.0, 1.0);
+      }
+    }
+
+    if (topIdx == null || botIdx == null) {
+      final fnRo = _footnotesSectionKey.currentContext?.findRenderObject();
+      if (fnRo is RenderBox && fnRo.attached && fnRo.hasSize) {
+        return (pct: 100.0, topBlockIdx: doc.blocks.length - 1);
+      }
+      final fallbackIdx = (maxMountedIdx ?? 0).clamp(0, doc.blocks.length - 1);
+      final max = _scrollController.hasClients
+          ? _scrollController.position.maxScrollExtent
+          : 0.0;
+      final fallbackPct = max > 0
+          ? (_scrollController.offset / max * 100.0).clamp(0.0, 99.9)
+          : _scrollPercent;
+      return (pct: fallbackPct, topBlockIdx: fallbackIdx);
+    }
+
+    const headerWeight = 320.0;
+    final total = _cumWeights.last + headerWeight;
+    if (total <= 0) return (pct: 0.0, topBlockIdx: topIdx);
+
+    var headerOffset = headerWeight;
+    if (firstMountedIdx == 0 && firstMountedTopY > topLine && topIdx == 0 && topIntra <= 0.0) {
+      final scOff = _scrollController.hasClients ? _scrollController.offset : 0.0;
+      final headerSpan = math.max(1.0, scOff + firstMountedTopY - topLine);
+      headerOffset = headerWeight * (scOff / headerSpan).clamp(0.0, 1.0);
+    }
+
+    final wTop = _cumWeights[topIdx + 1] - _cumWeights[topIdx];
+    final wBot = _cumWeights[botIdx + 1] - _cumWeights[botIdx];
+    final topFrac =
+        ((headerOffset + _cumWeights[topIdx] + topIntra.clamp(0.0, 1.0) * wTop) /
+                total)
+            .clamp(0.0, 1.0);
+    final botFrac =
+        ((headerWeight + _cumWeights[botIdx] + botIntra.clamp(0.0, 1.0) * wBot) /
+                total)
+            .clamp(topFrac, 1.0);
+    final viewportFrac = (botFrac - topFrac).clamp(0.0, 0.99);
+    final denom = math.max(0.01, 1.0 - viewportFrac);
+    final pct = ((topFrac / denom) * 100.0).clamp(0.0, 99.9);
+    return (pct: pct, topBlockIdx: topIdx);
+  }
+
   void _onScroll() {
+    _keepAwake.touch();
     if (_footnotePopover.isOpen) {
       _footnotePopover.dismiss();
       if (_activeFootnoteId != null && mounted) {
@@ -1084,43 +1204,45 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     if (!_scrollController.hasClients) return;
     final max = _scrollController.position.maxScrollExtent;
     if (max <= 0) return;
-    var pct = (_scrollController.offset / max * 100.0).clamp(0.0, 100.0);
 
     final doc = _doc;
     var reachedEndNow = false;
     if (doc != null && doc.blocks.isNotEmpty) {
+      final weighted = _computeWeightedReadingState(doc);
+      var pct = weighted.pct;
       if (!_isRestoringScroll &&
           !_hasAutoCompletedThisSession &&
-          _hasReachedStoryEnd(doc, pct)) {
+          _hasReachedStoryEnd(doc)) {
         reachedEndNow = true;
         _hasAutoCompletedThisSession = true;
         pct = 100.0;
       }
-      final approxIdx = ((pct / 100.0) * (doc.blocks.length - 1))
-          .round()
-          .clamp(0, doc.blocks.length - 1);
+      final topBlockIdx = weighted.topBlockIdx;
       if (!_isRestoringScroll) {
-        final blockId = _resolveVisibleParagraphId(doc, approxIdx);
+        final blockId = _resolveVisibleParagraphId(doc, topBlockIdx);
         if (blockId.isNotEmpty) {
           _lastParagraphId = blockId;
         }
       }
       var nextTocId = _activeTocId;
       for (final entry in doc.toc) {
-        if (!entry.isLocked && entry.blockIndex <= approxIdx) {
+        if (!entry.isLocked && entry.blockIndex <= topBlockIdx) {
           nextTocId = entry.id;
         }
       }
       if (reachedEndNow ||
-          (pct - _scrollPercent).abs() >= 0.8 ||
+          (pct - _scrollPercent).abs() >= 0.4 ||
           nextTocId != _activeTocId) {
         setState(() {
           _scrollPercent = pct;
           _activeTocId = nextTocId;
         });
       }
-    } else if ((pct - _scrollPercent).abs() >= 0.8) {
-      setState(() => _scrollPercent = pct);
+    } else {
+      final pct = (_scrollController.offset / max * 100.0).clamp(0.0, 100.0);
+      if ((pct - _scrollPercent).abs() >= 0.8) {
+        setState(() => _scrollPercent = pct);
+      }
     }
 
     if (_isRestoringScroll) return;
@@ -1201,10 +1323,56 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   void _seekToPercent(double pct) {
     if (!_scrollController.hasClients) return;
-    final max = _scrollController.position.maxScrollExtent;
-    _scrollController.jumpTo(((pct / 100.0) * max).clamp(0.0, max));
-    if (pct > 0) _hasUserScrolled = true;
-    setState(() => _scrollPercent = pct);
+    final clampedPct = pct.clamp(0.0, 100.0);
+    if (clampedPct > 0) _hasUserScrolled = true;
+    final gen = ++_seekGeneration;
+    setState(() => _scrollPercent = clampedPct);
+
+    final doc = _doc;
+    if (doc == null || doc.blocks.isEmpty) {
+      final max = _scrollController.position.maxScrollExtent;
+      _scrollController.jumpTo(((clampedPct / 100.0) * max).clamp(0.0, max));
+      return;
+    }
+
+    if (clampedPct >= 99.8 && !_isSampleLocked && doc.footnotes.isNotEmpty) {
+      unawaited(_scrollToEndKey(_footnotesSectionKey));
+      return;
+    }
+
+    if (_cumWeights.length != doc.blocks.length + 1) {
+      _cumWeights = buildCumulativeBlockWeights(doc.blocks);
+    }
+    final targetIdx = blockIndexForProgressPercent(_cumWeights, clampedPct);
+    unawaited(_convergeSeekTarget(targetIdx, clampedPct, gen));
+  }
+
+  Future<void> _convergeSeekTarget(
+    int targetIdx,
+    double requestedPct,
+    int gen,
+  ) async {
+    final doc = _doc;
+    if (doc == null || !mounted || !_scrollController.hasClients) return;
+    await _jumpToTarget(
+      targetIdx,
+      flash: false,
+      instant: true,
+      shouldContinue: () => mounted && _seekGeneration == gen,
+    );
+    if (!mounted || _seekGeneration != gen || !_scrollController.hasClients) {
+      return;
+    }
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || _seekGeneration != gen || !_scrollController.hasClients) {
+      return;
+    }
+    final settled = _computeWeightedReadingState(doc).pct;
+    if ((settled - _scrollPercent).abs() >= 0.4) {
+      setState(() => _scrollPercent = settled);
+    } else if ((_scrollPercent - requestedPct).abs() > 2.0) {
+      setState(() => _scrollPercent = settled);
+    }
   }
 
   Future<void> _jumpToTarget(
@@ -1217,31 +1385,32 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     bool isHeading = false,
     bool flash = true,
     bool instant = false,
+    bool Function()? shouldContinue,
   }) async {
     final doc = _doc;
     if (doc == null || index < 0 || index >= doc.blocks.length) return;
+    bool alive() =>
+        mounted && (shouldContinue == null || shouldContinue());
 
-    // 1. Bring off-screen block into ListView's viewport using weighted
-    // estimates + multi-pass mounted-index convergence.
+    // 1. Bring off-screen block into ListView's viewport using precomputed
+    // cumulative weights + multi-pass convergence (up to 24 frames).
     if (_blockKeys[index]?.currentContext == null &&
         _scrollController.hasClients) {
       final maxExtent = _scrollController.position.maxScrollExtent;
       if (maxExtent > 0) {
-        const coverWeight = 420.0;
-        var totalWeight = coverWeight;
-        var targetWeight = coverWeight;
-        for (var i = 0; i < doc.blocks.length; i++) {
-          final w = math.max(48.0, doc.blocks[i].plainText.length.toDouble());
-          if (i < index) targetWeight += w;
-          totalWeight += w;
+        if (_cumWeights.length != doc.blocks.length + 1) {
+          _cumWeights = buildCumulativeBlockWeights(doc.blocks);
         }
+        const coverWeight = 420.0;
+        final totalWeight = coverWeight + _cumWeights.last;
+        final targetWeight = coverWeight + _cumWeights[index];
         final est =
             ((targetWeight / totalWeight) * maxExtent).clamp(0.0, maxExtent);
         _scrollController.jumpTo(est);
         await WidgetsBinding.instance.endOfFrame;
 
-        for (var pass = 0; pass < 10; pass++) {
-          if (!mounted || _blockKeys[index]?.currentContext != null) break;
+        for (var pass = 0; pass < 24; pass++) {
+          if (!alive() || _blockKeys[index]?.currentContext != null) break;
           int? minMounted;
           int? maxMounted;
           for (final entry in _blockKeys.entries) {
@@ -1276,9 +1445,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       }
     }
 
-    if (!mounted) return;
+    if (!alive()) return;
     await WidgetsBinding.instance.endOfFrame;
-    if (!mounted) return;
+    if (!alive()) return;
 
     // 2. Align the exact matched phrase, footnote line, or block smoothly.
     final ctx = _blockKeys[index]?.currentContext;
@@ -1319,6 +1488,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         }
       }
 
+      if (!mounted) return;
       final mediaH = MediaQuery.sizeOf(context).height;
       final topSafe = math.max(MediaQuery.paddingOf(context).top, 16.0);
       final curMax = _scrollController.position.maxScrollExtent;
@@ -1498,11 +1668,24 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   Future<void> _scrollToEndKey(GlobalKey key) async {
     if (!_scrollController.hasClients) return;
-    if (key.currentContext == null) {
-      final maxExtent = _scrollController.position.maxScrollExtent;
-      if (maxExtent > 0) {
-        _scrollController.jumpTo(maxExtent);
-        await WidgetsBinding.instance.endOfFrame;
+    var stalePasses = 0;
+    for (var pass = 0; pass < 24; pass++) {
+      if (!mounted || !_scrollController.hasClients) return;
+      if (key.currentContext != null) break;
+      final prevMax = _scrollController.position.maxScrollExtent;
+      final prevOff = _scrollController.offset;
+      if (prevMax > 0) {
+        _scrollController.jumpTo(prevMax);
+      }
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || !_scrollController.hasClients) return;
+      final nextMax = _scrollController.position.maxScrollExtent;
+      final nextOff = _scrollController.offset;
+      if ((nextMax - prevMax).abs() < 2.0 && (nextOff - prevOff).abs() < 2.0) {
+        stalePasses += 1;
+        if (pass >= 2 && stalePasses >= 2) break;
+      } else {
+        stalePasses = 0;
       }
     }
     final ctx = key.currentContext;
@@ -1527,6 +1710,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   }
 
   void _exitReader() {
+    _keepAwake.pause();
     unawaited(AsbTheme.setImmersive(false));
     unawaited(AsbOrientation.applyAppDefault());
     final router = GoRouter.maybeOf(context);
@@ -2199,8 +2383,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         child: Scaffold(
           backgroundColor: t.background,
           resizeToAvoidBottomInset: false,
-          body: Stack(
-            key: _readerStackKey,
+          body: Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: (_) => _keepAwake.touch(),
+            child: Stack(
+              key: _readerStackKey,
             children: [
               // Centered Asb horse watermark (0.015 light / 0.03 dark)
               Positioned.fill(
@@ -2628,6 +2815,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                 ),
               ),
             ],
+          ),
           ),
         ),
       ),
@@ -3571,9 +3759,16 @@ class _ReaderSelectableParagraphState
       final local = ro.globalToLocal(details.globalPosition);
 
       for (final item in _footnoteSpanRanges) {
-        final boxes = ro.getBoxesForSelection(
-          TextSelection(baseOffset: item.spanStart, extentOffset: item.spanEnd),
+        final digitStart = (item.spanStart + 2).clamp(0, item.spanEnd);
+        final digitEnd = (item.spanEnd - 1).clamp(digitStart, item.spanEnd);
+        var boxes = ro.getBoxesForSelection(
+          TextSelection(baseOffset: digitStart, extentOffset: digitEnd),
         );
+        if (boxes.isEmpty) {
+          boxes = ro.getBoxesForSelection(
+            TextSelection(baseOffset: item.spanStart, extentOffset: item.spanEnd),
+          );
+        }
         if (boxes.isEmpty) continue;
         var rect = boxes.first.toRect();
         for (final b in boxes.skip(1)) {
@@ -3641,9 +3836,9 @@ class _ReaderSelectableParagraphState
     return TextSpan(
       text: fnText,
       style: TextStyle(
-        fontFamily: AsbFonts.ui,
-        fontSize: (baseFontSize * 0.62).clamp(9.0, 12.5),
-        fontWeight: FontWeight.w500,
+        fontFamily: AsbFonts.primary,
+        fontSize: (baseFontSize * 0.65).clamp(9.5, 13.0),
+        fontWeight: FontWeight.w600,
         color: Colors.transparent,
         height: 1.0,
       ),
@@ -3720,6 +3915,7 @@ class _ReaderSelectableParagraphState
                   richTextKey: widget.richTextKey,
                   ranges: _footnoteSpanRanges,
                   baseFontSize: baseFontSize,
+                  textScaler: MediaQuery.textScalerOf(context),
                   jumpFlash: jf,
                   activeFootnoteId: widget.activeFootnoteId,
                   activeColor: widget.theme.textPrimary,
@@ -4175,6 +4371,7 @@ class _FootnoteSuperscriptPainter extends CustomPainter {
     required this.richTextKey,
     required this.ranges,
     required this.baseFontSize,
+    required this.textScaler,
     required this.jumpFlash,
     this.activeFootnoteId,
     this.activeColor,
@@ -4183,6 +4380,7 @@ class _FootnoteSuperscriptPainter extends CustomPainter {
   final GlobalKey richTextKey;
   final List<_FootnoteSpanRange> ranges;
   final double baseFontSize;
+  final TextScaler textScaler;
   final _JumpFlashState? jumpFlash;
   final String? activeFootnoteId;
   final Color? activeColor;
@@ -4192,13 +4390,20 @@ class _FootnoteSuperscriptPainter extends CustomPainter {
     final ro = richTextKey.currentContext?.findRenderObject();
     if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) return;
 
-    final supSize = (baseFontSize * 0.62).clamp(9.0, 12.5);
-    final lift = baseFontSize * 0.10;
+    final supSize = (baseFontSize * 0.65).clamp(9.5, 13.0);
+    final lift = baseFontSize * 0.22;
 
     for (final item in ranges) {
-      final boxes = ro.getBoxesForSelection(
-        TextSelection(baseOffset: item.spanStart, extentOffset: item.spanEnd),
+      final digitStart = (item.spanStart + 2).clamp(0, item.spanEnd);
+      final digitEnd = (item.spanEnd - 1).clamp(digitStart, item.spanEnd);
+      var boxes = ro.getBoxesForSelection(
+        TextSelection(baseOffset: digitStart, extentOffset: digitEnd),
       );
+      if (boxes.isEmpty) {
+        boxes = ro.getBoxesForSelection(
+          TextSelection(baseOffset: item.spanStart, extentOffset: item.spanEnd),
+        );
+      }
       if (boxes.isEmpty) continue;
       var box = boxes.first.toRect();
       for (final b in boxes.skip(1)) {
@@ -4217,16 +4422,17 @@ class _FootnoteSuperscriptPainter extends CustomPainter {
         text: TextSpan(
           text: PersianUtils.toPersianDigits(item.ref.number),
           style: TextStyle(
-            fontFamily: AsbFonts.ui,
+            fontFamily: AsbFonts.primary,
             fontSize: supSize,
             fontWeight:
-                (isHighlighted || isActive) ? FontWeight.w700 : FontWeight.w500,
+                (isHighlighted || isActive) ? FontWeight.w700 : FontWeight.w600,
             color: isActive ? (activeColor ?? AsbColors.ochre) : AsbColors.ochre,
             decoration: isActive ? TextDecoration.underline : null,
             height: 1.0,
           ),
         ),
         textDirection: TextDirection.rtl,
+        textScaler: textScaler,
       )..layout();
 
       final dx = box.left + (box.width - tp.width) / 2;
@@ -4258,6 +4464,7 @@ class _FootnoteSuperscriptPainter extends CustomPainter {
   bool shouldRepaint(covariant _FootnoteSuperscriptPainter oldDelegate) =>
       ranges.isNotEmpty ||
       oldDelegate.baseFontSize != baseFontSize ||
+      oldDelegate.textScaler != textScaler ||
       oldDelegate.jumpFlash != jumpFlash ||
       oldDelegate.activeFootnoteId != activeFootnoteId ||
       oldDelegate.activeColor != activeColor;

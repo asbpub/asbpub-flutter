@@ -68,12 +68,12 @@ void showAsbTagWorksSheet(
                   const SizedBox(width: 8),
                   InkWell(
                     onTap: () => Navigator.of(sheetCtx).pop(),
-                    borderRadius: BorderRadius.circular(999),
+                    borderRadius: BorderRadius.circular(9),
                     child: Padding(
                       padding: const EdgeInsets.all(6),
                       child: AsbSvgIcon(
                         AsbIcons.close,
-                        size: 18,
+                        size: 20,
                         color: palette.textSecondary,
                       ),
                     ),

@@ -23,6 +23,7 @@ import '../../core/network/asb_work_detail_cache.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/providers/core_providers.dart';
 import '../../core/services/reading_time_tracker.dart';
+import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/asb_gallery_saver.dart';
 import '../../core/utils/persian_utils.dart';
@@ -48,6 +49,7 @@ import '../library/library_service.dart';
 import '../reader/reader_html_parser.dart';
 import '../reader/reader_models.dart';
 import '../reader/reader_sync_service.dart';
+import '../reader/reader_touch_selection.dart';
 import 'excerpt_deck.dart';
 import 'work_share_card.dart';
 
@@ -80,7 +82,8 @@ class WorkDetailScreen extends ConsumerStatefulWidget {
 
 const _savedWorksPrefsKey = 'asb_saved_works_v1';
 
-class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
+class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
+    with WidgetsBindingObserver {
   WorkDetail? _detail;
   OwnershipStatus _ownership = const OwnershipStatus();
   WorkEngagementStats _stats = const WorkEngagementStats();
@@ -108,6 +111,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
   Future<Uint8List?>? _shareCardBytesFuture;
   bool _shareBusy = false;
   ReadingTimeTracker? _inlineTimeTracker;
+  final AsbKeepAwakeGuard _inlineKeepAwake = AsbKeepAwakeGuard();
+  bool _inlineReadableActive = false;
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _commentsSectionKey = GlobalKey();
   final TextEditingController _commentNameCtrl = TextEditingController();
@@ -209,6 +214,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _detail =
         widget.initialDetailOverride ?? AsbWorkDetailCache.getSync(widget.slug);
     final auth = ref.read(authProvider);
@@ -226,6 +232,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
     if (oldWidget.slug != widget.slug) {
       _inlineTimeTracker?.dispose();
       _inlineTimeTracker = null;
+      _inlineReadableActive = false;
+      _inlineKeepAwake.pause();
       _footnotePopover.dismiss();
       setState(() {
         _detail = widget.initialDetailOverride ??
@@ -249,9 +257,20 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _inlineReadableActive) {
+      _inlineKeepAwake.touch();
+    } else if (state != AppLifecycleState.resumed) {
+      _inlineKeepAwake.pause();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _inlineTimeTracker?.dispose();
     _inlineTimeTracker = null;
+    _inlineKeepAwake.dispose();
     _footnotePopover.dismiss();
     _scrollController.dispose();
     _commentNameCtrl.dispose();
@@ -418,11 +437,17 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
             : ((detail?.teaserHtml.isNotEmpty == true)
                 ? detail!.teaserHtml
                 : (detail?.introHtml ?? '')));
-    final shouldTrack = !effectiveReaderEnabled &&
-        loggedIn &&
+    final shouldKeepAwake = !effectiveReaderEnabled &&
         unlocked &&
         !isSoftPaywalled &&
         inlineBody.trim().isNotEmpty;
+    _inlineReadableActive = shouldKeepAwake;
+    if (shouldKeepAwake) {
+      _inlineKeepAwake.touch();
+    } else {
+      _inlineKeepAwake.pause();
+    }
+    final shouldTrack = shouldKeepAwake && loggedIn;
     if (shouldTrack) {
       _inlineTimeTracker ??= ReadingTimeTracker(
         slug: widget.slug,
@@ -1224,24 +1249,30 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
           ref.invalidate(ownedSlugsProvider);
           await _loadAll();
         },
-        child: NotificationListener<ScrollStartNotification>(
-          onNotification: (_) {
-            if (_footnotePopover.isOpen) _footnotePopover.dismiss();
-            _inlineTimeTracker?.touch();
-            return false;
+        child: Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (_) {
+            if (_inlineReadableActive) _inlineKeepAwake.touch();
           },
-          child: SingleChildScrollView(
-            controller: _scrollController,
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(
-              16,
-              16,
-              16,
-              AsbSpacing.screenBottomClearance,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
+          child: NotificationListener<ScrollStartNotification>(
+            onNotification: (_) {
+              if (_footnotePopover.isOpen) _footnotePopover.dismiss();
+              _inlineTimeTracker?.touch();
+              if (_inlineReadableActive) _inlineKeepAwake.touch();
+              return false;
+            },
+            child: SingleChildScrollView(
+              controller: _scrollController,
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(
+                16,
+                16,
+                16,
+                AsbSpacing.screenBottomClearance,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                 if (isMagazine) ...[
                   // Magazine Article Header (`templates/magazine_template.html:144-266`, `34-content-pages.css:178-257`)
                   Builder(
@@ -2948,6 +2979,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
         ),
         ),
         ),
+        ),
       ),
     );
   }
@@ -3468,7 +3500,7 @@ class _StoryShelfPickerSheetState extends State<_StoryShelfPickerSheet> {
                       child: Center(
                         child: AsbSvgIcon(
                           AsbIcons.close,
-                          size: 18,
+                          size: 20,
                           color: palette.textSecondary,
                         ),
                       ),
@@ -4120,19 +4152,29 @@ void _showCoverLightbox(BuildContext context, String imageUrl, String title) {
                       child: InkWell(
                         key: const ValueKey<String>('lightbox_close_btn'),
                         onTap: () => Navigator.of(dlgCtx).pop(),
-                        borderRadius: BorderRadius.circular(999),
-                        child: Container(
+                        borderRadius: BorderRadius.circular(9),
+                        child: SizedBox(
                           width: 40,
                           height: 40,
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Color(0x6B000000),
-                          ),
-                          alignment: Alignment.center,
-                          child: const AsbSvgIcon(
-                            AsbIcons.close,
-                            size: 20,
-                            color: Colors.white,
+                          child: Center(
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                Transform.translate(
+                                  offset: const Offset(0, 1),
+                                  child: const AsbSvgIcon(
+                                    AsbIcons.close,
+                                    size: 20,
+                                    color: Color(0x99000000),
+                                  ),
+                                ),
+                                const AsbSvgIcon(
+                                  AsbIcons.close,
+                                  size: 20,
+                                  color: Colors.white,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -4212,7 +4254,7 @@ Future<void> _openShareModal(
                           padding: const EdgeInsets.all(4),
                           child: AsbSvgIcon(
                             AsbIcons.close,
-                            size: 18,
+                            size: 20,
                             color: palette.textSecondary,
                           ),
                         ),
@@ -4724,7 +4766,7 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
     final fnByNum = {for (final f in widget.doc.footnotes) f.number: f};
     final fnById = {for (final f in widget.doc.footnotes) f.id: f};
     final baseFontSize = baseStyle.fontSize ?? 16.5;
-    final supSize = baseFontSize * 0.75;
+    final supSize = (baseFontSize * 0.65).clamp(9.5, 13.0);
     final text = block.plainText;
     final fnAtOffset = <int, List<ReaderFootnoteRef>>{};
     for (final fn in block.footnoteRefs) {
@@ -4735,7 +4777,13 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
     final spans = <InlineSpan>[];
     var spanCursor = 0;
     if (block.indentFirstLine && block.type == ReaderBlockType.paragraph) {
-      spans.add(const WidgetSpan(child: SizedBox(width: 24)));
+      spans.add(
+        const WidgetSpan(
+          alignment: PlaceholderAlignment.baseline,
+          baseline: TextBaseline.alphabetic,
+          child: SizedBox(width: 24, height: 1),
+        ),
+      );
       // RenderParagraph reserves 1 U+FFFC placeholder code unit per WidgetSpan.
       spanCursor += 1;
     }
@@ -4768,13 +4816,14 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
           if (blockKey != null) {
             _registerFootnoteBlockKey(ref, blockKey);
           }
-          final digits = PersianUtils.toPersianDigits(ref.number);
-          // Isolate weak digit glyphs inside LRI/PDI so markers never drift across adjacent numbers/LTR runs.
-          final markerText = '\u2066$digits\u2069';
+          // Word Joiner + FSI + Persian digits + PDI prevents orphan wrapping & gap stretch.
+          final markerText = footnoteSpanText(ref.number);
           final start = spanCursor;
           final end = start + markerText.length;
+          final digitStart = start + 2;
+          final digitEnd = end - 1;
           outFootnoteRanges?.add(
-            _InlineFootnoteSpanRange(ref: ref, start: start + 1, end: end - 1),
+            _InlineFootnoteSpanRange(ref: ref, start: digitStart, end: digitEnd),
           );
 
           TapGestureRecognizer? tapRec;
@@ -4800,9 +4849,14 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
                 }
                 final targetRo = paragraph ?? ro;
                 if (targetRo != null && targetRo.attached && targetRo.hasSize) {
-                  final boxes = targetRo.getBoxesForSelection(
-                    TextSelection(baseOffset: start + 1, extentOffset: end - 1),
+                  var boxes = targetRo.getBoxesForSelection(
+                    TextSelection(baseOffset: digitStart, extentOffset: digitEnd),
                   );
+                  if (boxes.isEmpty) {
+                    boxes = targetRo.getBoxesForSelection(
+                      TextSelection(baseOffset: start, extentOffset: end),
+                    );
+                  }
                   if (boxes.isNotEmpty) {
                     var box = boxes.first.toRect();
                     for (final b in boxes.skip(1)) {
@@ -4841,7 +4895,7 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
               style: TextStyle(
                 fontFamily: AsbFonts.primary,
                 fontSize: supSize,
-                fontWeight: FontWeight.w500,
+                fontWeight: FontWeight.w600,
                 color: Colors.transparent,
                 height: 1.0,
                 decoration: TextDecoration.none,
@@ -5436,7 +5490,7 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
                 blockIndex: i,
                 block: block,
                 style: style,
-                allowDropCap: widget.isMagazine,
+                allowDropCap: true,
                 textAlign: block.textAlign ?? TextAlign.justify,
               ),
             ),
@@ -5511,31 +5565,27 @@ class _InlineFootnoteTextState extends State<_InlineFootnoteText> {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
+    return SizedBox(
       key: widget.blockKey,
-      clipBehavior: Clip.none,
-      children: [
-        Text.rich(
+      width: double.infinity,
+      child: CustomPaint(
+        foregroundPainter: widget.ranges.isEmpty
+            ? null
+            : _InlineFootnoteOverlayPainter(
+                richTextKey: _richTextKey,
+                ranges: widget.ranges,
+                baseFontSize: widget.baseFontSize,
+                textScaler: MediaQuery.textScalerOf(context),
+                flashedFootnoteKey: widget.flashedFootnoteKey,
+                repaint: _paintTick,
+              ),
+        child: Text.rich(
           TextSpan(children: widget.spans),
           key: _richTextKey,
           textAlign: widget.textAlign,
           textDirection: widget.textDirection,
         ),
-        if (widget.ranges.isNotEmpty)
-          Positioned.fill(
-            child: IgnorePointer(
-              child: CustomPaint(
-                painter: _InlineFootnoteOverlayPainter(
-                  richTextKey: _richTextKey,
-                  ranges: widget.ranges,
-                  baseFontSize: widget.baseFontSize,
-                  flashedFootnoteKey: widget.flashedFootnoteKey,
-                  repaint: _paintTick,
-                ),
-              ),
-            ),
-          ),
-      ],
+      ),
     );
   }
 }
@@ -5545,6 +5595,7 @@ class _InlineFootnoteOverlayPainter extends CustomPainter {
     required this.richTextKey,
     required this.ranges,
     required this.baseFontSize,
+    required this.textScaler,
     this.flashedFootnoteKey,
     super.repaint,
   });
@@ -5552,6 +5603,7 @@ class _InlineFootnoteOverlayPainter extends CustomPainter {
   final GlobalKey richTextKey;
   final List<_InlineFootnoteSpanRange> ranges;
   final double baseFontSize;
+  final TextScaler textScaler;
   final String? flashedFootnoteKey;
 
   @override
@@ -5559,14 +5611,21 @@ class _InlineFootnoteOverlayPainter extends CustomPainter {
     final ro = richTextKey.currentContext?.findRenderObject();
     if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) return;
 
-    final supSize = baseFontSize * 0.75;
-    // Mirror `02-foundation.css:470` (`top: -0.5em; vertical-align: baseline`).
-    final lift = supSize * 0.45;
+    final supSize = (baseFontSize * 0.65).clamp(9.5, 13.0);
+    final lift = baseFontSize * 0.22;
 
     for (final item in ranges) {
-      final boxes = ro.getBoxesForSelection(
+      var boxes = ro.getBoxesForSelection(
         TextSelection(baseOffset: item.start, extentOffset: item.end),
       );
+      if (boxes.isEmpty && item.start >= 2) {
+        boxes = ro.getBoxesForSelection(
+          TextSelection(
+            baseOffset: item.start - 2,
+            extentOffset: item.end + 1,
+          ),
+        );
+      }
       if (boxes.isEmpty) continue;
       var box = boxes.first.toRect();
       for (final b in boxes.skip(1)) {
@@ -5584,13 +5643,14 @@ class _InlineFootnoteOverlayPainter extends CustomPainter {
           style: TextStyle(
             fontFamily: AsbFonts.primary,
             fontSize: supSize,
-            fontWeight: isFlashed ? FontWeight.w700 : FontWeight.w500,
+            fontWeight: isFlashed ? FontWeight.w700 : FontWeight.w600,
             color: AsbColors.ochre,
             height: 1.0,
             decoration: TextDecoration.none,
           ),
         ),
         textDirection: TextDirection.rtl,
+        textScaler: textScaler,
       )..layout();
 
       final dx = box.left + (box.width - tp.width) / 2;
@@ -5615,6 +5675,7 @@ class _InlineFootnoteOverlayPainter extends CustomPainter {
   bool shouldRepaint(covariant _InlineFootnoteOverlayPainter oldDelegate) {
     return oldDelegate.ranges != ranges ||
         oldDelegate.baseFontSize != baseFontSize ||
+        oldDelegate.textScaler != textScaler ||
         oldDelegate.flashedFootnoteKey != flashedFootnoteKey;
   }
 }

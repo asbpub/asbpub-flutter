@@ -1,14 +1,96 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../core/utils/persian_utils.dart';
 import 'reader_models.dart';
 
 /// Exact placeholder text emitted inside `RichText` for an inline footnote
-/// reference: U+2068 (FSI) + Persian digits + U+2069 (PDI), mirroring CSS
-/// `unicode-bidi: isolate` while keeping inline glyph ordering inside a single
-/// `TextSpan` run (avoiding Flutter's RTL `WidgetSpan` line reversal).
+/// reference: U+2060 (Word Joiner, gluing the mark to the preceding word so it
+/// never orphans on a new line or widens justification gaps) + U+2068 (FSI) +
+/// Persian digits + U+2069 (PDI), mirroring CSS `unicode-bidi: isolate`.
 String footnoteSpanText(int number) =>
-    '\u2068${PersianUtils.toPersianDigits(number)}\u2069';
+    '\u2060\u2068${PersianUtils.toPersianDigits(number)}\u2069';
+
+/// Builds a prefix-sum weight array (`length == blocks.length + 1`) proportional
+/// to each block's vertical prose extent so long-novel reading progress never
+/// jumps wildly when `ListView.builder` re-estimates unmeasured children.
+List<double> buildCumulativeBlockWeights(List<ReaderBlock> blocks) {
+  final cum = List<double>.filled(blocks.length + 1, 0.0);
+  for (var i = 0; i < blocks.length; i++) {
+    final b = blocks[i];
+    final double w;
+    if (b.isHeading) {
+      w = 90.0;
+    } else if (b.type == ReaderBlockType.figure) {
+      w = 320.0;
+    } else if (b.type == ReaderBlockType.divider ||
+        b.type == ReaderBlockType.horizontalRule) {
+      w = 36.0;
+    } else {
+      final nl = '\n'.allMatches(b.plainText).length;
+      w = math.max(48.0, b.plainText.length.toDouble() + nl * 45.0);
+    }
+    cum[i + 1] = cum[i] + w;
+  }
+  return cum;
+}
+
+/// Binary-searches cumulative block weights for the block index at [percent]
+/// (`0..100`).
+int blockIndexForProgressPercent(List<double> cumWeights, double percent) {
+  if (cumWeights.length <= 1) return 0;
+  final n = cumWeights.length - 1;
+  final total = cumWeights.last;
+  if (total <= 0) return 0;
+  final clamped = percent.clamp(0.0, 100.0);
+  if (clamped >= 100.0) return n - 1;
+  if (clamped <= 0.0) return 0;
+  final target = (clamped / 100.0) * total;
+  var lo = 0;
+  var hi = n - 1;
+  while (lo < hi) {
+    final mid = (lo + hi) >> 1;
+    if (cumWeights[mid + 1] <= target) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  return lo.clamp(0, n - 1);
+}
+
+/// Computes monotonic `0.0..99.9` scroll percentage from the currently visible
+/// top/bottom block indices and intra-block fractions (`0.0..1.0`).
+double computeWeightedReadingProgress({
+  required List<double> cumWeights,
+  required int topIdx,
+  required double topIntra,
+  required int botIdx,
+  required double botIntra,
+}) {
+  if (cumWeights.length <= 1) return 0.0;
+  final total = cumWeights.last;
+  if (total <= 0) return 0.0;
+  final n = cumWeights.length - 1;
+  final ti = topIdx.clamp(0, n - 1);
+  final bi = botIdx.clamp(ti, n - 1);
+  final wTop = cumWeights[ti + 1] - cumWeights[ti];
+  final wBot = cumWeights[bi + 1] - cumWeights[bi];
+  final topFrac =
+      ((cumWeights[ti] + topIntra.clamp(0.0, 1.0) * wTop) / total).clamp(
+        0.0,
+        1.0,
+      );
+  final botFrac =
+      ((cumWeights[bi] + botIntra.clamp(0.0, 1.0) * wBot) / total).clamp(
+        topFrac,
+        1.0,
+      );
+  final viewportFrac = (botFrac - topFrac).clamp(0.0, 0.99);
+  final denom = math.max(0.01, 1.0 - viewportFrac);
+  return ((topFrac / denom) * 100.0).clamp(0.0, 99.9);
+}
 
 /// Character class mirroring `14-e-reader-engine.js` `WORD_CHAR`:
 /// letters (including Persian), combining marks/diacritics, digits, and ZWNJ.
