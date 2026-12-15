@@ -11,7 +11,9 @@ import '../../../core/models/work_summary.dart';
 import '../../../core/network/asb_image_cache.dart';
 import '../../../core/theme/asb_tokens.dart';
 import '../../../core/utils/persian_utils.dart';
+import '../../../shared/widgets/asb_confirm_dialog.dart';
 import '../../../shared/widgets/asb_icons.dart';
+import '../../../shared/widgets/asb_rounded_frame.dart';
 import '../../gift/gift_card_widget.dart';
 import '../library_service.dart';
 
@@ -77,30 +79,9 @@ class _LibraryGiftsViewState extends ConsumerState<LibraryGiftsView> {
   }
 
   Future<void> _confirmRevoke(LibraryGiftItem gift) async {
-    final yes = await showDialog<bool>(
-      context: context,
-      useRootNavigator: true,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          title: const Text('حذف کارت هدیه'),
-          content: const Text('آیا از حذف این کارت هدیه مطمئن هستید؟'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('خیر'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              style: FilledButton.styleFrom(
-                backgroundColor: AsbColors.danger,
-                foregroundColor: Colors.white,
-              ),
-              child: const Text('حذف'),
-            ),
-          ],
-        ),
-      ),
+    final yes = await showAsbConfirmDialog(
+      context,
+      message: 'آیا از حذف این کارت هدیه مطمئن هستید؟',
     );
     if (yes != true) return;
     final res = await ref.read(libraryServiceProvider).revokeGift(gift.code);
@@ -519,15 +500,12 @@ class _GiftRowTile extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
+                AsbRoundedFrame(
                   width: 44,
                   height: 59,
-                  decoration: BoxDecoration(
-                    color: palette.surfaceAlt,
-                    borderRadius: BorderRadius.circular(5),
-                    border: Border.all(color: palette.border),
-                  ),
-                  clipBehavior: Clip.antiAlias,
+                  radius: 5,
+                  backgroundColor: palette.surfaceAlt,
+                  border: Border.all(color: palette.border),
                   child: cover.isNotEmpty
                       ? CachedNetworkImage(
                           cacheManager: AsbImageCacheManager.instance,

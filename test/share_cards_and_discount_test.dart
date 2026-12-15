@@ -393,7 +393,7 @@ void main() {
     expect(find.text('حمایت ویژه'), findsOneWidget);
     expect(
       find.text('پس از پرداخت، کارت و کد هدیه در همین پنجره آماده می‌شود تا برای گیرنده بفرستید.'),
-      findsOneWidget,
+      findsNothing,
     );
     expect(find.textContaining('—'), findsNothing);
     expect(find.text('ایمیل یا شماره‌ی گیرنده (اختیاری)'), findsOneWidget);

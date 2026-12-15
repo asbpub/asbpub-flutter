@@ -788,19 +788,16 @@ Future<void> showAsbExcerptSheet(
                       child: InkWell(
                         key: const ValueKey<String>('excerpt_sheet_close_btn'),
                         onTap: () => Navigator.of(sheetCtx).pop(),
-                        borderRadius: BorderRadius.circular(999),
-                        child: Container(
-                          width: 34,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: palette.border),
-                          ),
-                          alignment: Alignment.center,
-                          child: AsbSvgIcon(
-                            AsbIcons.close,
-                            size: 15,
-                            color: palette.textSecondary,
+                        borderRadius: BorderRadius.circular(10),
+                        child: SizedBox(
+                          width: 36,
+                          height: 36,
+                          child: Center(
+                            child: AsbSvgIcon(
+                              AsbIcons.close,
+                              size: 20,
+                              color: palette.textSecondary,
+                            ),
                           ),
                         ),
                       ),

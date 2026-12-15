@@ -7,6 +7,7 @@ import 'comments_model.dart';
 
 const _visitorIdKey = 'asb_visitor_id';
 const _likedWorksKey = 'asb_liked_works';
+const _likedCommentsKey = 'asb_liked_comments';
 
 class EngagementService {
   EngagementService(this._api);
@@ -46,6 +47,28 @@ class EngagementService {
         list.remove(workKey);
       }
       await prefs.setStringList(_likedWorksKey, list);
+    } catch (_) {}
+  }
+
+  Future<Set<String>> loadLikedComments() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return (prefs.getStringList(_likedCommentsKey) ?? const []).toSet();
+    } catch (_) {
+      return <String>{};
+    }
+  }
+
+  Future<void> setCommentLikedLocally(String commentId, bool liked) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = List<String>.from(prefs.getStringList(_likedCommentsKey) ?? []);
+      if (liked && !list.contains(commentId)) {
+        list.add(commentId);
+      } else if (!liked) {
+        list.remove(commentId);
+      }
+      await prefs.setStringList(_likedCommentsKey, list);
     } catch (_) {}
   }
 

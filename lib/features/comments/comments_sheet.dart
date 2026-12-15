@@ -33,6 +33,7 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
   final _textController = TextEditingController();
   final _inputFocus = FocusNode();
   final Set<String> _likedIds = {};
+  final Set<String> _pendingCommentLikes = {};
   List<WorkComment> _comments = const [];
   bool _loading = true;
   bool _submitting = false;
@@ -59,9 +60,13 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
       _error = null;
     });
     try {
-      final list = await ref
-          .read(engagementServiceProvider)
-          .fetchComments(widget.workKey);
+      final svc = ref.read(engagementServiceProvider);
+      final results = await Future.wait<Object?>([
+        svc.fetchComments(widget.workKey),
+        svc.loadLikedComments(),
+      ]);
+      final list = results[0] as List<WorkComment>;
+      final savedLiked = results[1] as Set<String>;
       if (!mounted) return;
       WorkComment? autoTarget;
       if (widget.rootCommentId != null && widget.autoFocusReply) {
@@ -73,6 +78,9 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
         }
       }
       setState(() {
+        _likedIds
+          ..clear()
+          ..addAll(savedLiked);
         _comments = list;
         _loading = false;
         if (autoTarget != null && _replyTarget == null) {
@@ -132,31 +140,95 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
   }
 
   Future<void> _toggleCommentLike(WorkComment comment) async {
+    if (_pendingCommentLikes.contains(comment.id)) return;
+    _pendingCommentLikes.add(comment.id);
+    final svc = ref.read(engagementServiceProvider);
     final already = _likedIds.contains(comment.id);
+    final nextLiked = !already;
+    final previousLikes = comment.likes;
+    final optimisticLikes =
+        (previousLikes + (nextLiked ? 1 : -1)).clamp(0, 999999);
     setState(() {
       if (already) {
         _likedIds.remove(comment.id);
       } else {
         _likedIds.add(comment.id);
       }
+      _comments = [
+        for (final c in _comments)
+          if (c.id == comment.id) c.copyWith(likes: optimisticLikes) else c,
+      ];
     });
     try {
-      final updatedLikes = await ref
-          .read(engagementServiceProvider)
-          .likeComment(
-            workKey: widget.workKey,
-            commentId: comment.id,
-            unlike: already,
-          );
-      if (updatedLikes != null && mounted) {
+      final updatedLikes = await svc.likeComment(
+        workKey: widget.workKey,
+        commentId: comment.id,
+        unlike: already,
+      );
+      if (updatedLikes != null) {
+        await svc.setCommentLikedLocally(comment.id, nextLiked);
+        if (mounted) {
+          setState(() {
+            _comments = [
+              for (final c in _comments)
+                if (c.id == comment.id) c.copyWith(likes: updatedLikes) else c,
+            ];
+          });
+        }
+        return;
+      }
+      if (mounted) {
         setState(() {
+          if (already) {
+            _likedIds.add(comment.id);
+          } else {
+            _likedIds.remove(comment.id);
+          }
           _comments = [
             for (final c in _comments)
-              if (c.id == comment.id) c.copyWith(likes: updatedLikes) else c,
+              if (c.id == comment.id) c.copyWith(likes: previousLikes) else c,
           ];
         });
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              behavior: SnackBarBehavior.floating,
+              content: Text(
+                'ثبت پسند با خطا روبه‌رو شد. دوباره تلاش کنید.',
+                style: TextStyle(fontFamily: AsbFonts.ui),
+              ),
+            ),
+          );
       }
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          if (already) {
+            _likedIds.add(comment.id);
+          } else {
+            _likedIds.remove(comment.id);
+          }
+          _comments = [
+            for (final c in _comments)
+              if (c.id == comment.id) c.copyWith(likes: previousLikes) else c,
+          ];
+        });
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              behavior: SnackBarBehavior.floating,
+              content: Text(
+                'ثبت پسند با خطا روبه‌رو شد. دوباره تلاش کنید.',
+                style: TextStyle(fontFamily: AsbFonts.ui),
+              ),
+            ),
+          );
+      }
+    } finally {
+      _pendingCommentLikes.remove(comment.id);
+    }
   }
 
   void _pickReplyTarget(WorkComment target) {
@@ -318,7 +390,8 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                               : _comments.isEmpty
                                   ? Center(
                                       child: Text(
-                                        'هنوز دیدگاهی ثبت نشده است. اولین دیدگاه را بنویسید!',
+                                        'هنوز دیدگاهی برای این اثر ثبت نشده‌است. اولین دیدگاه را بنویسید!',
+                                        textAlign: TextAlign.center,
                                         style:
                                             TextStyle(color: palette.textMuted),
                                       ),

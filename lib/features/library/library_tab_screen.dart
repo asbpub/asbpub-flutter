@@ -10,6 +10,7 @@ import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
+import '../../shared/widgets/asb_rounded_frame.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
 import '../shell/main_shell.dart';
@@ -539,10 +540,9 @@ class _LibraryHomeBody extends StatelessWidget {
                       children: [
                         AspectRatio(
                           aspectRatio: AsbSpacing.bookCoverAspectRatio,
-                          child: Container(
-                            decoration: BoxDecoration(
-                            color: palette.surfaceAlt,
-                            borderRadius: BorderRadius.circular(8),
+                          child: AsbRoundedFrame(
+                            radius: 8,
+                            backgroundColor: palette.surfaceAlt,
                             border: Border.all(color: palette.border),
                             boxShadow: [
                               BoxShadow(
@@ -551,26 +551,24 @@ class _LibraryHomeBody extends StatelessWidget {
                                 offset: const Offset(0, 2),
                               ),
                             ],
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: work != null && work.fullCoverUrl.isNotEmpty
-                              ? CachedNetworkImage(
-                                  cacheManager: AsbImageCacheManager.instance,
-                                  imageUrl: work.fullCoverUrl,
-                                  fit: BoxFit.cover,
-                                  errorWidget: (_, _, _) => Center(
+                            child: work != null && work.fullCoverUrl.isNotEmpty
+                                ? CachedNetworkImage(
+                                    cacheManager: AsbImageCacheManager.instance,
+                                    imageUrl: work.fullCoverUrl,
+                                    fit: BoxFit.cover,
+                                    errorWidget: (_, _, _) => Center(
+                                      child: Icon(
+                                        Icons.menu_book_rounded,
+                                        color: palette.textMuted,
+                                      ),
+                                    ),
+                                  )
+                                : Center(
                                     child: Icon(
                                       Icons.menu_book_rounded,
                                       color: palette.textMuted,
                                     ),
                                   ),
-                                )
-                              : Center(
-                                  child: Icon(
-                                    Icons.menu_book_rounded,
-                                    color: palette.textMuted,
-                                  ),
-                                ),
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -870,20 +868,17 @@ class _ShelfCardRow extends StatelessWidget {
                           top: 0,
                           bottom: 0,
                           width: 40,
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: palette.surfaceAlt,
-                              borderRadius: BorderRadius.circular(4),
-                              border: Border.all(color: palette.surface, width: 1.5),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.2),
-                                  blurRadius: 4,
-                                  offset: const Offset(-1, 1),
-                                ),
-                              ],
-                            ),
-                            clipBehavior: Clip.antiAlias,
+                          child: AsbRoundedFrame(
+                            radius: 4,
+                            backgroundColor: palette.surfaceAlt,
+                            border: Border.all(color: palette.surface, width: 1.5),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.2),
+                                blurRadius: 4,
+                                offset: const Offset(-1, 1),
+                              ),
+                            ],
                             child: bookBySlug[previewSlugs[i]] != null &&
                                     bookBySlug[previewSlugs[i]]!
                                         .fullCoverUrl

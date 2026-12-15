@@ -300,10 +300,9 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
                               ],
                               if (excerpt.isNotEmpty) ...[
                                 const SizedBox(height: 7),
-                                Text(
+                                AsbFadingText(
                                   excerpt,
                                   maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontFamily: AsbFonts.primary,
                                     fontSize: 13.44,

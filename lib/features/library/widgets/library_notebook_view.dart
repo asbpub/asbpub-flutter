@@ -8,7 +8,9 @@ import '../../../core/network/asb_image_cache.dart';
 import '../../../core/providers/catalog_providers.dart';
 import '../../../core/theme/asb_tokens.dart';
 import '../../../core/utils/persian_utils.dart';
+import '../../../shared/widgets/asb_confirm_dialog.dart';
 import '../../../shared/widgets/asb_icons.dart';
+import '../../../shared/widgets/asb_rounded_frame.dart';
 import '../library_service.dart';
 
 enum NotebookFilter { all, highlights, notes, comments }
@@ -122,36 +124,9 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
       return;
     }
 
-    final confirm = await showDialog<bool>(
-      context: context,
-      useRootNavigator: true,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          title: const Text(
-            'حذف یادداشت',
-            style: TextStyle(fontFamily: AsbFonts.display, fontSize: 18),
-          ),
-          content: const Text(
-            'آیا از حذف این یادداشت اطمینان دارید؟',
-            style: TextStyle(fontFamily: AsbFonts.primary),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('خیر'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              style: FilledButton.styleFrom(
-                backgroundColor: AsbColors.danger,
-                foregroundColor: Colors.white,
-              ),
-              child: const Text('بله'),
-            ),
-          ],
-        ),
-      ),
+    final confirm = await showAsbConfirmDialog(
+      context,
+      message: 'آیا از حذف این یادداشت اطمینان دارید؟',
     );
     if (confirm != true) return;
     await ref.read(libraryServiceProvider).deleteAnnotation(item);
@@ -225,7 +200,7 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
             : AsbColors.ochre.withValues(alpha: 0.12),
       ),
       child: Text(
-        isApproved ? 'تأییدشده' : 'در انتظار تأیید',
+        isApproved ? 'ثبت‌شده' : 'در انتظار تأیید',
         style: TextStyle(
           fontFamily: AsbFonts.ui,
           fontSize: 11,
@@ -340,7 +315,7 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
                       child: OutlinedButton(
                         onPressed: slug.isEmpty
                             ? null
-                            : () => context.push('/work/$slug', extra: work),
+                            : () => context.push('/work/$slug?section=comments', extra: work),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: AsbColors.ochre,
                           side: BorderSide(
@@ -514,15 +489,12 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
             padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
             child: Row(
               children: [
-                Container(
+                AsbRoundedFrame(
                   width: 40,
                   height: 54,
-                  decoration: BoxDecoration(
-                    color: palette.surfaceAlt,
-                    borderRadius: BorderRadius.circular(5),
-                    border: Border.all(color: palette.border),
-                  ),
-                  clipBehavior: Clip.antiAlias,
+                  radius: 5,
+                  backgroundColor: palette.surfaceAlt,
+                  border: Border.all(color: palette.border),
                   child: work != null && work.fullCoverUrl.isNotEmpty
                       ? CachedNetworkImage(
                           cacheManager: AsbImageCacheManager.instance,
@@ -664,8 +636,9 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
           Align(
             alignment: AlignmentDirectional.centerEnd,
             child: OutlinedButton(
-              onPressed:
-                  slug.isEmpty ? null : () => context.push('/work/$slug', extra: work),
+              onPressed: slug.isEmpty
+                  ? null
+                  : () => context.push('/work/$slug?section=comments', extra: work),
               style: OutlinedButton.styleFrom(
                 foregroundColor: AsbColors.ochre,
                 side: BorderSide(

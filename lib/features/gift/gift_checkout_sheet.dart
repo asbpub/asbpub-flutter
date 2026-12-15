@@ -567,19 +567,6 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
                       ),
                     ],
                   ),
-                  if (!_eligibility.eligible) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      'پس از پرداخت، کارت و کد هدیه در همین پنجره آماده می‌شود تا برای گیرنده بفرستید.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        fontSize: 12.2,
-                        height: 1.65,
-                        color: palette.textSecondary,
-                      ),
-                    ),
-                  ],
                   const SizedBox(height: 12),
                   if (hasTierPicker) ...[
                     AsbPaywallTierPicker(

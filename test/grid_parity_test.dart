@@ -175,7 +175,7 @@ void main() {
     );
     expect(librarySvg.svg, AsbIcons.libraryBooks);
 
-    await tester.drag(find.byType(ListView), const Offset(0, -350));
+    await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -350));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
 

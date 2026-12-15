@@ -216,12 +216,16 @@ GoRouter createAsbRouter({String initialLocation = '/'}) {
             parentNavigatorKey: _shellNavigatorKey,
             builder: (context, state) {
               final slug = state.pathParameters['slug'] ?? '';
+              final scrollToComments =
+                  state.uri.queryParameters['section'] == 'comments' ||
+                      state.uri.fragment == 'comments';
               return WorkDetailScreen(
                 key: ValueKey('work-$slug'),
                 slug: slug,
                 initialWork: state.extra is WorkSummary
                     ? state.extra as WorkSummary
                     : null,
+                scrollToComments: scrollToComments,
               );
             },
           ),
@@ -231,9 +235,13 @@ GoRouter createAsbRouter({String initialLocation = '/'}) {
             parentNavigatorKey: _shellNavigatorKey,
             builder: (context, state) {
               final slug = state.pathParameters['slug'] ?? '';
+              final scrollToComments =
+                  state.uri.queryParameters['section'] == 'comments' ||
+                      state.uri.fragment == 'comments';
               return WorkDetailScreen(
                 key: ValueKey('work-$slug'),
                 slug: slug,
+                scrollToComments: scrollToComments,
               );
             },
           ),

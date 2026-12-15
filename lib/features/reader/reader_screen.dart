@@ -25,9 +25,11 @@ import '../../core/theme/asb_tokens.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/utils/orientation_helper.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../shared/widgets/asb_confirm_dialog.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_footnote_popover.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_rounded_frame.dart';
 import '../../shared/widgets/asb_support_box.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
@@ -1732,111 +1734,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   Future<bool> _confirmAndDeleteNote(ReaderNoteItem note) async {
     final t = ref.read(readerSettingsProvider).theme;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      useRootNavigator: true,
-      builder: (dialogCtx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: Dialog(
-          backgroundColor: t.cardSurface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: BorderSide(color: t.sheetBorder),
-          ),
-          insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    const Spacer(),
-                    InkWell(
-                      onTap: () => Navigator.of(dialogCtx).pop(false),
-                      borderRadius: BorderRadius.circular(10),
-                      child: SizedBox(
-                        width: 34,
-                        height: 34,
-                        child: Center(
-                          child: SvgPicture.string(
-                            ReaderOverlaySvgs.close,
-                            width: 17,
-                            height: 17,
-                            colorFilter: ColorFilter.mode(
-                              t.textSecondary,
-                              BlendMode.srcIn,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'آیا از حذف این یادداشت اطمینان دارید؟',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: AsbFonts.ui,
-                    color: t.textSecondary,
-                    fontSize: 15.2,
-                    height: 1.65,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: () => Navigator.of(dialogCtx).pop(true),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFFD32F2F),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                        child: const Text(
-                          'بله',
-                          style: TextStyle(
-                            fontFamily: AsbFonts.ui,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: () => Navigator.of(dialogCtx).pop(false),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: t.border,
-                          foregroundColor: t.textPrimary,
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                        child: const Text(
-                          'لغو',
-                          style: TextStyle(
-                            fontFamily: AsbFonts.ui,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    final confirmed = await showAsbConfirmDialog(
+      context,
+      message: 'آیا از حذف این یادداشت اطمینان دارید؟',
+      surfaceColor: t.cardSurface,
+      borderColor: t.sheetBorder,
+      textColor: t.textPrimary,
+      secondaryTextColor: t.textSecondary,
+      cancelBgColor: t.border,
     );
     if (confirmed != true || !mounted) return false;
     await _deleteNote(note);
@@ -2349,31 +2254,30 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Container(
+                              SizedBox(
                                 width: 112,
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(8),
+                                child: AsbRoundedFrame(
+                                  radius: 8,
                                   border: Border.all(color: t.border),
-                                ),
-                                clipBehavior: Clip.antiAlias,
-                                child: AspectRatio(
-                                  aspectRatio: AsbSpacing.bookCoverAspectRatio,
-                                  child: coverUrl.isNotEmpty
-                                      ? CachedNetworkImage(
-                                          cacheManager:
-                                              AsbImageCacheManager.instance,
-                                          imageUrl: coverUrl,
-                                          fit: BoxFit.cover,
-                                          errorWidget: (_, _, _) =>
-                                              _ReaderCoverFallback(
+                                  child: AspectRatio(
+                                    aspectRatio: AsbSpacing.bookCoverAspectRatio,
+                                    child: coverUrl.isNotEmpty
+                                        ? CachedNetworkImage(
+                                            cacheManager:
+                                                AsbImageCacheManager.instance,
+                                            imageUrl: coverUrl,
+                                            fit: BoxFit.cover,
+                                            errorWidget: (_, _, _) =>
+                                                _ReaderCoverFallback(
+                                              title: title,
+                                              theme: t,
+                                            ),
+                                          )
+                                        : _ReaderCoverFallback(
                                             title: title,
                                             theme: t,
                                           ),
-                                        )
-                                      : _ReaderCoverFallback(
-                                          title: title,
-                                          theme: t,
-                                        ),
+                                  ),
                                 ),
                               ),
                               const SizedBox(height: 16),
@@ -4113,10 +4017,10 @@ class _ReaderCoverHeader extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             if (coverUrl.isNotEmpty) ...[
-              Container(
+              SizedBox(
                 width: coverW,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(6),
+                child: AsbRoundedFrame(
+                  radius: 6,
                   boxShadow: const [
                     BoxShadow(
                       color: Color(0x38000000),
@@ -4124,33 +4028,31 @@ class _ReaderCoverHeader extends StatelessWidget {
                       offset: Offset(0, 10),
                     ),
                   ],
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: AspectRatio(
-                  aspectRatio: AsbSpacing.bookCoverAspectRatio,
-                  child: CachedNetworkImage(
-                    cacheManager: AsbImageCacheManager.instance,
-                    imageUrl: coverUrl,
-                    fit: BoxFit.cover,
-                    errorWidget: (_, _, _) => _ReaderCoverFallback(
-                      title: title,
-                      theme: theme,
+                  child: AspectRatio(
+                    aspectRatio: AsbSpacing.bookCoverAspectRatio,
+                    child: CachedNetworkImage(
+                      cacheManager: AsbImageCacheManager.instance,
+                      imageUrl: coverUrl,
+                      fit: BoxFit.cover,
+                      errorWidget: (_, _, _) => _ReaderCoverFallback(
+                        title: title,
+                        theme: theme,
+                      ),
                     ),
                   ),
                 ),
               ),
               const SizedBox(height: 25.6),
             ] else ...[
-              Container(
+              SizedBox(
                 width: coverW,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(6),
+                child: AsbRoundedFrame(
+                  radius: 6,
                   border: Border.all(color: theme.border),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: AspectRatio(
-                  aspectRatio: AsbSpacing.bookCoverAspectRatio,
-                  child: _ReaderCoverFallback(title: title, theme: theme),
+                  child: AspectRatio(
+                    aspectRatio: AsbSpacing.bookCoverAspectRatio,
+                    child: _ReaderCoverFallback(title: title, theme: theme),
+                  ),
                 ),
               ),
               const SizedBox(height: 25.6),

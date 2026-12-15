@@ -14,6 +14,7 @@ import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
+import '../../shared/widgets/asb_rounded_frame.dart';
 
 /// Craft order ranking mirrored from `asbpub/build.py:CREATOR_ROLES`.
 const kAsbCreatorRoleOrder = <String>[
@@ -1381,25 +1382,24 @@ class _CreatorPortfolioRowCard extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
+              SizedBox(
                 width: coverW,
-                decoration: BoxDecoration(
-                  color: palette.body,
-                  borderRadius: BorderRadius.circular(8),
+                child: AsbRoundedFrame(
+                  radius: 8,
+                  backgroundColor: palette.body,
                   border: Border.all(color: palette.border),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: AspectRatio(
-                  aspectRatio: AsbSpacing.bookCoverAspectRatio,
-                  child: work.fullCoverUrl.isNotEmpty
-                      ? CachedNetworkImage(
-                          cacheManager: AsbImageCacheManager.instance,
-                          imageUrl: work.fullCoverUrl,
-                          fit: BoxFit.cover,
-                          placeholder: (_, _) => _BlankSpineCover(),
-                          errorWidget: (_, _, _) => _BlankSpineCover(),
-                        )
-                      : const _BlankSpineCover(),
+                  child: AspectRatio(
+                    aspectRatio: AsbSpacing.bookCoverAspectRatio,
+                    child: work.fullCoverUrl.isNotEmpty
+                        ? CachedNetworkImage(
+                            cacheManager: AsbImageCacheManager.instance,
+                            imageUrl: work.fullCoverUrl,
+                            fit: BoxFit.cover,
+                            placeholder: (_, _) => _BlankSpineCover(),
+                            errorWidget: (_, _, _) => _BlankSpineCover(),
+                          )
+                        : const _BlankSpineCover(),
+                  ),
                 ),
               ),
               SizedBox(width: compact ? 12 : 14),

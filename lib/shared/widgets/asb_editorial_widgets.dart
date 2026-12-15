@@ -466,3 +466,58 @@ class AsbArrowSquareButton extends StatelessWidget {
     );
   }
 }
+
+/// Renders multi-line excerpt text with a vertical bottom fade only when it
+/// overflows [maxLines], matching `.story-row-excerpt` on the website.
+class AsbFadingText extends StatelessWidget {
+  const AsbFadingText(
+    this.text, {
+    super.key,
+    required this.style,
+    this.maxLines = 2,
+    this.textAlign,
+  });
+
+  final String text;
+  final TextStyle style;
+  final int maxLines;
+  final TextAlign? textAlign;
+
+  @override
+  Widget build(BuildContext context) {
+    final textDirection = Directionality.of(context);
+    final textScaler = MediaQuery.textScalerOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        var overflows = false;
+        if (constraints.hasBoundedWidth && constraints.maxWidth > 0) {
+          final painter = TextPainter(
+            text: TextSpan(text: text, style: style),
+            maxLines: maxLines,
+            textDirection: textDirection,
+            textScaler: textScaler,
+          )..layout(maxWidth: constraints.maxWidth);
+          overflows = painter.didExceedMaxLines;
+        }
+        final child = Text(
+          text,
+          maxLines: maxLines,
+          overflow: TextOverflow.clip,
+          textAlign: textAlign,
+          style: style,
+        );
+        if (!overflows) return child;
+        return ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (bounds) => const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            stops: [0.0, 0.52, 1.0],
+            colors: [Colors.white, Colors.white, Colors.transparent],
+          ).createShader(bounds),
+          child: child,
+        );
+      },
+    );
+  }
+}

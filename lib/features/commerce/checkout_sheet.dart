@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../shared/widgets/asb_icons.dart';
 import '../auth/auth_provider.dart';
 import 'discount_code_field.dart';
 import 'payment_celebrations.dart';
@@ -340,8 +341,9 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                       IconButton(
                         tooltip: 'بستن',
                         onPressed: () => Navigator.of(context).pop(),
-                        icon: Icon(
-                          Icons.close_rounded,
+                        icon: AsbSvgIcon(
+                          AsbIcons.close,
+                          size: 20,
                           color: palette.textSecondary,
                         ),
                       ),

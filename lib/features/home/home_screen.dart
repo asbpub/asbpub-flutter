@@ -16,6 +16,7 @@ import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
+import '../../shared/widgets/asb_rounded_frame.dart';
 import '../../shared/widgets/asb_site_footer.dart';
 import '../../shared/widgets/asb_support_animations.dart';
 import '../../shared/widgets/asb_tag_works_sheet.dart';
@@ -889,17 +890,14 @@ class _HeroObsidianSlide extends ConsumerWidget {
         children: [
           GestureDetector(
             onTap: onReadTap,
-            child: Container(
+            child: AsbRoundedFrame(
               width: 118,
               height: 157.3,
-              decoration: BoxDecoration(
-                color: const Color(0xFF202020),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.12),
-                ),
+              radius: 6,
+              backgroundColor: const Color(0xFF202020),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.12),
               ),
-              clipBehavior: Clip.antiAlias,
               child: work.fullCoverUrl.isNotEmpty
                   ? CachedNetworkImage(
                       cacheManager: AsbImageCacheManager.instance,
@@ -1162,21 +1160,18 @@ class _LatestStoryRow extends ConsumerWidget {
     final inner = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
+        AsbRoundedFrame(
           width: 78,
           height: 104,
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: BorderRadius.circular(3),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.08),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          clipBehavior: Clip.antiAlias,
+          radius: 3,
+          backgroundColor: palette.surface,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.08),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
           child: work.fullCoverUrl.isNotEmpty
               ? CachedNetworkImage(
                   cacheManager: AsbImageCacheManager.instance,
@@ -1231,10 +1226,9 @@ class _LatestStoryRow extends ConsumerWidget {
               ],
               if (summary.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                Text(
+                AsbFadingText(
                   summary,
                   maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontFamily: AsbFonts.primary,
                     fontSize: 13.5,

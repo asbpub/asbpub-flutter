@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
-import 'asb_icons.dart';
+import 'asb_support_animations.dart';
 
 /// Shared free-work support card mirroring `.story-support-box` in
 /// `asbpub/templates/template.html:485-521`, `css/src/14-support-box.css`,
@@ -435,8 +435,7 @@ class _AsbSupportBoxState extends State<AsbSupportBox>
       height: 46,
       child: FilledButton.icon(
         onPressed: _handleSubmit,
-        icon: const AsbSvgIcon(
-          AsbIcons.heart,
+        icon: const AsbSupportHeartIcon(
           size: 18,
           color: Colors.white,
         ),

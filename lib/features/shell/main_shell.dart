@@ -13,6 +13,7 @@ import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/utils/orientation_helper.dart';
+import '../../shared/widgets/asb_confirm_dialog.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../auth/auth_modal.dart';
@@ -213,57 +214,11 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
   Future<void> _confirmExitApp() async {
     if (_exitDialogOpen || !mounted) return;
     _exitDialogOpen = true;
-    final palette = context.asb;
     try {
-      final confirm = await showDialog<bool>(
-        context: context,
-        useRootNavigator: true,
-        builder: (ctx) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: AlertDialog(
-            backgroundColor: palette.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-              side: BorderSide(color: palette.border),
-            ),
-            title: Text(
-              'آیا می‌خواهید برنامه را ببندید؟',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: AsbFonts.primary,
-                fontSize: 15.5,
-                fontWeight: FontWeight.w600,
-                color: palette.textPrimary,
-                height: 1.7,
-              ),
-            ),
-            actionsAlignment: MainAxisAlignment.center,
-            actions: [
-              OutlinedButton(
-                onPressed: () => Navigator.of(ctx).pop(false),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: palette.textSecondary,
-                  side: BorderSide(color: palette.border),
-                ),
-                child: const Text(
-                  'خیر',
-                  style: TextStyle(fontFamily: AsbFonts.ui),
-                ),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.of(ctx).pop(true),
-                style: FilledButton.styleFrom(
-                  backgroundColor: AsbColors.ochre,
-                  foregroundColor: Colors.white,
-                ),
-                child: const Text(
-                  'بله',
-                  style: TextStyle(fontFamily: AsbFonts.ui),
-                ),
-              ),
-            ],
-          ),
-        ),
+      final confirm = await showAsbConfirmDialog(
+        context,
+        message: 'آیا می‌خواهید برنامه را ببندید؟',
+        tone: AsbConfirmTone.safeCancel,
       );
       if (confirm == true) {
         await SystemNavigator.pop();

@@ -127,7 +127,7 @@ void main() {
     expect(find.text('قربان شما. کاش بیشتر ترجمه کنین.'), findsOneWidget);
     expect(find.text('۱۷ آبان ۱۴۰۵'), findsOneWidget);
     expect(find.text('۲۴ شهریور ۱۴۰۵'), findsOneWidget);
-    expect(find.text('تأییدشده'), findsOneWidget);
+    expect(find.text('ثبت‌شده'), findsOneWidget);
     expect(find.text('در انتظار تأیید'), findsOneWidget);
   });
 }

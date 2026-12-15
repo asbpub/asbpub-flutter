@@ -14,6 +14,7 @@ import '../../core/network/asb_image_cache.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/asb_gallery_saver.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_rounded_frame.dart';
 import '../library/library_service.dart';
 
 /// Shared gift dedication limit matching web checkout/edit forms (`140` chars).
@@ -560,7 +561,7 @@ abstract final class GiftCardRenderer {
       backRect.shift(const Offset(0, 6.0)),
       Paint()
         ..color = const Color(0x57000000)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5.0),
+        ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 5.0),
     );
     canvas.drawRRect(backRect, Paint()..color = palette.panel);
     canvas.drawRRect(
@@ -569,7 +570,7 @@ abstract final class GiftCardRenderer {
         -halfH + 0.6,
         halfW - 0.6,
         halfH - 0.6,
-        const Radius.circular(r),
+        const Radius.circular(r - 0.6),
       ),
       Paint()
         ..color = palette.accent.withValues(alpha: 0.32)
@@ -588,7 +589,7 @@ abstract final class GiftCardRenderer {
       frontRect.shift(const Offset(4.0, 10.0)),
       Paint()
         ..color = const Color(0x6B000000)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9.0),
+        ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 9.0),
     );
     canvas.drawRRect(frontRect, Paint()..color = palette.panel);
 
@@ -596,14 +597,16 @@ abstract final class GiftCardRenderer {
     canvas.clipRRect(frontRect);
     final iw = image.width.toDouble();
     final ih = image.height.toDouble();
-    final ratio = math.min(w / iw, h / ih);
+    final ratio = math.max(w / iw, h / ih);
     final dw = iw * ratio;
     final dh = ih * ratio;
     canvas.drawImageRect(
       image,
       Rect.fromLTWH(0, 0, iw, ih),
       Rect.fromLTRB(-dw / 2.0, -dh / 2.0, dw / 2.0, dh / 2.0),
-      Paint()..filterQuality = FilterQuality.high,
+      Paint()
+        ..isAntiAlias = true
+        ..filterQuality = FilterQuality.high,
     );
     canvas.restore();
 
@@ -613,7 +616,7 @@ abstract final class GiftCardRenderer {
         -halfH + 0.5,
         halfW - 0.5,
         halfH - 0.5,
-        const Radius.circular(r),
+        const Radius.circular(r - 0.5),
       ),
       Paint()
         ..color = palette.border
@@ -1075,19 +1078,17 @@ class _AsbGiftCardState extends State<AsbGiftCard> {
 
     return Semantics(
       label: '$who «${widget.bookTitle}»$codePart',
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: palette.border, width: 1),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x3D000000),
-              blurRadius: 24,
-              offset: Offset(0, 10),
-            ),
-          ],
-        ),
-        clipBehavior: Clip.antiAlias,
+      child: AsbRoundedFrame(
+        radius: 14,
+        backgroundColor: palette.background,
+        border: Border.all(color: palette.border, width: 1),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x3D000000),
+            blurRadius: 24,
+            offset: Offset(0, 10),
+          ),
+        ],
         child: AspectRatio(
           aspectRatio: GiftCardRenderer.cardW / GiftCardRenderer.cardH,
           child: CustomPaint(
@@ -1168,21 +1169,24 @@ class AsbGiftThemeSwatches extends StatelessWidget {
                           width: 1.5,
                         ),
                       ),
-                      child: Container(
+                      child: AsbRoundedFrame(
                         width: 26,
                         height: 17,
-                        decoration: BoxDecoration(
-                          color: theme.background,
-                          borderRadius: BorderRadius.circular(5),
-                          border: Border.all(color: theme.border, width: 1),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: FractionallySizedBox(
-                            widthFactor: 0.26,
-                            heightFactor: 1.0,
-                            child: ColoredBox(color: theme.accent),
+                        radius: 5,
+                        border: Border.all(color: theme.border, width: 1),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.centerRight,
+                              end: Alignment.centerLeft,
+                              stops: const [0.0, 0.26, 0.26, 1.0],
+                              colors: [
+                                theme.accent,
+                                theme.accent,
+                                theme.background,
+                                theme.background,
+                              ],
+                            ),
                           ),
                         ),
                       ),

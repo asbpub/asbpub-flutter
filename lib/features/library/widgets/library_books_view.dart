@@ -9,6 +9,7 @@ import '../../../core/providers/catalog_providers.dart';
 import '../../../core/theme/asb_tokens.dart';
 import '../../../core/utils/persian_utils.dart';
 import '../../../shared/widgets/asb_icons.dart';
+import '../../../shared/widgets/asb_rounded_frame.dart';
 import '../library_service.dart';
 
 enum _BooksSortMode { title, dateAdded }
@@ -980,13 +981,10 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
                         child: InkWell(
                           onTap: () => context.push('/work/$slug', extra: work),
                           borderRadius: BorderRadius.circular(8),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: palette.surfaceAlt,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: palette.border),
-                            ),
-                            clipBehavior: Clip.antiAlias,
+                          child: AsbRoundedFrame(
+                            radius: 8,
+                            backgroundColor: palette.surfaceAlt,
+                            border: Border.all(color: palette.border),
                             child: Stack(
                               fit: StackFit.expand,
                               children: [

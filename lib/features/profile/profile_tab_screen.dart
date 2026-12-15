@@ -14,6 +14,7 @@ import '../../core/services/push_notification_service.dart';
 import '../../core/services/update_service.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../shared/widgets/asb_confirm_dialog.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../../shared/widgets/asb_reading_lamp.dart';
@@ -155,104 +156,9 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
   }
 
   Future<void> _confirmSignOut() async {
-    final palette = context.asb;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      useRootNavigator: true,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: Dialog(
-          backgroundColor: palette.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: BorderSide(color: palette.border),
-          ),
-          insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: InkWell(
-                    onTap: () => Navigator.of(ctx).pop(false),
-                    borderRadius: BorderRadius.circular(10),
-                    child: SizedBox(
-                      width: 34,
-                      height: 34,
-                      child: Center(
-                        child: AsbSvgIcon(
-                          AsbIcons.close,
-                          size: 17,
-                          color: palette.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Text(
-                  'از حساب خود خارج می‌شوید؟',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: AsbFonts.primary,
-                    fontSize: 15.5,
-                    height: 1.7,
-                    color: palette.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: () => Navigator.of(ctx).pop(true),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AsbColors.danger,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 11),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                        child: const Text(
-                          'بله',
-                          style: TextStyle(
-                            fontFamily: AsbFonts.ui,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.of(ctx).pop(false),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: palette.textPrimary,
-                          side: BorderSide(color: palette.border),
-                          padding: const EdgeInsets.symmetric(vertical: 11),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                        child: const Text(
-                          'لغو',
-                          style: TextStyle(
-                            fontFamily: AsbFonts.ui,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    final confirmed = await showAsbConfirmDialog(
+      context,
+      message: 'از حساب خود خارج می‌شوید؟',
     );
     if (confirmed == true && mounted) {
       final container = ProviderScope.containerOf(context, listen: false);

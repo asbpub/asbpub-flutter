@@ -60,7 +60,7 @@
             android:resource="@drawable/ic_stat_asb" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_color"
-            android:resource="@color/asb_ochre" />
+            android:resource="@color/notification_accent" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="asb_notifications" />

@@ -9,6 +9,7 @@ import '../../../core/network/asb_image_cache.dart';
 import '../../../core/theme/asb_tokens.dart';
 import '../../../core/utils/persian_utils.dart';
 import '../../../shared/widgets/asb_icons.dart';
+import '../../../shared/widgets/asb_rounded_frame.dart';
 import '../../reader/reader_sync_service.dart';
 import '../library_service.dart';
 
@@ -191,15 +192,12 @@ class _LibraryOfflineViewState extends ConsumerState<LibraryOfflineView> {
                     children: [
                       Row(
                         children: [
-                          Container(
+                          AsbRoundedFrame(
                             width: 48,
                             height: 64,
-                            decoration: BoxDecoration(
-                              color: palette.surfaceAlt,
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(color: palette.border),
-                            ),
-                            clipBehavior: Clip.antiAlias,
+                            radius: 6,
+                            backgroundColor: palette.surfaceAlt,
+                            border: Border.all(color: palette.border),
                             child: coverUrl.isNotEmpty
                                 ? CachedNetworkImage(
                                     cacheManager: AsbImageCacheManager.instance,

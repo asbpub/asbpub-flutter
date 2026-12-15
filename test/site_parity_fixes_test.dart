@@ -388,7 +388,7 @@ void main() {
     await tester.tap(trashIcons.last);
     await tester.pumpAndSettle();
     expect(find.text('آیا از حذف این یادداشت اطمینان دارید؟'), findsOneWidget);
-    await tester.tap(find.text('خیر'));
+    await tester.tap(find.text('لغو'));
     await tester.pumpAndSettle();
   });
 

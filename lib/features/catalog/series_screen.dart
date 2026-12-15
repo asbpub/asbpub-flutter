@@ -531,10 +531,9 @@ class _SeriesRow extends ConsumerWidget {
                   ],
                   if (excerpt.isNotEmpty) ...[
                     const SizedBox(height: 7),
-                    Text(
+                    AsbFadingText(
                       excerpt,
                       maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontFamily: AsbFonts.reading,
                         fontSize: isMobile ? 13.4 : 14.4,

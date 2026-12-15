@@ -12,6 +12,7 @@ import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
+import '../../shared/widgets/asb_rounded_frame.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
 import '../commerce/checkout_sheet.dart';
@@ -324,10 +325,10 @@ class PreorderScreen extends ConsumerWidget {
           if (item.fullCoverUrl.isNotEmpty) ...[
             const SizedBox(height: 22),
             Center(
-              child: Container(
+              child: SizedBox(
                 width: 196,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
+                child: AsbRoundedFrame(
+                  radius: 12,
                   boxShadow: [
                     BoxShadow(
                       color: gold.withValues(alpha: 0.18),
@@ -335,14 +336,13 @@ class PreorderScreen extends ConsumerWidget {
                       offset: const Offset(0, 12),
                     ),
                   ],
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: AspectRatio(
-                  aspectRatio: AsbSpacing.bookCoverAspectRatio,
-                  child: CachedNetworkImage(
-                    cacheManager: AsbImageCacheManager.instance,
-                    imageUrl: item.fullCoverUrl,
-                    fit: BoxFit.cover,
+                  child: AspectRatio(
+                    aspectRatio: AsbSpacing.bookCoverAspectRatio,
+                    child: CachedNetworkImage(
+                      cacheManager: AsbImageCacheManager.instance,
+                      imageUrl: item.fullCoverUrl,
+                      fit: BoxFit.cover,
+                    ),
                   ),
                 ),
               ),

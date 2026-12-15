@@ -174,17 +174,23 @@ class _LibraryStatsViewState extends State<LibraryStatsView> {
                             ],
                           ),
                         ),
-                        IconButton(
-                          tooltip: 'بستن',
-                          onPressed: () => Navigator.of(ctx).pop(),
-                          style: IconButton.styleFrom(
-                            backgroundColor: palette.surfaceAlt,
-                            side: BorderSide(color: palette.border),
-                          ),
-                          icon: AsbSvgIcon(
-                            AsbIcons.close,
-                            size: 16,
-                            color: palette.textPrimary,
+                        Semantics(
+                          button: true,
+                          label: 'بستن',
+                          child: InkWell(
+                            onTap: () => Navigator.of(ctx).pop(),
+                            borderRadius: BorderRadius.circular(10),
+                            child: SizedBox(
+                              width: 36,
+                              height: 36,
+                              child: Center(
+                                child: AsbSvgIcon(
+                                  AsbIcons.close,
+                                  size: 20,
+                                  color: palette.textSecondary,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ],

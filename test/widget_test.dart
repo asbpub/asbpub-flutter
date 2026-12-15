@@ -431,7 +431,7 @@ void main() {
     expect(find.text('تالار آینه'), findsOneWidget);
     expect(find.text('درباره‌ی «تالار آینه»'), findsOneWidget);
 
-    await tester.drag(find.byType(ListView), const Offset(0, -520));
+    await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -520));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
 
@@ -444,7 +444,7 @@ void main() {
     expect(find.text('اثر بعدی'), findsOneWidget);
     expect(find.text('نامه به ققنوس'), findsOneWidget);
 
-    await tester.drag(find.byType(ListView), const Offset(0, -350));
+    await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -350));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
     expect(find.text('دیدگاه خوانندگان'), findsOneWidget);

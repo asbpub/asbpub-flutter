@@ -30,6 +30,7 @@ import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_footnote_popover.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
+import '../../shared/widgets/asb_rounded_frame.dart';
 import '../../shared/widgets/asb_support_animations.dart';
 import '../../shared/widgets/asb_support_box.dart';
 import '../../shared/widgets/asb_tag_works_sheet.dart';
@@ -65,11 +66,13 @@ class WorkDetailScreen extends ConsumerStatefulWidget {
     required this.slug,
     this.initialWork,
     this.initialDetailOverride,
+    this.scrollToComments = false,
   });
 
   final String slug;
   final WorkSummary? initialWork;
   final WorkDetail? initialDetailOverride;
+  final bool scrollToComments;
 
   @override
   ConsumerState<WorkDetailScreen> createState() => _WorkDetailScreenState();
@@ -83,6 +86,9 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
   WorkEngagementStats _stats = const WorkEngagementStats();
   List<WorkComment> _comments = const [];
   final Set<String> _likedCommentIds = <String>{};
+  final Set<String> _pendingCommentLikes = <String>{};
+  bool _likeInFlight = false;
+  bool _didScrollToComments = false;
   bool _isCompleted = false;
   bool _inWant = false;
   bool _inNamedShelf = false;
@@ -102,6 +108,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
   Future<Uint8List?>? _shareCardBytesFuture;
   bool _shareBusy = false;
   ReadingTimeTracker? _inlineTimeTracker;
+  final ScrollController _scrollController = ScrollController();
+  final GlobalKey _commentsSectionKey = GlobalKey();
   final TextEditingController _commentNameCtrl = TextEditingController();
   final TextEditingController _commentTextCtrl = TextEditingController();
   final AsbFootnotePopoverController _footnotePopover =
@@ -225,6 +233,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
         _ownership = const OwnershipStatus();
         _stats = const WorkEngagementStats();
         _comments = const [];
+        _pendingCommentLikes.clear();
+        _didScrollToComments = false;
         _unlockedInlineHtml = null;
         _commentFormOpen = false;
         _commentStatusText = null;
@@ -243,6 +253,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
     _inlineTimeTracker?.dispose();
     _inlineTimeTracker = null;
     _footnotePopover.dismiss();
+    _scrollController.dispose();
     _commentNameCtrl.dispose();
     _commentTextCtrl.dispose();
     super.dispose();
@@ -363,6 +374,22 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
 
     await _reloadComments(workKey);
     if (mounted) _syncInlineTimeTracker();
+    _maybeScrollToComments();
+  }
+
+  void _maybeScrollToComments() {
+    if (!widget.scrollToComments || _didScrollToComments || !mounted) return;
+    _didScrollToComments = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _commentsSectionKey.currentContext;
+      if (!mounted || ctx == null) return;
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeOutCubic,
+        alignment: 0.08,
+      );
+    });
   }
 
   void _syncInlineTimeTracker() {
@@ -411,9 +438,21 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
 
   Future<void> _reloadComments(String workKey) async {
     try {
-      final comments =
-          await ref.read(engagementServiceProvider).fetchComments(workKey);
-      if (mounted) setState(() => _comments = comments);
+      final svc = ref.read(engagementServiceProvider);
+      final results = await Future.wait<Object?>([
+        svc.fetchComments(workKey),
+        svc.loadLikedComments(),
+      ]);
+      final comments = results[0] as List<WorkComment>;
+      final likedIds = results[1] as Set<String>;
+      if (mounted) {
+        setState(() {
+          _comments = comments;
+          _likedCommentIds
+            ..clear()
+            ..addAll(likedIds);
+        });
+      }
     } catch (_) {}
   }
 
@@ -609,31 +648,95 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
   }
 
   Future<void> _toggleCommentLike(String workKey, WorkComment comment) async {
+    if (_pendingCommentLikes.contains(comment.id)) return;
+    _pendingCommentLikes.add(comment.id);
+    final svc = ref.read(engagementServiceProvider);
     final already = _likedCommentIds.contains(comment.id);
+    final nextLiked = !already;
+    final previousLikes = comment.likes;
+    final optimisticLikes =
+        (previousLikes + (nextLiked ? 1 : -1)).clamp(0, 999999);
     setState(() {
       if (already) {
         _likedCommentIds.remove(comment.id);
       } else {
         _likedCommentIds.add(comment.id);
       }
+      _comments = [
+        for (final c in _comments)
+          if (c.id == comment.id) c.copyWith(likes: optimisticLikes) else c,
+      ];
     });
     try {
-      final updatedLikes = await ref
-          .read(engagementServiceProvider)
-          .likeComment(
-            workKey: workKey,
-            commentId: comment.id,
-            unlike: already,
-          );
-      if (updatedLikes != null && mounted) {
+      final updatedLikes = await svc.likeComment(
+        workKey: workKey,
+        commentId: comment.id,
+        unlike: already,
+      );
+      if (updatedLikes != null) {
+        await svc.setCommentLikedLocally(comment.id, nextLiked);
+        if (mounted) {
+          setState(() {
+            _comments = [
+              for (final c in _comments)
+                if (c.id == comment.id) c.copyWith(likes: updatedLikes) else c,
+            ];
+          });
+        }
+        return;
+      }
+      if (mounted) {
         setState(() {
+          if (already) {
+            _likedCommentIds.add(comment.id);
+          } else {
+            _likedCommentIds.remove(comment.id);
+          }
           _comments = [
             for (final c in _comments)
-              if (c.id == comment.id) c.copyWith(likes: updatedLikes) else c,
+              if (c.id == comment.id) c.copyWith(likes: previousLikes) else c,
           ];
         });
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              behavior: SnackBarBehavior.floating,
+              content: Text(
+                'ثبت پسند با خطا روبه‌رو شد. دوباره تلاش کنید.',
+                style: TextStyle(fontFamily: AsbFonts.ui),
+              ),
+            ),
+          );
       }
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          if (already) {
+            _likedCommentIds.add(comment.id);
+          } else {
+            _likedCommentIds.remove(comment.id);
+          }
+          _comments = [
+            for (final c in _comments)
+              if (c.id == comment.id) c.copyWith(likes: previousLikes) else c,
+          ];
+        });
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              behavior: SnackBarBehavior.floating,
+              content: Text(
+                'ثبت پسند با خطا روبه‌رو شد. دوباره تلاش کنید.',
+                style: TextStyle(fontFamily: AsbFonts.ui),
+              ),
+            ),
+          );
+      }
+    } finally {
+      _pendingCommentLikes.remove(comment.id);
+    }
   }
 
   Future<void> _submitInlineComment(String workKey) async {
@@ -681,6 +784,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
   }
 
   Future<void> _toggleLike(String workKey) async {
+    if (_likeInFlight) return;
+    _likeInFlight = true;
     final prev = _stats;
     setState(() {
       _stats = prev.copyWith(
@@ -697,6 +802,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
       if (mounted) setState(() => _stats = updated);
     } catch (_) {
       if (mounted) setState(() => _stats = prev);
+    } finally {
+      _likeInFlight = false;
     }
   }
 
@@ -1024,22 +1131,21 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
       onTap: coverUrl.isNotEmpty
           ? () => _showCoverLightbox(context, coverUrl, title)
           : null,
-      child: Container(
+      child: SizedBox(
         width: isWideIdentity ? 176 : 165,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(6),
+        child: AsbRoundedFrame(
+          radius: 6,
           border: Border.all(color: palette.border),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: AspectRatio(
-          aspectRatio: AsbSpacing.bookCoverAspectRatio,
-          child: coverUrl.isNotEmpty
-              ? CachedNetworkImage(
-                  cacheManager: AsbImageCacheManager.instance,
-                  imageUrl: coverUrl,
-                  fit: BoxFit.cover,
-                )
-              : ColoredBox(color: palette.surfaceAlt),
+          child: AspectRatio(
+            aspectRatio: AsbSpacing.bookCoverAspectRatio,
+            child: coverUrl.isNotEmpty
+                ? CachedNetworkImage(
+                    cacheManager: AsbImageCacheManager.instance,
+                    imageUrl: coverUrl,
+                    fit: BoxFit.cover,
+                  )
+                : ColoredBox(color: palette.surfaceAlt),
+          ),
         ),
       ),
     );
@@ -1124,15 +1230,18 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
             _inlineTimeTracker?.touch();
             return false;
           },
-          child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(
-            16,
-            16,
-            16,
-            AsbSpacing.screenBottomClearance,
-          ),
-        children: [
+          child: SingleChildScrollView(
+            controller: _scrollController,
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(
+              16,
+              16,
+              16,
+              AsbSpacing.screenBottomClearance,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 if (isMagazine) ...[
                   // Magazine Article Header (`templates/magazine_template.html:144-266`, `34-content-pages.css:178-257`)
                   Builder(
@@ -2458,6 +2567,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
           // Inline «دیدگاه خوانندگان» Card (`template.html:700-744`, `12-comments.css:1-437`, `step_6_shot_4.png`)
           const SizedBox(height: 22),
           Container(
+            key: _commentsSectionKey,
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
             decoration: BoxDecoration(
               color: palette.surface,
@@ -2717,7 +2827,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     child: Text(
-                      'هنوز دیدگاهی ثبت نشده است. اولین دیدگاه را بنویسید!',
+                      'هنوز دیدگاهی برای این اثر ثبت نشده‌است. اولین دیدگاه را بنویسید!',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontFamily: AsbFonts.primary,
@@ -2835,6 +2945,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen> {
             ),
           ),
         ],
+        ),
         ),
         ),
       ),
@@ -3673,33 +3784,29 @@ class _NeighborWorkCard extends StatelessWidget {
               ),
               const SizedBox(height: 11),
               if (isMagazine)
-                Container(
+                SizedBox(
                   width: double.infinity,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(6),
+                  child: AsbRoundedFrame(
+                    radius: 6,
                     border: Border.all(color: palette.border),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: AspectRatio(
-                    aspectRatio: 4 / 3,
-                    child: work.fullCoverUrl.isNotEmpty
-                        ? CachedNetworkImage(
-                            cacheManager: AsbImageCacheManager.instance,
-                            imageUrl: work.fullCoverUrl,
-                            fit: BoxFit.cover,
-                          )
-                        : ColoredBox(color: palette.surfaceAlt),
+                    child: AspectRatio(
+                      aspectRatio: 4 / 3,
+                      child: work.fullCoverUrl.isNotEmpty
+                          ? CachedNetworkImage(
+                              cacheManager: AsbImageCacheManager.instance,
+                              imageUrl: work.fullCoverUrl,
+                              fit: BoxFit.cover,
+                            )
+                          : ColoredBox(color: palette.surfaceAlt),
+                    ),
                   ),
                 )
               else
-                Container(
+                AsbRoundedFrame(
                   width: 72,
                   height: 96,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: palette.border),
-                  ),
-                  clipBehavior: Clip.antiAlias,
+                  radius: 6,
+                  border: Border.all(color: palette.border),
                   child: work.fullCoverUrl.isNotEmpty
                       ? CachedNetworkImage(
                           cacheManager: AsbImageCacheManager.instance,
@@ -4017,17 +4124,15 @@ void _showCoverLightbox(BuildContext context, String imageUrl, String title) {
                         child: Container(
                           width: 40,
                           height: 40,
-                          decoration: BoxDecoration(
+                          decoration: const BoxDecoration(
                             shape: BoxShape.circle,
-                            border: Border.all(
-                              color: const Color(0x59F5F5F5),
-                            ),
+                            color: Color(0x6B000000),
                           ),
                           alignment: Alignment.center,
                           child: const AsbSvgIcon(
                             AsbIcons.close,
-                            size: 16,
-                            color: Color(0xE6F5F5F5),
+                            size: 20,
+                            color: Colors.white,
                           ),
                         ),
                       ),
@@ -4146,22 +4251,21 @@ Future<void> _openShareModal(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Center(
-                            child: Container(
+                            child: ConstrainedBox(
                               constraints: BoxConstraints(
                                 maxHeight: previewMaxH,
                                 maxWidth: previewMaxH,
                               ),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(12),
+                              child: AsbRoundedFrame(
+                                radius: 12,
                                 border: Border.all(color: palette.border),
-                              ),
-                              clipBehavior: Clip.antiAlias,
-                              child: AspectRatio(
-                                aspectRatio: 1,
-                                child: Image.memory(
-                                  cardBytes,
-                                  fit: BoxFit.contain,
-                                  gaplessPlayback: true,
+                                child: AspectRatio(
+                                  aspectRatio: 1,
+                                  child: Image.memory(
+                                    cardBytes,
+                                    fit: BoxFit.contain,
+                                    gaplessPlayback: true,
+                                  ),
                                 ),
                               ),
                             ),

@@ -65,8 +65,8 @@ mixin _IntervalPulseMixin<T extends StatefulWidget>
   }
 }
 
-/// Heart icon pulsing gently from outline to solid fill every 6 seconds
-/// (mirrors `@keyframes supportFill` in `css/src/03-header-nav.css:289-317`).
+/// Heart icon pulsing gently from outline to solid fill every 3.6 seconds
+/// (mirrors `@keyframes supportFill` in `css/src/14-support-box.css`).
 class AsbSupportHeartIcon extends StatefulWidget {
   const AsbSupportHeartIcon({
     super.key,
@@ -84,10 +84,10 @@ class AsbSupportHeartIcon extends StatefulWidget {
 class _AsbSupportHeartIconState extends State<AsbSupportHeartIcon>
     with SingleTickerProviderStateMixin, _IntervalPulseMixin {
   @override
-  Duration get activeDuration => const Duration(milliseconds: 2280);
+  Duration get activeDuration => const Duration(milliseconds: 1500);
 
   @override
-  Duration get idleDuration => const Duration(milliseconds: 3720);
+  Duration get idleDuration => const Duration(milliseconds: 2100);
 
   @override
   Duration get initialDelay => const Duration(milliseconds: 600);
