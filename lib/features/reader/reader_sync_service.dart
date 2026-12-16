@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/foundation.dart' show VoidCallback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/config/app_config.dart';
@@ -267,7 +268,7 @@ class ReaderSyncService {
         }
       } catch (_) {
         throw const OfflineWorkNotDownloadedException(
-          'این اثر برای مطالعه‌ی آفلاین ذخیره نشده‌است. با اتصال به اینترنت یک‌بار آن را باز کنید تا خودکار در دستگاه ذخیره شود.',
+          'این اثر برای مطالعه‌ی آفلاین ذخیره نشده‌است. با اتصال به اینترنت این اثر خودکار در دستگاه شما ذخیره می‌شود و می‌توانید آفلاین هم مطالعه‌اش کنید.',
         );
       }
     }
@@ -463,6 +464,55 @@ class ReaderSyncService {
     caseSensitive: false,
   );
 
+  static const String _offlineOptOutPrefsKey = 'asb_offline_opted_out_slugs';
+
+  /// Returns whether the user explicitly removed this work from offline storage,
+  /// opting it out of automatic re-download until they tap Download manually.
+  Future<bool> isOfflineAutoOptedOut(String slug) async {
+    final norm = normalizeWorkSlug(slug);
+    if (norm.isEmpty) return false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = prefs.getStringList(_offlineOptOutPrefsKey) ?? const [];
+      return list.contains(norm);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> markOfflineAutoOptedOut(String slug) async {
+    final norm = normalizeWorkSlug(slug);
+    if (norm.isEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final set = (prefs.getStringList(_offlineOptOutPrefsKey) ?? const []).toSet();
+      if (set.add(norm)) {
+        await prefs.setStringList(_offlineOptOutPrefsKey, set.toList());
+      }
+    } catch (_) {}
+  }
+
+  Future<void> clearOfflineAutoOptedOut(String slug) async {
+    final norm = normalizeWorkSlug(slug);
+    if (norm.isEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final set = (prefs.getStringList(_offlineOptOutPrefsKey) ?? const []).toSet();
+      if (set.remove(norm)) {
+        await prefs.setStringList(_offlineOptOutPrefsKey, set.toList());
+      }
+    } catch (_) {}
+  }
+
+  /// Strict interior overlap check matching Web `rangeOverlapsNode`.
+  static bool annotationsOverlapSpan(
+    int aStart,
+    int aEnd,
+    int bStart,
+    int bEnd,
+  ) =>
+      aStart < bEnd && aEnd > bStart;
+
   Future<void> saveForOffline({
     required String slug,
     required String title,
@@ -473,8 +523,12 @@ class ReaderSyncService {
     String category = '',
     bool isPremium = false,
     WorkDetail? detail,
+    bool explicitUserAction = false,
   }) async {
     if (html.trim().isEmpty) return;
+    if (explicitUserAction) {
+      await clearOfflineAutoOptedOut(slug);
+    }
 
     final imageUrls = <String>{};
     final fullCover = AppConfig.resolveSiteUrl(cover);
@@ -519,7 +573,10 @@ class ReaderSyncService {
     );
   }
 
-  Future<void> removeOffline(String slug) => _db.deleteOfflineWork(slug);
+  Future<void> removeOffline(String slug) async {
+    await markOfflineAutoOptedOut(slug);
+    await _db.deleteOfflineWork(slug);
+  }
 
   bool _preferHighlightRow(LocalHighlight candidate, LocalHighlight current) {
     final candUuid = isValidUuid(candidate.id);
@@ -771,6 +828,251 @@ class ReaderSyncService {
     }
   }
 
+  /// Applies remote `annotation_tombstones` onto active local notes so note
+  /// deletions from Web/other devices propagate reliably to Drift.
+  Future<void> applyRemoteTombstonesToLocalNotes(
+    List<LocalNote> localNotes,
+    Set<String> remoteTombstones,
+  ) async {
+    for (final n in localNotes) {
+      final rid = n.remoteId ?? n.id;
+      final isTombstoned = n.deletedAt == null &&
+          (remoteTombstones.contains(rid) || remoteTombstones.contains(n.id));
+      if (!isTombstoned) continue;
+      await _db.upsertNote(
+        LocalNotesCompanion.insert(
+          id: n.id,
+          remoteId: Value(n.remoteId),
+          contentSlug: n.contentSlug,
+          paragraphId: n.paragraphId,
+          startOffset: Value(n.startOffset),
+          endOffset: Value(n.endOffset),
+          selectedText: Value(n.selectedText),
+          noteText: n.noteText,
+          color: Value(n.color),
+          updatedAt: Value(DateTime.now()),
+          deletedAt: Value(DateTime.now()),
+          synced: const Value(true),
+        ),
+      );
+    }
+  }
+
+  Future<void> _flushUnsyncedLocalAnnotations(String slug) async {
+    final client = _supabase;
+    final user = client?.auth.currentUser;
+    if (client == null || user == null) return;
+
+    final allHl = await (_db.select(_db.localHighlights)
+          ..where((t) => t.contentSlug.equals(slug)))
+        .get();
+    for (final h in allHl) {
+      if (h.synced) continue;
+      final cloudId = isValidUuid(h.remoteId)
+          ? h.remoteId!
+          : (isValidUuid(h.id) ? h.id : null);
+      if (cloudId == null) continue;
+      try {
+        if (h.deletedAt != null) {
+          await client.from('annotation_tombstones').upsert(
+            {
+              'user_id': user.id,
+              'content_slug': h.contentSlug,
+              'highlight_id': cloudId,
+            },
+            onConflict: 'user_id,highlight_id',
+          );
+          await client
+              .from('highlights')
+              .delete()
+              .eq('id', cloudId)
+              .eq('user_id', user.id);
+        } else {
+          await client.from('highlights').upsert(
+            {
+              'id': cloudId,
+              'user_id': user.id,
+              'content_slug': h.contentSlug,
+              'chunk_key': 'full',
+              'paragraph_id': h.paragraphId,
+              'start_offset': h.startOffset,
+              'end_offset': h.endOffset,
+              'color': h.color,
+              'selected_text': h.selectedText,
+            },
+            onConflict: 'id',
+          );
+        }
+        await _db.upsertHighlight(
+          LocalHighlightsCompanion.insert(
+            id: h.id,
+            remoteId: Value(cloudId),
+            contentSlug: h.contentSlug,
+            paragraphId: h.paragraphId,
+            startOffset: h.startOffset,
+            endOffset: h.endOffset,
+            selectedText: h.selectedText,
+            color: Value(h.color),
+            updatedAt: Value(h.updatedAt),
+            deletedAt: Value(h.deletedAt),
+            synced: const Value(true),
+          ),
+        );
+      } catch (_) {}
+    }
+
+    final allNotes = await (_db.select(_db.localNotes)
+          ..where((t) => t.contentSlug.equals(slug)))
+        .get();
+    for (final n in allNotes) {
+      if (n.synced) continue;
+      final hlCloudId = isValidUuid(n.remoteId)
+          ? n.remoteId!
+          : (isValidUuid(n.id) ? n.id : null);
+      final noteCloudId = isValidUuid(n.id) ? n.id : hlCloudId;
+      if (hlCloudId == null && noteCloudId == null) continue;
+      try {
+        if (n.deletedAt != null) {
+          if (hlCloudId != null) {
+            await client.from('annotation_tombstones').upsert(
+              {
+                'user_id': user.id,
+                'content_slug': n.contentSlug,
+                'highlight_id': hlCloudId,
+              },
+              onConflict: 'user_id,highlight_id',
+            );
+          }
+          if (noteCloudId != null) {
+            await client
+                .from('notes')
+                .delete()
+                .eq('id', noteCloudId)
+                .eq('user_id', user.id);
+          }
+          if (hlCloudId != null) {
+            await client
+                .from('notes')
+                .delete()
+                .eq('highlight_id', hlCloudId)
+                .eq('user_id', user.id);
+            await client
+                .from('highlights')
+                .delete()
+                .eq('id', hlCloudId)
+                .eq('user_id', user.id);
+          }
+        } else {
+          if (hlCloudId != null && n.startOffset != null && n.endOffset != null) {
+            await client.from('highlights').upsert(
+              {
+                'id': hlCloudId,
+                'user_id': user.id,
+                'content_slug': n.contentSlug,
+                'chunk_key': 'full',
+                'paragraph_id': n.paragraphId,
+                'start_offset': n.startOffset!,
+                'end_offset': n.endOffset!,
+                'color': 'pink',
+                'selected_text': n.selectedText,
+              },
+              onConflict: 'id',
+            );
+          }
+          if (noteCloudId != null) {
+            await client.from('notes').upsert(
+              {
+                'id': noteCloudId,
+                'user_id': user.id,
+                'content_slug': n.contentSlug,
+                'chunk_key': 'full',
+                'paragraph_id': n.paragraphId,
+                if (hlCloudId != null &&
+                    n.startOffset != null &&
+                    n.endOffset != null)
+                  'highlight_id': hlCloudId,
+                'note_text': n.noteText,
+                'is_private': true,
+              },
+              onConflict: 'id',
+            );
+          }
+        }
+        await _db.upsertNote(
+          LocalNotesCompanion.insert(
+            id: n.id,
+            remoteId: Value(hlCloudId ?? n.remoteId),
+            contentSlug: n.contentSlug,
+            paragraphId: n.paragraphId,
+            startOffset: Value(n.startOffset),
+            endOffset: Value(n.endOffset),
+            selectedText: Value(n.selectedText),
+            noteText: n.noteText,
+            color: Value(n.color),
+            updatedAt: Value(n.updatedAt),
+            deletedAt: Value(n.deletedAt),
+            synced: const Value(true),
+          ),
+        );
+      } catch (_) {}
+    }
+
+    final allBm = await (_db.select(_db.localBookmarks)
+          ..where((t) => t.contentSlug.equals(slug)))
+        .get();
+    for (final b in allBm) {
+      if (b.synced) continue;
+      try {
+        if (b.deletedAt != null) {
+          await client.from('bookmark_tombstones').upsert(
+            {
+              'id': generateUuid(),
+              'user_id': user.id,
+              'content_slug': b.contentSlug,
+              'chunk_key': 'full',
+              'paragraph_id': b.paragraphId,
+              'deleted_at': b.deletedAt!.toUtc().toIso8601String(),
+            },
+            onConflict: 'id',
+          );
+          await client
+              .from('bookmarks')
+              .delete()
+              .eq('user_id', user.id)
+              .eq('content_slug', b.contentSlug)
+              .eq('paragraph_id', b.paragraphId);
+        } else {
+          await client
+              .from('bookmark_tombstones')
+              .delete()
+              .eq('user_id', user.id)
+              .eq('content_slug', b.contentSlug)
+              .eq('paragraph_id', b.paragraphId);
+          await client.from('bookmarks').upsert(
+            {
+              'user_id': user.id,
+              'content_slug': b.contentSlug,
+              'chunk_key': 'full',
+              'paragraph_id': b.paragraphId,
+            },
+            onConflict: 'user_id,content_slug,chunk_key,paragraph_id',
+          );
+        }
+        await _db.upsertBookmark(
+          LocalBookmarksCompanion.insert(
+            id: b.id,
+            remoteId: Value(b.remoteId),
+            contentSlug: b.contentSlug,
+            paragraphId: b.paragraphId,
+            snippet: Value(b.snippet),
+            deletedAt: Value(b.deletedAt),
+            synced: const Value(true),
+          ),
+        );
+      } catch (_) {}
+    }
+  }
+
   /// Pulls remote highlights, notes, bookmarks, and reading progress from
   /// Supabase for [slug], merges them safely against local Drift tombstones
   /// and remote tombstones (matching `19-cloud-sync-engine.js`), and returns the
@@ -781,6 +1083,7 @@ class ReaderSyncService {
     if (client == null || user == null) return null;
 
     await flushPendingSyncQueue();
+    await _flushUnsyncedLocalAnnotations(slug);
 
     try {
       final results = await Future.wait<dynamic>([
@@ -806,7 +1109,7 @@ class ReaderSyncService {
             .eq('content_slug', slug),
         client
             .from('bookmark_tombstones')
-            .select('paragraph_id')
+            .select('paragraph_id, deleted_at')
             .eq('user_id', user.id)
             .eq('content_slug', slug),
         client
@@ -828,11 +1131,18 @@ class ReaderSyncService {
           .map((r) => r['highlight_id']?.toString() ?? '')
           .where((id) => id.isNotEmpty)
           .toSet();
-      final remoteBmTombstones = (results[4] as List)
-          .whereType<Map<String, dynamic>>()
-          .map((r) => r['paragraph_id']?.toString() ?? '')
-          .where((id) => id.isNotEmpty)
-          .toSet();
+      final latestRemoteBmTombstoneAt = <String, DateTime?>{};
+      final remoteBmTombstones = <String>{};
+      for (final r in (results[4] as List).whereType<Map<String, dynamic>>()) {
+        final pId = r['paragraph_id']?.toString() ?? '';
+        if (pId.isEmpty) continue;
+        remoteBmTombstones.add(pId);
+        final delAt = DateTime.tryParse(r['deleted_at']?.toString() ?? '')?.toUtc();
+        final prev = latestRemoteBmTombstoneAt[pId];
+        if (delAt != null && (prev == null || delAt.isAfter(prev))) {
+          latestRemoteBmTombstoneAt[pId] = delAt;
+        }
+      }
       final remoteProgress = results[5] as Map<String, dynamic>?;
 
       // Read all local rows (including soft-deleted tombstones) so local
@@ -873,7 +1183,7 @@ class ReaderSyncService {
           if (h['id'] != null) h['id'].toString(): h,
       };
 
-      // Apply remote highlight tombstones onto active local items.
+      // Apply remote highlight & note tombstones onto active local items.
       for (final h in allLocalHl) {
         final rid = h.remoteId ?? h.id;
         if (h.deletedAt == null && remoteHlTombstones.contains(rid)) {
@@ -894,32 +1204,137 @@ class ReaderSyncService {
           );
         }
       }
+      await applyRemoteTombstonesToLocalNotes(allLocalNotes, remoteHlTombstones);
+
+      final refreshedLocalHl = await (_db.select(_db.localHighlights)
+            ..where((t) => t.contentSlug.equals(slug)))
+          .get();
+      final refreshedLocalNotes = await (_db.select(_db.localNotes)
+            ..where((t) => t.contentSlug.equals(slug)))
+          .get();
 
       final activeLocalHlIds = {
-        for (final h in allLocalHl)
+        for (final h in refreshedLocalHl)
           if (h.deletedAt == null) ...[h.id, if (h.remoteId != null) h.remoteId!],
       };
       final activeLocalHlBySpan = <String, LocalHighlight>{};
-      for (final h in allLocalHl) {
+      for (final h in refreshedLocalHl) {
         if (h.deletedAt == null) {
           activeLocalHlBySpan['${h.paragraphId}:${h.startOffset}:${h.endOffset}'] = h;
         }
       }
-      final activeLocalNoteIds = {
-        for (final n in allLocalNotes)
-          if (n.deletedAt == null) ...[n.id, if (n.remoteId != null) n.remoteId!],
-      };
+      final activeLocalNoteById = <String, LocalNote>{};
       final activeLocalNoteBySpan = <String, LocalNote>{};
-      for (final n in allLocalNotes) {
-        if (n.deletedAt == null &&
-            n.startOffset != null &&
-            n.endOffset != null) {
-          activeLocalNoteBySpan['${n.paragraphId}:${n.startOffset}:${n.endOffset}'] = n;
+      final activeNoteSpansByPara = <String, List<({int start, int end})>>{};
+      void trackNoteSpan(String pId, int? start, int? end) {
+        if (pId.isEmpty || start == null || end == null || end <= start) return;
+        activeNoteSpansByPara.putIfAbsent(pId, () => []).add((start: start, end: end));
+      }
+
+      for (final n in refreshedLocalNotes) {
+        if (n.deletedAt == null) {
+          activeLocalNoteById[n.id] = n;
+          if (n.remoteId != null) activeLocalNoteById[n.remoteId!] = n;
+          if (n.startOffset != null && n.endOffset != null) {
+            activeLocalNoteBySpan['${n.paragraphId}:${n.startOffset}:${n.endOffset}'] = n;
+            trackNoteSpan(n.paragraphId, n.startOffset, n.endOffset);
+          }
         }
       }
 
+      final seenRemoteNoteSpans = <String>{};
+      // Merge notes first (joined with parent highlight geometry) so mutual
+      // exclusion against pure highlights is always honored.
+      for (final rn in remoteNotes) {
+        final noteRid = rn['id']?.toString() ?? '';
+        final hlRid = rn['highlight_id']?.toString() ?? '';
+        if (noteRid.isEmpty) continue;
+        if (remoteHlTombstones.contains(hlRid) ||
+            remoteHlTombstones.contains(noteRid) ||
+            deletedLocalNoteIds.contains(noteRid) ||
+            deletedLocalNoteIds.contains(hlRid)) {
+          continue;
+        }
+        final parentHl = highlightById[hlRid];
+        final pId = rn['paragraph_id']?.toString() ??
+            parentHl?['paragraph_id']?.toString() ??
+            '';
+        final noteText = rn['note_text']?.toString() ?? '';
+        if (pId.isEmpty || noteText.isEmpty) continue;
+        final nStart = (parentHl?['start_offset'] as num?)?.toInt();
+        final nEnd = (parentHl?['end_offset'] as num?)?.toInt();
+        final rUpdated =
+            DateTime.tryParse(rn['updated_at']?.toString() ?? '') ?? DateTime.now();
+
+        final existingLocal = activeLocalNoteById[noteRid] ??
+            (hlRid.isNotEmpty ? activeLocalNoteById[hlRid] : null);
+        if (existingLocal != null) {
+          if (existingLocal.synced &&
+              (existingLocal.noteText != noteText ||
+                  (nStart != null && existingLocal.startOffset == null))) {
+            await _db.upsertNote(
+              LocalNotesCompanion.insert(
+                id: existingLocal.id,
+                remoteId: Value(
+                  hlRid.isNotEmpty ? hlRid : existingLocal.remoteId,
+                ),
+                contentSlug: slug,
+                paragraphId: pId,
+                startOffset: Value(nStart ?? existingLocal.startOffset),
+                endOffset: Value(nEnd ?? existingLocal.endOffset),
+                selectedText: Value(
+                  (parentHl?['selected_text']?.toString() ?? '').isNotEmpty
+                      ? parentHl!['selected_text'].toString()
+                      : existingLocal.selectedText,
+                ),
+                noteText: noteText,
+                color: Value(existingLocal.color),
+                updatedAt: Value(rUpdated),
+                synced: const Value(true),
+              ),
+            );
+          }
+          trackNoteSpan(
+            pId,
+            nStart ?? existingLocal.startOffset,
+            nEnd ?? existingLocal.endOffset,
+          );
+          continue;
+        }
+
+        if (nStart != null && nEnd != null) {
+          final spanKey = '$pId:$nStart:$nEnd';
+          if (!seenRemoteNoteSpans.add(spanKey)) continue;
+          final dupLocal = activeLocalNoteBySpan[spanKey];
+          if (dupLocal != null) {
+            if (dupLocal.id != noteRid) {
+              await _softDeleteNoteRow(dupLocal);
+            } else {
+              trackNoteSpan(pId, nStart, nEnd);
+              continue;
+            }
+          }
+          trackNoteSpan(pId, nStart, nEnd);
+        }
+
+        await _db.upsertNote(
+          LocalNotesCompanion.insert(
+            id: noteRid,
+            remoteId: Value(hlRid.isNotEmpty ? hlRid : noteRid),
+            contentSlug: slug,
+            paragraphId: pId,
+            startOffset: Value(nStart),
+            endOffset: Value(nEnd),
+            selectedText: Value(parentHl?['selected_text']?.toString() ?? ''),
+            noteText: noteText,
+            updatedAt: Value(rUpdated),
+            synced: const Value(true),
+          ),
+        );
+      }
+
       final seenRemoteHlSpans = <String>{};
-      // Merge pure highlights only (notes carry their own `pink` backing row).
+      // Merge pure highlights only, enforcing mutual exclusion with active note spans.
       for (final rh in remoteHighlights) {
         final rid = rh['id']?.toString() ?? '';
         if (rid.isEmpty) continue;
@@ -934,6 +1349,12 @@ class ReaderSyncService {
         final start = (rh['start_offset'] as num?)?.toInt() ?? 0;
         final end = (rh['end_offset'] as num?)?.toInt() ?? 0;
         if (pId.isEmpty || end <= start) continue;
+
+        final noteSpans = activeNoteSpansByPara[pId];
+        if (noteSpans != null &&
+            noteSpans.any((ns) => annotationsOverlapSpan(start, end, ns.start, ns.end))) {
+          continue;
+        }
 
         final spanKey = '$pId:$start:$end';
         if (!seenRemoteHlSpans.add(spanKey)) continue;
@@ -965,68 +1386,30 @@ class ReaderSyncService {
         );
       }
 
-      final seenRemoteNoteSpans = <String>{};
-      // Merge notes joined with parent highlight geometry.
-      for (final rn in remoteNotes) {
-        final noteRid = rn['id']?.toString() ?? '';
-        final hlRid = rn['highlight_id']?.toString() ?? '';
-        if (noteRid.isEmpty) continue;
-        if (remoteHlTombstones.contains(hlRid) ||
-            remoteHlTombstones.contains(noteRid) ||
-            deletedLocalNoteIds.contains(noteRid) ||
-            deletedLocalNoteIds.contains(hlRid)) {
-          continue;
+      // Apply bookmark tombstones (respecting re-adds newer than tombstones)
+      // and remote additions.
+      final survivingRemoteBmParas = <String>{};
+      for (final rb in remoteBookmarks) {
+        final pId = rb['paragraph_id']?.toString() ?? '';
+        if (pId.isEmpty) continue;
+        final tombAt = latestRemoteBmTombstoneAt[pId];
+        final createdAt =
+            DateTime.tryParse(rb['created_at']?.toString() ?? '')?.toUtc();
+        final beatenByTombstone = remoteBmTombstones.contains(pId) &&
+            (tombAt == null || createdAt == null || !createdAt.isAfter(tombAt));
+        if (!beatenByTombstone) {
+          survivingRemoteBmParas.add(pId);
         }
-        if (activeLocalNoteIds.contains(noteRid)) continue;
-
-        final parentHl = highlightById[hlRid];
-        final pId = rn['paragraph_id']?.toString() ??
-            parentHl?['paragraph_id']?.toString() ??
-            '';
-        final noteText = rn['note_text']?.toString() ?? '';
-        if (pId.isEmpty || noteText.isEmpty) continue;
-
-        final nStart = (parentHl?['start_offset'] as num?)?.toInt();
-        final nEnd = (parentHl?['end_offset'] as num?)?.toInt();
-        if (nStart != null && nEnd != null) {
-          final spanKey = '$pId:$nStart:$nEnd';
-          if (!seenRemoteNoteSpans.add(spanKey)) continue;
-          final dupLocal = activeLocalNoteBySpan[spanKey];
-          if (dupLocal != null) {
-            if (dupLocal.id != noteRid) {
-              await _softDeleteNoteRow(dupLocal);
-            } else {
-              continue;
-            }
-          }
-        }
-
-        await _db.upsertNote(
-          LocalNotesCompanion.insert(
-            id: noteRid,
-            remoteId: Value(hlRid.isNotEmpty ? hlRid : noteRid),
-            contentSlug: slug,
-            paragraphId: pId,
-            startOffset: Value(nStart),
-            endOffset: Value(nEnd),
-            selectedText: Value(parentHl?['selected_text']?.toString() ?? ''),
-            noteText: noteText,
-            updatedAt: Value(
-              DateTime.tryParse(rn['updated_at']?.toString() ?? '') ??
-                  DateTime.now(),
-            ),
-            synced: const Value(true),
-          ),
-        );
       }
 
-      // Apply bookmark tombstones and remote additions.
       final activeLocalBmParas = {
         for (final b in allLocalBm)
           if (b.deletedAt == null) b.paragraphId,
       };
       for (final b in allLocalBm) {
-        if (b.deletedAt == null && remoteBmTombstones.contains(b.paragraphId)) {
+        if (b.deletedAt == null &&
+            remoteBmTombstones.contains(b.paragraphId) &&
+            !survivingRemoteBmParas.contains(b.paragraphId)) {
           await _db.upsertBookmark(
             LocalBookmarksCompanion.insert(
               id: b.id,
@@ -1038,12 +1421,13 @@ class ReaderSyncService {
               synced: const Value(true),
             ),
           );
+          activeLocalBmParas.remove(b.paragraphId);
         }
       }
       for (final rb in remoteBookmarks) {
         final pId = rb['paragraph_id']?.toString() ?? '';
         if (pId.isEmpty ||
-            remoteBmTombstones.contains(pId) ||
+            !survivingRemoteBmParas.contains(pId) ||
             deletedLocalBmParaIds.contains(pId) ||
             activeLocalBmParas.contains(pId)) {
           continue;
@@ -1233,6 +1617,21 @@ class ReaderSyncService {
             .delete()
             .eq('id', cloudId)
             .eq('user_id', user.id);
+        await _db.upsertHighlight(
+          LocalHighlightsCompanion.insert(
+            id: item.id,
+            remoteId: Value(cloudId),
+            contentSlug: item.contentSlug,
+            paragraphId: item.paragraphId,
+            startOffset: item.startOffset,
+            endOffset: item.endOffset,
+            selectedText: item.selectedText,
+            color: Value(item.color),
+            updatedAt: Value(DateTime.now()),
+            deletedAt: Value(DateTime.now()),
+            synced: const Value(true),
+          ),
+        );
       } catch (_) {}
     }
   }
@@ -1291,6 +1690,20 @@ class ReaderSyncService {
           },
           onConflict: 'id',
         );
+        await _db.upsertNote(
+          LocalNotesCompanion.insert(
+            id: item.id,
+            remoteId: Value(hlCloudId),
+            contentSlug: item.contentSlug,
+            paragraphId: item.paragraphId,
+            startOffset: Value(item.startOffset),
+            endOffset: Value(item.endOffset),
+            selectedText: Value(item.selectedText),
+            noteText: item.noteText,
+            updatedAt: Value(item.updatedAt),
+            synced: const Value(true),
+          ),
+        );
       } catch (_) {}
     }
   }
@@ -1348,6 +1761,21 @@ class ReaderSyncService {
               .eq('id', hlCloudId)
               .eq('user_id', user.id);
         }
+        await _db.upsertNote(
+          LocalNotesCompanion.insert(
+            id: item.id,
+            remoteId: Value(hlCloudId),
+            contentSlug: item.contentSlug,
+            paragraphId: item.paragraphId,
+            startOffset: Value(item.startOffset),
+            endOffset: Value(item.endOffset),
+            selectedText: Value(item.selectedText),
+            noteText: item.noteText,
+            updatedAt: Value(DateTime.now()),
+            deletedAt: Value(DateTime.now()),
+            synced: const Value(true),
+          ),
+        );
       } catch (_) {}
     }
   }
@@ -1391,6 +1819,17 @@ class ReaderSyncService {
               .eq('user_id', user.id)
               .eq('content_slug', contentSlug)
               .eq('paragraph_id', paragraphId);
+          await _db.upsertBookmark(
+            LocalBookmarksCompanion.insert(
+              id: existing.id,
+              remoteId: Value(existing.remoteId),
+              contentSlug: contentSlug,
+              paragraphId: paragraphId,
+              snippet: Value(existing.snippet),
+              deletedAt: Value(DateTime.now()),
+              synced: const Value(true),
+            ),
+          );
         } catch (_) {}
       }
       return;
@@ -1424,6 +1863,15 @@ class ReaderSyncService {
             'paragraph_id': paragraphId,
           },
           onConflict: 'user_id,content_slug,chunk_key,paragraph_id',
+        );
+        await _db.upsertBookmark(
+          LocalBookmarksCompanion.insert(
+            id: id,
+            contentSlug: contentSlug,
+            paragraphId: paragraphId,
+            snippet: Value(snippet),
+            synced: const Value(true),
+          ),
         );
       } catch (_) {}
     }
@@ -1588,6 +2036,20 @@ class ReaderSyncService {
           'selected_text': item.selectedText,
         },
         onConflict: 'id',
+      );
+      await _db.upsertHighlight(
+        LocalHighlightsCompanion.insert(
+          id: item.id,
+          remoteId: Value(cloudId),
+          contentSlug: item.contentSlug,
+          paragraphId: item.paragraphId,
+          startOffset: item.startOffset,
+          endOffset: item.endOffset,
+          selectedText: item.selectedText,
+          color: Value(item.color),
+          updatedAt: Value(item.updatedAt),
+          synced: const Value(true),
+        ),
       );
     } catch (_) {
       await _db.enqueueSync(

@@ -1,17 +1,24 @@
+import 'package:asbpub_app/core/database/app_database.dart';
 import 'package:asbpub_app/core/models/work_detail.dart';
 import 'package:asbpub_app/core/models/work_summary.dart';
+import 'package:asbpub_app/core/network/api_client.dart';
 import 'package:asbpub_app/core/providers/catalog_providers.dart';
 import 'package:asbpub_app/core/theme/asb_theme.dart';
+import 'package:asbpub_app/core/theme/asb_tokens.dart';
 import 'package:asbpub_app/features/reader/reader_html_parser.dart';
+import 'package:asbpub_app/features/reader/reader_models.dart';
 import 'package:asbpub_app/features/reader/reader_overlays.dart';
 import 'package:asbpub_app/features/reader/reader_screen.dart';
 import 'package:asbpub_app/features/reader/reader_sync_service.dart';
 import 'package:asbpub_app/features/reader/reader_touch_selection.dart';
 import 'package:asbpub_app/features/search/search_overlay.dart';
 import 'package:asbpub_app/shared/widgets/asb_confirm_dialog.dart';
+import 'package:drift/drift.dart' show Value;
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeCatalogNotifier extends CatalogNotifier {
   _FakeCatalogNotifier(this._initialState);
@@ -299,9 +306,141 @@ void main() {
     expect(doc.blocks[3].isSceneStartParagraph, isFalse);
 
     const offlineEx = OfflineWorkNotDownloadedException(
-      'این اثر برای مطالعه‌ی آفلاین ذخیره نشده‌است. با اتصال به اینترنت یک‌بار آن را باز کنید تا خودکار در دستگاه ذخیره شود.',
+      'این اثر برای مطالعه‌ی آفلاین ذخیره نشده‌است. با اتصال به اینترنت این اثر خودکار در دستگاه شما ذخیره می‌شود و می‌توانید آفلاین هم مطالعه‌اش کنید.',
     );
-    expect(offlineEx.message, contains('با اتصال به اینترنت'));
+    expect(offlineEx.message, contains('این اثر خودکار در دستگاه شما ذخیره می‌شود'));
     expect(offlineEx.message.contains('هنگام اتصال'), isFalse);
+  });
+
+  test('resolveActiveReaderTocId ignores negative footnote blockIndex and assigns top-level h2 to footnotes', () {
+    const html = '''
+      <h2 id="c1">یکم</h2>
+      <p id="p1">پاراگراف اول<sup id="fnref:1"><a href="#fn:1" class="footnote-ref">۱</a></sup></p>
+      <h2 id="c12">دوازدهم</h2>
+      <p id="p2">پاراگراف آخر فصل دوازدهم.</p>
+      <div class="footnote">
+        <h3>پانویس‌ها</h3>
+        <ol><li id="fn:1">توضیح نخست<a href="#fnref:1" class="footnote-backref">↩</a></li></ol>
+      </div>
+    ''';
+
+    final doc = ReaderHtmlParser.parse(html);
+    final fnEntry = doc.toc.firstWhere((e) => e.id == '__footnotes__');
+    expect(fnEntry.level, 2);
+
+    // At chapter 1, never highlight __footnotes__ (blockIndex == -2)
+    expect(
+      resolveActiveReaderTocId(
+        doc.toc,
+        1,
+        footnotesVisible: false,
+        sourcesStartBlockIndex: doc.sourcesStartBlockIndex,
+      ),
+      'c1',
+    );
+    // At chapter 12 before footnotes
+    expect(
+      resolveActiveReaderTocId(
+        doc.toc,
+        3,
+        footnotesVisible: false,
+        sourcesStartBlockIndex: doc.sourcesStartBlockIndex,
+      ),
+      'c12',
+    );
+    // When footnotes are visible, only __footnotes__ is active
+    expect(
+      resolveActiveReaderTocId(
+        doc.toc,
+        3,
+        footnotesVisible: true,
+        sourcesStartBlockIndex: doc.sourcesStartBlockIndex,
+      ),
+      '__footnotes__',
+    );
+  });
+
+  testWidgets('ReaderTocSheet highlights only __footnotes__ without tinting final chapter دوازدهم', (tester) async {
+    const toc = [
+      ReaderTocEntry(id: 'c1', level: 2, title: 'یکم', blockIndex: 0),
+      ReaderTocEntry(id: 'c12', level: 2, title: 'دوازدهم', blockIndex: 20),
+      ReaderTocEntry(id: '__footnotes__', level: 2, title: 'پانویس', blockIndex: -2),
+    ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: ReaderTocSheet(
+              theme: ReaderThemeKind.dark,
+              toc: toc,
+              activeTocId: '__footnotes__',
+              onJumpToBlock: (_) {},
+              onLockedTap: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final c12Text = tester.widget<Text>(find.text('دوازدهم'));
+    final fnText = tester.widget<Text>(find.text('پانویس'));
+    expect(fnText.style?.color, AsbColors.ochre);
+    expect(c12Text.style?.color, isNot(AsbColors.ochre));
+  });
+
+  test('ReaderSyncService offline opt-out, note tombstones, and overlap mutual exclusion', () async {
+    SharedPreferences.setMockInitialValues(const {});
+    final db = AsbDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final sync = ReaderSyncService(api: AsbApiClient(), db: db, supabase: null);
+
+    await sync.saveForOffline(
+      slug: 'exit-west',
+      title: 'خروجی غربی',
+      html: '<p id="p1">متن نمونه</p>',
+    );
+    expect(await sync.isOfflineAutoOptedOut('exit-west'), isFalse);
+
+    await sync.removeOffline('exit-west');
+    expect(await sync.isOfflineAutoOptedOut('exit-west'), isTrue);
+    expect(await db.getOfflineWork('exit-west'), isNull);
+
+    // Explicit user download clears the opt-out
+    await sync.saveForOffline(
+      slug: 'exit-west',
+      title: 'خروجی غربی',
+      html: '<p id="p1">متن نمونه</p>',
+      explicitUserAction: true,
+    );
+    expect(await sync.isOfflineAutoOptedOut('exit-west'), isFalse);
+
+    // Remote annotation tombstones must soft-delete active local notes too
+    await db.upsertNote(
+      LocalNotesCompanion.insert(
+        id: 'local-note-1',
+        remoteId: const Value('11111111-1111-4111-8111-111111111111'),
+        contentSlug: 'exit-west',
+        paragraphId: 'p-1',
+        startOffset: const Value(0),
+        endOffset: const Value(5),
+        selectedText: const Value('سلام'),
+        noteText: 'یادداشت',
+        synced: const Value(true),
+      ),
+    );
+    final beforeNotes = await db.select(db.localNotes).get();
+    await sync.applyRemoteTombstonesToLocalNotes(
+      beforeNotes,
+      {'11111111-1111-4111-8111-111111111111'},
+    );
+    final afterNotes = await db.select(db.localNotes).get();
+    expect(afterNotes.single.deletedAt, isNotNull);
+
+    // Strict interior overlap helper
+    expect(ReaderSyncService.annotationsOverlapSpan(0, 5, 3, 8), isTrue);
+    expect(ReaderSyncService.annotationsOverlapSpan(0, 5, 5, 9), isFalse);
   });
 }

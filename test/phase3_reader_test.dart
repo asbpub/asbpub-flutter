@@ -565,7 +565,10 @@ void main() {
     await tester.tap(find.byTooltip('افزودن یادداشت'));
     await tester.pumpAndSettle();
     expect(find.byType(ReaderNoteEditorDialog), findsNothing);
-    expect(find.text('این بخش قبلاً برجسته شده‌است.'), findsWidgets);
+    expect(
+      find.text('این بخش برجسته شده‌است و نمی‌توان هم‌زمان روی آن یادداشت گذاشت.'),
+      findsWidgets,
+    );
 
     // 4. Add a note on paragraph 2 ('هارلی' / 'شرط')
     final p2Word = find.textContaining('برنمی‌آیم', findRichText: true);
@@ -594,7 +597,10 @@ void main() {
     await tester.tap(find.byTooltip('برجسته‌سازی با رنگ آبی'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
-    expect(find.text('این بخش قبلاً برجسته شده‌است.'), findsOneWidget);
+    expect(
+      find.text('این بخش دارای یادداشت است؛ برای تغییر، روی آن بزنید.'),
+      findsOneWidget,
+    );
 
     await tester.longPress(p2Word);
     await tester.pumpAndSettle();

@@ -561,9 +561,12 @@ abstract final class ReaderHtmlParser {
             sourcesWords.any((w) => parsed.plainText.contains(w))) {
           sourcesStartBlockIndex = blockIndex;
         }
+        final parsedLevel = int.tryParse(tag.substring(1)) ?? 2;
+        final isRootSourcesHeading =
+            sourcesStartBlockIndex != null && sourcesToc.isEmpty;
         final entry = ReaderTocEntry(
           id: id,
-          level: int.tryParse(tag.substring(1)) ?? 2,
+          level: isRootSourcesHeading ? 2 : parsedLevel,
           title: parsed.plainText,
           blockIndex: blockIndex,
         );
@@ -629,7 +632,7 @@ abstract final class ReaderHtmlParser {
       toc.add(
         ReaderTocEntry(
           id: '__footnotes__',
-          level: 3,
+          level: 2,
           title: footnotes.length == 1 ? 'پانویس' : 'پانویس‌ها',
           blockIndex: -2,
           isLocked: false,
@@ -906,4 +909,45 @@ abstract final class ReaderHtmlParser {
         .replaceAll('&ndash;', '–')
         .replaceAll('&hellip;', '…');
   }
+}
+
+/// Resolves which unlocked [ReaderTocEntry.id] is currently active for the
+/// visible viewport anchor block [topBlockIdx].
+///
+/// Negative sentinel indices (e.g. `__footnotes__` with `blockIndex == -2`)
+/// never match numeric block comparisons; footnotes only become active when
+/// [footnotesVisible] is true and sources are not already in view.
+String resolveActiveReaderTocId(
+  List<ReaderTocEntry> toc,
+  int topBlockIdx, {
+  required bool footnotesVisible,
+  int? sourcesStartBlockIndex,
+}) {
+  if (toc.isEmpty) return '';
+
+  if (sourcesStartBlockIndex != null && topBlockIdx >= sourcesStartBlockIndex) {
+    var srcId = '';
+    for (final entry in toc) {
+      if (!entry.isLocked &&
+          entry.blockIndex >= sourcesStartBlockIndex &&
+          entry.blockIndex <= topBlockIdx) {
+        srcId = entry.id;
+      }
+    }
+    if (srcId.isNotEmpty) return srcId;
+  }
+
+  if (footnotesVisible && toc.any((e) => !e.isLocked && e.id == '__footnotes__')) {
+    return '__footnotes__';
+  }
+
+  var activeId = '';
+  for (final entry in toc) {
+    if (!entry.isLocked &&
+        entry.blockIndex >= 0 &&
+        entry.blockIndex <= topBlockIdx) {
+      activeId = entry.id;
+    }
+  }
+  return activeId;
 }

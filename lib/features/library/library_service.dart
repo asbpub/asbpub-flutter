@@ -779,12 +779,20 @@ class LibraryService {
   }) async {
     final offline = await db.getAllOfflineWorks();
     final localProgress = await db.select(db.localProgress).get();
-    final localHighlights = await (db.select(db.localHighlights)
-          ..where((t) => t.deletedAt.isNull()))
-        .get();
-    final localNotes = await (db.select(db.localNotes)
-          ..where((t) => t.deletedAt.isNull()))
-        .get();
+    final allLocalHighlights = await db.select(db.localHighlights).get();
+    final allLocalNotes = await db.select(db.localNotes).get();
+    final localHighlights = allLocalHighlights
+        .where((t) => t.deletedAt == null)
+        .toList(growable: false);
+    final localNotes = allLocalNotes
+        .where((t) => t.deletedAt == null)
+        .toList(growable: false);
+    final deletedLocalAnnotationIds = <String>{
+      for (final h in allLocalHighlights)
+        if (h.deletedAt != null) ...[h.id, if (h.remoteId != null) h.remoteId!],
+      for (final n in allLocalNotes)
+        if (n.deletedAt != null) ...[n.id, if (n.remoteId != null) n.remoteId!],
+    };
     final localWant = await loadWantSlugs();
     final localShelves = await loadShelves();
 
@@ -863,6 +871,12 @@ class LibraryService {
             .timeout(const Duration(seconds: 9))
             .then<Object?>((v) => v)
             .catchError((_) => null),
+        supabase!
+            .from('annotation_tombstones')
+            .select('highlight_id')
+            .eq('user_id', user.id)
+            .then<Object?>((v) => v)
+            .catchError((_) => null),
       ]).timeout(const Duration(seconds: 12));
 
       final entRaw = results[0] as List<dynamic>?;
@@ -874,6 +888,14 @@ class LibraryService {
       final shelfRowsRaw = results[6] as List<dynamic>?;
       final commentsRes = results[7] as Map<String, dynamic>?;
       final giftsRes = results[8] as Map<String, dynamic>?;
+      final tombstonesRaw = results[9] as List<dynamic>?;
+      final tombstonedIds = <String>{
+        ...deletedLocalAnnotationIds,
+        if (tombstonesRaw != null)
+          for (final row in tombstonesRaw.whereType<Map<String, dynamic>>())
+            if ((row['highlight_id'] ?? '').toString().isNotEmpty)
+              row['highlight_id'].toString(),
+      };
 
       final progRows =
           progRaw?.whereType<Map<String, dynamic>>().toList(growable: false);
@@ -967,11 +989,14 @@ class LibraryService {
 
       for (final hl in hlRows) {
         final hlId = (hl['id'] ?? '').toString();
+        if (hlId.isNotEmpty && tombstonedIds.contains(hlId)) continue;
         Map<String, dynamic>? linkedNote;
         for (final n in notesList) {
           if (n['highlight_id']?.toString() == hlId && hlId.isNotEmpty) {
+            final nId = (n['id'] ?? '').toString();
+            if (nId.isNotEmpty && tombstonedIds.contains(nId)) continue;
             linkedNote = n;
-            usedNoteIds.add((n['id'] ?? '').toString());
+            usedNoteIds.add(nId);
             break;
           }
         }
@@ -996,11 +1021,17 @@ class LibraryService {
 
       for (final n in notesList) {
         final nid = (n['id'] ?? '').toString();
-        if (nid.isNotEmpty && usedNoteIds.contains(nid)) continue;
+        final hid = (n['highlight_id'] ?? '').toString();
+        if (nid.isNotEmpty &&
+            (usedNoteIds.contains(nid) || tombstonedIds.contains(nid))) {
+          continue;
+        }
+        if (hid.isNotEmpty && tombstonedIds.contains(hid)) continue;
         final text = (n['note_text'] ?? '').toString().trim();
         if (text.isEmpty) continue;
         final slug = normalizeWorkSlug((n['content_slug'] ?? '').toString());
         if (slug.isEmpty) continue;
+        usedNoteIds.add(nid);
         annotations.add(
           LibraryAnnotationItem(
             id: nid.isNotEmpty ? nid : '${slug}_${n['paragraph_id']}',
@@ -1017,7 +1048,13 @@ class LibraryService {
       }
 
       for (final h in localHighlights) {
-        if (h.remoteId != null && seenIds.contains(h.remoteId)) continue;
+        if (seenIds.contains(h.id) ||
+            tombstonedIds.contains(h.id) ||
+            (h.remoteId != null &&
+                (seenIds.contains(h.remoteId) ||
+                    tombstonedIds.contains(h.remoteId)))) {
+          continue;
+        }
         annotations.add(
           LibraryAnnotationItem(
             id: h.id,
@@ -1032,7 +1069,15 @@ class LibraryService {
         );
       }
       for (final n in localNotes) {
-        if (n.remoteId != null && usedNoteIds.contains(n.remoteId)) continue;
+        if (usedNoteIds.contains(n.id) ||
+            seenIds.contains(n.id) ||
+            tombstonedIds.contains(n.id) ||
+            (n.remoteId != null &&
+                (usedNoteIds.contains(n.remoteId) ||
+                    seenIds.contains(n.remoteId) ||
+                    tombstonedIds.contains(n.remoteId)))) {
+          continue;
+        }
         annotations.add(
           LibraryAnnotationItem(
             id: n.id,
@@ -1737,6 +1782,7 @@ class LibraryService {
             selectedText: Value(item.selectedText),
             color: Value(item.color),
             deletedAt: Value(DateTime.now()),
+            synced: const Value(false),
           ),
         );
       }
@@ -1750,6 +1796,7 @@ class LibraryService {
           endOffset: 0,
           selectedText: item.selectedText,
           deletedAt: Value(DateTime.now()),
+          synced: const Value(false),
         ),
       );
     } catch (_) {}
@@ -1757,6 +1804,7 @@ class LibraryService {
     final user = supabase?.auth.currentUser;
     if (supabase != null && user != null && item.remoteId != null) {
       final rid = item.remoteId!;
+      var remoteDeletedOk = true;
       try {
         await supabase!.from('annotation_tombstones').upsert(
           {
@@ -1766,7 +1814,9 @@ class LibraryService {
           },
           onConflict: 'user_id,highlight_id',
         );
-      } catch (_) {}
+      } catch (_) {
+        remoteDeletedOk = false;
+      }
       try {
         await supabase!
             .from('notes')
@@ -1788,6 +1838,38 @@ class LibraryService {
             .eq('id', rid)
             .eq('user_id', user.id);
       } catch (_) {}
+      if (remoteDeletedOk) {
+        try {
+          if (item.isNote) {
+            await db.upsertNote(
+              LocalNotesCompanion.insert(
+                id: item.id,
+                remoteId: Value(item.remoteId),
+                contentSlug: item.slug,
+                paragraphId: item.paragraphId,
+                noteText: item.noteText,
+                selectedText: Value(item.selectedText),
+                color: Value(item.color),
+                deletedAt: Value(DateTime.now()),
+                synced: const Value(true),
+              ),
+            );
+          }
+          await db.upsertHighlight(
+            LocalHighlightsCompanion.insert(
+              id: item.id,
+              remoteId: Value(item.remoteId),
+              contentSlug: item.slug,
+              paragraphId: item.paragraphId,
+              startOffset: 0,
+              endOffset: 0,
+              selectedText: item.selectedText,
+              deletedAt: Value(DateTime.now()),
+              synced: const Value(true),
+            ),
+          );
+        } catch (_) {}
+      }
     }
   }
 

@@ -132,7 +132,7 @@ class _LibraryOfflineViewState extends ConsumerState<LibraryOfflineView> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'هر اثری را که با اتصال به اینترنت باز کنید، خودکار در دستگاه شما ذخیره می‌شود تا بدون اینترنت هم در دسترس باشد.',
+                  'با اتصال به اینترنت این اثر خودکار در دستگاه شما ذخیره می‌شود و می‌توانید آفلاین هم مطالعه‌اش کنید.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: AsbFonts.primary,

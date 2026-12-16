@@ -556,9 +556,11 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
       final db = ref.read(appDatabaseProvider);
       final existing = await db.getOfflineWork(widget.slug);
       if (existing != null && existing.contentHtml.trim().isNotEmpty) return;
+      final sync = ref.read(readerSyncServiceProvider);
+      if (await sync.isOfflineAutoOptedOut(widget.slug)) return;
       final detail = _detail;
       final summary = _resolveSummary();
-      await ref.read(readerSyncServiceProvider).saveForOffline(
+      await sync.saveForOffline(
             slug: widget.slug,
             title: detail?.title ?? summary?.title ?? widget.slug,
             author: detail?.authorsPlain.isNotEmpty == true

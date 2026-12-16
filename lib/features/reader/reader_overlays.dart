@@ -1078,7 +1078,7 @@ class _LeadingPresetButton extends StatelessWidget {
 /// TOC bottom sheet (`#ereader-toc-dropdown`):
 /// Height `min(62vh, 540px)`, chapter levels + locked chapters + current ochre bar
 /// (`14b-reader-toc-current.js` & `26-home-hero.css:426-505` 1:1).
-class ReaderTocSheet extends StatelessWidget {
+class ReaderTocSheet extends StatefulWidget {
   const ReaderTocSheet({
     super.key,
     required this.theme,
@@ -1098,24 +1098,88 @@ class ReaderTocSheet extends StatelessWidget {
   final VoidCallback onLockedTap;
   final VoidCallback? onOpenFootnotes;
 
+  @override
+  State<ReaderTocSheet> createState() => _ReaderTocSheetState();
+}
+
+class _ReaderTocSheetState extends State<ReaderTocSheet> {
+  final ScrollController _scrollController = ScrollController();
+  final GlobalKey _activeItemKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scrollActiveIntoView();
+    });
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _scrollActiveIntoView() {
+    if (!mounted || widget.activeTocId.isEmpty || !_scrollController.hasClients) {
+      return;
+    }
+    final activeIdx = widget.toc
+        .indexWhere((e) => !e.isLocked && e.id == widget.activeTocId);
+    if (activeIdx < 0) return;
+    final ctx = _activeItemKey.currentContext;
+    if (ctx != null && ctx.mounted) {
+      unawaited(
+        Scrollable.ensureVisible(
+          ctx,
+          alignment: 0.45,
+          duration: Duration.zero,
+        ),
+      );
+      return;
+    }
+    const approxRowExtent = 46.0;
+    final max = _scrollController.position.maxScrollExtent;
+    final vp = _scrollController.position.viewportDimension;
+    final est = (activeIdx * approxRowExtent - (vp - approxRowExtent) / 2)
+        .clamp(0.0, max);
+    _scrollController.jumpTo(est);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final retryCtx = _activeItemKey.currentContext;
+      if (retryCtx != null && retryCtx.mounted) {
+        unawaited(
+          Scrollable.ensureVisible(
+            retryCtx,
+            alignment: 0.45,
+            duration: Duration.zero,
+          ),
+        );
+      }
+    });
+  }
+
   Set<String> _computeParentIds() {
     final parents = <String>{};
-    if (activeTocId.isEmpty) return parents;
-    final activeIdx = toc.indexWhere((e) => !e.isLocked && e.id == activeTocId);
+    if (widget.activeTocId.isEmpty) return parents;
+    final activeIdx =
+        widget.toc.indexWhere((e) => !e.isLocked && e.id == widget.activeTocId);
     if (activeIdx <= 0) return parents;
-    var level = toc[activeIdx].level;
+    var level = widget.toc[activeIdx].level;
     var idx = activeIdx;
     while (level > 2) {
       var found = -1;
       for (var i = idx - 1; i >= 0; i--) {
-        if (!toc[i].isLocked && toc[i].level > 0 && toc[i].level < level) {
+        if (!widget.toc[i].isLocked &&
+            widget.toc[i].level > 0 &&
+            widget.toc[i].level < level) {
           found = i;
           break;
         }
       }
       if (found < 0) break;
-      parents.add(toc[found].id);
-      level = toc[found].level;
+      parents.add(widget.toc[found].id);
+      level = widget.toc[found].level;
       idx = found;
     }
     return parents;
@@ -1123,6 +1187,8 @@ class ReaderTocSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = widget.theme;
+    final toc = widget.toc;
     final screenH = MediaQuery.sizeOf(context).height;
     final sheetH = math.min(screenH * 0.62, 540.0);
     final parentIds = _computeParentIds();
@@ -1148,11 +1214,12 @@ class ReaderTocSheet extends StatelessWidget {
               ),
             )
           : ListView.builder(
+              controller: _scrollController,
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
               itemCount: toc.length,
               itemBuilder: (_, index) {
                 final entry = toc[index];
-                final isActive = !entry.isLocked && entry.id == activeTocId;
+                final isActive = !entry.isLocked && entry.id == widget.activeTocId;
                 final isParent = !isActive && parentIds.contains(entry.id);
                 final startPad = switch (entry.level) {
                   3 => 28.0,
@@ -1178,14 +1245,16 @@ class ReaderTocSheet extends StatelessWidget {
                             : theme.textPrimary);
 
                 return InkWell(
+                  key: isActive ? _activeItemKey : null,
                   onTap: entry.isLocked
-                      ? onLockedTap
-                      : entry.id == '__footnotes__' && onOpenFootnotes != null
+                      ? widget.onLockedTap
+                      : entry.id == '__footnotes__' &&
+                              widget.onOpenFootnotes != null
                           ? () {
                               Navigator.of(context).pop();
-                              onOpenFootnotes!.call();
+                              widget.onOpenFootnotes!.call();
                             }
-                          : () => onJumpToBlock(entry.blockIndex),
+                          : () => widget.onJumpToBlock(entry.blockIndex),
                   borderRadius: BorderRadius.circular(8),
                   child: Container(
                     decoration: BoxDecoration(

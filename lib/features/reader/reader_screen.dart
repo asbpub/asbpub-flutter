@@ -175,7 +175,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
           _loading = false;
           _awaitingInitialRestore = true;
           if (parsed.toc.isNotEmpty) {
-            _activeTocId = parsed.toc.first.id;
+            _activeTocId = resolveActiveReaderTocId(
+              parsed.toc,
+              0,
+              footnotesVisible: false,
+              sourcesStartBlockIndex: parsed.sourcesStartBlockIndex,
+            );
           }
           _syncTimeTracker();
         }
@@ -320,7 +325,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
           _lastParagraphId = annotations.lastParagraphId;
           _localProgressUpdatedAt = annotations.lastProgressUpdatedAt;
           if (parsed.toc.isNotEmpty) {
-            _activeTocId = parsed.toc.first.id;
+            _activeTocId = resolveActiveReaderTocId(
+              parsed.toc,
+              0,
+              footnotesVisible: false,
+              sourcesStartBlockIndex: parsed.sourcesStartBlockIndex,
+            );
           }
           _awaitingInitialRestore = needsRestore;
           _loading = false;
@@ -368,7 +378,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       if (mounted) {
         final msg = e is OfflineWorkNotDownloadedException
             ? e.message
-            : 'بارگذاری متن اثر ناموفق بود. با اتصال به اینترنت یک‌بار آن را باز کنید تا خودکار برای مطالعه‌ی آفلاین در دستگاه ذخیره شود.';
+            : 'با اتصال به اینترنت این اثر خودکار در دستگاه شما ذخیره می‌شود و می‌توانید آفلاین هم مطالعه‌اش کنید.';
         setState(() {
           _loading = false;
           _awaitingInitialRestore = false;
@@ -626,7 +636,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   ) =>
       extractQuoteStyledParagraphs(sel, doc);
 
-  bool _hasAnnotationOverlap(String paragraphId, int start, int end) {
+  bool _hasAnnotationOverlap(
+    String paragraphId,
+    int start,
+    int end, {
+    String? excludeNoteId,
+  }) {
     final hitsHighlight = _highlights.any(
       (h) =>
           h.paragraphId == paragraphId &&
@@ -636,12 +651,35 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     if (hitsHighlight) return true;
     return _notes.any(
       (n) =>
+          n.id != excludeNoteId &&
           n.paragraphId == paragraphId &&
           n.startOffset != null &&
           n.endOffset != null &&
           start < n.endOffset! &&
           end > n.startOffset!,
     );
+  }
+
+  String _overlapErrorMessage(
+    String paragraphId,
+    int start,
+    int end, {
+    required bool forNote,
+  }) {
+    final hitsNote = _notes.any(
+      (n) =>
+          n.paragraphId == paragraphId &&
+          n.startOffset != null &&
+          n.endOffset != null &&
+          start < n.endOffset! &&
+          end > n.startOffset!,
+    );
+    if (hitsNote) {
+      return 'این بخش دارای یادداشت است؛ برای تغییر، روی آن بزنید.';
+    }
+    return forNote
+        ? 'این بخش برجسته شده‌است و نمی‌توان هم‌زمان روی آن یادداشت گذاشت.'
+        : 'این بخش قبلاً برجسته شده‌است.';
   }
 
   bool _wasJustClearingSelection() => _selectionClearCooldown;
@@ -667,11 +705,19 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     }
     _clearSelection(cooldown: false);
     if (slices.isEmpty) return;
-    final anyOverlap = slices.any(
-      (s) => _hasAnnotationOverlap(s.block.id, s.start, s.end),
-    );
-    if (anyOverlap) {
-      _showToast('این بخش قبلاً برجسته شده‌است.', durationMs: 2000);
+    final overlappingSlice = slices
+        .where((s) => _hasAnnotationOverlap(s.block.id, s.start, s.end))
+        .firstOrNull;
+    if (overlappingSlice != null) {
+      _showToast(
+        _overlapErrorMessage(
+          overlappingSlice.block.id,
+          overlappingSlice.start,
+          overlappingSlice.end,
+          forNote: false,
+        ),
+        durationMs: 2200,
+      );
       return;
     }
     var appliedAny = false;
@@ -704,20 +750,25 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       firstBlock.plainText.length,
     );
     final selectedText = _extractSelectionText(sel, doc);
-    var overlaps = false;
+    String? overlapMessage;
     for (var i = sel.startBlockIndex; i <= sel.endBlockIndex; i++) {
       if (i < 0 || i >= doc.blocks.length) continue;
       final blk = doc.blocks[i];
       final sl = sel.sliceForBlock(i, blk.plainText.length);
       if (sl != null && _hasAnnotationOverlap(blk.id, sl.start, sl.end)) {
-        overlaps = true;
+        overlapMessage = _overlapErrorMessage(
+          blk.id,
+          sl.start,
+          sl.end,
+          forNote: true,
+        );
         break;
       }
     }
     _clearSelection(cooldown: false);
     if (firstSlice == null || selectedText.isEmpty) return;
-    if (overlaps) {
-      _showToast('این بخش قبلاً برجسته شده‌است.', durationMs: 2000);
+    if (overlapMessage != null) {
+      _showToast(overlapMessage, durationMs: 2200);
       return;
     }
     await _openNoteEditor(
@@ -1116,6 +1167,32 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     return (pct: pct, topBlockIdx: topIdx);
   }
 
+  String _computeActiveTocId(ParsedReaderDocument doc, int topBlockIdx) {
+    var footnotesVisible = false;
+    final fnRo = _footnotesSectionKey.currentContext?.findRenderObject();
+    if (fnRo is RenderBox && fnRo.attached && fnRo.hasSize) {
+      final topAnchor = MediaQuery.paddingOf(context).top + 88.0;
+      final fnTop = fnRo.localToGlobal(Offset.zero).dy;
+      if (fnTop <= topAnchor + 140.0) {
+        footnotesVisible = true;
+      }
+    }
+    if (!footnotesVisible &&
+        doc.footnotes.isNotEmpty &&
+        _scrollController.hasClients &&
+        _scrollController.position.maxScrollExtent > 0 &&
+        _scrollController.position.pixels >=
+            _scrollController.position.maxScrollExtent - 120.0) {
+      footnotesVisible = true;
+    }
+    return resolveActiveReaderTocId(
+      doc.toc,
+      topBlockIdx,
+      footnotesVisible: footnotesVisible,
+      sourcesStartBlockIndex: doc.sourcesStartBlockIndex,
+    );
+  }
+
   void _onScroll() {
     _keepAwake.touch();
     if (_footnotePopover.isOpen) {
@@ -1150,12 +1227,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
           _lastParagraphId = blockId;
         }
       }
-      var nextTocId = _activeTocId;
-      for (final entry in doc.toc) {
-        if (!entry.isLocked && entry.blockIndex <= topBlockIdx) {
-          nextTocId = entry.id;
-        }
-      }
+      final nextTocId = _computeActiveTocId(doc, topBlockIdx);
       if (reachedEndNow ||
           (pct - _scrollPercent).abs() >= 0.4 ||
           nextTocId != _activeTocId) {
@@ -1293,11 +1365,16 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     if (!mounted || _seekGeneration != gen || !_scrollController.hasClients) {
       return;
     }
-    final settled = _computeWeightedReadingState(doc).pct;
-    if ((settled - _scrollPercent).abs() >= 0.4) {
-      setState(() => _scrollPercent = settled);
-    } else if ((_scrollPercent - requestedPct).abs() > 2.0) {
-      setState(() => _scrollPercent = settled);
+    final settledState = _computeWeightedReadingState(doc);
+    final settled = settledState.pct;
+    final nextTocId = _computeActiveTocId(doc, settledState.topBlockIdx);
+    if ((settled - _scrollPercent).abs() >= 0.4 ||
+        (_scrollPercent - requestedPct).abs() > 2.0 ||
+        nextTocId != _activeTocId) {
+      setState(() {
+        _scrollPercent = settled;
+        _activeTocId = nextTocId;
+      });
     }
   }
 
@@ -1648,6 +1725,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     LoadedReaderContent loaded,
   ) async {
     if (widget.initialHtmlOverride != null) return;
+    if (await sync.isOfflineAutoOptedOut(widget.slug)) return;
     final detail = loaded.detail ?? _loaded?.detail;
     final summary = widget.initialWork;
     final catalog = _resolveCatalogWork();
@@ -1705,9 +1783,33 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
           alignment: 0.08,
         );
       }
+      final doc = _doc;
+      if (doc != null && mounted) {
+        final nextTocId = resolveActiveReaderTocId(
+          doc.toc,
+          _computeWeightedReadingState(doc).topBlockIdx,
+          footnotesVisible: doc.footnotes.isNotEmpty,
+          sourcesStartBlockIndex: doc.sourcesStartBlockIndex,
+        );
+        if (nextTocId != _activeTocId) {
+          setState(() => _activeTocId = nextTocId);
+        }
+      }
       return;
     }
     await _scrollToEndKey(_footnotesSectionKey);
+    final doc = _doc;
+    if (doc != null && mounted) {
+      final nextTocId = resolveActiveReaderTocId(
+        doc.toc,
+        _computeWeightedReadingState(doc).topBlockIdx,
+        footnotesVisible: doc.footnotes.isNotEmpty,
+        sourcesStartBlockIndex: doc.sourcesStartBlockIndex,
+      );
+      if (nextTocId != _activeTocId) {
+        setState(() => _activeTocId = nextTocId);
+      }
+    }
   }
 
   Future<void> _scrollToEndKey(GlobalKey key) async {
@@ -1836,6 +1938,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       isPremium: detail?.isPremium ?? summary?.isPremium ?? catalog?.isPremium ?? false,
       html: _loaded!.html,
       detail: detail,
+      explicitUserAction: true,
     );
     ref.invalidate(librarySnapshotProvider);
     if (mounted) {
@@ -1853,7 +1956,15 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   }) async {
     if (selectedText.trim().isEmpty || endOffset <= startOffset) return false;
     if (_hasAnnotationOverlap(paragraphId, startOffset, endOffset)) {
-      _showToast('این بخش قبلاً برجسته شده‌است.', durationMs: 2000);
+      _showToast(
+        _overlapErrorMessage(
+          paragraphId,
+          startOffset,
+          endOffset,
+          forNote: false,
+        ),
+        durationMs: 2200,
+      );
       return false;
     }
     final uuid = ReaderSyncService.generateUuid();
@@ -1907,7 +2018,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         startOffset != null &&
         endOffset != null &&
         _hasAnnotationOverlap(pId, startOffset, endOffset)) {
-      _showToast('این بخش قبلاً برجسته شده‌است.', durationMs: 2000);
+      _showToast(
+        _overlapErrorMessage(pId, startOffset, endOffset, forNote: true),
+        durationMs: 2200,
+      );
       return;
     }
     if (_activeNote != null) {
@@ -1928,6 +2042,16 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       ),
     );
     if (!mounted || savedText == null || savedText.isEmpty) return;
+    if (existing == null &&
+        startOffset != null &&
+        endOffset != null &&
+        _hasAnnotationOverlap(pId, startOffset, endOffset)) {
+      _showToast(
+        _overlapErrorMessage(pId, startOffset, endOffset, forNote: true),
+        durationMs: 2200,
+      );
+      return;
+    }
 
     final uuid = ReaderSyncService.generateUuid();
     final note = ReaderNoteItem(
@@ -2170,11 +2294,16 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   void _openTocSheet(ReaderSettings settings) {
     final doc = _doc;
     if (doc == null) return;
+    final stateNow = _computeWeightedReadingState(doc);
+    final currentTocId = _computeActiveTocId(doc, stateNow.topBlockIdx);
+    if (currentTocId != _activeTocId && mounted) {
+      setState(() => _activeTocId = currentTocId);
+    }
     _showReaderSheet<void>(
       (ctx) => ReaderTocSheet(
         theme: settings.theme,
         toc: doc.toc,
-        activeTocId: _activeTocId,
+        activeTocId: currentTocId,
         onJumpToBlock: (blockIndex) {
           Navigator.of(ctx).pop();
           unawaited(_jumpToTarget(blockIndex, isHeading: true));
@@ -2848,7 +2977,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
               // Non-modal Floating RTL Note Card
               if (_activeNote != null)
                 Positioned(
-                  bottom: bottomInset + (showBottomBar ? 84 : 34),
+                  bottom: bottomInset + (showBottomBar ? 104 : 64),
                   left: 16,
                   right: 16,
                   child: Center(
@@ -3790,23 +3919,6 @@ class _ReaderSelectableParagraphState
         }
       }
 
-      for (final n in widget.notes) {
-        if (n.startOffset != null &&
-            n.endOffset != null &&
-            n.startOffset! <= start &&
-            n.endOffset! >= end) {
-          style = style.copyWith(
-            backgroundColor: AsbColors.highlightPink.withValues(
-              alpha: widget.theme == ReaderThemeKind.dark ? 0.18 : 0.10,
-            ),
-            decoration: TextDecoration.underline,
-            decorationColor: AsbColors.highlightPink,
-            decorationThickness: 2.0,
-          );
-          break;
-        }
-      }
-
       children.add(TextSpan(text: segment, style: style));
     }
 
@@ -3965,6 +4077,14 @@ class _ReaderSelectableParagraphState
     final builtSpan = _buildParagraphSpan();
     final baseFontSize = widget.baseStyle.fontSize ?? 18.0;
 
+    final isDark = widget.theme == ReaderThemeKind.dark;
+    final hasPositionedNotes = widget.notes.any(
+      (n) =>
+          n.startOffset != null &&
+          n.endOffset != null &&
+          n.endOffset! > n.startOffset!,
+    );
+
     Widget prose = GestureDetector(
       behavior: HitTestBehavior.translucent,
       onTapUp: _handleParagraphTapUp,
@@ -3978,29 +4098,40 @@ class _ReaderSelectableParagraphState
                 color: const Color(0x61D49A00), // rgba(212, 154, 0, 0.38)
               ),
         child: CustomPaint(
-          painter: selectionBoxes.isEmpty
+          painter: !hasPositionedNotes
               ? null
-              : ReaderSelectionHighlightPainter(
-                  boxes: selectionBoxes,
-                  color: selColor,
-                ),
-          foregroundPainter: _footnoteSpanRanges.isEmpty
-              ? null
-              : _FootnoteSuperscriptPainter(
+              : _ReaderNoteHighlightPainter(
                   richTextKey: widget.richTextKey,
-                  ranges: _footnoteSpanRanges,
+                  block: block,
+                  notes: widget.notes,
+                  isDark: isDark,
                   baseFontSize: baseFontSize,
-                  textScaler: MediaQuery.textScalerOf(context),
-                  jumpFlash: jf,
-                  activeFootnoteId: widget.activeFootnoteId,
-                  activeColor: widget.theme.textPrimary,
                 ),
-          child: RichText(
-            key: widget.richTextKey,
-            text: builtSpan,
-            textAlign: align,
-            textDirection: dir,
-            textScaler: MediaQuery.textScalerOf(context),
+          child: CustomPaint(
+            painter: selectionBoxes.isEmpty
+                ? null
+                : ReaderSelectionHighlightPainter(
+                    boxes: selectionBoxes,
+                    color: selColor,
+                  ),
+            foregroundPainter: _footnoteSpanRanges.isEmpty
+                ? null
+                : _FootnoteSuperscriptPainter(
+                    richTextKey: widget.richTextKey,
+                    ranges: _footnoteSpanRanges,
+                    baseFontSize: baseFontSize,
+                    textScaler: MediaQuery.textScalerOf(context),
+                    jumpFlash: jf,
+                    activeFootnoteId: widget.activeFootnoteId,
+                    activeColor: widget.theme.textPrimary,
+                  ),
+            child: RichText(
+              key: widget.richTextKey,
+              text: builtSpan,
+              textAlign: align,
+              textDirection: dir,
+              textScaler: MediaQuery.textScalerOf(context),
+            ),
           ),
         ),
       ),
@@ -4054,7 +4185,6 @@ class _ReaderSelectableParagraphState
     final hitH = math.max(ribbonH, 36.0);
     final lineBoxH = baseFontSize * (widget.baseStyle.height ?? 1.95);
     final ribbonTop = ((lineBoxH - hitH) / 2).clamp(-6.0, 24.0);
-    final isDark = widget.theme == ReaderThemeKind.dark;
     final ribbonOpacity =
         widget.isLeavingBookmark ? 0.0 : (isDark ? 0.9 : 1.0);
 
@@ -4543,6 +4673,101 @@ class _FootnoteSuperscriptPainter extends CustomPainter {
       oldDelegate.jumpFlash != jumpFlash ||
       oldDelegate.activeFootnoteId != activeFootnoteId ||
       oldDelegate.activeColor != activeColor;
+}
+
+class _ReaderNoteHighlightPainter extends CustomPainter {
+  const _ReaderNoteHighlightPainter({
+    required this.richTextKey,
+    required this.block,
+    required this.notes,
+    required this.isDark,
+    required this.baseFontSize,
+  });
+
+  final GlobalKey richTextKey;
+  final ReaderBlock block;
+  final List<ReaderNoteItem> notes;
+  final bool isDark;
+  final double baseFontSize;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ro = richTextKey.currentContext?.findRenderObject();
+    if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) return;
+
+    final fillPaint = Paint()
+      ..color = AsbColors.highlightPink.withValues(alpha: isDark ? 0.18 : 0.10);
+    final underlinePaint = Paint()
+      ..color = AsbColors.highlightPink
+      ..strokeWidth = 2.0
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.butt;
+    final lineTolerance = baseFontSize * 0.55;
+
+    for (final n in notes) {
+      if (n.startOffset == null || n.endOffset == null) continue;
+      final s = plainOffsetToSpanOffset(block, n.startOffset!);
+      final e = plainOffsetToSpanOffset(block, n.endOffset!);
+      if (e <= s) continue;
+      final rawBoxes = ro.getBoxesForSelection(
+        TextSelection(baseOffset: s, extentOffset: e),
+      );
+      if (rawBoxes.isEmpty) continue;
+
+      final lineGroups =
+          <({double left, double top, double right, double bottom})>[];
+      for (final b in rawBoxes) {
+        if (b.right <= b.left || b.bottom <= b.top) continue;
+        final cy = (b.top + b.bottom) / 2;
+        var matched = -1;
+        for (var i = 0; i < lineGroups.length; i++) {
+          final g = lineGroups[i];
+          final gCy = (g.top + g.bottom) / 2;
+          if ((cy - gCy).abs() <= lineTolerance) {
+            matched = i;
+            break;
+          }
+        }
+        if (matched < 0) {
+          lineGroups.add((
+            left: b.left,
+            top: b.top,
+            right: b.right,
+            bottom: b.bottom,
+          ));
+        } else {
+          final g = lineGroups[matched];
+          lineGroups[matched] = (
+            left: math.min(g.left, b.left),
+            top: math.min(g.top, b.top),
+            right: math.max(g.right, b.right),
+            bottom: math.max(g.bottom, b.bottom),
+          );
+        }
+      }
+
+      for (final g in lineGroups) {
+        canvas.drawRect(
+          Rect.fromLTRB(g.left, g.top, g.right, g.bottom),
+          fillPaint,
+        );
+        final y = g.bottom - 1.0;
+        canvas.drawLine(
+          Offset(g.left, y),
+          Offset(g.right, y),
+          underlinePaint,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ReaderNoteHighlightPainter oldDelegate) =>
+      notes.isNotEmpty ||
+      oldDelegate.notes.isNotEmpty ||
+      oldDelegate.isDark != isDark ||
+      oldDelegate.baseFontSize != baseFontSize ||
+      oldDelegate.block.plainText != block.plainText;
 }
 
 /// Extracts quote-card runs preserving inline bold and italic styling while
