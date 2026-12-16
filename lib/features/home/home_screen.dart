@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/database/app_database.dart';
 import '../../core/models/creator_model.dart';
@@ -11,6 +13,7 @@ import '../../core/models/preorder_model.dart';
 import '../../core/models/work_summary.dart';
 import '../../core/network/asb_image_cache.dart';
 import '../../core/providers/catalog_providers.dart';
+import '../../core/services/spotlight_service.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
@@ -24,6 +27,8 @@ import '../../shared/widgets/work_card.dart';
 import '../reader/reader_sync_service.dart';
 import '../shell/main_shell.dart';
 import '../work/preorder_screen.dart';
+import 'widgets/editor_picks_section.dart';
+import 'widgets/free_week_widgets.dart';
 
 /// Exact shelf specs mirrored from `asbpub/build.py:101-111`.
 const _homeShelvesSpec = [
@@ -78,6 +83,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   int _heroCount = 0;
   int _magActiveIndex = 0;
   _TopRankTab _topTab = _TopRankTab.views;
+  String? _dismissedPromoKey;
+  String? _promptedFreeWeekKey;
 
   @override
   void initState() {
@@ -151,6 +158,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             const HomeCommunityStats();
     final topicTags =
         ref.watch(searchIndexTagsProvider).valueOrNull ?? const <String>[];
+    final spotlight =
+        ref.watch(homeSpotlightProvider).valueOrNull ?? HomeSpotlightData.empty;
 
     if (catalog.isInitialLoading && catalog.books.isEmpty) {
       return const Center(
@@ -196,6 +205,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final now = DateTime.now();
     final activeLanding = preorder.activeLanding(now);
     final activeUpcoming = preorder.activeUpcoming(now);
+    final bookBySlug = {for (final b in catalog.books) b.slug: b};
+    final activePromo = (spotlight.promoBanner != null &&
+            !spotlight.promoBanner!.isExpiredAt(now) &&
+            _dismissedPromoKey != spotlight.promoBanner!.dismissKey)
+        ? spotlight.promoBanner
+        : null;
+    final activeFreeWeek = (spotlight.freeWeek != null &&
+            !spotlight.freeWeek!.isExpiredAt(now))
+        ? spotlight.freeWeek
+        : null;
+    if (activeFreeWeek != null &&
+        !ownedSlugs.contains(activeFreeWeek.slug) &&
+        _promptedFreeWeekKey != activeFreeWeek.dismissKey) {
+      _promptedFreeWeekKey = activeFreeWeek.dismissKey;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _maybeShowFreeWeekModal(activeFreeWeek, bookBySlug);
+      });
+    }
     final heroWorks = stories.take(5).toList(growable: false);
     _heroCount = heroWorks.length;
     // Matches `26-home-hero.css:897`: 3 latest works on phones
@@ -211,13 +238,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         .where((c) => c.totalWorksCount > 0)
         .toList(growable: false)
       ..sort((a, b) => b.totalWorksCount.compareTo(a.totalWorksCount));
-    final bookBySlug = {for (final b in catalog.books) b.slug: b};
     final shelfCardW = (screenW * 0.36).clamp(132.0, 176.0);
 
-    // Pre-warm snippets for Hero / Latest / Magazine immediately so summaries appear cleanly
-    for (final w in heroWorks) {
-      ref.watch(workSnippetProvider(w.slug));
-    }
+    // Pre-warm snippets for Magazine box
     for (final w in magazineWorks) {
       ref.watch(workSnippetProvider(w.slug));
     }
@@ -239,15 +262,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       onRefresh: () async {
         await ref.read(catalogProvider.notifier).refresh();
         ref.invalidate(preorderProvider);
-            ref.invalidate(homeTopStatsProvider);
-            ref.invalidate(continueReadingProvider);
-          },
+        ref.invalidate(homeSpotlightProvider);
+        ref.invalidate(homeTopStatsProvider);
+        ref.invalidate(continueReadingProvider);
+      },
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             controller: _scrollController,
             padding: EdgeInsets.zero,
             children: [
-              // 0. Automatic Preorder Announcement Bar (above carousel when active)
+              // 0. Automatic Preorder Announcement Bar OR Public Promo Discount Ribbon
               if (activeLanding != null)
                 _PreorderAnnounceBanner(
                   item: activeLanding,
@@ -255,17 +279,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     '/preorder/${activeLanding.slug}',
                     extra: activeLanding,
                   ),
+                )
+              else if (activePromo != null)
+                AsbPromoDiscountRibbon(
+                  offer: activePromo,
+                  onDismiss: () => setState(() {
+                    _dismissedPromoKey = activePromo.dismissKey;
+                  }),
                 ),
 
-              // 1. Full-Bleed Obsidian Hero Carousel (`#151515`, `26-home-hero.css:868-890`)
+              // 1. Full-Bleed Obsidian Hero Carousel (Design 2: Soft Cover Aura, enlarged cover, no summary)
               if (heroWorks.isNotEmpty)
                 Container(
                   color: AsbColors.charcoalDark,
-                  padding: const EdgeInsets.only(top: 24, bottom: 20),
+                  padding: const EdgeInsets.only(top: 18, bottom: 18),
                   child: Column(
                     children: [
                       SizedBox(
-                        height: 448,
+                        height: 446,
                         child: PageView.builder(
                           controller: _heroController,
                           itemCount: heroWorks.length <= 1 ? 1 : null,
@@ -454,6 +485,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
               ],
 
+              if (activeFreeWeek != null &&
+                  !ownedSlugs.contains(activeFreeWeek.slug))
+                AsbFreeWeekHomeStrip(
+                  offer: activeFreeWeek,
+                  onOpenWork: () => context.push(
+                    '/work/${activeFreeWeek.slug}',
+                    extra: bookBySlug[activeFreeWeek.slug] ??
+                        activeFreeWeek.toWorkSummary(),
+                  ),
+                ),
+
               // 3. «تازه‌های نشر اسب» (6x20 ochre bar + 3 works + bordered top item)
               if (latestWorks.isNotEmpty) ...[
                 const SizedBox(height: 30),
@@ -640,6 +682,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                 ),
               ],
+
+              // 5b. «به پیشنهاد سردبیر اسب» Soft-Tilt Coverflow directly below «موضوع‌ها»
+              if (spotlight.editorPicksEnabled)
+                AsbEditorPicksSection(
+                  items: spotlight.editorPicks,
+                  ownedSlugs: ownedSlugs,
+                  freeWeekSlug: activeFreeWeek?.slug,
+                  onOpenWork: (item) => context.push(
+                    '/work/${item.slug}',
+                    extra: bookBySlug[item.slug] ?? item.toWorkSummary(),
+                  ),
+                ),
 
               // 6. «مجله‌ی اسب» Dark Editorial Card (`home_template.html:395-443`, `step_31.png`)
               if (magazineWorks.isNotEmpty) ...[
@@ -865,9 +919,39 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
         );
   }
+  Future<void> _maybeShowFreeWeekModal(
+    FreeWeekOffer offer,
+    Map<String, WorkSummary> bookBySlug,
+  ) async {
+    await Future<void>.delayed(const Duration(milliseconds: 650));
+    if (!mounted) return;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return;
+    if (ref.read(ownedSlugsProvider).valueOrNull?.contains(offer.slug) == true) {
+      return;
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getString(asbFreeWeekDismissPrefsKey) == offer.dismissKey) {
+        return;
+      }
+    } catch (_) {}
+    if (!mounted) return;
+    await showAsbFreeWeekModal(
+      context,
+      offer: offer,
+      onClaimedOpenWork: () {
+        if (!mounted) return;
+        context.push(
+          '/work/${offer.slug}',
+          extra: bookBySlug[offer.slug] ?? offer.toWorkSummary(),
+        );
+      },
+    );
+  }
 }
 
-class _HeroObsidianSlide extends ConsumerWidget {
+class _HeroObsidianSlide extends StatelessWidget {
   const _HeroObsidianSlide({
     required this.work,
     required this.onReadTap,
@@ -877,158 +961,155 @@ class _HeroObsidianSlide extends ConsumerWidget {
   final VoidCallback onReadTap;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final snippet = ref.watch(workSnippetProvider(work.slug)).valueOrNull;
-    final summaryText = (snippet?.hook.isNotEmpty == true)
-        ? snippet!.hook
-        : (snippet?.summary ?? '');
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          GestureDetector(
-            onTap: onReadTap,
-            child: AsbRoundedFrame(
-              width: 118,
-              height: 157.3,
-              radius: 6,
-              backgroundColor: const Color(0xFF202020),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.12),
-              ),
-              child: work.fullCoverUrl.isNotEmpty
-                  ? CachedNetworkImage(
-                      cacheManager: AsbImageCacheManager.instance,
-                      imageUrl: work.fullCoverUrl,
-                      fit: BoxFit.cover,
-                    )
-                  : const ColoredBox(color: Color(0xFF262626)),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            PersianUtils.categoryLabel(work.category),
-            style: const TextStyle(
-              fontFamily: AsbFonts.ui,
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-              color: AsbColors.ochre,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            work.title,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontFamily: AsbFonts.display,
-              fontWeight: FontWeight.w700,
-              fontSize: 27,
-              color: Colors.white,
-              height: 1.3,
-            ),
-          ),
-          if (work.author.isNotEmpty || work.translator.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text.rich(
-              TextSpan(
-                style: const TextStyle(
-                  fontFamily: AsbFonts.ui,
-                  fontSize: 14.5,
-                  color: Colors.white,
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (work.fullCoverUrl.isNotEmpty)
+          Positioned.fill(
+            child: ClipRect(
+              child: ImageFiltered(
+                imageFilter: ImageFilter.blur(sigmaX: 46, sigmaY: 46),
+                child: Opacity(
+                  opacity: 0.24,
+                  child: CachedNetworkImage(
+                    cacheManager: AsbImageCacheManager.instance,
+                    imageUrl: work.fullCoverUrl,
+                    fit: BoxFit.cover,
+                  ),
                 ),
-                children: [
-                  if (work.author.isNotEmpty)
-                    TextSpan(
-                      text: work.author,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                  if (work.author.isNotEmpty && work.translator.isNotEmpty)
-                    const TextSpan(text: '، '),
-                  if (work.translator.isNotEmpty)
-                    TextSpan(
-                      text: 'ترجمه‌ی ${work.translator}',
-                      style: const TextStyle(fontWeight: FontWeight.w400),
-                    ),
+              ),
+            ),
+          ),
+        Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: const Alignment(0, -0.25),
+                radius: 1.05,
+                colors: [
+                  AsbColors.charcoalDark.withValues(alpha: 0.35),
+                  AsbColors.charcoalDark.withValues(alpha: 0.84),
+                  AsbColors.charcoalDark.withValues(alpha: 0.96),
                 ],
               ),
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 52,
-            width: double.infinity,
-            child: summaryText.isNotEmpty
-                ? LayoutBuilder(
-                    builder: (context, constraints) {
-                      const summaryStyle = TextStyle(
-                        fontFamily: AsbFonts.primary,
-                        fontSize: 14,
-                        color: Color(0xFFC9C1AE),
-                        height: 1.78,
-                      );
-                      final tp = TextPainter(
-                        text: TextSpan(text: summaryText, style: summaryStyle),
-                        textDirection: TextDirection.rtl,
-                        textAlign: TextAlign.center,
-                        textScaler: MediaQuery.textScalerOf(context),
-                        maxLines: 2,
-                      )..layout(maxWidth: constraints.maxWidth);
-                      final overflows = tp.didExceedMaxLines;
-                      final textWidget = Text(
-                        summaryText,
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.clip,
-                        style: summaryStyle,
-                      );
-                      if (!overflows) return textWidget;
-                      return ShaderMask(
-                        blendMode: BlendMode.dstIn,
-                        shaderCallback: (bounds) => const LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          stops: [0.0, 0.50, 1.0],
-                          colors: [
-                            Colors.white,
-                            Colors.white,
-                            Colors.transparent,
-                          ],
-                        ).createShader(bounds),
-                        child: textWidget,
-                      );
-                    },
-                  )
-                : const SizedBox.shrink(),
-          ),
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: onReadTap,
-            style: FilledButton.styleFrom(
-              backgroundColor: AsbColors.ochre,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 10),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-            child: const Text(
-              'مطالعه',
-              style: TextStyle(
-                fontFamily: AsbFonts.ui,
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-              ),
             ),
           ),
-        ],
-      ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              GestureDetector(
+                onTap: onReadTap,
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(8),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x88000000),
+                        blurRadius: 28,
+                        offset: Offset(0, 14),
+                      ),
+                    ],
+                  ),
+                  child: AsbRoundedFrame(
+                    width: 168,
+                    height: 224,
+                    radius: 8,
+                    backgroundColor: const Color(0xFF202020),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.14),
+                    ),
+                    child: work.fullCoverUrl.isNotEmpty
+                        ? CachedNetworkImage(
+                            cacheManager: AsbImageCacheManager.instance,
+                            imageUrl: work.fullCoverUrl,
+                            fit: BoxFit.cover,
+                          )
+                        : const ColoredBox(color: Color(0xFF262626)),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                PersianUtils.categoryLabel(work.category),
+                style: const TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                  color: AsbColors.ochre,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                work.title,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontFamily: AsbFonts.display,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 25,
+                  color: Colors.white,
+                  height: 1.28,
+                ),
+              ),
+              if (work.author.isNotEmpty || work.translator.isNotEmpty) ...[
+                const SizedBox(height: 5),
+                Text.rich(
+                  TextSpan(
+                    style: const TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 14,
+                      color: Colors.white,
+                    ),
+                    children: [
+                      if (work.author.isNotEmpty)
+                        TextSpan(
+                          text: work.author,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      if (work.author.isNotEmpty && work.translator.isNotEmpty)
+                        const TextSpan(text: '، '),
+                      if (work.translator.isNotEmpty)
+                        TextSpan(
+                          text: 'ترجمه‌ی ${work.translator}',
+                          style: const TextStyle(fontWeight: FontWeight.w400),
+                        ),
+                    ],
+                  ),
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+              const SizedBox(height: 18),
+              FilledButton(
+                onPressed: onReadTap,
+                style: FilledButton.styleFrom(
+                  backgroundColor: AsbColors.ochre,
+                  foregroundColor: Colors.white,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 28, vertical: 10),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                child: const Text(
+                  'مطالعه',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

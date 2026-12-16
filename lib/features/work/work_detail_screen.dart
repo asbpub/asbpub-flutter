@@ -24,6 +24,7 @@ import '../../core/network/asb_work_detail_cache.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/providers/core_providers.dart';
 import '../../core/services/reading_time_tracker.dart';
+import '../../core/services/spotlight_service.dart';
 import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/asb_gallery_saver.dart';
@@ -47,6 +48,7 @@ import '../commerce/payment_service.dart';
 import '../commerce/paywall_tier_picker.dart';
 import '../commerce/tip_sheet.dart';
 import '../gift/gift_checkout_sheet.dart';
+import '../home/widgets/free_week_widgets.dart';
 import '../library/library_service.dart';
 import '../reader/reader_html_parser.dart';
 import '../reader/reader_models.dart';
@@ -2365,7 +2367,57 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                   ),
                 ),
               )
-            else if (!auth.isLoggedIn)
+            else if (isPremium &&
+                !_ownership.owned &&
+                ref.watch(homeSpotlightProvider).valueOrNull?.freeWeek != null &&
+                ref.watch(homeSpotlightProvider).valueOrNull!.freeWeek!.slug ==
+                    normalizeWorkSlug(widget.slug) &&
+                !ref
+                    .watch(homeSpotlightProvider)
+                    .valueOrNull!
+                    .freeWeek!
+                    .isExpiredAt(DateTime.now())) ...[
+              _buildFreeWeekClaimBox(
+                palette,
+                ref.watch(homeSpotlightProvider).valueOrNull!.freeWeek!,
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                height: 46,
+                child: OutlinedButton.icon(
+                  onPressed: () => _openReader(summary),
+                  icon: AsbSvgIcon(
+                    AsbIcons.glasses,
+                    size: 18,
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? AsbColors.badgePaidDark
+                        : palette.accentHover,
+                  ),
+                  label: const Text(
+                    'مطالعه‌ی نمونه',
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor:
+                        Theme.of(context).brightness == Brightness.dark
+                            ? AsbColors.badgePaidDark
+                            : palette.accentHover,
+                    side: const BorderSide(
+                      color: AsbColors.ochre,
+                      width: 1.5,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+              ),
+            ] else if (!auth.isLoggedIn)
               SizedBox(
                 width: double.infinity,
                 height: 50,
@@ -3266,6 +3318,87 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
         ),
         ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildFreeWeekClaimBox(AsbPalette palette, FreeWeekOffer fw) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final green = isDark ? AsbColors.badgeFreeDark : AsbColors.badgeFreeLight;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: green.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: green.withValues(alpha: 0.30)),
+      ),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (fw.price > 0) ...[
+                Text(
+                  PersianUtils.formatToman(fw.price),
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 13.5,
+                    color: palette.textSecondary,
+                    decoration: TextDecoration.lineThrough,
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
+              Text(
+                'رایگان (هدیه‌ی این هفته)',
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: green,
+                ),
+              ),
+            ],
+          ),
+          if (fw.expiresAt != null) ...[
+            const SizedBox(height: 8),
+            AsbFreeWeekCountdownPill(expiresAt: fw.expiresAt),
+          ],
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: FilledButton.icon(
+              onPressed: () async {
+                final ok = await claimFreeWeekWithAuth(context, ref, fw.slug);
+                if (ok && mounted) {
+                  await _loadAll();
+                }
+              },
+              icon: const AsbSvgIcon(
+                AsbIcons.gift,
+                size: 18,
+                color: Colors.white,
+              ),
+              label: const Text(
+                'دریافت رایگان',
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              style: FilledButton.styleFrom(
+                backgroundColor: AsbColors.badgeFreeLight,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -5176,16 +5309,10 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
     final sorted = breaks.toList()..sort();
 
     // Stand-in drop cap: opening `**word**` of story start or scene-change paragraph is ochre at 1.08em (`28-story-refinements.css`)
-    int? dropCapEnd;
+    ({int start, int end})? leadRange;
     if (allowDropCap &&
         (block.isFirstProseParagraph || block.isSceneStartParagraph)) {
-      final trimmedLen = text.trimRight().length;
-      for (final s in block.inlineSpans) {
-        if (s.start == 0 && s.bold && s.end > 0 && s.end < trimmedLen) {
-          dropCapEnd = s.end;
-          break;
-        }
-      }
+      leadRange = findAsbOpeningLeadRange(block);
     }
 
     for (var i = 0; i < sorted.length; i++) {
@@ -5315,7 +5442,9 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
 
       final isDropCap = inlineDropCap ||
           inlineSceneStart ||
-          (dropCapEnd != null && pos < dropCapEnd && end <= dropCapEnd);
+          (leadRange != null &&
+              pos >= leadRange.start &&
+              end <= leadRange.end);
       final modColor = switch (colorCls) {
         'ochre' => AsbColors.ochre,
         'blue' => AsbColors.highlightBlue,

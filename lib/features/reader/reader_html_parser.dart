@@ -952,3 +952,25 @@ String resolveActiveReaderTocId(
   }
   return activeId;
 }
+
+final RegExp _leadingOpenPunctRe = RegExp(r'^[\s«"\(\[]+$');
+
+/// Returns the character range of the opening lead bold word when a paragraph
+/// starts a story or follows a scene break (allowing leading punctuation such as `«`).
+({int start, int end})? findAsbOpeningLeadRange(ReaderBlock block) {
+  final text = block.plainText;
+  if (text.isEmpty) return null;
+  final trimmedLen = text.trimRight().length;
+  for (final s in block.inlineSpans) {
+    if (!s.bold || s.end <= s.start || s.end >= trimmedLen) continue;
+    final prefixOk = s.start == 0 ||
+        _leadingOpenPunctRe.hasMatch(text.substring(0, s.start));
+    if (prefixOk) {
+      return (
+        start: s.start.clamp(0, text.length),
+        end: s.end.clamp(0, text.length),
+      );
+    }
+  }
+  return null;
+}

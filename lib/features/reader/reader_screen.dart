@@ -20,6 +20,7 @@ import '../../core/network/asb_work_detail_cache.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/providers/core_providers.dart';
 import '../../core/services/reading_time_tracker.dart';
+import '../../core/services/spotlight_service.dart';
 import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/theme/theme_controller.dart';
@@ -37,6 +38,7 @@ import '../auth/auth_provider.dart';
 import '../commerce/checkout_sheet.dart';
 import '../commerce/paywall_tier_picker.dart';
 import '../commerce/tip_sheet.dart';
+import '../home/widgets/free_week_widgets.dart';
 import '../library/library_service.dart';
 import 'quote_card_sheet.dart';
 import 'reader_html_parser.dart';
@@ -3841,17 +3843,14 @@ class _ReaderSelectableParagraphState
     final baseStyle = widget.baseStyle;
     final cuts = <int>{0, text.length};
 
-    int firstLeadEnd = 0;
+    ({int start, int end})? leadRange;
     if ((block.isFirstProseParagraph || block.isSceneStartParagraph) &&
         text.isNotEmpty) {
-      final trimmedLen = text.trimRight().length;
-      for (final s in block.inlineSpans) {
-        if (s.start == 0 && s.bold && s.end > 0 && s.end < trimmedLen) {
-          firstLeadEnd = s.end.clamp(0, text.length);
-          break;
-        }
+      leadRange = findAsbOpeningLeadRange(block);
+      if (leadRange != null) {
+        cuts.add(leadRange.start);
+        cuts.add(leadRange.end);
       }
-      if (firstLeadEnd > 0) cuts.add(firstLeadEnd);
     }
 
     for (final s in block.inlineSpans) {
@@ -3911,7 +3910,9 @@ class _ReaderSelectableParagraphState
       cursor += segment.length;
       var style = baseStyle;
 
-      final isFirstLead = firstLeadEnd > 0 && end <= firstLeadEnd;
+      final isFirstLead = leadRange != null &&
+          start >= leadRange.start &&
+          end <= leadRange.end;
       if (isFirstLead) {
         style = style.copyWith(
           fontWeight: FontWeight.w700,
@@ -4843,20 +4844,16 @@ List<List<QuoteStyledRun>> extractQuoteStyledParagraphs(
         block.isSceneStartParagraph ||
         isSceneChangePara;
 
-    int firstLeadEnd = 0;
-    if (isLeadParagraph && text.isNotEmpty) {
-      final trimmedLen = text.trimRight().length;
-      for (final s in block.inlineSpans) {
-        if (s.start == 0 && s.bold && s.end > 0 && s.end < trimmedLen) {
-          firstLeadEnd = s.end.clamp(0, text.length);
-          break;
-        }
-      }
-    }
+    final leadRange = isLeadParagraph ? findAsbOpeningLeadRange(block) : null;
 
     final cuts = <int>{sStart, sEnd};
-    if (firstLeadEnd > sStart && firstLeadEnd < sEnd) {
-      cuts.add(firstLeadEnd);
+    if (leadRange != null) {
+      if (leadRange.start > sStart && leadRange.start < sEnd) {
+        cuts.add(leadRange.start);
+      }
+      if (leadRange.end > sStart && leadRange.end < sEnd) {
+        cuts.add(leadRange.end);
+      }
     }
     for (final s in block.inlineSpans) {
       if (s.end <= sStart || s.start >= sEnd) continue;
@@ -4880,7 +4877,8 @@ List<List<QuoteStyledRun>> extractQuoteStyledParagraphs(
           if (s.isSceneStart || s.isDropCap) hasLeadChrome = true;
         }
       }
-      final isFirstLead = firstLeadEnd > 0 && b <= firstLeadEnd;
+      final isFirstLead =
+          leadRange != null && a >= leadRange.start && b <= leadRange.end;
       final effectiveBold = hasBold && !isFirstLead && !hasLeadChrome;
       if (runs.isNotEmpty &&
           runs.last.bold == effectiveBold &&
@@ -5168,7 +5166,7 @@ class _ReaderEndSectionState extends State<_ReaderEndSection> {
   }
 }
 
-class _ReaderPaywallSection extends StatefulWidget {
+class _ReaderPaywallSection extends ConsumerStatefulWidget {
   const _ReaderPaywallSection({
     required this.theme,
     required this.detail,
@@ -5189,10 +5187,11 @@ class _ReaderPaywallSection extends StatefulWidget {
   final VoidCallback onRefresh;
 
   @override
-  State<_ReaderPaywallSection> createState() => _ReaderPaywallSectionState();
+  ConsumerState<_ReaderPaywallSection> createState() =>
+      _ReaderPaywallSectionState();
 }
 
-class _ReaderPaywallSectionState extends State<_ReaderPaywallSection> {
+class _ReaderPaywallSectionState extends ConsumerState<_ReaderPaywallSection> {
   bool _specialTier = false;
   bool _euroLane = false;
 
@@ -5338,6 +5337,56 @@ class _ReaderPaywallSectionState extends State<_ReaderPaywallSection> {
                       ),
                   ],
                   const SizedBox(height: 18),
+                  Builder(
+                    builder: (context) {
+                      final fw =
+                          ref.watch(homeSpotlightProvider).valueOrNull?.freeWeek;
+                      final slug = detail?.slug ?? '';
+                      if (fw != null &&
+                          slug.isNotEmpty &&
+                          fw.slug == slug &&
+                          !fw.isExpiredAt(DateTime.now())) {
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: FilledButton.icon(
+                            onPressed: () async {
+                              final ok = await claimFreeWeekWithAuth(
+                                context,
+                                ref,
+                                fw.slug,
+                              );
+                              if (ok) widget.onRefresh();
+                            },
+                            icon: const AsbSvgIcon(
+                              AsbIcons.gift,
+                              size: 18,
+                              color: Colors.white,
+                            ),
+                            label: const Text(
+                              'دریافت رایگان',
+                              style: TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AsbColors.badgeFreeLight,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 14,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                          ),
+                        );
+                      }
+                      return const SizedBox.shrink();
+                    },
+                  ),
                   FilledButton(
                     onPressed: !widget.isLoggedIn
                         ? widget.onRequireAuth

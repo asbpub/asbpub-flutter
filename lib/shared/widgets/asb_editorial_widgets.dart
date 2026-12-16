@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/models/work_summary.dart';
 import '../../core/providers/currency_preference.dart';
+import '../../core/services/spotlight_service.dart';
 import '../../core/services/update_service.dart';
 import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
@@ -314,15 +315,27 @@ class AsbAccessPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<FreeWeekOffer?>(
+      valueListenable: AsbSpotlightState.activeFreeWeek,
+      builder: (context, fw, _) => _buildWithOffer(context, fw),
+    );
+  }
+
+  Widget _buildWithOffer(BuildContext context, FreeWeekOffer? fw) {
     final palette = context.asb;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isFreeWeek = work.isPremium &&
+        !isUnlocked &&
+        fw != null &&
+        fw.slug == work.slug &&
+        !fw.isExpiredAt(DateTime.now());
 
     late final LinearGradient gradient;
     late final Color fg;
     late final Color border;
     String? svgIcon;
 
-    if (!work.isPremium) {
+    if (!work.isPremium || isFreeWeek) {
       gradient = const LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
@@ -333,6 +346,7 @@ class AsbAccessPill extends StatelessWidget {
       );
       fg = palette.badgeFree;
       border = const Color(0x332E7D32);
+      if (isFreeWeek) svgIcon = AsbIcons.gift;
     } else {
       gradient = const LinearGradient(
         begin: Alignment.topLeft,
@@ -402,6 +416,9 @@ class AsbAccessPill extends StatelessWidget {
     }
     if (isUnlocked) {
       return buildPill('دسترسی فعال');
+    }
+    if (fw != null && isFreeWeek) {
+      return buildPill(formatFreeWeekPill(fw.expiresAt));
     }
     return ValueListenableBuilder<bool>(
       valueListenable: AsbCurrencyPreference.preferEuro,
