@@ -570,6 +570,34 @@ abstract final class AsbIcons {
       '<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'
       '</svg>';
 
+  static const String hourglass =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M5 22h14"/>'
+      '<path d="M5 2h14"/>'
+      '<path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/>'
+      '<path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/>'
+      '</svg>';
+
+  static const String libGiftBody =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+      '<polyline points="20 12 20 20 4 20 4 12"/>'
+      '<line x1="12" y1="22" x2="12" y2="12"/>'
+      '</svg>';
+
+  static const String libGiftLid =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+      '<rect x="2" y="7" width="20" height="5"/>'
+      '<line x1="12" y1="12" x2="12" y2="7"/>'
+      '<path d="M12 7H4V4.5a2 2 0 0 1 3.5-1.3L12 7z"/>'
+      '<path d="M12 7h8V4.5a2 2 0 0 0-3.5-1.3L12 7z"/>'
+      '</svg>';
+
+  static const String viewAllArrow =
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M13 8H3"/>'
+      '<path d="m7 4-4 4 4 4"/>'
+      '</svg>';
+
   /// Custom backref arrow matching `css/src/25-footnotes.css:205` (flipped in RTL).
   static const String footnoteBackref =
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'

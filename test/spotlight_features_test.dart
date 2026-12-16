@@ -106,6 +106,7 @@ void main() {
       slug: 'exit-west',
       title: 'خروجی غربی',
       author: 'محسن حمید',
+      translator: 'امیرمحمد شیرازیان',
       category: 'novel',
       url: '/main/novel/mohsin-hamid/exit-west',
       cover: '',
@@ -149,6 +150,7 @@ void main() {
     );
 
     expect(find.text('هدیه‌ی این هفته‌ی اسب'), findsOneWidget);
+    expect(find.text('ترجمه‌ی امیرمحمد شیرازیان'), findsOneWidget);
     expect(find.text('دریافت هدیه'), findsOneWidget);
     expect(find.textContaining('⏳'), findsNothing);
     expect(find.textContaining('🎁'), findsNothing);
@@ -180,16 +182,21 @@ void main() {
     expect(blockWithQuote.plainText.substring(range!.start, range.end), 'واااقعاً!');
   });
 
-  testWidgets('AsbPersonalOfferRibbon renders personal badge, note, code, and dismisses cleanly',
+  testWidgets(
+      'AsbPersonalOfferRibbon and PromoBannerOffer show target work CTA, copy code, and dismiss',
       (tester) async {
     final parsed = PersonalOffer.fromJson({
       'id': 'VIP40:1',
       'code': 'VIP40',
       'label': '۴۰٪ تخفیف',
       'note': 'کد اختصاصی شما برای رمان تازه',
+      'targetSlug': 'exit-west',
+      'targetTitle': 'خروجی غربی',
+      'targetUrl': '/main/novel/mohsin-hamid/exit-west',
       'expiresAt': DateTime.now().add(const Duration(days: 3)).toIso8601String(),
     });
     var dismissed = false;
+    var openedWork = false;
     await tester.pumpWidget(
       MaterialApp(
         theme: AsbTheme.light(),
@@ -198,6 +205,7 @@ void main() {
           child: Scaffold(
             body: AsbPersonalOfferRibbon(
               offer: parsed,
+              onOpenWork: () => openedWork = true,
               onDismiss: () => dismissed = true,
             ),
           ),
@@ -205,10 +213,40 @@ void main() {
       ),
     );
     expect(find.text('تخفیف اختصاصی شما'), findsOneWidget);
+    expect(find.text('۴۰٪ تخفیف'), findsOneWidget);
+    expect(find.text('برای «خروجی غربی»'), findsOneWidget);
     expect(find.text('کد اختصاصی شما برای رمان تازه'), findsOneWidget);
     expect(find.text('VIP40'), findsOneWidget);
+    expect(find.text('مشاهده‌ی اثر'), findsOneWidget);
+
+    await tester.tap(find.text('مشاهده‌ی اثر'));
+    await tester.pump();
+    expect(openedWork, isTrue);
+
     await tester.tap(find.byTooltip('بستن'));
     await tester.pump();
     expect(dismissed, isTrue);
+  });
+
+  testWidgets('AsbSeeAllButton renders label and fires callback',
+      (tester) async {
+    var tapped = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AsbTheme.dark(),
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: Center(
+              child: AsbSeeAllButton(onTap: () => tapped = true),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('مشاهده‌ی همه'), findsOneWidget);
+    await tester.tap(find.text('مشاهده‌ی همه'));
+    await tester.pump();
+    expect(tapped, isTrue);
   });
 }

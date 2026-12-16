@@ -318,11 +318,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               else if (activePersonalOffer != null)
                 AsbPersonalOfferRibbon(
                   offer: activePersonalOffer,
+                  onOpenWork: activePersonalOffer.hasTargetWork
+                      ? () {
+                          final slug = activePersonalOffer!.targetSlug;
+                          context.push(
+                            '/work/$slug',
+                            extra: bookBySlug[slug],
+                          );
+                        }
+                      : null,
                   onDismiss: () => _dismissPersonalOffer(activePersonalOffer!.id),
                 )
               else if (activePromo != null)
                 AsbPromoDiscountRibbon(
                   offer: activePromo,
+                  onOpenWork: activePromo.hasTargetWork
+                      ? () {
+                          final w = bookBySlug[activePromo.targetSlug];
+                          context.push(
+                            '/work/${activePromo.targetSlug}',
+                            extra: w,
+                          );
+                        }
+                      : null,
                   onDismiss: () => setState(() {
                     _dismissedPromoKey = activePromo.dismissKey;
                   }),
@@ -573,16 +591,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        GestureDetector(
+                        AsbSeeAllButton(
                           onTap: () => context.push('/latest'),
-                          child: const Text(
-                            'مشاهده‌ی همه',
-                            style: TextStyle(
-                              fontFamily: AsbFonts.ui,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                              color: AsbColors.ochre,
-                            ),
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 4,
+                            horizontal: 4,
                           ),
                         ),
                       ],
@@ -823,24 +836,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         ),
                         const SizedBox(height: 8),
                         Center(
-                          child: GestureDetector(
+                          child: AsbSeeAllButton(
+                            fontSize: 14,
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 6,
+                              horizontal: 12,
+                            ),
                             onTap: () =>
                                 context.push('/category/${shelf.prefix}'),
-                            child: const Padding(
-                              padding: EdgeInsets.symmetric(
-                                vertical: 6,
-                                horizontal: 12,
-                              ),
-                              child: Text(
-                                'مشاهده‌ی همه',
-                                style: TextStyle(
-                                  fontFamily: AsbFonts.ui,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: AsbColors.ochre,
-                                ),
-                              ),
-                            ),
                           ),
                         ),
                       ],
@@ -864,20 +867,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       context.push('/creators/${creator.slug}'),
                 ),
                 Center(
-                  child: GestureDetector(
-                    onTap: () => context.push('/creators'),
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-                      child: Text(
-                        'مشاهده‌ی همه',
-                        style: TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: AsbColors.ochre,
-                        ),
-                      ),
+                  child: AsbSeeAllButton(
+                    fontSize: 13.5,
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 8,
+                      horizontal: 12,
                     ),
+                    onTap: () => context.push('/creators'),
                   ),
                 ),
               ],

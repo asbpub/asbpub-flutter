@@ -87,6 +87,7 @@ class FreeWeekOffer {
     required this.slug,
     required this.title,
     required this.author,
+    this.translator = '',
     required this.category,
     required this.url,
     required this.cover,
@@ -99,6 +100,7 @@ class FreeWeekOffer {
   final String slug;
   final String title;
   final String author;
+  final String translator;
   final String category;
   final String url;
   final String cover;
@@ -120,7 +122,7 @@ class FreeWeekOffer {
         title: title,
         author: author,
         authorsPlain: author,
-        translator: '',
+        translator: translator,
         url: url,
         key: url,
         cover: cover,
@@ -139,6 +141,7 @@ class FreeWeekOffer {
       slug: (json['slug'] ?? '').toString(),
       title: (json['title'] ?? '').toString(),
       author: (json['author'] ?? '').toString(),
+      translator: (json['translator'] ?? '').toString().trim(),
       category: (json['category'] ?? '').toString(),
       url: (json['url'] ?? '').toString(),
       cover: (json['cover'] ?? '').toString(),
@@ -159,12 +162,27 @@ class PromoBannerOffer {
   const PromoBannerOffer({
     required this.code,
     required this.text,
+    this.discountLabel = '',
+    this.targetSlug = '',
+    this.targetTitle = '',
+    this.targetUrl = '',
+    this.targetCover = '',
     this.expiresAt,
   });
 
   final String code;
   final String text;
+  final String discountLabel;
+  final String targetSlug;
+  final String targetTitle;
+  final String targetUrl;
+  final String targetCover;
   final DateTime? expiresAt;
+
+  bool get hasTargetWork => targetSlug.isNotEmpty;
+
+  String get fullTargetCoverUrl =>
+      targetCover.isEmpty ? '' : AppConfig.resolveSiteUrl(targetCover);
 
   String get dismissKey => '$code:${expiresAt?.toUtc().toIso8601String() ?? ''}';
 
@@ -176,6 +194,11 @@ class PromoBannerOffer {
     return PromoBannerOffer(
       code: (json['code'] ?? '').toString().trim(),
       text: (json['text'] ?? '').toString().trim(),
+      discountLabel: (json['discountLabel'] ?? '').toString().trim(),
+      targetSlug: (json['targetSlug'] ?? '').toString().trim(),
+      targetTitle: (json['targetTitle'] ?? '').toString().trim(),
+      targetUrl: (json['targetUrl'] ?? '').toString().trim(),
+      targetCover: (json['targetCover'] ?? '').toString().trim(),
       expiresAt: expRaw != null && expRaw.isNotEmpty
           ? DateTime.tryParse(expRaw)
           : null,
@@ -288,6 +311,10 @@ class PersonalOffer {
     required this.code,
     required this.label,
     required this.note,
+    this.targetSlug = '',
+    this.targetTitle = '',
+    this.targetUrl = '',
+    this.targetCover = '',
     this.expiresAt,
   });
 
@@ -295,7 +322,16 @@ class PersonalOffer {
   final String code;
   final String label;
   final String note;
+  final String targetSlug;
+  final String targetTitle;
+  final String targetUrl;
+  final String targetCover;
   final DateTime? expiresAt;
+
+  bool get hasTargetWork => targetSlug.isNotEmpty;
+
+  String get fullTargetCoverUrl =>
+      targetCover.isEmpty ? '' : AppConfig.resolveSiteUrl(targetCover);
 
   bool isExpiredAt(DateTime now) =>
       expiresAt != null && !expiresAt!.isAfter(now);
@@ -307,6 +343,10 @@ class PersonalOffer {
       code: (json['code'] ?? '').toString().trim(),
       label: (json['label'] ?? '').toString().trim(),
       note: (json['note'] ?? '').toString().trim(),
+      targetSlug: (json['targetSlug'] ?? '').toString().trim(),
+      targetTitle: (json['targetTitle'] ?? '').toString().trim(),
+      targetUrl: (json['targetUrl'] ?? '').toString().trim(),
+      targetCover: (json['targetCover'] ?? '').toString().trim(),
       expiresAt: expRaw != null && expRaw.isNotEmpty
           ? DateTime.tryParse(expRaw)
           : null,
