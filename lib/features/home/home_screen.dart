@@ -83,38 +83,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   int _heroCount = 0;
   int _magActiveIndex = 0;
   _TopRankTab _topTab = _TopRankTab.views;
-  String? _dismissedPromoKey;
   String? _promptedFreeWeekKey;
-  Set<String> _dismissedPersonalIds = <String>{};
 
   @override
   void initState() {
     super.initState();
     _heroController = PageController(initialPage: _kHeroVirtualBase);
     _startHeroTimer();
-    _loadDismissedPersonalOffers();
-  }
-
-  Future<void> _loadDismissedPersonalOffers() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final saved = prefs.getStringList(asbPersonalOfferDismissPrefsKey);
-      if (saved != null && saved.isNotEmpty && mounted) {
-        setState(() => _dismissedPersonalIds = saved.toSet());
-      }
-    } catch (_) {}
-  }
-
-  Future<void> _dismissPersonalOffer(String offerId) async {
-    if (offerId.isEmpty) return;
-    setState(() => _dismissedPersonalIds = {..._dismissedPersonalIds, offerId});
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList(
-        asbPersonalOfferDismissPrefsKey,
-        _dismissedPersonalIds.toList(growable: false),
-      );
-    } catch (_) {}
   }
 
   int _heroLogicalIndex(int virtualPage) {
@@ -234,13 +209,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final activeUpcoming = preorder.activeUpcoming(now);
     final bookBySlug = {for (final b in catalog.books) b.slug: b};
     final activePromo = (spotlight.promoBanner != null &&
-            !spotlight.promoBanner!.isExpiredAt(now) &&
-            _dismissedPromoKey != spotlight.promoBanner!.dismissKey)
+            !spotlight.promoBanner!.isExpiredAt(now))
         ? spotlight.promoBanner
         : null;
     PersonalOffer? activePersonalOffer;
     for (final o in personalOffers) {
-      if (!o.isExpiredAt(now) && !_dismissedPersonalIds.contains(o.id)) {
+      if (!o.isExpiredAt(now)) {
         activePersonalOffer = o;
         break;
       }
@@ -327,7 +301,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           );
                         }
                       : null,
-                  onDismiss: () => _dismissPersonalOffer(activePersonalOffer!.id),
                 )
               else if (activePromo != null)
                 AsbPromoDiscountRibbon(
@@ -341,20 +314,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           );
                         }
                       : null,
-                  onDismiss: () => setState(() {
-                    _dismissedPromoKey = activePromo.dismissKey;
-                  }),
                 ),
 
-              // 1. Full-Bleed Obsidian Hero Carousel (Design 2: Soft Cover Aura, enlarged cover, no summary)
+              // 1. Compact Full-Bleed Obsidian Hero Carousel
               if (heroWorks.isNotEmpty)
                 Container(
                   color: AsbColors.charcoalDark,
-                  padding: const EdgeInsets.only(top: 18, bottom: 18),
+                  padding: const EdgeInsets.only(top: 14, bottom: 14),
                   child: Column(
                     children: [
                       SizedBox(
-                        height: 446,
+                        height: 392,
                         child: PageView.builder(
                           controller: _heroController,
                           itemCount: heroWorks.length <= 1 ? 1 : null,
@@ -774,20 +744,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
                 const SizedBox(height: 14),
                 Center(
-                  child: GestureDetector(
-                    onTap: () => context.push('/category/magazine'),
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 6, horizontal: 12),
-                      child: Text(
-                        'همه‌ی نوشته‌های مجله',
-                        style: TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: AsbColors.ochre,
-                        ),
-                      ),
+                  child: AsbSeeAllButton(
+                    label: 'همه‌ی نوشته‌های مجله',
+                    fontSize: 14,
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 6,
+                      horizontal: 12,
                     ),
+                    onTap: () => context.push('/category/magazine'),
                   ),
                 ),
               ],
@@ -1051,8 +1015,8 @@ class _HeroObsidianSlide extends StatelessWidget {
                     ],
                   ),
                   child: AsbRoundedFrame(
-                    width: 168,
-                    height: 224,
+                    width: 148,
+                    height: 197,
                     radius: 8,
                     backgroundColor: const Color(0xFF202020),
                     border: Border.all(
@@ -1068,17 +1032,17 @@ class _HeroObsidianSlide extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               Text(
                 PersianUtils.categoryLabel(work.category),
                 style: const TextStyle(
                   fontFamily: AsbFonts.ui,
-                  fontSize: 13.5,
+                  fontSize: 13,
                   fontWeight: FontWeight.w500,
                   color: AsbColors.ochre,
                 ),
               ),
-              const SizedBox(height: 5),
+              const SizedBox(height: 4),
               Text(
                 work.title,
                 textAlign: TextAlign.center,
@@ -1087,18 +1051,18 @@ class _HeroObsidianSlide extends StatelessWidget {
                 style: const TextStyle(
                   fontFamily: AsbFonts.display,
                   fontWeight: FontWeight.w700,
-                  fontSize: 25,
+                  fontSize: 22,
                   color: Colors.white,
-                  height: 1.28,
+                  height: 1.32,
                 ),
               ),
               if (work.author.isNotEmpty || work.translator.isNotEmpty) ...[
-                const SizedBox(height: 5),
+                const SizedBox(height: 4),
                 Text.rich(
                   TextSpan(
                     style: const TextStyle(
                       fontFamily: AsbFonts.ui,
-                      fontSize: 14,
+                      fontSize: 13.5,
                       color: Colors.white,
                     ),
                     children: [
@@ -1121,7 +1085,7 @@ class _HeroObsidianSlide extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ],
-              const SizedBox(height: 18),
+              const SizedBox(height: 14),
               FilledButton(
                 onPressed: onReadTap,
                 style: FilledButton.styleFrom(
@@ -1130,7 +1094,7 @@ class _HeroObsidianSlide extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 28, vertical: 10),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(10),
                   ),
                 ),
                 child: const Text(

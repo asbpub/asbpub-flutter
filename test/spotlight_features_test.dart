@@ -156,8 +156,9 @@ void main() {
     expect(find.textContaining('🎁'), findsNothing);
 
     await tester.tap(find.text('open'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 350));
     expect(find.text('هدیه‌ی این هفته'), findsNWidgets(2));
+    expect(find.text('زمان باقی‌مانده تا پایان هدیه:'), findsNWidgets(2));
     expect(find.text('دریافت هدیه'), findsNWidgets(2));
     expect(find.text('فعلاً نه'), findsOneWidget);
     expect(find.textContaining('برای همیشه'), findsNothing);
@@ -183,19 +184,19 @@ void main() {
   });
 
   testWidgets(
-      'AsbPersonalOfferRibbon and PromoBannerOffer show target work CTA, copy code, and dismiss',
+      'AsbPersonalOfferRibbon and PromoBannerOffer show discount-first headline, code label, work CTA, timer, and zero close button',
       (tester) async {
     final parsed = PersonalOffer.fromJson({
       'id': 'VIP40:1',
       'code': 'VIP40',
       'label': '۴۰٪ تخفیف',
-      'note': 'کد اختصاصی شما برای رمان تازه',
+      'note': 'کد اختصاصی شما',
       'targetSlug': 'exit-west',
       'targetTitle': 'خروجی غربی',
+      'targetAuthor': 'محسن حمید',
       'targetUrl': '/main/novel/mohsin-hamid/exit-west',
       'expiresAt': DateTime.now().add(const Duration(days: 3)).toIso8601String(),
     });
-    var dismissed = false;
     var openedWork = false;
     await tester.pumpWidget(
       MaterialApp(
@@ -206,29 +207,33 @@ void main() {
             body: AsbPersonalOfferRibbon(
               offer: parsed,
               onOpenWork: () => openedWork = true,
-              onDismiss: () => dismissed = true,
             ),
           ),
         ),
       ),
     );
-    expect(find.text('تخفیف اختصاصی شما'), findsOneWidget);
-    expect(find.text('۴۰٪ تخفیف'), findsOneWidget);
-    expect(find.text('برای «خروجی غربی»'), findsOneWidget);
-    expect(find.text('کد اختصاصی شما برای رمان تازه'), findsOneWidget);
+    expect(
+      find.textContaining('۴۰٪ تخفیف اختصاصی شما', findRichText: true),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('خروجی غربی', findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.text('اثر محسن حمید'), findsOneWidget);
+    expect(find.text('کد تخفیف:'), findsOneWidget);
     expect(find.text('VIP40'), findsOneWidget);
     expect(find.text('مشاهده‌ی اثر'), findsOneWidget);
+    expect(find.text('زمان باقی‌مانده تا پایان تخفیف:'), findsOneWidget);
+    expect(find.byTooltip('بستن'), findsNothing);
+    expect(find.textContaining('—'), findsNothing);
 
     await tester.tap(find.text('مشاهده‌ی اثر'));
     await tester.pump();
     expect(openedWork, isTrue);
-
-    await tester.tap(find.byTooltip('بستن'));
-    await tester.pump();
-    expect(dismissed, isTrue);
   });
 
-  testWidgets('AsbSeeAllButton renders label and fires callback',
+  testWidgets('AsbSeeAllButton supports custom magazine label and fires callback',
       (tester) async {
     var tapped = false;
     await tester.pumpWidget(
@@ -238,14 +243,17 @@ void main() {
           textDirection: TextDirection.rtl,
           child: Scaffold(
             body: Center(
-              child: AsbSeeAllButton(onTap: () => tapped = true),
+              child: AsbSeeAllButton(
+                label: 'همه‌ی نوشته‌های مجله',
+                onTap: () => tapped = true,
+              ),
             ),
           ),
         ),
       ),
     );
-    expect(find.text('مشاهده‌ی همه'), findsOneWidget);
-    await tester.tap(find.text('مشاهده‌ی همه'));
+    expect(find.text('همه‌ی نوشته‌های مجله'), findsOneWidget);
+    await tester.tap(find.text('همه‌ی نوشته‌های مجله'));
     await tester.pump();
     expect(tapped, isTrue);
   });

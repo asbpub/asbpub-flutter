@@ -165,6 +165,7 @@ class PromoBannerOffer {
     this.discountLabel = '',
     this.targetSlug = '',
     this.targetTitle = '',
+    this.targetAuthor = '',
     this.targetUrl = '',
     this.targetCover = '',
     this.expiresAt,
@@ -175,6 +176,7 @@ class PromoBannerOffer {
   final String discountLabel;
   final String targetSlug;
   final String targetTitle;
+  final String targetAuthor;
   final String targetUrl;
   final String targetCover;
   final DateTime? expiresAt;
@@ -197,6 +199,7 @@ class PromoBannerOffer {
       discountLabel: (json['discountLabel'] ?? '').toString().trim(),
       targetSlug: (json['targetSlug'] ?? '').toString().trim(),
       targetTitle: (json['targetTitle'] ?? '').toString().trim(),
+      targetAuthor: (json['targetAuthor'] ?? '').toString().trim(),
       targetUrl: (json['targetUrl'] ?? '').toString().trim(),
       targetCover: (json['targetCover'] ?? '').toString().trim(),
       expiresAt: expRaw != null && expRaw.isNotEmpty
@@ -313,6 +316,7 @@ class PersonalOffer {
     required this.note,
     this.targetSlug = '',
     this.targetTitle = '',
+    this.targetAuthor = '',
     this.targetUrl = '',
     this.targetCover = '',
     this.expiresAt,
@@ -324,6 +328,7 @@ class PersonalOffer {
   final String note;
   final String targetSlug;
   final String targetTitle;
+  final String targetAuthor;
   final String targetUrl;
   final String targetCover;
   final DateTime? expiresAt;
@@ -345,6 +350,7 @@ class PersonalOffer {
       note: (json['note'] ?? '').toString().trim(),
       targetSlug: (json['targetSlug'] ?? '').toString().trim(),
       targetTitle: (json['targetTitle'] ?? '').toString().trim(),
+      targetAuthor: (json['targetAuthor'] ?? '').toString().trim(),
       targetUrl: (json['targetUrl'] ?? '').toString().trim(),
       targetCover: (json['targetCover'] ?? '').toString().trim(),
       expiresAt: expRaw != null && expRaw.isNotEmpty
