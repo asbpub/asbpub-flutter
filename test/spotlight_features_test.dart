@@ -149,7 +149,7 @@ void main() {
       ),
     );
 
-    expect(find.text('هدیه‌ی این هفته‌ی اسب'), findsOneWidget);
+    expect(find.text('هدیه‌ی این هفته'), findsOneWidget);
     expect(find.text('ترجمه‌ی امیرمحمد شیرازیان'), findsOneWidget);
     expect(find.text('دریافت هدیه'), findsOneWidget);
     expect(find.textContaining('⏳'), findsNothing);
@@ -157,7 +157,7 @@ void main() {
 
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    expect(find.text('هدیه‌ی این هفته'), findsOneWidget);
+    expect(find.text('هدیه‌ی این هفته'), findsNWidgets(2));
     expect(find.text('دریافت هدیه'), findsNWidgets(2));
     expect(find.text('فعلاً نه'), findsOneWidget);
     expect(find.textContaining('برای همیشه'), findsNothing);

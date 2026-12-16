@@ -852,12 +852,17 @@ class _AsbFreeWeekHomeStripState extends ConsumerState<AsbFreeWeekHomeStrip> {
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    final green = _fwAccentColor(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    const gold = Color(0xFFE2AE1C);
+    const ink = Color(0xFF100F0D);
+    final badgeFg = isDark ? AsbColors.foldDark : AsbColors.foldLight;
+    final badgeBg =
+        isDark ? AsbColors.badgePaidBgDark : AsbColors.badgePaidBgLight;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
       child: _AsbPreorderSurfaceCard(
-        accentColor: green,
+        accentColor: gold,
         padding: const EdgeInsets.all(15),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
@@ -900,22 +905,22 @@ class _AsbFreeWeekHomeStripState extends ConsumerState<AsbFreeWeekHomeStrip> {
                       vertical: 3.5,
                     ),
                     decoration: BoxDecoration(
-                      color: _fwSoftBg(context),
+                      color: badgeBg,
                       borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: _fwBorderColor(context)),
+                      border: Border.all(color: gold.withValues(alpha: 0.35)),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        AsbAnimatedGiftIcon(size: 13.5, color: green),
+                        AsbAnimatedGiftIcon(size: 13.5, color: badgeFg),
                         const SizedBox(width: 5),
                         Text(
-                          'هدیه‌ی این هفته‌ی اسب',
+                          'هدیه‌ی این هفته',
                           style: TextStyle(
                             fontFamily: AsbFonts.ui,
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
-                            color: green,
+                            color: badgeFg,
                           ),
                         ),
                       ],
@@ -972,8 +977,8 @@ class _AsbFreeWeekHomeStripState extends ConsumerState<AsbFreeWeekHomeStrip> {
                   FilledButton(
                     onPressed: _claiming ? null : _onClaim,
                     style: FilledButton.styleFrom(
-                      backgroundColor: AsbColors.badgeFreeLight,
-                      foregroundColor: Colors.white,
+                      backgroundColor: gold,
+                      foregroundColor: ink,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 15,
                         vertical: 11,
@@ -988,7 +993,7 @@ class _AsbFreeWeekHomeStripState extends ConsumerState<AsbFreeWeekHomeStrip> {
                             height: 16,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: Colors.white,
+                              color: ink,
                             ),
                           )
                         : const Text(
@@ -1069,13 +1074,18 @@ class _FreeWeekDialogState extends ConsumerState<_FreeWeekDialog> {
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    final green = _fwAccentColor(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    const gold = Color(0xFFE2AE1C);
+    const ink = Color(0xFF100F0D);
+    final badgeFg = isDark ? AsbColors.foldDark : AsbColors.foldLight;
+    final badgeBg =
+        isDark ? AsbColors.badgePaidBgDark : AsbColors.badgePaidBgLight;
 
     return Dialog(
       backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
       child: _AsbPreorderSurfaceCard(
-        accentColor: green,
+        accentColor: gold,
         borderRadius: 22,
         padding: const EdgeInsets.fromLTRB(22, 14, 22, 18),
         child: Column(
@@ -1097,14 +1107,14 @@ class _FreeWeekDialogState extends ConsumerState<_FreeWeekDialog> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
               decoration: BoxDecoration(
-                color: _fwSoftBg(context),
+                color: badgeBg,
                 borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: _fwBorderColor(context)),
+                border: Border.all(color: gold.withValues(alpha: 0.35)),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  AsbAnimatedGiftIcon(size: 15, color: green),
+                  AsbAnimatedGiftIcon(size: 15, color: badgeFg),
                   const SizedBox(width: 6),
                   Text(
                     'هدیه‌ی این هفته',
@@ -1112,7 +1122,7 @@ class _FreeWeekDialogState extends ConsumerState<_FreeWeekDialog> {
                       fontFamily: AsbFonts.ui,
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
-                      color: green,
+                      color: badgeFg,
                     ),
                   ),
                 ],
@@ -1197,8 +1207,8 @@ class _FreeWeekDialogState extends ConsumerState<_FreeWeekDialog> {
                     FilledButton(
                       onPressed: _claiming ? null : _claim,
                       style: FilledButton.styleFrom(
-                        backgroundColor: AsbColors.badgeFreeLight,
-                        foregroundColor: Colors.white,
+                        backgroundColor: gold,
+                        foregroundColor: ink,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(999),
                         ),
@@ -1209,7 +1219,7 @@ class _FreeWeekDialogState extends ConsumerState<_FreeWeekDialog> {
                               height: 18,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                color: Colors.white,
+                                color: ink,
                               ),
                             )
                           : const Text(
