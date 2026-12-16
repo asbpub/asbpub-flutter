@@ -1,8 +1,11 @@
 import 'package:asbpub_app/core/models/work_detail.dart';
 import 'package:asbpub_app/core/models/work_summary.dart';
 import 'package:asbpub_app/core/providers/catalog_providers.dart';
+import 'package:asbpub_app/core/theme/asb_theme.dart';
 import 'package:asbpub_app/features/reader/reader_html_parser.dart';
 import 'package:asbpub_app/features/reader/reader_overlays.dart';
+import 'package:asbpub_app/features/reader/reader_screen.dart';
+import 'package:asbpub_app/features/reader/reader_touch_selection.dart';
 import 'package:asbpub_app/features/search/search_overlay.dart';
 import 'package:asbpub_app/shared/widgets/asb_confirm_dialog.dart';
 import 'package:flutter/material.dart';
@@ -165,8 +168,116 @@ void main() {
     expect(find.text('محسن حمید • رمان'), findsOneWidget);
     expect(find.byType(Image), findsNothing);
 
+    // Matches website exact empty copy
     await tester.enterText(find.byType(TextField), 'عبارت‌ناموجود');
     await tester.pump();
     expect(find.text('متأسفانه نتیجه‌ای یافت نشد.'), findsOneWidget);
+  });
+
+  testWidgets('TOC footnotes item reaches footnotes on a 250-paragraph novel and backref jumps back', (tester) async {
+    final buf = StringBuffer('<h2 id="c1">فصل نخست</h2>');
+    for (var i = 1; i <= 250; i++) {
+      if (i == 40) {
+        buf.write(
+          '<p id="p-40">این پاراگراف پانویس‌دار هدف<sup id="fnref:1"><a href="#fn:1" class="footnote-ref">۱</a></sup> است برای آزمایش پرش.</p>',
+        );
+      } else {
+        buf.write(
+          '<p id="p-$i">پاراگراف شماره‌ی $i از متن رمان طولانی برای اطمینان از رسیدن پیمایش به انتهای اثر.</p>',
+        );
+      }
+    }
+    buf.write(
+      '<div class="footnote"><h3>پانویس</h3><ol><li id="fn:1">توضیح پاورقی پایانی برای بررسی بازگشت.<a href="#fnref:1" class="footnote-backref">↩</a></li></ol></div>',
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: ReaderScreen(
+              slug: 'long-novel-test',
+              initialHtmlOverride: buf.toString(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Reveal chrome and open TOC
+    await tester.drag(find.byType(ListView), const Offset(0, -320));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('فصل نخست'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('فهرست مطالب'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('پانویس'), findsOneWidget);
+    await tester.tap(find.text('پانویس'));
+    await tester.pumpAndSettle();
+
+    // Verify we reached the footnotes block at the end of the 250-paragraph novel
+    expect(find.textContaining('توضیح پاورقی پایانی'), findsOneWidget);
+
+    // Tap the backref icon next to the footnote -> returns to paragraph 40
+    await tester.tap(find.byTooltip('بازگشت به متن').first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('پاراگراف پانویس‌دار هدف', findRichText: true), findsOneWidget);
+  });
+
+  test('extractQuoteStyledParagraphs preserves bold/italic except story-start and scene-change opening word', () {
+    const html = '''
+      <p id="p1"><strong>راستش</strong>، او <em>تاکید</em> کرد و <strong>مهم</strong> بود.</p>
+      <div class="scene-break"></div>
+      <p id="p2"><strong>قحطی</strong> را <em>تصور</em> کن و <strong>ببین</strong>.</p>
+      <p id="p3"><strong>همه</strong> <em>این</em> را می‌دانند.</p>
+    ''';
+
+    final doc = ReaderHtmlParser.parse(html);
+    expect(doc.blocks.length, 4);
+
+    // 1) First prose paragraph (index 0): opening bold stripped, middle em & strong kept
+    final p1Runs = extractQuoteStyledParagraphs(
+      ReaderSelectionRange(
+        startBlockIndex: 0,
+        startOffset: 0,
+        endBlockIndex: 0,
+        endOffset: doc.blocks[0].plainText.length,
+      ),
+      doc,
+    ).single;
+    expect(p1Runs.any((r) => r.text.contains('راستش') && r.bold), isFalse);
+    expect(p1Runs.any((r) => r.text == 'تاکید' && r.italic), isTrue);
+    expect(p1Runs.any((r) => r.text == 'مهم' && r.bold), isTrue);
+
+    // 2) Scene-change paragraph after divider (index 2): opening bold stripped, middle em & strong kept
+    final p2Runs = extractQuoteStyledParagraphs(
+      ReaderSelectionRange(
+        startBlockIndex: 2,
+        startOffset: 0,
+        endBlockIndex: 2,
+        endOffset: doc.blocks[2].plainText.length,
+      ),
+      doc,
+    ).single;
+    expect(p2Runs.any((r) => r.text.contains('قحطی') && r.bold), isFalse);
+    expect(p2Runs.any((r) => r.text == 'تصور' && r.italic), isTrue);
+    expect(p2Runs.any((r) => r.text == 'ببین' && r.bold), isTrue);
+
+    // 3) Regular mid-story paragraph starting with bold (index 3): bold kept
+    final p3Runs = extractQuoteStyledParagraphs(
+      ReaderSelectionRange(
+        startBlockIndex: 3,
+        startOffset: 0,
+        endBlockIndex: 3,
+        endOffset: doc.blocks[3].plainText.length,
+      ),
+      doc,
+    ).single;
+    expect(p3Runs.any((r) => r.text == 'همه' && r.bold), isTrue);
+    expect(p3Runs.any((r) => r.text == 'این' && r.italic), isTrue);
   });
 }

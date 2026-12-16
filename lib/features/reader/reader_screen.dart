@@ -615,90 +615,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   List<List<QuoteStyledRun>> _extractSelectionStyledParagraphs(
     ReaderSelectionRange sel,
     ParsedReaderDocument doc,
-  ) {
-    final paragraphs = <List<QuoteStyledRun>>[];
-    for (var i = sel.startBlockIndex; i <= sel.endBlockIndex; i++) {
-      if (i < 0 || i >= doc.blocks.length) continue;
-      final block = doc.blocks[i];
-      if (block.type != ReaderBlockType.paragraph &&
-          block.type != ReaderBlockType.blockquote) {
-        continue;
-      }
-      final slice = sel.sliceForBlock(i, block.plainText.length);
-      if (slice == null) continue;
-      final text = block.plainText;
-      var sStart = slice.start.clamp(0, text.length);
-      var sEnd = slice.end.clamp(0, text.length);
-      while (sStart < sEnd && text[sStart].trim().isEmpty) {
-        sStart++;
-      }
-      while (sEnd > sStart && text[sEnd - 1].trim().isEmpty) {
-        sEnd--;
-      }
-      if (sEnd <= sStart) continue;
-
-      int firstLeadEnd = 0;
-      if (block.isFirstProseParagraph && text.isNotEmpty) {
-        for (final s in block.inlineSpans) {
-          if (s.start == 0 && s.bold && s.end > 0) {
-            firstLeadEnd = s.end.clamp(0, text.length);
-            break;
-          }
-        }
-      }
-
-      final cuts = <int>{sStart, sEnd};
-      if (firstLeadEnd > sStart && firstLeadEnd < sEnd) {
-        cuts.add(firstLeadEnd);
-      }
-      for (final s in block.inlineSpans) {
-        if (s.end <= sStart || s.start >= sEnd) continue;
-        cuts.add(s.start.clamp(sStart, sEnd));
-        cuts.add(s.end.clamp(sStart, sEnd));
-      }
-      final sortedCuts = cuts.toList()..sort();
-      final runs = <QuoteStyledRun>[];
-      for (var c = 0; c < sortedCuts.length - 1; c++) {
-        final a = sortedCuts[c];
-        final b = sortedCuts[c + 1];
-        if (b <= a) continue;
-        final segText = text.substring(a, b);
-        var hasItalic = false;
-        var hasBold = false;
-        var hasSceneStart = false;
-        for (final s in block.inlineSpans) {
-          if (s.start <= a && s.end >= b) {
-            if (s.italic) hasItalic = true;
-            if (s.bold) hasBold = true;
-            if (s.isSceneStart) hasSceneStart = true;
-          }
-        }
-        final isFirstLead = firstLeadEnd > 0 && b <= firstLeadEnd;
-        final effectiveBold = hasBold && !isFirstLead && !hasSceneStart;
-        if (runs.isNotEmpty &&
-            runs.last.bold == effectiveBold &&
-            runs.last.italic == hasItalic) {
-          runs[runs.length - 1] = QuoteStyledRun(
-            text: runs.last.text + segText,
-            bold: effectiveBold,
-            italic: hasItalic,
-          );
-        } else {
-          runs.add(
-            QuoteStyledRun(
-              text: segText,
-              bold: effectiveBold,
-              italic: hasItalic,
-            ),
-          );
-        }
-      }
-      if (runs.isNotEmpty) {
-        paragraphs.add(runs);
-      }
-    }
-    return paragraphs;
-  }
+  ) =>
+      extractQuoteStyledParagraphs(sel, doc);
 
   bool _hasAnnotationOverlap(String paragraphId, int start, int end) {
     final hitsHighlight = _highlights.any(
@@ -1409,7 +1327,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         _scrollController.jumpTo(est);
         await WidgetsBinding.instance.endOfFrame;
 
-        for (var pass = 0; pass < 24; pass++) {
+        for (var pass = 0; pass < 48; pass++) {
           if (!alive() || _blockKeys[index]?.currentContext != null) break;
           final curMax = _scrollController.position.maxScrollExtent;
           final cur = _scrollController.offset;
@@ -1739,7 +1657,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   Future<void> _scrollToEndKey(GlobalKey key) async {
     if (!_scrollController.hasClients) return;
     var stalePasses = 0;
-    for (var pass = 0; pass < 24; pass++) {
+    for (var pass = 0; pass < 180; pass++) {
       if (!mounted || !_scrollController.hasClients) return;
       if (key.currentContext != null) break;
       final prevMax = _scrollController.position.maxScrollExtent;
@@ -1753,7 +1671,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       final nextOff = _scrollController.offset;
       if ((nextMax - prevMax).abs() < 2.0 && (nextOff - prevOff).abs() < 2.0) {
         stalePasses += 1;
-        if (pass >= 2 && stalePasses >= 2) break;
+        if (pass >= 3 && stalePasses >= 3) break;
       } else {
         stalePasses = 0;
       }
@@ -4569,6 +4487,106 @@ class _FootnoteSuperscriptPainter extends CustomPainter {
       oldDelegate.activeColor != activeColor;
 }
 
+/// Extracts quote-card runs preserving inline bold and italic styling while
+/// stripping automatic bold on the opening word of story start or scene-change
+/// paragraphs (so `.drop-cap`, `.scene-start`, and opening bold lead words do
+/// not appear bold on share cards).
+List<List<QuoteStyledRun>> extractQuoteStyledParagraphs(
+  ReaderSelectionRange sel,
+  ParsedReaderDocument doc,
+) {
+  final paragraphs = <List<QuoteStyledRun>>[];
+  for (var i = sel.startBlockIndex; i <= sel.endBlockIndex; i++) {
+    if (i < 0 || i >= doc.blocks.length) continue;
+    final block = doc.blocks[i];
+    if (block.type != ReaderBlockType.paragraph &&
+        block.type != ReaderBlockType.blockquote) {
+      continue;
+    }
+    final slice = sel.sliceForBlock(i, block.plainText.length);
+    if (slice == null) continue;
+    final text = block.plainText;
+    var sStart = slice.start.clamp(0, text.length);
+    var sEnd = slice.end.clamp(0, text.length);
+    while (sStart < sEnd && text[sStart].trim().isEmpty) {
+      sStart++;
+    }
+    while (sEnd > sStart && text[sEnd - 1].trim().isEmpty) {
+      sEnd--;
+    }
+    if (sEnd <= sStart) continue;
+
+    final prevBlock = i > 0 ? doc.blocks[i - 1] : null;
+    final isSceneChangePara = prevBlock != null &&
+        (prevBlock.type == ReaderBlockType.divider ||
+            prevBlock.type == ReaderBlockType.horizontalRule ||
+            prevBlock.isHeading);
+    final isLeadParagraph = block.isFirstProseParagraph || isSceneChangePara;
+
+    int firstLeadEnd = 0;
+    if (isLeadParagraph && text.isNotEmpty) {
+      final trimmedLen = text.trimRight().length;
+      for (final s in block.inlineSpans) {
+        if (s.start == 0 && s.bold && s.end > 0 && s.end < trimmedLen) {
+          firstLeadEnd = s.end.clamp(0, text.length);
+          break;
+        }
+      }
+    }
+
+    final cuts = <int>{sStart, sEnd};
+    if (firstLeadEnd > sStart && firstLeadEnd < sEnd) {
+      cuts.add(firstLeadEnd);
+    }
+    for (final s in block.inlineSpans) {
+      if (s.end <= sStart || s.start >= sEnd) continue;
+      cuts.add(s.start.clamp(sStart, sEnd));
+      cuts.add(s.end.clamp(sStart, sEnd));
+    }
+    final sortedCuts = cuts.toList()..sort();
+    final runs = <QuoteStyledRun>[];
+    for (var c = 0; c < sortedCuts.length - 1; c++) {
+      final a = sortedCuts[c];
+      final b = sortedCuts[c + 1];
+      if (b <= a) continue;
+      final segText = text.substring(a, b);
+      var hasItalic = false;
+      var hasBold = false;
+      var hasLeadChrome = false;
+      for (final s in block.inlineSpans) {
+        if (s.start <= a && s.end >= b) {
+          if (s.italic) hasItalic = true;
+          if (s.bold) hasBold = true;
+          if (s.isSceneStart || s.isDropCap) hasLeadChrome = true;
+        }
+      }
+      final isFirstLead = firstLeadEnd > 0 && b <= firstLeadEnd;
+      final effectiveBold = hasBold && !isFirstLead && !hasLeadChrome;
+      if (runs.isNotEmpty &&
+          runs.last.bold == effectiveBold &&
+          runs.last.italic == hasItalic) {
+        runs[runs.length - 1] = QuoteStyledRun(
+          text: runs.last.text + segText,
+          bold: effectiveBold,
+          italic: hasItalic,
+        );
+      } else {
+        runs.add(
+          QuoteStyledRun(
+            text: segText,
+            bold: effectiveBold,
+            italic: hasItalic,
+          ),
+        );
+      }
+    }
+    if (runs.isNotEmpty) {
+      paragraphs.add(runs);
+    }
+  }
+  return paragraphs;
+}
+
 class _ReaderFootnotesBlock extends StatefulWidget {
   const _ReaderFootnotesBlock({
     super.key,
@@ -4699,17 +4717,20 @@ class _ReaderFootnotesBlockState extends State<_ReaderFootnotesBlock> {
                     ...spans,
                     WidgetSpan(
                       alignment: PlaceholderAlignment.middle,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => widget.onTapBackref(fn),
-                        child: Padding(
-                          padding: const EdgeInsetsDirectional.fromSTEB(
-                            6,
-                            4,
-                            6,
-                            4,
+                      child: Tooltip(
+                        message: 'بازگشت به متن',
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => widget.onTapBackref(fn),
+                          child: Padding(
+                            padding: const EdgeInsetsDirectional.fromSTEB(
+                              6,
+                              4,
+                              6,
+                              4,
+                            ),
+                            child: backref,
                           ),
-                          child: backref,
                         ),
                       ),
                     ),
