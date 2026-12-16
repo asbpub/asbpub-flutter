@@ -7,6 +7,7 @@ import 'package:asbpub_app/core/services/app_link_handler.dart';
 import 'package:asbpub_app/core/services/update_service.dart';
 import 'package:asbpub_app/core/theme/asb_theme.dart';
 import 'package:asbpub_app/core/theme/asb_tokens.dart';
+import 'package:asbpub_app/core/utils/screen_security.dart';
 import 'package:asbpub_app/features/auth/auth_provider.dart';
 import 'package:asbpub_app/features/reader/reader_html_parser.dart';
 import 'package:asbpub_app/features/reader/reader_models.dart';
@@ -19,6 +20,7 @@ import 'package:asbpub_app/shared/widgets/asb_confirm_dialog.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -476,5 +478,44 @@ void main() {
     expect(prefs.getStringList('asb_offline_opted_out_slugs'), isNull);
     expect(prefs.getString('asb_push_device_token'), isNull);
     expect(prefs.getStringList('asb_saved_works_v1'), isNull);
+  });
+
+  test('AsbScreenSecurity ref-counts FLAG_SECURE and exempts site_admins only (not site_readers)', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    AsbRoleCache.clear();
+    AsbScreenSecurity.resetForTest();
+
+    final calls = <bool>[];
+    const channel = MethodChannel('ir.asbpub.app/system_bars');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'setSecureScreen') {
+        calls.add((call.arguments as Map)['secure'] == true);
+      }
+      return null;
+    });
+    addTearDown(() {
+      AsbScreenSecurity.resetForTest();
+      AsbRoleCache.clear();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    final a = Object();
+    final b = Object();
+    await AsbScreenSecurity.setProtected(a, true);
+    await AsbScreenSecurity.setProtected(b, true);
+    await AsbScreenSecurity.setProtected(a, false);
+    expect(AsbScreenSecurity.isCurrentlySecure, isTrue);
+    await AsbScreenSecurity.setProtected(b, false);
+    expect(AsbScreenSecurity.isCurrentlySecure, isFalse);
+    expect(calls, [true, false]);
+
+    // Exempt full site_admins only; never exempt site_readers or regular buyers
+    SharedPreferences.setMockInitialValues({'asb_is_admin_v1_admin-1': true});
+    expect(await AsbScreenSecurity.isAdminExempt('admin-1'), isTrue);
+    expect(await AsbScreenSecurity.isAdminExempt('reader-1', knownAccessType: 'reader'), isFalse);
+    expect(await AsbScreenSecurity.isAdminExempt('buyer-1', knownAccessType: 'purchase'), isFalse);
+    expect(await AsbScreenSecurity.isAdminExempt('other', knownAccessType: 'admin'), isTrue);
   });
 }

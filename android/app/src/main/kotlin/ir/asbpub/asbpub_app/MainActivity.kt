@@ -202,6 +202,17 @@ class MainActivity : FlutterActivity() {
                     applyOrientationPolicy()
                     result.success(null)
                 }
+                "setSecureScreen" -> {
+                    val secure = call.argument<Boolean>("secure") ?: false
+                    runOnUiThread {
+                        if (secure) {
+                            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                        } else {
+                            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                        }
+                    }
+                    result.success(null)
+                }
                 "getSplashOffset" -> {
                     val density = resources.displayMetrics.density.toDouble().takeIf { it > 0.0 } ?: 1.0
                     val decor = window.decorView

@@ -28,6 +28,7 @@ import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/asb_gallery_saver.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../core/utils/screen_security.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_footnote_popover.dart';
 import '../../shared/widgets/asb_icons.dart';
@@ -113,6 +114,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
   bool _shareBusy = false;
   ReadingTimeTracker? _inlineTimeTracker;
   final AsbKeepAwakeGuard _inlineKeepAwake = AsbKeepAwakeGuard();
+  final Object _screenSecurityToken = Object();
+  bool _disposing = false;
   bool _inlineReadableActive = false;
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _commentsSectionKey = GlobalKey();
@@ -277,7 +280,9 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
 
   @override
   void dispose() {
+    _disposing = true;
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(AsbScreenSecurity.setProtected(_screenSecurityToken, false));
     _inlineTimeTracker?.dispose();
     _inlineTimeTracker = null;
     _inlineKeepAwake.dispose();
@@ -286,6 +291,47 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
     _commentNameCtrl.dispose();
     _commentTextCtrl.dispose();
     super.dispose();
+  }
+
+  void _syncScreenSecurity() {
+    if (_disposing) return;
+    if (widget.initialDetailOverride != null) {
+      unawaited(AsbScreenSecurity.setProtected(_screenSecurityToken, false));
+      return;
+    }
+    final summary = _resolveSummary();
+    final isPremium = _detail?.isPremium ?? summary?.isPremium ?? false;
+    final cat = _detail?.category.isNotEmpty == true
+        ? _detail!.category
+        : (summary?.category ?? '');
+    final noReader =
+        isAsbNoReaderCategory(cat) || (_detail?.isReaderEnabled == false);
+    final hasUnlockedPaidInline = isPremium &&
+        noReader &&
+        (_ownership.owned ||
+            (_unlockedInlineHtml?.trim().isNotEmpty ?? false));
+    if (!hasUnlockedPaidInline) {
+      unawaited(AsbScreenSecurity.setProtected(_screenSecurityToken, false));
+      return;
+    }
+    final uid = ref.read(authProvider).user?.id;
+    if (_ownership.accessType == 'admin' || AsbRoleCache.isKnownAdmin(uid)) {
+      unawaited(AsbScreenSecurity.setProtected(_screenSecurityToken, false));
+      return;
+    }
+    unawaited(AsbScreenSecurity.setProtected(_screenSecurityToken, true));
+    unawaited(
+      AsbScreenSecurity.isAdminExempt(
+        uid,
+        knownAccessType: _ownership.accessType,
+      ).then((exempt) {
+        if (mounted && !_disposing && exempt) {
+          unawaited(
+            AsbScreenSecurity.setProtected(_screenSecurityToken, false),
+          );
+        }
+      }),
+    );
   }
 
   WorkSummary? _resolveSummary() {
@@ -491,6 +537,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
         final owned = await ownershipFuture;
         if (owned != null) {
           if (mounted) setState(() => _ownership = owned);
+          if (mounted) _syncScreenSecurity();
           if (owned.owned) {
             final uid = ref.read(authProvider).user?.id ?? '';
             unawaited(_persistConfirmedOwnership(uid, normSlug, owned));
@@ -511,6 +558,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                     .loadWorkHtml(widget.slug);
                 if (mounted && loaded.html.isNotEmpty) {
                   setState(() => _unlockedInlineHtml = loaded.html);
+                  _syncScreenSecurity();
                   unawaited(_autoSaveInlineOffline(loaded.html));
                 }
               } else {
@@ -529,6 +577,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
     } catch (_) {}
 
     await _reloadComments(workKey);
+    if (mounted) _syncScreenSecurity();
     if (mounted) _syncInlineTimeTracker();
     _maybeAutoSaveFreeInlineOffline();
     _maybeScrollToComments();
@@ -1214,6 +1263,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
             _unlockedInlineHtml = null;
             _isSavedInLibrary = false;
           });
+          _syncScreenSecurity();
         }
       }
       if (userChanged ||
@@ -1237,6 +1287,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
             accessType: isAdmin ? 'admin' : 'cached',
           );
         });
+        _syncScreenSecurity();
       }
     });
     final ownedSlugs = ref.watch(ownedSlugsProvider).valueOrNull;

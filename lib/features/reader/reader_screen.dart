@@ -25,6 +25,7 @@ import '../../core/theme/asb_tokens.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/utils/orientation_helper.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../core/utils/screen_security.dart';
 import '../../shared/widgets/asb_confirm_dialog.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_footnote_popover.dart';
@@ -108,6 +109,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   _JumpFlashState? _jumpFlash;
   bool _isOfflineSaved = false;
   ReaderImmersiveNotifier? _immersiveNotifier;
+  final Object _screenSecurityToken = Object();
   bool _disposing = false;
   bool _isRestoringScroll = false;
   bool _awaitingInitialRestore = false;
@@ -186,6 +188,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         }
       }
     }
+    _syncScreenSecurity();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _immersiveNotifier = ref.read(readerImmersiveProvider.notifier);
@@ -201,6 +204,33 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     _container = ProviderScope.containerOf(context, listen: false);
     _syncService = ref.read(readerSyncServiceProvider);
     _libraryService = ref.read(libraryServiceProvider);
+  }
+
+  void _syncScreenSecurity() {
+    if (_disposing) return;
+    final isPremium = _loaded?.detail?.isPremium ??
+        widget.initialWork?.isPremium ??
+        AsbWorkDetailCache.getSync(widget.slug)?.isPremium ??
+        false;
+    if (!isPremium || _isSampleLocked || widget.initialHtmlOverride != null) {
+      unawaited(AsbScreenSecurity.setProtected(_screenSecurityToken, false));
+      return;
+    }
+    final uid = ref.read(supabaseClientProvider)?.auth.currentUser?.id;
+    if (AsbRoleCache.isKnownAdmin(uid)) {
+      unawaited(AsbScreenSecurity.setProtected(_screenSecurityToken, false));
+      return;
+    }
+    unawaited(AsbScreenSecurity.setProtected(_screenSecurityToken, true));
+    unawaited(
+      AsbScreenSecurity.isAdminExempt(uid).then((exempt) {
+        if (mounted && !_disposing && exempt) {
+          unawaited(
+            AsbScreenSecurity.setProtected(_screenSecurityToken, false),
+          );
+        }
+      }),
+    );
   }
 
   void _syncTimeTracker() {
@@ -256,6 +286,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     }
     unawaited(AsbTheme.setImmersive(false));
     unawaited(AsbOrientation.applyAppDefault());
+    unawaited(AsbScreenSecurity.setProtected(_screenSecurityToken, false));
     super.dispose();
   }
 
@@ -335,6 +366,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
           _awaitingInitialRestore = needsRestore;
           _loading = false;
         });
+        _syncScreenSecurity();
         _syncTimeTracker();
 
         if (!loaded.isOfflineSaved &&
@@ -2488,6 +2520,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<AsyncValue<Set<String>>>(
+      ownedSlugsProvider,
+      (_, _) => _syncScreenSecurity(),
+    );
     final settings = ref.watch(readerSettingsProvider);
     final t = settings.theme;
     final detail = _loaded?.detail;
