@@ -2875,7 +2875,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                                             .initialWork!.url
                                                         : '/'),
                                                 onUnlocked: () {
-                                                  Navigator.of(sheetCtx).pop();
                                                   unawaited(_load());
                                                 },
                                                 ),

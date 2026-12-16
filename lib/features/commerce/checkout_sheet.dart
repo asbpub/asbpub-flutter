@@ -132,6 +132,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
             discountCode: _appliedDiscount?.code,
           );
       if (result.error != null && result.error!.isNotEmpty) {
+        if (!mounted) return;
         setState(() {
           _busy = false;
           _isError = true;
@@ -152,6 +153,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
               discountCode: _appliedDiscount?.code,
             );
         if (result.error != null && result.error!.isNotEmpty) {
+          if (!mounted) return;
           setState(() {
             _busy = false;
             _isError = true;
@@ -176,6 +178,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
         return;
       }
       if (result.needsDecision) {
+        if (!mounted) return;
         setState(() {
           _busy = false;
           _decisionPending = result;
@@ -213,6 +216,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
         }
       }
     } catch (_) {
+      if (!mounted) return;
       setState(() {
         _busy = false;
         _isError = true;
@@ -271,6 +275,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
           }
         }
       } else {
+        if (!mounted) return;
         setState(() {
           _busy = false;
           _isError = false;
@@ -280,6 +285,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
         });
       }
     } catch (_) {
+      if (!mounted) return;
       setState(() {
         _busy = false;
         _isError = true;

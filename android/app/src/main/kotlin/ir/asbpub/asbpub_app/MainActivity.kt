@@ -45,6 +45,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
@@ -258,10 +259,11 @@ class MainActivity : FlutterActivity() {
         ).setMethodCallHandler { call, result ->
             if (call.method == "installUpdate") {
                 val url = call.argument<String>("url") ?: ""
+                val sha256 = call.argument<String>("sha256")
                 if (url.isBlank()) {
                     result.error("INVALID_URL", "Missing APK url", null)
                 } else {
-                    downloadAndInstallApk(url, result)
+                    downloadAndInstallApk(url, sha256, result)
                 }
             } else {
                 result.notImplemented()
@@ -562,7 +564,78 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun downloadAndInstallApk(apkUrl: String, result: MethodChannel.Result) {
+    private fun isTrustedUpdateUrl(url: URL): Boolean {
+        if (!url.protocol.equals("https", ignoreCase = true)) return false
+        val host = url.host.lowercase()
+        return host == "www.asbpub.ir" || host == "asbpub.ir" || host == "dl.asbpub.ir"
+    }
+
+    private fun installedSignatureDigests(): Set<String> {
+        return try {
+            val pm = packageManager
+            val rawSignatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val info = pm.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                val si = info.signingInfo ?: return emptySet()
+                if (si.hasMultipleSigners()) si.apkContentsSigners else si.signingCertificateHistory
+            } else {
+                @Suppress("DEPRECATION")
+                val info = pm.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
+                @Suppress("DEPRECATION")
+                info.signatures
+            } ?: return emptySet()
+            rawSignatures.map { sig ->
+                MessageDigest.getInstance("SHA-256").digest(sig.toByteArray())
+                    .joinToString("") { "%02x".format(it) }
+            }.toSet()
+        } catch (_: Throwable) {
+            emptySet()
+        }
+    }
+
+    private fun apkMatchesInstalledSigningCert(apkFile: File): Boolean {
+        val expected = installedSignatureDigests()
+        if (expected.isEmpty()) return false
+        return try {
+            val pm = packageManager
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                PackageManager.GET_SIGNING_CERTIFICATES
+            } else {
+                @Suppress("DEPRECATION")
+                PackageManager.GET_SIGNATURES
+            }
+            @Suppress("DEPRECATION")
+            val archiveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageArchiveInfo(
+                    apkFile.absolutePath,
+                    PackageManager.PackageInfoFlags.of(flags.toLong()),
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageArchiveInfo(apkFile.absolutePath, flags)
+            } ?: return false
+            if (archiveInfo.packageName != packageName) return false
+            val archiveSigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val si = archiveInfo.signingInfo ?: return false
+                if (si.hasMultipleSigners()) si.apkContentsSigners else si.signingCertificateHistory
+            } else {
+                @Suppress("DEPRECATION")
+                archiveInfo.signatures
+            } ?: return false
+            val archiveDigests = archiveSigs.map { sig ->
+                MessageDigest.getInstance("SHA-256").digest(sig.toByteArray())
+                    .joinToString("") { "%02x".format(it) }
+            }.toSet()
+            archiveDigests.any { it in expected }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun downloadAndInstallApk(
+        apkUrl: String,
+        expectedSha256: String?,
+        result: MethodChannel.Result,
+    ) {
         Thread {
             try {
                 val updatesDir = File(cacheDir, "updates").apply { mkdirs() }
@@ -570,6 +643,12 @@ class MainActivity : FlutterActivity() {
                 if (outFile.exists()) outFile.delete()
 
                 var currentUrl = URL(apkUrl)
+                if (!isTrustedUpdateUrl(currentUrl)) {
+                    mainHandler.post {
+                        result.error("UNTRUSTED_HOST", "نشانی به‌روزرسانی معتبر نیست.", null)
+                    }
+                    return@Thread
+                }
                 var conn: HttpURLConnection
                 var redirects = 0
                 while (true) {
@@ -582,8 +661,15 @@ class MainActivity : FlutterActivity() {
                     val code = conn.responseCode
                     if (code in 300..399 && redirects < 5) {
                         val loc = conn.getHeaderField("Location") ?: break
-                        currentUrl = URL(currentUrl, loc)
+                        val nextUrl = URL(currentUrl, loc)
                         conn.disconnect()
+                        if (!isTrustedUpdateUrl(nextUrl)) {
+                            mainHandler.post {
+                                result.error("UNTRUSTED_HOST", "نشانی تغییرمسیر به‌روزرسانی معتبر نیست.", null)
+                            }
+                            return@Thread
+                        }
+                        currentUrl = nextUrl
                         redirects++
                     } else {
                         break
@@ -599,18 +685,40 @@ class MainActivity : FlutterActivity() {
                     return@Thread
                 }
 
+                val digest = MessageDigest.getInstance("SHA-256")
                 conn.inputStream.use { input ->
                     FileOutputStream(outFile).use { output ->
                         val buf = ByteArray(16 * 1024)
                         while (true) {
                             val read = input.read(buf)
                             if (read <= 0) break
+                            digest.update(buf, 0, read)
                             output.write(buf, 0, read)
                         }
                         output.flush()
                     }
                 }
                 conn.disconnect()
+
+                val cleanExpectedSha = expectedSha256?.trim()?.lowercase()
+                if (!cleanExpectedSha.isNullOrEmpty()) {
+                    val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
+                    if (actualSha != cleanExpectedSha) {
+                        outFile.delete()
+                        mainHandler.post {
+                            result.error("CHECKSUM_MISMATCH", "امضای یکپارچگی فایل به‌روزرسانی مطابقت ندارد.", null)
+                        }
+                        return@Thread
+                    }
+                }
+
+                if (!apkMatchesInstalledSigningCert(outFile)) {
+                    outFile.delete()
+                    mainHandler.post {
+                        result.error("INVALID_SIGNATURE", "امضای دیجیتال فایل به‌روزرسانی معتبر نیست.", null)
+                    }
+                    return@Thread
+                }
 
                 mainHandler.post {
                     if (isFinishing || isDestroyed) {

@@ -107,6 +107,7 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
   Future<void> _confirmDelete(LibraryAnnotationItem item) async {
     if (!item.isNote) {
       await ref.read(libraryServiceProvider).deleteAnnotation(item);
+      if (!mounted) return;
       await ref.read(librarySnapshotProvider.notifier).refresh();
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -128,8 +129,9 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
       context,
       message: 'آیا از حذف این یادداشت اطمینان دارید؟',
     );
-    if (confirm != true) return;
+    if (confirm != true || !mounted) return;
     await ref.read(libraryServiceProvider).deleteAnnotation(item);
+    if (!mounted) return;
     await ref.read(librarySnapshotProvider.notifier).refresh();
     if (mounted) {
       ScaffoldMessenger.of(context)

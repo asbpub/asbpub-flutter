@@ -188,8 +188,8 @@ class PreorderScreen extends ConsumerWidget {
   ) async {
     final auth = ref.read(authProvider);
     if (!auth.isLoggedIn) {
-      await showAsbAuthModal(context);
-      return;
+      final ok = await showAsbAuthModal(context);
+      if (!ok || !context.mounted) return;
     }
     await showModalBottomSheet<bool>(
       context: context,

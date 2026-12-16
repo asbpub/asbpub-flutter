@@ -117,7 +117,9 @@ class ReaderSyncService {
 
   final Map<String, Future<LoadedReaderContent>> _inFlightLoads =
       <String, Future<LoadedReaderContent>>{};
-  final Set<String> _prewarmedSlugs = <String>{};
+  static final Set<String> _prewarmedSlugs = <String>{};
+
+  static void clearPrewarmCache() => _prewarmedSlugs.clear();
 
   Future<Map<String, dynamic>> _fetchChunkWithRetry(
     String slug,
@@ -205,41 +207,59 @@ class ReaderSyncService {
   }
 
   Future<LoadedReaderContent> _loadWorkHtmlImpl(String slug) async {
+    final normKey = normalizeWorkSlug(slug);
     final offline = await _db.getOfflineWork(slug);
     if (offline != null) {
       if (offline.contentHtml.trim().isEmpty) {
         await _db.deleteOfflineWork(slug);
       } else {
-        WorkDetail? detail;
-        try {
-          final decoded = jsonDecode(offline.metadataJson);
-          if (decoded is Map<String, dynamic> && decoded.isNotEmpty) {
-            detail = WorkDetail.fromJson(decoded);
-          }
-        } catch (_) {}
-        detail ??= await AsbWorkDetailCache.get(slug);
-        detail ??= WorkDetail.fromSummaryFallback(
-          WorkSummary(
-            bookId: offline.bookId,
-            slug: offline.slug,
-            title: offline.title,
-            author: offline.author,
-            translator: offline.translator,
-            url: '/${offline.slug}',
-            key: '/${offline.slug}',
-            cover: offline.cover,
-            category: offline.category,
-            isPremium: offline.isPremium,
-            price: 0,
-            isReaderEnabled: true,
-          ),
-          contentHtml: offline.contentHtml,
-        );
-        return LoadedReaderContent(
-          html: offline.contentHtml,
-          isOfflineSaved: true,
-          detail: detail,
-        );
+        var offlineStillValid = true;
+        if (offline.isPremium && _supabase?.auth.currentUser != null) {
+          try {
+            await _api.getApi(
+              '/content/chunk',
+              queryParameters: {'slug': normKey, 'index': 0},
+            );
+          } on DioException catch (e) {
+            final code = e.response?.statusCode;
+            if (code == 401 || code == 403) {
+              offlineStillValid = false;
+              await _db.deleteOfflineWork(slug);
+            }
+          } catch (_) {}
+        }
+        if (offlineStillValid) {
+          WorkDetail? detail;
+          try {
+            final decoded = jsonDecode(offline.metadataJson);
+            if (decoded is Map<String, dynamic> && decoded.isNotEmpty) {
+              detail = WorkDetail.fromJson(decoded);
+            }
+          } catch (_) {}
+          detail ??= await AsbWorkDetailCache.get(slug);
+          detail ??= WorkDetail.fromSummaryFallback(
+            WorkSummary(
+              bookId: offline.bookId,
+              slug: offline.slug,
+              title: offline.title,
+              author: offline.author,
+              translator: offline.translator,
+              url: '/${offline.slug}',
+              key: '/${offline.slug}',
+              cover: offline.cover,
+              category: offline.category,
+              isPremium: offline.isPremium,
+              price: 0,
+              isReaderEnabled: true,
+            ),
+            contentHtml: offline.contentHtml,
+          );
+          return LoadedReaderContent(
+            html: offline.contentHtml,
+            isOfflineSaved: true,
+            detail: detail,
+          );
+        }
       }
     }
 

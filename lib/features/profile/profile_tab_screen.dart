@@ -1015,24 +1015,96 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 20),
-                Text(
-                  'نسخه‌ی $kCurrentAppVersionLabel',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: AsbFonts.ui,
-                    fontSize: 12,
-                    color: palette.textSecondary,
+                const SizedBox(height: 22),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 16,
                   ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  'طراح و توسعه‌دهنده: امیرمحمد شیرازیان',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: AsbFonts.ui,
-                    fontSize: 11.5,
-                    color: palette.textSecondary.withValues(alpha: 0.78),
+                  decoration: BoxDecoration(
+                    color: palette.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: palette.border),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: AsbColors.ochre.withValues(alpha: 0.12),
+                              border: Border.all(
+                                color: AsbColors.ochre.withValues(alpha: 0.30),
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: const AsbSvgIcon(
+                              AsbIcons.brandHorse,
+                              size: 19,
+                              color: AsbColors.ochre,
+                            ),
+                          ),
+                          const SizedBox(width: 9),
+                          Text(
+                            'نشر اسب',
+                            style: TextStyle(
+                              fontFamily: AsbFonts.display,
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w600,
+                              color: palette.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 2.5,
+                            ),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(999),
+                              color: AsbColors.ochre.withValues(alpha: 0.10),
+                              border: Border.all(
+                                color: AsbColors.ochre.withValues(alpha: 0.28),
+                              ),
+                            ),
+                            child: Text(
+                              'نسخه‌ی $kCurrentAppVersionLabel',
+                              style: const TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                                color: AsbColors.ochre,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        width: 56,
+                        height: 1,
+                        decoration: BoxDecoration(
+                          color: AsbColors.ochre.withValues(alpha: 0.28),
+                          borderRadius: BorderRadius.circular(1),
+                        ),
+                      ),
+                      const SizedBox(height: 11),
+                      Text(
+                        'طراح و توسعه‌دهنده: امیرمحمد شیرازیان',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 12,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 Consumer(

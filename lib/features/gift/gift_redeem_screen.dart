@@ -6,9 +6,11 @@ import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../commerce/payment_service.dart';
+import '../library/library_service.dart';
 import 'gift_card_widget.dart';
 
 /// Normalizes a raw gift code into `GIFT-XXXX-XXXX`.
@@ -91,6 +93,9 @@ class _GiftRedeemScreenState extends ConsumerState<GiftRedeemScreen> {
     try {
       final res = await ref.read(paymentServiceProvider).redeemGift(code);
       if (res['ok'] == true) {
+        ref.invalidate(ownedSlugsProvider);
+        ref.invalidate(librarySnapshotProvider);
+        ref.invalidate(continueReadingProvider);
         final slug = res['slug']?.toString() ?? _lookup?.slug ?? '';
         if (mounted) {
           setState(() {

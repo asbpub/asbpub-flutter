@@ -65,6 +65,14 @@ android {
             signingConfig = if (hasReleaseKeystore) {
                 signingConfigs.getByName("release")
             } else {
+                val buildingRelease = gradle.startParameter.taskNames.any {
+                    it.contains("Release", ignoreCase = true)
+                }
+                if (buildingRelease) {
+                    throw org.gradle.api.GradleException(
+                        "Missing android/keystore.properties for release signing"
+                    )
+                }
                 signingConfigs.getByName("debug")
             }
         }

@@ -104,10 +104,18 @@ class AsbAppLinkHandler {
 
     // Resolve GoRouter path
     var targetPath = '/';
+    String safeDecodeSeg(String s) {
+      try {
+        return Uri.decodeComponent(s);
+      } catch (_) {
+        return s;
+      }
+    }
+
     final segs = path
         .split('/')
         .where((s) => s.isNotEmpty)
-        .map(Uri.decodeComponent)
+        .map(safeDecodeSeg)
         .toList(growable: false);
     final giftCode = (qp['code'] ?? qp['gift'] ?? '').trim();
 
@@ -180,10 +188,15 @@ class AsbAppLinkHandler {
         if (resolved != null) onLink(resolved);
       }
       await _sub?.cancel();
-      _sub = _appLinks!.uriLinkStream.listen((uri) {
-        final resolved = resolveUri(uri);
-        if (resolved != null) onLink(resolved);
-      });
+      _sub = _appLinks!.uriLinkStream.listen(
+        (uri) {
+          final resolved = resolveUri(uri);
+          if (resolved != null) onLink(resolved);
+        },
+        onError: (Object e) {
+          debugPrint('[AsbAppLinks] stream error: $e');
+        },
+      );
     } catch (e) {
       debugPrint('[AsbAppLinks] init skipped: $e');
     }

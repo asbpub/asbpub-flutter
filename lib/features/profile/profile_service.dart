@@ -8,6 +8,7 @@ import '../../core/database/app_database.dart';
 import '../../core/network/api_client.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/providers/core_providers.dart';
+import '../../core/services/push_notification_service.dart';
 import '../../core/utils/persian_utils.dart';
 import '../auth/auth_provider.dart';
 
@@ -171,11 +172,17 @@ class NotificationPrefs {
 }
 
 class ProfileService {
-  ProfileService({required this.api, required this.supabase, this.db});
+  ProfileService({
+    required this.api,
+    required this.supabase,
+    this.db,
+    this.onBeforeSignOut,
+  });
 
   final AsbApiClient api;
   final SupabaseClient? supabase;
   final AsbDatabase? db;
+  final Future<void> Function()? onBeforeSignOut;
 
   Future<bool> updateDisplayName(String fullName) async {
     final client = supabase;
@@ -320,6 +327,9 @@ class ProfileService {
   Future<bool> deleteOwnAccount() async {
     final client = supabase;
     if (client == null || client.auth.currentUser == null) return false;
+    try {
+      await onBeforeSignOut?.call();
+    } catch (_) {}
     await client.rpc('delete_own_account');
     await clearLocalAccountCaches(db);
     await client.auth.signOut();
@@ -475,6 +485,12 @@ final profileServiceProvider = Provider<ProfileService>((ref) {
     api: ref.watch(apiClientProvider),
     supabase: ref.watch(supabaseClientProvider),
     db: ref.watch(appDatabaseProvider),
+    onBeforeSignOut: () async {
+      await ref
+          .read(pushNotificationServiceProvider)
+          .unsubscribe(silent: true)
+          .timeout(const Duration(seconds: 2));
+    },
   );
 });
 

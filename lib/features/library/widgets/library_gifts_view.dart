@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/models/work_summary.dart';
 import '../../../core/network/asb_image_cache.dart';
+import '../../../core/providers/catalog_providers.dart';
 import '../../../core/theme/asb_tokens.dart';
 import '../../../core/utils/persian_utils.dart';
 import '../../../shared/widgets/asb_confirm_dialog.dart';
@@ -782,6 +783,8 @@ class _RedeemGiftDialogState extends ConsumerState<_RedeemGiftDialog> {
                         .redeemGiftCode(code);
                     if (!mounted) return;
                     if (res.ok) {
+                      ref.invalidate(ownedSlugsProvider);
+                      ref.invalidate(continueReadingProvider);
                       await ref
                           .read(librarySnapshotProvider.notifier)
                           .refresh();

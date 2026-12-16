@@ -8,7 +8,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/database/app_database.dart';
 import '../../core/network/asb_paid_content_cache.dart';
 import '../../core/providers/core_providers.dart';
+import '../../core/services/push_notification_service.dart';
 import '../../core/utils/persian_utils.dart';
+import '../reader/reader_sync_service.dart';
 
 const String kLastSignedInUserIdKey = 'asb_last_signed_in_uid_v1';
 
@@ -46,6 +48,7 @@ abstract final class AsbRoleCache {
 /// signing out, deleting an account, or switching accounts.
 Future<void> clearLocalAccountCaches(AsbDatabase? db) async {
   AsbRoleCache.clear();
+  ReaderSyncService.clearPrewarmCache();
   if (db != null) {
     try {
       await db.clearUserData();
@@ -64,6 +67,9 @@ Future<void> clearLocalAccountCaches(AsbDatabase? db) async {
       'asb_pending_payment_last_slug',
       'asb_push_view',
       'asb_notifications_enabled',
+      'asb_notif_prefs_v1',
+      'asb_offline_opted_out_slugs',
+      'asb_push_device_token',
       'asb_app_push_auto',
       'asb_push_user_opted_out',
       kLastSignedInUserIdKey,
@@ -459,6 +465,12 @@ class AuthNotifier extends Notifier<AsbAuthState> {
   Future<void> signOut() async {
     final client = _client;
     state = state.copyWith(isLoading: true, clearMessages: true);
+    try {
+      await ref
+          .read(pushNotificationServiceProvider)
+          .unsubscribe(silent: true)
+          .timeout(const Duration(seconds: 2));
+    } catch (_) {}
     try {
       await client?.auth.signOut();
     } finally {

@@ -490,9 +490,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
       try {
         final owned = await ownershipFuture;
         if (owned != null) {
-          if (owned.owned || !_ownership.owned) {
-            if (mounted) setState(() => _ownership = owned);
-          }
+          if (mounted) setState(() => _ownership = owned);
           if (owned.owned) {
             final uid = ref.read(authProvider).user?.id ?? '';
             unawaited(_persistConfirmedOwnership(uid, normSlug, owned));
@@ -828,6 +826,15 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
     }
     final next = !_isSavedInLibrary;
     setState(() => _isSavedInLibrary = next);
+    try {
+      final lib = ref.read(libraryServiceProvider);
+      if (next) {
+        await lib.ensureWorkSavedInLibrary(widget.slug);
+      } else {
+        await lib.removeSavedWorkFromLibrary(widget.slug);
+      }
+      if (mounted) ref.invalidate(librarySnapshotProvider);
+    } catch (_) {}
     try {
       final prefs = await SharedPreferences.getInstance();
       final list = List<String>.from(
@@ -1198,7 +1205,18 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
     final auth = ref.watch(authProvider);
     final normSlug = normalizeWorkSlug(widget.slug);
     ref.listen<AsbAuthState>(authProvider, (prev, next) {
-      if (prev?.user?.id != next.user?.id ||
+      final userChanged = prev?.user?.id != next.user?.id;
+      final signedOut = !next.isLoggedIn && prev?.isLoggedIn == true;
+      if (userChanged || signedOut) {
+        if (mounted) {
+          setState(() {
+            _ownership = const OwnershipStatus();
+            _unlockedInlineHtml = null;
+            _isSavedInLibrary = false;
+          });
+        }
+      }
+      if (userChanged ||
           (prev?.isLoggedIn != next.isLoggedIn && next.isLoggedIn)) {
         if (widget.initialDetailOverride == null) {
           unawaited(_loadAll());
@@ -1207,7 +1225,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
     });
     ref.listen<AsyncValue<Set<String>>>(ownedSlugsProvider, (_, next) {
       final slugs = next.valueOrNull;
-      if (slugs != null &&
+      if (auth.isLoggedIn &&
+          slugs != null &&
           slugs.contains(normSlug) &&
           !_ownership.owned &&
           mounted) {
@@ -1221,7 +1240,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
       }
     });
     final ownedSlugs = ref.watch(ownedSlugsProvider).valueOrNull;
-    if (ownedSlugs != null &&
+    if (auth.isLoggedIn &&
+        ownedSlugs != null &&
         ownedSlugs.contains(normSlug) &&
         !_ownership.owned) {
       _ownership = OwnershipStatus(
@@ -5015,8 +5035,20 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
           }
         }
       }
+      final scheme = uri.scheme.toLowerCase();
+      if (uri.hasScheme && !const {'http', 'https', 'mailto'}.contains(scheme)) {
+        return;
+      }
+      final resolved = uri.hasScheme
+          ? uri
+          : Uri.tryParse(AppConfig.resolveSiteUrl(trimmed));
+      if (resolved == null ||
+          !const {'http', 'https', 'mailto'}
+              .contains(resolved.scheme.toLowerCase())) {
+        return;
+      }
       await launchUrl(
-        uri.hasScheme ? uri : Uri.parse(AppConfig.resolveSiteUrl(trimmed)),
+        resolved,
         mode: LaunchMode.externalApplication,
       );
     }

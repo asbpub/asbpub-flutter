@@ -19,25 +19,39 @@ class AppUpdateInfo {
     required this.versionName,
     required this.downloadUrl,
     this.notes = '',
+    this.sha256,
   });
 
   final int versionCode;
   final String versionName;
   final String downloadUrl;
   final String notes;
+  final String? sha256;
 
   bool get isNewer => versionCode > kCurrentAppVersionCode;
 
   factory AppUpdateInfo.fromJson(Map<String, dynamic> json) {
     final rawUrls = json['urls'];
     var rawUrl = (json['url'] ?? '/download/asbpub.apk').toString();
+    var preferredArch = '';
     if (rawUrls is Map) {
-      final preferred =
-          rawUrls['arm64-v8a'] ?? rawUrls['universal'] ?? rawUrls['armeabi-v7a'];
-      if (preferred != null && preferred.toString().trim().isNotEmpty) {
-        rawUrl = preferred.toString().trim();
+      for (final arch in const ['arm64-v8a', 'universal', 'armeabi-v7a']) {
+        final v = rawUrls[arch];
+        if (v != null && v.toString().trim().isNotEmpty) {
+          rawUrl = v.toString().trim();
+          preferredArch = arch;
+          break;
+        }
       }
     }
+    String? sha256;
+    final rawShaMap = json['sha256s'];
+    if (rawShaMap is Map && preferredArch.isNotEmpty) {
+      final s = rawShaMap[preferredArch]?.toString().trim();
+      if (s != null && s.isNotEmpty) sha256 = s;
+    }
+    sha256 ??= json['sha256']?.toString().trim();
+    if (sha256 != null && sha256.isEmpty) sha256 = null;
     return AppUpdateInfo(
       versionCode: json['versionCode'] is num
           ? (json['versionCode'] as num).round()
@@ -45,6 +59,7 @@ class AppUpdateInfo {
       versionName: (json['versionName'] ?? json['version'] ?? '').toString(),
       downloadUrl: AppConfig.resolveSiteUrl(rawUrl),
       notes: (json['notes'] ?? '').toString(),
+      sha256: sha256,
     );
   }
 }
@@ -75,6 +90,7 @@ class UpdateService {
     try {
       await _channel.invokeMethod<bool>('installUpdate', {
         'url': info.downloadUrl,
+        if (info.sha256 != null) 'sha256': info.sha256,
       });
       return null;
     } on PlatformException catch (e) {

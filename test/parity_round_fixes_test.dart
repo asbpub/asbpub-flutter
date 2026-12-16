@@ -3,8 +3,11 @@ import 'package:asbpub_app/core/models/work_detail.dart';
 import 'package:asbpub_app/core/models/work_summary.dart';
 import 'package:asbpub_app/core/network/api_client.dart';
 import 'package:asbpub_app/core/providers/catalog_providers.dart';
+import 'package:asbpub_app/core/services/app_link_handler.dart';
+import 'package:asbpub_app/core/services/update_service.dart';
 import 'package:asbpub_app/core/theme/asb_theme.dart';
 import 'package:asbpub_app/core/theme/asb_tokens.dart';
+import 'package:asbpub_app/features/auth/auth_provider.dart';
 import 'package:asbpub_app/features/reader/reader_html_parser.dart';
 import 'package:asbpub_app/features/reader/reader_models.dart';
 import 'package:asbpub_app/features/reader/reader_overlays.dart';
@@ -442,5 +445,36 @@ void main() {
     // Strict interior overlap helper
     expect(ReaderSyncService.annotationsOverlapSpan(0, 5, 3, 8), isTrue);
     expect(ReaderSyncService.annotationsOverlapSpan(0, 5, 5, 9), isFalse);
+  });
+
+  test('BugHunter fixes: AppUpdateInfo sha256, safe deep link decoding, full account cache purge', () async {
+    final updateInfo = AppUpdateInfo.fromJson({
+      'versionCode': 99,
+      'versionName': '9.9',
+      'urls': {'arm64-v8a': '/download/asbpub-9.9-arm64.apk'},
+      'sha256s': {'arm64-v8a': 'abcd1234'},
+    });
+    expect(updateInfo.sha256, 'abcd1234');
+    expect(updateInfo.downloadUrl, 'https://www.asbpub.ir/download/asbpub-9.9-arm64.apk');
+
+    final malformed = Uri(scheme: 'https', host: 'www.asbpub.ir', path: '/main/%ZZ/work');
+    final resolved = AsbAppLinkHandler.resolveUri(malformed);
+    expect(resolved, isNotNull);
+
+    SharedPreferences.setMockInitialValues({
+      'asb_notif_prefs_v1': '{"newWorks":false}',
+      'asb_offline_opted_out_slugs': ['exit-west'],
+      'asb_push_device_token': 'tok-123',
+      'asb_saved_works_v1': ['exit-west'],
+    });
+    final db = AsbDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await clearLocalAccountCaches(db);
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('asb_notif_prefs_v1'), isNull);
+    expect(prefs.getStringList('asb_offline_opted_out_slugs'), isNull);
+    expect(prefs.getString('asb_push_device_token'), isNull);
+    expect(prefs.getStringList('asb_saved_works_v1'), isNull);
   });
 }

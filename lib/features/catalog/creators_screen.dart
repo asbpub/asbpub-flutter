@@ -1256,7 +1256,8 @@ class _SocialCircleButton extends StatelessWidget {
       child: InkWell(
         onTap: () {
           final uri = Uri.tryParse(url);
-          if (uri != null) {
+          if (uri != null &&
+              const {'http', 'https', 'mailto'}.contains(uri.scheme.toLowerCase())) {
             launchUrl(uri, mode: LaunchMode.externalApplication);
           }
         },

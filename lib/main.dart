@@ -370,7 +370,7 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
     final trimmed = rawUrl.trim();
     if (trimmed.isEmpty) return;
     final uri = trimmed.startsWith('/')
-        ? Uri.parse('https://www.asbpub.ir$trimmed')
+        ? Uri.tryParse('https://www.asbpub.ir$trimmed')
         : Uri.tryParse(trimmed);
     if (uri == null) return;
     final resolved = AsbAppLinkHandler.resolveUri(uri);

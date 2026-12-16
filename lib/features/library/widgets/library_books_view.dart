@@ -456,7 +456,9 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
                   );
                   if (ok != true || !mounted) return;
                   await ref.read(libraryServiceProvider).deleteShelf(shelf.id);
+                  if (!mounted) return;
                   await ref.read(librarySnapshotProvider.notifier).refresh();
+                  if (!mounted) return;
                   widget.onBackToHome();
                 },
               ),
@@ -689,6 +691,7 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
                             );
                             if (ok != true || !mounted) return;
                             await lib.removeSavedWorkFromLibrary(slug);
+                            if (!mounted) return;
                             await ref
                                 .read(librarySnapshotProvider.notifier)
                                 .refresh();
