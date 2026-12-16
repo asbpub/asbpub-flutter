@@ -18,6 +18,7 @@ import '../../shared/widgets/asb_confirm_dialog.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../../shared/widgets/asb_reading_lamp.dart';
+import '../../shared/widgets/asb_support_animations.dart';
 import '../../shared/widgets/persian_input_formatters.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
@@ -998,6 +999,10 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                   children: [
                     _SettingsRowTile(
                       svgIcon: AsbIcons.heart,
+                      leadingIcon: const AsbSupportHeartIcon(
+                        size: 20,
+                        color: AsbColors.ochre,
+                      ),
                       title: 'حمایت',
                       onTap: () => context.push('/support'),
                     ),
@@ -1029,61 +1034,38 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 34,
-                            height: 34,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: AsbColors.ochre.withValues(alpha: 0.12),
-                              border: Border.all(
-                                color: AsbColors.ochre.withValues(alpha: 0.30),
-                              ),
-                            ),
-                            alignment: Alignment.center,
-                            child: const AsbSvgIcon(
-                              AsbIcons.brandHorse,
-                              size: 19,
-                              color: AsbColors.ochre,
-                            ),
+                      Text(
+                        'نشر اسب',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.display,
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w600,
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 2.5,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          color: AsbColors.ochre.withValues(alpha: 0.10),
+                          border: Border.all(
+                            color: AsbColors.ochre.withValues(alpha: 0.28),
                           ),
-                          const SizedBox(width: 9),
-                          Text(
-                            'نشر اسب',
-                            style: TextStyle(
-                              fontFamily: AsbFonts.display,
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w600,
-                              color: palette.textPrimary,
-                            ),
+                        ),
+                        child: Text(
+                          'نسخه‌ی $kCurrentAppVersionLabel',
+                          style: const TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: AsbColors.ochre,
                           ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 2.5,
-                            ),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(999),
-                              color: AsbColors.ochre.withValues(alpha: 0.10),
-                              border: Border.all(
-                                color: AsbColors.ochre.withValues(alpha: 0.28),
-                              ),
-                            ),
-                            child: Text(
-                              'نسخه‌ی $kCurrentAppVersionLabel',
-                              style: const TextStyle(
-                                fontFamily: AsbFonts.ui,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
-                                color: AsbColors.ochre,
-                              ),
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                       const SizedBox(height: 12),
                       Container(
@@ -3076,12 +3058,14 @@ class _SettingsRowTile extends StatelessWidget {
     required this.svgIcon,
     required this.title,
     required this.onTap,
+    this.leadingIcon,
     this.trailingChevronDown,
   });
 
   final String svgIcon;
   final String title;
   final VoidCallback onTap;
+  final Widget? leadingIcon;
   final bool? trailingChevronDown;
 
   @override
@@ -3095,7 +3079,7 @@ class _SettingsRowTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 17.6, vertical: 12),
           child: Row(
             children: [
-              AsbSvgIcon(svgIcon, size: 20, color: AsbColors.ochre),
+              leadingIcon ?? AsbSvgIcon(svgIcon, size: 20, color: AsbColors.ochre),
               const SizedBox(width: 12.8),
               Expanded(
                 child: Text(
