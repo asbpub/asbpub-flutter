@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/auth/auth_provider.dart';
 import '../config/app_config.dart';
 import '../models/work_summary.dart';
 import '../providers/catalog_providers.dart';
@@ -277,6 +278,59 @@ final homeSpotlightProvider = FutureProvider<HomeSpotlightData>((ref) async {
     return data;
   } catch (_) {
     return HomeSpotlightData.empty;
+  }
+});
+
+/// Targeted personal discount code delivered specifically to the signed-in reader.
+class PersonalOffer {
+  const PersonalOffer({
+    required this.id,
+    required this.code,
+    required this.label,
+    required this.note,
+    this.expiresAt,
+  });
+
+  final String id;
+  final String code;
+  final String label;
+  final String note;
+  final DateTime? expiresAt;
+
+  bool isExpiredAt(DateTime now) =>
+      expiresAt != null && !expiresAt!.isAfter(now);
+
+  factory PersonalOffer.fromJson(Map<String, dynamic> json) {
+    final expRaw = json['expiresAt']?.toString();
+    return PersonalOffer(
+      id: (json['id'] ?? json['code'] ?? '').toString().trim(),
+      code: (json['code'] ?? '').toString().trim(),
+      label: (json['label'] ?? '').toString().trim(),
+      note: (json['note'] ?? '').toString().trim(),
+      expiresAt: expRaw != null && expRaw.isNotEmpty
+          ? DateTime.tryParse(expRaw)
+          : null,
+    );
+  }
+}
+
+final myPersonalOffersProvider =
+    FutureProvider<List<PersonalOffer>>((ref) async {
+  final auth = ref.watch(authProvider);
+  if (!auth.isLoggedIn || auth.user == null) {
+    return const <PersonalOffer>[];
+  }
+  try {
+    final raw = await ref.read(apiClientProvider).getApi('my/offers');
+    final rawOffers = raw['offers'];
+    if (rawOffers is! List) return const <PersonalOffer>[];
+    return rawOffers
+        .whereType<Map<String, dynamic>>()
+        .map(PersonalOffer.fromJson)
+        .where((o) => o.code.isNotEmpty)
+        .toList(growable: false);
+  } catch (_) {
+    return const <PersonalOffer>[];
   }
 });
 

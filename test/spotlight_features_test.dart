@@ -179,4 +179,36 @@ void main() {
     expect(range, isNotNull);
     expect(blockWithQuote.plainText.substring(range!.start, range.end), 'واااقعاً!');
   });
+
+  testWidgets('AsbPersonalOfferRibbon renders personal badge, note, code, and dismisses cleanly',
+      (tester) async {
+    final parsed = PersonalOffer.fromJson({
+      'id': 'VIP40:1',
+      'code': 'VIP40',
+      'label': '۴۰٪ تخفیف',
+      'note': 'کد اختصاصی شما برای رمان تازه',
+      'expiresAt': DateTime.now().add(const Duration(days: 3)).toIso8601String(),
+    });
+    var dismissed = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AsbTheme.light(),
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: AsbPersonalOfferRibbon(
+              offer: parsed,
+              onDismiss: () => dismissed = true,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('تخفیف اختصاصی شما'), findsOneWidget);
+    expect(find.text('کد اختصاصی شما برای رمان تازه'), findsOneWidget);
+    expect(find.text('VIP40'), findsOneWidget);
+    await tester.tap(find.byTooltip('بستن'));
+    await tester.pump();
+    expect(dismissed, isTrue);
+  });
 }

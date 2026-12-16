@@ -1648,7 +1648,7 @@ class _GiftCardSheetBodyState extends ConsumerState<_GiftCardSheetBody> {
                 ],
               ] else ...[
                 if (widget.onRedeem != null) ...[
-                  FilledButton.icon(
+                  FilledButton(
                     onPressed: () {
                       Navigator.of(context).pop();
                       widget.onRedeem!();
@@ -1661,8 +1661,7 @@ class _GiftCardSheetBodyState extends ConsumerState<_GiftCardSheetBody> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    icon: const Icon(Icons.redeem_rounded, size: 18),
-                    label: const Text(
+                    child: const Text(
                       'دریافت هدیه',
                       style: TextStyle(
                         fontFamily: AsbFonts.ui,

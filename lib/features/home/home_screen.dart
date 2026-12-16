@@ -85,12 +85,36 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   _TopRankTab _topTab = _TopRankTab.views;
   String? _dismissedPromoKey;
   String? _promptedFreeWeekKey;
+  Set<String> _dismissedPersonalIds = <String>{};
 
   @override
   void initState() {
     super.initState();
     _heroController = PageController(initialPage: _kHeroVirtualBase);
     _startHeroTimer();
+    _loadDismissedPersonalOffers();
+  }
+
+  Future<void> _loadDismissedPersonalOffers() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getStringList(asbPersonalOfferDismissPrefsKey);
+      if (saved != null && saved.isNotEmpty && mounted) {
+        setState(() => _dismissedPersonalIds = saved.toSet());
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _dismissPersonalOffer(String offerId) async {
+    if (offerId.isEmpty) return;
+    setState(() => _dismissedPersonalIds = {..._dismissedPersonalIds, offerId});
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(
+        asbPersonalOfferDismissPrefsKey,
+        _dismissedPersonalIds.toList(growable: false),
+      );
+    } catch (_) {}
   }
 
   int _heroLogicalIndex(int virtualPage) {
@@ -160,6 +184,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ref.watch(searchIndexTagsProvider).valueOrNull ?? const <String>[];
     final spotlight =
         ref.watch(homeSpotlightProvider).valueOrNull ?? HomeSpotlightData.empty;
+    final personalOffers =
+        ref.watch(myPersonalOffersProvider).valueOrNull ??
+            const <PersonalOffer>[];
 
     if (catalog.isInitialLoading && catalog.books.isEmpty) {
       return const Center(
@@ -211,6 +238,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             _dismissedPromoKey != spotlight.promoBanner!.dismissKey)
         ? spotlight.promoBanner
         : null;
+    PersonalOffer? activePersonalOffer;
+    for (final o in personalOffers) {
+      if (!o.isExpiredAt(now) && !_dismissedPersonalIds.contains(o.id)) {
+        activePersonalOffer = o;
+        break;
+      }
+    }
     final activeFreeWeek = (spotlight.freeWeek != null &&
             !spotlight.freeWeek!.isExpiredAt(now))
         ? spotlight.freeWeek
@@ -263,6 +297,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         await ref.read(catalogProvider.notifier).refresh();
         ref.invalidate(preorderProvider);
         ref.invalidate(homeSpotlightProvider);
+        ref.invalidate(myPersonalOffersProvider);
         ref.invalidate(homeTopStatsProvider);
         ref.invalidate(continueReadingProvider);
       },
@@ -271,7 +306,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             controller: _scrollController,
             padding: EdgeInsets.zero,
             children: [
-              // 0. Automatic Preorder Announcement Bar OR Public Promo Discount Ribbon
+              // 0. Automatic Preorder Announcement Bar OR Personal Offer OR Public Promo Ribbon
               if (activeLanding != null)
                 _PreorderAnnounceBanner(
                   item: activeLanding,
@@ -279,6 +314,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     '/preorder/${activeLanding.slug}',
                     extra: activeLanding,
                   ),
+                )
+              else if (activePersonalOffer != null)
+                AsbPersonalOfferRibbon(
+                  offer: activePersonalOffer,
+                  onDismiss: () => _dismissPersonalOffer(activePersonalOffer!.id),
                 )
               else if (activePromo != null)
                 AsbPromoDiscountRibbon(

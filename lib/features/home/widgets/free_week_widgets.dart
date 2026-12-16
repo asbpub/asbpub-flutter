@@ -12,6 +12,7 @@ import '../../auth/auth_modal.dart';
 import '../../auth/auth_provider.dart';
 
 const String asbFreeWeekDismissPrefsKey = 'asb_fw_dismissed_v1';
+const String asbPersonalOfferDismissPrefsKey = 'asb_personal_offer_dismissed_v1';
 
 Color _fwAccentColor(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark
@@ -149,6 +150,184 @@ class _AsbPromoDiscountRibbonState extends State<AsbPromoDiscountRibbon> {
                 if (widget.offer.text.isNotEmpty)
                   Text(
                     widget.offer.text,
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                      color: palette.textPrimary,
+                    ),
+                  ),
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: _copyCode,
+                    borderRadius: BorderRadius.circular(999),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: palette.surface,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: _copied ? green : AsbColors.ochre,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            _copied ? 'کپی شد' : widget.offer.code,
+                            textDirection: _copied ? null : TextDirection.ltr,
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: _copied ? green : palette.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          AsbSvgIcon(
+                            _copied ? AsbIcons.check : AsbIcons.copy,
+                            size: 13,
+                            color: _copied ? green : AsbColors.ochre,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                if (remain.isNotEmpty)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const AsbSvgIcon(
+                        AsbIcons.clock,
+                        size: 12.5,
+                        color: AsbColors.ochre,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        remain,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 11.5,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: widget.onDismiss,
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+            tooltip: 'بستن',
+            icon: AsbSvgIcon(
+              AsbIcons.close,
+              size: 15,
+              color: palette.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Personalized targeted discount code ribbon shown to signed-in recipients.
+class AsbPersonalOfferRibbon extends StatefulWidget {
+  const AsbPersonalOfferRibbon({
+    super.key,
+    required this.offer,
+    required this.onDismiss,
+  });
+
+  final PersonalOffer offer;
+  final VoidCallback onDismiss;
+
+  @override
+  State<AsbPersonalOfferRibbon> createState() => _AsbPersonalOfferRibbonState();
+}
+
+class _AsbPersonalOfferRibbonState extends State<AsbPersonalOfferRibbon> {
+  bool _copied = false;
+
+  Future<void> _copyCode() async {
+    await Clipboard.setData(ClipboardData(text: widget.offer.code));
+    if (!mounted) return;
+    setState(() => _copied = true);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'کد ${widget.offer.code} کپی شد.',
+          style: const TextStyle(fontFamily: AsbFonts.ui),
+        ),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+    Future.delayed(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final remain = formatFreeWeekRemaining(widget.offer.expiresAt);
+    final green = _fwAccentColor(context);
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: isDark
+              ? const [Color(0x36D49A00), Color(0xFF171612)]
+              : const [Color(0x2CD49A00), Color(0x10D49A00)],
+        ),
+        border: Border(
+          bottom: BorderSide(
+            color: AsbColors.ochre.withValues(alpha: 0.42),
+          ),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AsbColors.ochre,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: const Text(
+                    'تخفیف اختصاصی شما',
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF14120E),
+                    ),
+                  ),
+                ),
+                if (widget.offer.note.isNotEmpty)
+                  Text(
+                    widget.offer.note,
                     style: TextStyle(
                       fontFamily: AsbFonts.ui,
                       fontSize: 12.5,
