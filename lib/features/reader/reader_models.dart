@@ -175,6 +175,7 @@ class ReaderBlock {
     this.listMarker = '',
     this.isLtr = false,
     this.isFirstProseParagraph = false,
+    this.isSceneStartParagraph = false,
     this.isColophon = false,
     this.isSmall = false,
     this.tightTop = false,
@@ -196,6 +197,7 @@ class ReaderBlock {
   final String listMarker;
   final bool isLtr;
   final bool isFirstProseParagraph;
+  final bool isSceneStartParagraph;
   final bool isColophon;
   final bool isSmall;
   final bool tightTop;

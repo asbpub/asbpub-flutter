@@ -212,6 +212,7 @@ abstract final class ReaderHtmlParser {
     final footnotesTitleRe = RegExp(r'^پانویس(?:[\s\u200C]*ها)?$');
     var prevWasParagraph = false;
     var prevWasColophon = false;
+    var prevWasSceneOrHeading = false;
     var seenFirstProse = false;
     var autoIdx = 0;
 
@@ -249,6 +250,7 @@ abstract final class ReaderHtmlParser {
         );
         prevWasParagraph = false;
         prevWasColophon = false;
+        prevWasSceneOrHeading = true;
         continue;
       }
 
@@ -280,6 +282,7 @@ abstract final class ReaderHtmlParser {
           );
           prevWasParagraph = false;
           prevWasColophon = false;
+          prevWasSceneOrHeading = false;
         }
         continue;
       }
@@ -318,6 +321,7 @@ abstract final class ReaderHtmlParser {
           );
           prevWasParagraph = false;
           prevWasColophon = false;
+          prevWasSceneOrHeading = false;
         }
         continue;
       }
@@ -351,6 +355,7 @@ abstract final class ReaderHtmlParser {
           // Matches `.story-body figure+p` indent in `31-magazine-pages.css:483`
           prevWasParagraph = true;
           prevWasColophon = false;
+          prevWasSceneOrHeading = false;
         }
         continue;
       }
@@ -393,6 +398,7 @@ abstract final class ReaderHtmlParser {
         }
         prevWasParagraph = false;
         prevWasColophon = false;
+        prevWasSceneOrHeading = false;
         continue;
       }
 
@@ -411,6 +417,7 @@ abstract final class ReaderHtmlParser {
         );
         prevWasParagraph = false;
         prevWasColophon = false;
+        prevWasSceneOrHeading = true;
         continue;
       }
 
@@ -517,6 +524,11 @@ abstract final class ReaderHtmlParser {
         isFirstProseParagraph = true;
         seenFirstProse = true;
       }
+      final isSceneStartParagraph = type == ReaderBlockType.paragraph &&
+          prevWasSceneOrHeading &&
+          !isColophon &&
+          !isEditorialNote &&
+          !hasNoIndentClass;
 
       final tightTop = isColophon && prevWasColophon;
       final afterColophon = !isColophon && prevWasColophon;
@@ -531,6 +543,7 @@ abstract final class ReaderHtmlParser {
           indentFirstLine: shouldIndent,
           isLtr: isLtr,
           isFirstProseParagraph: isFirstProseParagraph,
+          isSceneStartParagraph: isSceneStartParagraph,
           isColophon: isColophon,
           isSmall: isSmall,
           tightTop: tightTop,
@@ -560,10 +573,13 @@ abstract final class ReaderHtmlParser {
           toc.add(entry);
         }
         prevWasParagraph = false;
+        prevWasSceneOrHeading = true;
       } else if (type == ReaderBlockType.paragraph && !isColophon) {
         prevWasParagraph = true;
+        prevWasSceneOrHeading = false;
       } else {
         prevWasParagraph = false;
+        prevWasSceneOrHeading = false;
       }
     }
 

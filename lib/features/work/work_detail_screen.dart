@@ -506,12 +506,17 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                 ref.read(readerSyncServiceProvider).prewarmPaidWork(widget.slug),
               );
             }
-            if (noReader && (_detail?.contentHtml.isEmpty ?? true)) {
-              final loaded = await ref
-                  .read(readerSyncServiceProvider)
-                  .loadWorkHtml(widget.slug);
-              if (mounted && loaded.html.isNotEmpty) {
-                setState(() => _unlockedInlineHtml = loaded.html);
+            if (noReader) {
+              if (_detail?.contentHtml.isEmpty ?? true) {
+                final loaded = await ref
+                    .read(readerSyncServiceProvider)
+                    .loadWorkHtml(widget.slug);
+                if (mounted && loaded.html.isNotEmpty) {
+                  setState(() => _unlockedInlineHtml = loaded.html);
+                  unawaited(_autoSaveInlineOffline(loaded.html));
+                }
+              } else {
+                unawaited(_autoSaveInlineOffline(_detail!.contentHtml));
               }
             }
           }
@@ -527,7 +532,47 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
 
     await _reloadComments(workKey);
     if (mounted) _syncInlineTimeTracker();
+    _maybeAutoSaveFreeInlineOffline();
     _maybeScrollToComments();
+  }
+
+  void _maybeAutoSaveFreeInlineOffline() {
+    if (widget.initialDetailOverride != null) return;
+    final detail = _detail;
+    final summary = _resolveSummary();
+    if (detail == null) return;
+    final cat = detail.category.isNotEmpty ? detail.category : (summary?.category ?? '');
+    final noReader = isAsbNoReaderCategory(cat) || !detail.isReaderEnabled;
+    if (!noReader || detail.isPremium || detail.contentHtml.trim().isEmpty) {
+      return;
+    }
+    if (detail.hasSoftPaywall && !ref.read(authProvider).isLoggedIn) return;
+    unawaited(_autoSaveInlineOffline(detail.contentHtml));
+  }
+
+  Future<void> _autoSaveInlineOffline(String html) async {
+    if (widget.initialDetailOverride != null || html.trim().isEmpty) return;
+    try {
+      final db = ref.read(appDatabaseProvider);
+      final existing = await db.getOfflineWork(widget.slug);
+      if (existing != null && existing.contentHtml.trim().isNotEmpty) return;
+      final detail = _detail;
+      final summary = _resolveSummary();
+      await ref.read(readerSyncServiceProvider).saveForOffline(
+            slug: widget.slug,
+            title: detail?.title ?? summary?.title ?? widget.slug,
+            author: detail?.authorsPlain.isNotEmpty == true
+                ? detail!.authorsPlain
+                : (detail?.author ?? summary?.author ?? ''),
+            translator: detail?.translator ?? summary?.translator ?? '',
+            cover: detail?.cover ?? summary?.cover ?? '',
+            category: detail?.category ?? summary?.category ?? '',
+            isPremium: detail?.isPremium ?? summary?.isPremium ?? false,
+            html: html,
+            detail: detail,
+          );
+      ref.invalidate(librarySnapshotProvider);
+    } catch (_) {}
   }
 
   void _maybeScrollToComments() {
@@ -5045,11 +5090,13 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
     breaks.addAll(fnAtOffset.keys);
     final sorted = breaks.toList()..sort();
 
-    // Stand-in drop cap: opening `**word**` of first prose paragraph is ochre at 1.08em (`28-story-refinements.css:27`)
+    // Stand-in drop cap: opening `**word**` of story start or scene-change paragraph is ochre at 1.08em (`28-story-refinements.css`)
     int? dropCapEnd;
-    if (allowDropCap && block.isFirstProseParagraph) {
+    if (allowDropCap &&
+        (block.isFirstProseParagraph || block.isSceneStartParagraph)) {
+      final trimmedLen = text.trimRight().length;
       for (final s in block.inlineSpans) {
-        if (s.start == 0 && s.bold && s.end > 0) {
+        if (s.start == 0 && s.bold && s.end > 0 && s.end < trimmedLen) {
           dropCapEnd = s.end;
           break;
         }
@@ -5164,6 +5211,7 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
       var strike = false;
       var sub = false;
       var inlineDropCap = false;
+      var inlineSceneStart = false;
       String? colorCls;
       String? href;
       for (final s in block.inlineSpans) {
@@ -5174,13 +5222,15 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
           if (s.isStrike) strike = true;
           if (s.isSub) sub = true;
           if (s.isDropCap) inlineDropCap = true;
+          if (s.isSceneStart) inlineSceneStart = true;
           if (s.colorClass != null) colorCls = s.colorClass;
           if (s.href != null && s.href!.isNotEmpty) href = s.href;
         }
       }
 
-      final isDropCap =
-          inlineDropCap || (dropCapEnd != null && pos == 0 && end <= dropCapEnd);
+      final isDropCap = inlineDropCap ||
+          inlineSceneStart ||
+          (dropCapEnd != null && pos < dropCapEnd && end <= dropCapEnd);
       final modColor = switch (colorCls) {
         'ochre' => AsbColors.ochre,
         'blue' => AsbColors.highlightBlue,

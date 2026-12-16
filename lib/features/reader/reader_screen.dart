@@ -327,6 +327,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         });
         _syncTimeTracker();
 
+        if (!loaded.isOfflineSaved &&
+            !loaded.isPaywallLocked &&
+            !loaded.isIncomplete &&
+            loaded.html.trim().isNotEmpty &&
+            parsed.blocks.isNotEmpty) {
+          unawaited(_autoSaveOfflineIfEligible(sync, loaded));
+        }
+
         if (loaded.isIncomplete) {
           _showToast(
             'بارگیری بخشی از متن کامل نشد؛ برای خواندن کامل، اتصال اینترنت را بررسی کنید.',
@@ -360,7 +368,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       if (mounted) {
         final msg = e is OfflineWorkNotDownloadedException
             ? e.message
-            : 'بارگذاری متن اثر ناموفق بود. اگر آفلاین هستید، ابتدا هنگام اتصال به اینترنت اثر را برای مطالعه‌ی آفلاین بارگیری کنید.';
+            : 'بارگذاری متن اثر ناموفق بود. با اتصال به اینترنت یک‌بار آن را باز کنید تا خودکار برای مطالعه‌ی آفلاین در دستگاه ذخیره شود.';
         setState(() {
           _loading = false;
           _awaitingInitialRestore = false;
@@ -1633,6 +1641,54 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         }
       });
     });
+  }
+
+  Future<void> _autoSaveOfflineIfEligible(
+    ReaderSyncService sync,
+    LoadedReaderContent loaded,
+  ) async {
+    if (widget.initialHtmlOverride != null) return;
+    final detail = loaded.detail ?? _loaded?.detail;
+    final summary = widget.initialWork;
+    final catalog = _resolveCatalogWork();
+    final effectiveTitle = detail?.title.isNotEmpty == true
+        ? detail!.title
+        : (summary?.title.isNotEmpty == true
+            ? summary!.title
+            : (catalog?.title ?? widget.slug));
+    final effectiveAuthor = detail?.authorsPlain.isNotEmpty == true
+        ? detail!.authorsPlain
+        : (detail?.author.isNotEmpty == true
+            ? detail!.author
+            : (summary?.author ?? catalog?.author ?? ''));
+    final effectiveTranslator = detail?.translator.isNotEmpty == true
+        ? detail!.translator
+        : (summary?.translator ?? catalog?.translator ?? '');
+    final effectiveCover = detail?.cover.isNotEmpty == true
+        ? detail!.cover
+        : (summary?.cover ?? catalog?.cover ?? '');
+    final effectiveCategory = detail?.category.isNotEmpty == true
+        ? detail!.category
+        : (summary?.category ?? catalog?.category ?? '');
+    final isPremium =
+        detail?.isPremium ?? summary?.isPremium ?? catalog?.isPremium ?? false;
+    try {
+      await sync.saveForOffline(
+        slug: widget.slug,
+        title: effectiveTitle,
+        author: effectiveAuthor,
+        translator: effectiveTranslator,
+        cover: effectiveCover,
+        category: effectiveCategory,
+        isPremium: isPremium,
+        html: loaded.html,
+        detail: detail,
+      );
+      ref.invalidate(librarySnapshotProvider);
+      if (mounted) {
+        setState(() => _isOfflineSaved = true);
+      }
+    } catch (_) {}
   }
 
   Future<void> _scrollToFootnotes() async {
@@ -3622,9 +3678,11 @@ class _ReaderSelectableParagraphState
     final cuts = <int>{0, text.length};
 
     int firstLeadEnd = 0;
-    if (block.isFirstProseParagraph && text.isNotEmpty) {
+    if ((block.isFirstProseParagraph || block.isSceneStartParagraph) &&
+        text.isNotEmpty) {
+      final trimmedLen = text.trimRight().length;
       for (final s in block.inlineSpans) {
-        if (s.start == 0 && s.bold && s.end > 0) {
+        if (s.start == 0 && s.bold && s.end > 0 && s.end < trimmedLen) {
           firstLeadEnd = s.end.clamp(0, text.length);
           break;
         }
@@ -4521,7 +4579,9 @@ List<List<QuoteStyledRun>> extractQuoteStyledParagraphs(
         (prevBlock.type == ReaderBlockType.divider ||
             prevBlock.type == ReaderBlockType.horizontalRule ||
             prevBlock.isHeading);
-    final isLeadParagraph = block.isFirstProseParagraph || isSceneChangePara;
+    final isLeadParagraph = block.isFirstProseParagraph ||
+        block.isSceneStartParagraph ||
+        isSceneChangePara;
 
     int firstLeadEnd = 0;
     if (isLeadParagraph && text.isNotEmpty) {

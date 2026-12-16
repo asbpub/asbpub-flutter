@@ -5,6 +5,7 @@ import 'package:asbpub_app/core/theme/asb_theme.dart';
 import 'package:asbpub_app/features/reader/reader_html_parser.dart';
 import 'package:asbpub_app/features/reader/reader_overlays.dart';
 import 'package:asbpub_app/features/reader/reader_screen.dart';
+import 'package:asbpub_app/features/reader/reader_sync_service.dart';
 import 'package:asbpub_app/features/reader/reader_touch_selection.dart';
 import 'package:asbpub_app/features/search/search_overlay.dart';
 import 'package:asbpub_app/shared/widgets/asb_confirm_dialog.dart';
@@ -279,5 +280,28 @@ void main() {
     ).single;
     expect(p3Runs.any((r) => r.text == 'همه' && r.bold), isTrue);
     expect(p3Runs.any((r) => r.text == 'این' && r.italic), isTrue);
+  });
+
+  test('ReaderHtmlParser marks first prose and post-scene-break paragraphs for ochre opening word', () {
+    const html = '''
+      <p id="p1"><strong>جاش</strong> کارد و چنگالش را گذاشت.</p>
+      <div class="scene-break"></div>
+      <p id="p2"><strong>قحطی</strong> را تصور کن.</p>
+      <p id="p3"><strong>همه</strong> می‌دانند.</p>
+    ''';
+
+    final doc = ReaderHtmlParser.parse(html);
+    expect(doc.blocks[0].isFirstProseParagraph, isTrue);
+    expect(doc.blocks[0].isSceneStartParagraph, isFalse);
+    expect(doc.blocks[2].isFirstProseParagraph, isFalse);
+    expect(doc.blocks[2].isSceneStartParagraph, isTrue);
+    expect(doc.blocks[3].isFirstProseParagraph, isFalse);
+    expect(doc.blocks[3].isSceneStartParagraph, isFalse);
+
+    const offlineEx = OfflineWorkNotDownloadedException(
+      'این اثر برای مطالعه‌ی آفلاین ذخیره نشده‌است. با اتصال به اینترنت یک‌بار آن را باز کنید تا خودکار در دستگاه ذخیره شود.',
+    );
+    expect(offlineEx.message, contains('با اتصال به اینترنت'));
+    expect(offlineEx.message.contains('هنگام اتصال'), isFalse);
   });
 }

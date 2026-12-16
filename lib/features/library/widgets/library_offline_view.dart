@@ -121,7 +121,7 @@ class _LibraryOfflineViewState extends ConsumerState<LibraryOfflineView> {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  'هنوز اثری بارگیری نشده‌است.',
+                  'هنوز اثری برای مطالعه‌ی آفلاین ذخیره نشده‌است.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: AsbFonts.display,
@@ -132,7 +132,7 @@ class _LibraryOfflineViewState extends ConsumerState<LibraryOfflineView> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'با زدن دکمه‌ی بارگیری در نوار بالای کتاب‌خوان، می‌توانید اثر محبوبتان را بدون اینترنت هم بخوانید.',
+                  'هر اثری را که با اتصال به اینترنت باز کنید، خودکار در دستگاه شما ذخیره می‌شود تا بدون اینترنت هم در دسترس باشد.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: AsbFonts.primary,
