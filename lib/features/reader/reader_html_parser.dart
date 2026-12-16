@@ -497,10 +497,11 @@ abstract final class ReaderHtmlParser {
 
       final isColophon = cls.contains('colophon');
       final isSmall = cls.contains('small');
-      final hasNoIndentClass = cls.contains('no-indent') ||
-          cls.contains('text-center') ||
+      final isAlignedSpecial = cls.contains('text-center') ||
           cls.contains('text-end') ||
-          cls.contains('text-start') ||
+          cls.contains('text-start');
+      final hasNoIndentClass = cls.contains('no-indent') ||
+          isAlignedSpecial ||
           isColophon ||
           isEditorialNote;
       final TextAlign? blockAlign = cls.contains('text-center')
@@ -520,7 +521,7 @@ abstract final class ReaderHtmlParser {
           !seenFirstProse &&
           !isColophon &&
           !isEditorialNote &&
-          !hasNoIndentClass) {
+          !isAlignedSpecial) {
         isFirstProseParagraph = true;
         seenFirstProse = true;
       }
@@ -528,7 +529,7 @@ abstract final class ReaderHtmlParser {
           prevWasSceneOrHeading &&
           !isColophon &&
           !isEditorialNote &&
-          !hasNoIndentClass;
+          !isAlignedSpecial;
 
       final tightTop = isColophon && prevWasColophon;
       final afterColophon = !isColophon && prevWasColophon;

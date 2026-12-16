@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'core/config/app_config.dart';
 import 'core/providers/catalog_providers.dart';
@@ -376,6 +377,11 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
     final resolved = AsbAppLinkHandler.resolveUri(uri);
     if (resolved != null) {
       _handleIncomingLink(resolved);
+      return;
+    }
+    final scheme = uri.scheme.toLowerCase();
+    if (scheme == 'https' || scheme == 'http') {
+      unawaited(launchUrl(uri, mode: LaunchMode.externalApplication));
     }
   }
 

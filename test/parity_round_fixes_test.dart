@@ -518,4 +518,23 @@ void main() {
     expect(await AsbScreenSecurity.isAdminExempt('buyer-1', knownAccessType: 'purchase'), isFalse);
     expect(await AsbScreenSecurity.isAdminExempt('other', knownAccessType: 'admin'), isTrue);
   });
+
+  test('ReaderHtmlParser preserves firstProse & sceneStart on .no-indent paragraphs', () {
+    const html = '''
+      <p class="no-indent" id="p-1"><strong>کانگِر</strong><sup id="fnref:1"><a href="#fn:1">۱</a></sup> پرسید: «چطور؟»</p>
+      <p id="p-2">ادامه‌ی متن.</p>
+      <div class="scene-break"></div>
+      <p class="no-indent" id="p-3"><strong>اتومبیل</strong> آرام متوقف شد.</p>
+    ''';
+    final doc = ReaderHtmlParser.parse(html, isSampleLocked: false);
+    final p1 = doc.blocks.firstWhere((b) => b.id == 'p-1');
+    final p2 = doc.blocks.firstWhere((b) => b.id == 'p-2');
+    final p3 = doc.blocks.firstWhere((b) => b.id == 'p-3');
+
+    expect(p1.isFirstProseParagraph, isTrue);
+    expect(p1.indentFirstLine, isFalse);
+    expect(p2.isFirstProseParagraph, isFalse);
+    expect(p3.isSceneStartParagraph, isTrue);
+    expect(p3.indentFirstLine, isFalse);
+  });
 }
