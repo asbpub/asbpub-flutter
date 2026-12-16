@@ -13,6 +13,10 @@ enum AsbConfirmTone {
   /// (start) + emphasized ochre `خیر` on left (end) with focus so an accidental
   /// tap or key press keeps the user inside the app.
   safeCancel,
+
+  /// Positive prompt such as app update or enabling push alerts: ochre `بله`
+  /// on right (start) + calm neutral `خیر` on left (end).
+  positive,
 }
 
 /// Shared RTL confirmation dialog matching Website `#global-confirm-modal`.
@@ -88,13 +92,16 @@ Future<bool?> showAsbConfirmDialog(
           ),
         ];
       } else {
+        final isPositive = tone == AsbConfirmTone.positive;
         actionButtons = [
           Expanded(
             child: FilledButton(
               onPressed: () => Navigator.of(ctx).pop(true),
               style: FilledButton.styleFrom(
-                backgroundColor: AsbColors.danger,
-                foregroundColor: Colors.white,
+                backgroundColor:
+                    isPositive ? AsbColors.ochre : AsbColors.danger,
+                foregroundColor:
+                    isPositive ? const Color(0xFF100F0D) : Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 11),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
@@ -102,9 +109,9 @@ Future<bool?> showAsbConfirmDialog(
               ),
               child: Text(
                 confirmLabel ?? 'بله',
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AsbFonts.ui,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: isPositive ? FontWeight.w700 : FontWeight.w600,
                 ),
               ),
             ),

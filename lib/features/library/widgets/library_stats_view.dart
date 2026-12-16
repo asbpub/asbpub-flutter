@@ -1626,30 +1626,70 @@ class _IlluminatedCalendarCard extends StatelessWidget {
                   final gDate = PersianUtils.jalaliToGregorian(jy, jm, dayNum);
                   final k =
                       '${gDate.year.toString().padLeft(4, '0')}-${gDate.month.toString().padLeft(2, '0')}-${gDate.day.toString().padLeft(2, '0')}';
-                  final read = (counts[k] ?? 0) > 0;
-                  final sec = secondsByDay[k] ?? 0;
-                  final isDeep = read && sec >= 600;
-                  final isShort = read && !isDeep;
+                  final read =
+                      (counts[k] ?? 0) > 0 || (secondsByDay[k] ?? 0) > 0;
                   final hasFinish = finishedDays.contains(k);
                   final isToday = gDate.year == today.year &&
                       gDate.month == today.month &&
                       gDate.day == today.day;
 
-                  final bgColor = isDeep
+                  final bgColor = read
                       ? AsbColors.ochre
-                      : (isShort
-                          ? AsbColors.ochre.withValues(alpha: 0.16)
-                          : Colors.transparent);
-                  final borderColor = isToday
-                      ? AsbColors.ochre
-                      : (isDeep
-                          ? AsbColors.ochre
-                          : (isShort
-                              ? AsbColors.ochre.withValues(alpha: 0.48)
-                              : Colors.transparent));
-                  final textColor = isDeep
-                      ? const Color(0xFF17140E)
-                      : (isShort ? palette.textPrimary : palette.textSecondary);
+                      : palette.textPrimary.withValues(alpha: 0.05);
+                  final textColor = read
+                      ? (Theme.of(context).brightness == Brightness.dark
+                          ? const Color(0xFF15130E)
+                          : Colors.white)
+                      : (isToday ? palette.textPrimary : palette.textSecondary);
+
+                  final innerTile = Container(
+                    width: read && isToday ? 28 : 32,
+                    height: read && isToday ? 28 : 32,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(read && isToday ? 8 : 10),
+                      color: bgColor,
+                      border: !read && isToday
+                          ? Border.all(color: AsbColors.ochre, width: 1.5)
+                          : null,
+                      boxShadow: read
+                          ? [
+                              BoxShadow(
+                                color: AsbColors.ochre.withValues(alpha: 0.28),
+                                blurRadius: 8,
+                              ),
+                            ]
+                          : null,
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      PersianUtils.toPersianDigits(dayNum),
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 12,
+                        fontWeight: read || isToday
+                            ? FontWeight.w700
+                            : FontWeight.w400,
+                        color: textColor,
+                      ),
+                    ),
+                  );
+
+                  final tile = (read && isToday)
+                      ? Container(
+                          width: 34,
+                          height: 34,
+                          padding: const EdgeInsets.all(1.8),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(11),
+                            border: Border.all(
+                              color: AsbColors.ochre,
+                              width: 1.5,
+                            ),
+                          ),
+                          alignment: Alignment.center,
+                          child: innerTile,
+                        )
+                      : innerTile;
 
                   final cell = Container(
                     height: 36,
@@ -1658,55 +1698,27 @@ class _IlluminatedCalendarCard extends StatelessWidget {
                       clipBehavior: Clip.none,
                       alignment: Alignment.center,
                       children: [
-                        Container(
-                          width: 30,
-                          height: 30,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: bgColor,
-                            border: Border.all(
-                              color: borderColor,
-                              width: isToday && !isDeep ? 1.5 : 1,
-                            ),
-                            boxShadow: isDeep
-                                ? [
-                                    BoxShadow(
-                                      color: AsbColors.ochre.withValues(
-                                        alpha: 0.35,
-                                      ),
-                                      blurRadius: 8,
-                                    ),
-                                  ]
-                                : null,
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            PersianUtils.toPersianDigits(dayNum),
-                            style: TextStyle(
-                              fontFamily: AsbFonts.ui,
-                              fontSize: 12,
-                              fontWeight:
-                                  read ? FontWeight.w700 : FontWeight.w400,
-                              color: textColor,
-                            ),
-                          ),
-                        ),
+                        tile,
                         if (hasFinish)
                           Positioned(
-                            top: 0,
-                            left: 1,
+                            top: -2,
+                            left: 0,
                             child: Container(
-                              width: 7,
-                              height: 7,
+                              width: 14,
+                              height: 14,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: isDeep
-                                    ? const Color(0xFFFFF8DF)
-                                    : AsbColors.ochre,
+                                color: const Color(0xFF2E9E6B),
                                 border: Border.all(
                                   color: palette.surface,
-                                  width: 1.2,
+                                  width: 1.4,
                                 ),
+                              ),
+                              alignment: Alignment.center,
+                              child: const Icon(
+                                Icons.check_rounded,
+                                size: 9.5,
+                                color: Colors.white,
                               ),
                             ),
                           ),
@@ -1717,7 +1729,7 @@ class _IlluminatedCalendarCard extends StatelessWidget {
                   return Expanded(
                     child: read
                         ? InkWell(
-                            borderRadius: BorderRadius.circular(18),
+                            borderRadius: BorderRadius.circular(10),
                             onTap: () => onTapDay(k, gDate),
                             child: cell,
                           )
@@ -1730,30 +1742,61 @@ class _IlluminatedCalendarCard extends StatelessWidget {
           Divider(height: 1, color: palette.border),
           const SizedBox(height: 10),
           Wrap(
-            spacing: 14,
+            spacing: 16,
             runSpacing: 6,
             children: [
               _LegendDot(
-                color: AsbColors.ochre.withValues(alpha: 0.16),
-                borderColor: AsbColors.ochre.withValues(alpha: 0.55),
-                label: 'مطالعه‌ی کوتاه',
-              ),
-              _LegendDot(
                 color: AsbColors.ochre,
                 borderColor: AsbColors.ochre,
+                borderRadius: 4,
+                size: 12,
                 glow: true,
-                label: 'مطالعه‌ی عمیق',
+                label: 'روز مطالعه',
               ),
-              _LegendDot(
-                color: AsbColors.ochre,
-                borderColor: palette.surface,
-                size: 8,
-                label: 'پایان یک اثر',
-              ),
+              const _LegendCheck(label: 'پایان یک اثر'),
             ],
           ),
         ],
       ),
+    );
+  }
+}
+
+class _LegendCheck extends StatelessWidget {
+  const _LegendCheck({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 14,
+          height: 14,
+          decoration: const BoxDecoration(
+            shape: BoxShape.circle,
+            color: Color(0xFF2E9E6B),
+          ),
+          alignment: Alignment.center,
+          child: const Icon(
+            Icons.check_rounded,
+            size: 10,
+            color: Colors.white,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: TextStyle(
+            fontFamily: AsbFonts.ui,
+            fontSize: 11.5,
+            color: palette.textSecondary,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1765,6 +1808,7 @@ class _LegendDot extends StatelessWidget {
     required this.label,
     this.glow = false,
     this.size = 11,
+    this.borderRadius,
   });
 
   final Color color;
@@ -1772,6 +1816,7 @@ class _LegendDot extends StatelessWidget {
   final String label;
   final bool glow;
   final double size;
+  final double? borderRadius;
 
   @override
   Widget build(BuildContext context) {
@@ -1783,7 +1828,9 @@ class _LegendDot extends StatelessWidget {
           width: size,
           height: size,
           decoration: BoxDecoration(
-            shape: BoxShape.circle,
+            shape: borderRadius == null ? BoxShape.circle : BoxShape.rectangle,
+            borderRadius:
+                borderRadius == null ? null : BorderRadius.circular(borderRadius!),
             color: color,
             border: Border.all(color: borderColor, width: 1.2),
             boxShadow: glow

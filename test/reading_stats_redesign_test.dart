@@ -312,9 +312,10 @@ void main() {
       expect(find.text('هفتگی'), findsOneWidget);
       expect(find.text('ماهانه'), findsOneWidget);
       expect(find.text('روزهای روشن'), findsOneWidget);
-      expect(find.text('مطالعه‌ی کوتاه'), findsOneWidget);
-      expect(find.text('مطالعه‌ی عمیق'), findsOneWidget);
+      expect(find.text('روز مطالعه'), findsNWidgets(2)); // legend + stats card
       expect(find.text('پایان یک اثر'), findsOneWidget);
+      expect(find.text('مطالعه‌ی کوتاه'), findsNothing);
+      expect(find.text('مطالعه‌ی عمیق'), findsNothing);
 
       // Strictly banned words absent from stats view
       expect(find.textContaining('رکورد'), findsNothing);

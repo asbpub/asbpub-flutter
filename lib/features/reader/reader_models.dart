@@ -246,11 +246,13 @@ class ParsedReaderDocument {
     required this.blocks,
     required this.footnotes,
     required this.toc,
+    this.sourcesStartBlockIndex,
   });
 
   final List<ReaderBlock> blocks;
   final List<ReaderFootnote> footnotes;
   final List<ReaderTocEntry> toc;
+  final int? sourcesStartBlockIndex;
 }
 
 class ReaderHighlightItem {

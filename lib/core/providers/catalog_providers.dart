@@ -663,21 +663,25 @@ final ownedSlugsProvider = FutureProvider<Set<String>>((ref) async {
       client
           .from('entitlements')
           .select('content_slug,access_type')
-          .eq('user_id', user.id),
+          .eq('user_id', user.id)
+          .then<Object?>((v) => v)
+          .catchError((_) => null),
       ref
           .read(apiClientProvider)
           .getApi('/site/admin')
           .then<Object?>((v) => v)
           .catchError((_) => null),
-    ]).timeout(const Duration(seconds: 3));
+    ]).timeout(const Duration(seconds: 8));
 
-    final owned = <String>{};
-    final rows = results[0] as List<dynamic>;
-    for (final row in rows.whereType<Map<String, dynamic>>()) {
-      final type = (row['access_type'] ?? '').toString().toLowerCase();
-      if (type == 'saved') continue;
-      final slug = normalizeWorkSlug((row['content_slug'] ?? '').toString());
-      if (slug.isNotEmpty) owned.add(slug);
+    final rawRows = results[0] as List<dynamic>?;
+    final owned = rawRows != null ? <String>{} : <String>{...cached};
+    if (rawRows != null) {
+      for (final row in rawRows.whereType<Map<String, dynamic>>()) {
+        final type = (row['access_type'] ?? '').toString().toLowerCase();
+        if (type == 'saved') continue;
+        final slug = normalizeWorkSlug((row['content_slug'] ?? '').toString());
+        if (slug.isNotEmpty) owned.add(slug);
+      }
     }
 
     final adminRes = results[1] as Map<String, dynamic>?;
@@ -691,10 +695,12 @@ final ownedSlugsProvider = FutureProvider<Set<String>>((ref) async {
     }
 
     try {
-      await prefs?.setStringList(
-        '$_ownedSlugsPrefix${user.id}',
-        owned.toList(growable: false),
-      );
+      if (rawRows != null || isAdmin) {
+        await prefs?.setStringList(
+          '$_ownedSlugsPrefix${user.id}',
+          owned.toList(growable: false),
+        );
+      }
       if (adminRes != null) {
         await prefs?.setBool('$_isAdminPrefix${user.id}', isAdmin);
       }

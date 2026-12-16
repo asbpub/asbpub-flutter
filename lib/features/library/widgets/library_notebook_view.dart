@@ -184,6 +184,26 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
     );
   }
 
+  Widget _buildReplyCountBadge(AsbPalette palette, int replyCount) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: palette.border),
+        color: palette.surfaceAlt,
+      ),
+      child: Text(
+        '${PersianUtils.toPersianDigits(replyCount)} پاسخ',
+        style: TextStyle(
+          fontFamily: AsbFonts.ui,
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: palette.textSecondary,
+        ),
+      ),
+    );
+  }
+
   Widget _buildCommentStatusBadge(AsbPalette palette, bool isApproved) {
     return Container(
       padding: const EdgeInsets.symmetric(
@@ -252,6 +272,8 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
               final isApproved = status == 'approved';
               final body = _commentBody(c);
               final dateStr = _commentDate(c);
+              final replyTo = (c['reply_to_name'] ?? '').toString().trim();
+              final replyCount = (c['reply_count'] as num?)?.toInt() ?? 0;
 
               return Container(
                 margin: const EdgeInsets.only(bottom: 12),
@@ -267,6 +289,10 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
                     Row(
                       children: [
                         _buildCommentStatusBadge(palette, isApproved),
+                        if (replyCount > 0) ...[
+                          const SizedBox(width: 6),
+                          _buildReplyCountBadge(palette, replyCount),
+                        ],
                         const Spacer(),
                         if (dateStr.isNotEmpty)
                           Text(
@@ -289,6 +315,17 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
                         color: palette.textPrimary,
                       ),
                     ),
+                    if (replyTo.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'در پاسخ به $replyTo',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 12,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ],
                     if (body.isNotEmpty) ...[
                       const SizedBox(height: 8),
                       Container(
@@ -562,6 +599,8 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
     final isApproved = status == 'approved';
     final body = _commentBody(c);
     final dateStr = _commentDate(c);
+    final replyTo = (c['reply_to_name'] ?? '').toString().trim();
+    final replyCount = (c['reply_count'] as num?)?.toInt() ?? 0;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -600,6 +639,10 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
               ),
               const SizedBox(width: 6),
               _buildCommentStatusBadge(palette, isApproved),
+              if (replyCount > 0) ...[
+                const SizedBox(width: 6),
+                _buildReplyCountBadge(palette, replyCount),
+              ],
               const Spacer(),
               if (dateStr.isNotEmpty)
                 Text(
@@ -612,6 +655,17 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
                 ),
             ],
           ),
+          if (replyTo.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              'در پاسخ به $replyTo',
+              style: TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontSize: 12,
+                color: palette.textSecondary,
+              ),
+            ),
+          ],
           if (body.isNotEmpty) ...[
             const SizedBox(height: 10),
             Container(

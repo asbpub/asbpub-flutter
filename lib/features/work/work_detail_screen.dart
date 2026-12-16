@@ -19,6 +19,7 @@ import '../../core/config/app_config.dart';
 import '../../core/models/work_detail.dart';
 import '../../core/models/work_summary.dart';
 import '../../core/network/asb_image_cache.dart';
+import '../../core/network/asb_paid_content_cache.dart';
 import '../../core/network/asb_work_detail_cache.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/providers/core_providers.dart';
@@ -218,6 +219,15 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
     _detail =
         widget.initialDetailOverride ?? AsbWorkDetailCache.getSync(widget.slug);
     final auth = ref.read(authProvider);
+    if (auth.isLoggedIn && auth.user != null) {
+      final normSlug = normalizeWorkSlug(widget.slug);
+      final cachedSlugs = ref.read(ownedSlugsProvider).valueOrNull;
+      if (AsbRoleCache.isKnownAdmin(auth.user!.id)) {
+        _ownership = const OwnershipStatus(owned: true, accessType: 'admin');
+      } else if (cachedSlugs != null && cachedSlugs.contains(normSlug)) {
+        _ownership = const OwnershipStatus(owned: true, accessType: 'cached');
+      }
+    }
     if (auth.displayName.isNotEmpty) {
       _commentNameCtrl.text = auth.displayName;
     }
@@ -287,12 +297,128 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
     return null;
   }
 
+  Future<void> _hydrateLocalOwnership(String normSlug) async {
+    final auth = ref.read(authProvider);
+    final uid = auth.user?.id ?? '';
+    if (auth.isLoggedIn && uid.isNotEmpty) {
+      if (AsbRoleCache.isKnownAdmin(uid)) {
+        if (mounted && !_ownership.owned) {
+          setState(
+            () => _ownership =
+                const OwnershipStatus(owned: true, accessType: 'admin'),
+          );
+        }
+        return;
+      }
+      final cachedSlugs = ref.read(ownedSlugsProvider).valueOrNull;
+      if (cachedSlugs != null && cachedSlugs.contains(normSlug)) {
+        if (mounted && !_ownership.owned) {
+          setState(
+            () => _ownership =
+                const OwnershipStatus(owned: true, accessType: 'cached'),
+          );
+        }
+        return;
+      }
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final isAdmin = prefs.getBool('asb_is_admin_v1_$uid') ?? false;
+        if (isAdmin) {
+          AsbRoleCache.setKnownAdmin(uid, true);
+          if (mounted && !_ownership.owned) {
+            setState(
+              () => _ownership =
+                  const OwnershipStatus(owned: true, accessType: 'admin'),
+            );
+          }
+          return;
+        }
+        final list =
+            prefs.getStringList('asb_owned_slugs_v1_$uid') ?? const <String>[];
+        if (list.any((s) => normalizeWorkSlug(s) == normSlug)) {
+          if (mounted && !_ownership.owned) {
+            setState(
+              () => _ownership =
+                  const OwnershipStatus(owned: true, accessType: 'cached'),
+            );
+          }
+          return;
+        }
+      } catch (_) {}
+
+      try {
+        final paidHtml = await AsbPaidContentCache.get(uid, widget.slug);
+        if (paidHtml != null && paidHtml.isNotEmpty) {
+          if (mounted && !_ownership.owned) {
+            setState(
+              () => _ownership =
+                  const OwnershipStatus(owned: true, accessType: 'cached'),
+            );
+          }
+          return;
+        }
+      } catch (_) {}
+    }
+
+    try {
+      final offline =
+          await ref.read(appDatabaseProvider).getOfflineWork(widget.slug);
+      if (offline != null && mounted && !_ownership.owned) {
+        setState(
+          () => _ownership =
+              const OwnershipStatus(owned: true, accessType: 'offline'),
+        );
+      }
+    } catch (_) {}
+  }
+
+  Future<OwnershipStatus?> _fetchOwnershipWithRetry() async {
+    final paymentSvc = ref.read(paymentServiceProvider);
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await paymentSvc.checkOwnership(widget.slug);
+      } catch (_) {
+        if (attempt == 0) {
+          await Future<void>.delayed(const Duration(milliseconds: 1200));
+        }
+      }
+    }
+    return null;
+  }
+
+  Future<void> _persistConfirmedOwnership(
+    String uid,
+    String normSlug,
+    OwnershipStatus owned,
+  ) async {
+    if (uid.isEmpty || !owned.owned) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (owned.accessType == 'admin') {
+        AsbRoleCache.setKnownAdmin(uid, true);
+        await prefs.setBool('asb_is_admin_v1_$uid', true);
+      }
+      final existing =
+          prefs.getStringList('asb_owned_slugs_v1_$uid') ?? const <String>[];
+      if (!existing.any((s) => normalizeWorkSlug(s) == normSlug)) {
+        await prefs.setStringList(
+          'asb_owned_slugs_v1_$uid',
+          [...existing, normSlug],
+        );
+      }
+    } catch (_) {}
+  }
+
   Future<void> _loadAll() async {
     final summary = _resolveSummary();
     final api = ref.read(apiClientProvider);
 
     final normSlug = normalizeWorkSlug(widget.slug);
     final statusFuture = _syncWorkStatus();
+    await _hydrateLocalOwnership(normSlug);
+    final Future<OwnershipStatus?> ownershipFuture = ref.read(authProvider).isLoggedIn
+        ? _fetchOwnershipWithRetry()
+        : Future<OwnershipStatus?>.value(null);
 
     // Hydrate from local disk cache immediately before waiting on network.
     try {
@@ -362,24 +488,32 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
 
     if (ref.read(authProvider).isLoggedIn) {
       try {
-        final owned =
-            await ref.read(paymentServiceProvider).checkOwnership(widget.slug);
-        if (mounted) setState(() => _ownership = owned);
-        final cat = _detail?.category ?? summary?.category ?? '';
-        final noReader =
-            isAsbNoReaderCategory(cat) || (_detail?.isReaderEnabled == false);
-        final isPremiumWork =
-            _detail?.isPremium ?? summary?.isPremium ?? false;
-        if (owned.owned && isPremiumWork && !noReader) {
-          unawaited(ref.read(readerSyncServiceProvider).prewarmPaidWork(widget.slug));
-        }
-        if (owned.owned &&
-            noReader &&
-            (_detail?.contentHtml.isEmpty ?? true)) {
-          final loaded =
-              await ref.read(readerSyncServiceProvider).loadWorkHtml(widget.slug);
-          if (mounted && loaded.html.isNotEmpty) {
-            setState(() => _unlockedInlineHtml = loaded.html);
+        final owned = await ownershipFuture;
+        if (owned != null) {
+          if (owned.owned || !_ownership.owned) {
+            if (mounted) setState(() => _ownership = owned);
+          }
+          if (owned.owned) {
+            final uid = ref.read(authProvider).user?.id ?? '';
+            unawaited(_persistConfirmedOwnership(uid, normSlug, owned));
+            final cat = _detail?.category ?? summary?.category ?? '';
+            final noReader = isAsbNoReaderCategory(cat) ||
+                (_detail?.isReaderEnabled == false);
+            final isPremiumWork =
+                _detail?.isPremium ?? summary?.isPremium ?? false;
+            if (isPremiumWork && !noReader) {
+              unawaited(
+                ref.read(readerSyncServiceProvider).prewarmPaidWork(widget.slug),
+              );
+            }
+            if (noReader && (_detail?.contentHtml.isEmpty ?? true)) {
+              final loaded = await ref
+                  .read(readerSyncServiceProvider)
+                  .loadWorkHtml(widget.slug);
+              if (mounted && loaded.html.isNotEmpty) {
+                setState(() => _unlockedInlineHtml = loaded.html);
+              }
+            }
           }
         }
       } catch (_) {}
@@ -1015,6 +1149,40 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
     final palette = context.asb;
     final catalog = ref.watch(catalogProvider);
     final auth = ref.watch(authProvider);
+    final normSlug = normalizeWorkSlug(widget.slug);
+    ref.listen<AsbAuthState>(authProvider, (prev, next) {
+      if (prev?.user?.id != next.user?.id ||
+          (prev?.isLoggedIn != next.isLoggedIn && next.isLoggedIn)) {
+        if (widget.initialDetailOverride == null) {
+          unawaited(_loadAll());
+        }
+      }
+    });
+    ref.listen<AsyncValue<Set<String>>>(ownedSlugsProvider, (_, next) {
+      final slugs = next.valueOrNull;
+      if (slugs != null &&
+          slugs.contains(normSlug) &&
+          !_ownership.owned &&
+          mounted) {
+        final isAdmin = AsbRoleCache.isKnownAdmin(auth.user?.id);
+        setState(() {
+          _ownership = OwnershipStatus(
+            owned: true,
+            accessType: isAdmin ? 'admin' : 'cached',
+          );
+        });
+      }
+    });
+    final ownedSlugs = ref.watch(ownedSlugsProvider).valueOrNull;
+    if (ownedSlugs != null &&
+        ownedSlugs.contains(normSlug) &&
+        !_ownership.owned) {
+      _ownership = OwnershipStatus(
+        owned: true,
+        accessType:
+            AsbRoleCache.isKnownAdmin(auth.user?.id) ? 'admin' : 'cached',
+      );
+    }
     final summary = _resolveSummary();
     final detail = _detail;
 
@@ -4679,6 +4847,56 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
     );
   }
 
+  RenderParagraph? _findParagraphInSubtree(BuildContext ctx) {
+    RenderParagraph? found;
+    void visit(Element el) {
+      if (found != null) return;
+      final ro = el.renderObject;
+      if (ro is RenderParagraph) {
+        found = ro;
+        return;
+      }
+      el.visitChildren(visit);
+    }
+
+    if (ctx is Element) visit(ctx);
+    return found;
+  }
+
+  TextRange? _findFootnoteSpanRange(InlineSpan root, int number) {
+    final persianNum = PersianUtils.toPersianDigits(number);
+    final asciiNum = '$number';
+    var offset = 0;
+    TextRange? foundRange;
+    void scan(InlineSpan span) {
+      if (foundRange != null) return;
+      if (span is TextSpan) {
+        final t = span.text;
+        if (t != null && t.isNotEmpty) {
+          final trimmed = t.trim();
+          if (span.recognizer != null &&
+              (trimmed == persianNum || trimmed == asciiNum)) {
+            foundRange = TextRange(start: offset, end: offset + t.length);
+            return;
+          }
+          offset += t.length;
+        }
+        final children = span.children;
+        if (children != null) {
+          for (final child in children) {
+            scan(child);
+            if (foundRange != null) return;
+          }
+        }
+      } else if (span is PlaceholderSpan) {
+        offset += 1;
+      }
+    }
+
+    scan(root);
+    return foundRange;
+  }
+
   void _scrollToFootnoteRef(ReaderFootnote note) {
     _popover.dismiss();
     final primaryKey = _footnoteMapKey(note.id, note.number);
@@ -4686,12 +4904,43 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
         _footnoteRefKeys[primaryKey] ?? _footnoteRefKeys['num:${note.number}'];
     final targetCtx = refKey?.currentContext;
     if (targetCtx == null) return;
-    Scrollable.ensureVisible(
-      targetCtx,
-      duration: const Duration(milliseconds: 350),
-      curve: Curves.easeOutCubic,
-      alignment: 0.35,
-    );
+    bool didLineScroll = false;
+    final rp = _findParagraphInSubtree(targetCtx);
+    final scrollable = Scrollable.maybeOf(targetCtx);
+    final scrollableBox =
+        scrollable?.context.findRenderObject() as RenderBox?;
+    if (rp != null && scrollable != null && scrollableBox != null) {
+      final range = _findFootnoteSpanRange(rp.text, note.number);
+      if (range != null) {
+        final boxes = rp.getBoxesForSelection(
+          TextSelection(baseOffset: range.start, extentOffset: range.end),
+        );
+        if (boxes.isNotEmpty) {
+          final boxGlobalY =
+              rp.localToGlobal(Offset(0, boxes.first.top)).dy;
+          final viewportTop = scrollableBox.localToGlobal(Offset.zero).dy;
+          final viewportH = scrollableBox.size.height;
+          final desiredY = viewportTop + viewportH * 0.35;
+          final pos = scrollable.position;
+          final targetPixels = (pos.pixels + (boxGlobalY - desiredY))
+              .clamp(pos.minScrollExtent, pos.maxScrollExtent);
+          pos.animateTo(
+            targetPixels,
+            duration: const Duration(milliseconds: 350),
+            curve: Curves.easeOutCubic,
+          );
+          didLineScroll = true;
+        }
+      }
+    }
+    if (!didLineScroll) {
+      Scrollable.ensureVisible(
+        targetCtx,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeOutCubic,
+        alignment: 0.35,
+      );
+    }
     _flashTimer?.cancel();
     setState(() => _flashedFootnoteKey = 'num:${note.number}');
     _flashTimer = Timer(const Duration(milliseconds: 1400), () {

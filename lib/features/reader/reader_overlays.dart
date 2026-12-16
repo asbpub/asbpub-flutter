@@ -1180,7 +1180,12 @@ class ReaderTocSheet extends StatelessWidget {
                 return InkWell(
                   onTap: entry.isLocked
                       ? onLockedTap
-                      : () => onJumpToBlock(entry.blockIndex),
+                      : entry.id == '__footnotes__' && onOpenFootnotes != null
+                          ? () {
+                              Navigator.of(context).pop();
+                              onOpenFootnotes!.call();
+                            }
+                          : () => onJumpToBlock(entry.blockIndex),
                   borderRadius: BorderRadius.circular(8),
                   child: Container(
                     decoration: BoxDecoration(
@@ -1243,6 +1248,87 @@ class ReaderTocSheet extends StatelessWidget {
             ),
     );
   }
+}
+
+/// Extracts a clean whole-word / sentence-bounded search excerpt around
+/// `[origStart, origEnd)` with no mid-word slicing or `...` truncation markers.
+({String snippet, int matchStart, int matchEnd}) buildReaderSearchSnippet(
+  String text,
+  int origStart,
+  int origEnd,
+) {
+  final len = text.length;
+  final mStart = origStart.clamp(0, len);
+  final mEnd = origEnd.clamp(mStart, len);
+
+  bool isSpace(String ch) =>
+      ch == ' ' || ch == '\n' || ch == '\r' || ch == '\t';
+  bool isSentenceEnd(String ch) =>
+      ch == '.' || ch == '!' || ch == '؟' || ch == '؛' || ch == '\n';
+
+  var sStart = -1;
+  final sentFloor = math.max(0, mStart - 68);
+  for (var k = mStart - 1; k >= sentFloor; k--) {
+    if (isSentenceEnd(text[k])) {
+      var cand = k + 1;
+      while (cand < mStart && (isSpace(text[cand]) || text[cand] == '»')) {
+        cand += 1;
+      }
+      if (mStart - cand <= 62) {
+        sStart = cand;
+        break;
+      }
+    }
+  }
+  if (sStart < 0) {
+    var cand = math.max(0, mStart - 38);
+    if (cand > 0 && !isSpace(text[cand - 1])) {
+      while (cand < mStart && !isSpace(text[cand])) {
+        cand += 1;
+      }
+    }
+    while (cand < mStart && isSpace(text[cand])) {
+      cand += 1;
+    }
+    sStart = cand;
+  }
+
+  var sEnd = -1;
+  final sentCeil = math.min(len, mEnd + 85);
+  for (var k = mEnd; k < sentCeil; k++) {
+    if (isSentenceEnd(text[k])) {
+      sEnd = k + 1;
+      if (sEnd < len && text[sEnd] == '»') sEnd += 1;
+      break;
+    }
+  }
+  if (sEnd < 0) {
+    var wordFloor = mEnd;
+    while (wordFloor < len && !isSpace(text[wordFloor])) {
+      wordFloor += 1;
+    }
+    var cand = math.min(len, math.max(wordFloor, mEnd + 55));
+    if (cand < len && !isSpace(text[cand])) {
+      while (cand > wordFloor && !isSpace(text[cand - 1])) {
+        cand -= 1;
+      }
+    }
+    while (cand > wordFloor &&
+        (isSpace(text[cand - 1]) ||
+            text[cand - 1] == '،' ||
+            text[cand - 1] == ':' ||
+            text[cand - 1] == '؛')) {
+      cand -= 1;
+    }
+    sEnd = math.max(wordFloor, cand);
+  }
+
+  final snippet = text.substring(sStart, sEnd);
+  return (
+    snippet: snippet,
+    matchStart: (mStart - sStart).clamp(0, snippet.length),
+    matchEnd: (mEnd - sStart).clamp(0, snippet.length),
+  );
 }
 
 /// In-book search bottom sheet (`#ereader-search-dropdown`).
@@ -1364,23 +1450,15 @@ class _ReaderSearchSheetState extends State<ReaderSearchSheet> {
         }
         origEnd = origEnd.clamp(origStart, text.length);
 
-        final sStart = (origStart - 45).clamp(0, text.length);
-        final sEnd = (origEnd + 45).clamp(0, text.length);
-        final prefix = sStart > 0 ? '…' : '';
-        final suffix = sEnd < text.length ? '…' : '';
-        final rawSlice = text.substring(sStart, sEnd);
-        final snippet = '$prefix$rawSlice$suffix';
-        final localStart = prefix.length + (origStart - sStart);
-        final localEnd =
-            (localStart + (origEnd - origStart)).clamp(0, snippet.length);
+        final snippetRes = buildReaderSearchSnippet(text, origStart, origEnd);
         found.add(
           _SearchMatch(
             blockIndex: i,
             plainStart: origStart,
             plainEnd: origEnd,
-            snippet: snippet,
-            matchStart: localStart,
-            matchEnd: localEnd,
+            snippet: snippetRes.snippet,
+            matchStart: snippetRes.matchStart,
+            matchEnd: snippetRes.matchEnd,
           ),
         );
         if (found.length >= 60) break;

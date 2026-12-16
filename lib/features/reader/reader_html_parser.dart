@@ -200,6 +200,16 @@ abstract final class ReaderHtmlParser {
     // 2. Parse blocks in exact document order preserving #p-* IDs and UTF-16 offsets
     final blocks = <ReaderBlock>[];
     final toc = <ReaderTocEntry>[];
+    final sourcesToc = <ReaderTocEntry>[];
+    int? sourcesStartBlockIndex;
+    const sourcesWords = [
+      'سرچشمه‌ها',
+      'سرچشمه',
+      'کتابنامه',
+      'کتاب‌نامه',
+      'منابع',
+    ];
+    final footnotesTitleRe = RegExp(r'^پانویس(?:[\s\u200C]*ها)?$');
     var prevWasParagraph = false;
     var prevWasColophon = false;
     var seenFirstProse = false;
@@ -473,13 +483,6 @@ abstract final class ReaderHtmlParser {
           (type == ReaderBlockType.heading2 ||
               type == ReaderBlockType.heading3 ||
               type == ReaderBlockType.heading4)) {
-        const sourcesWords = [
-          'سرچشمه‌ها',
-          'سرچشمه',
-          'کتابنامه',
-          'کتاب‌نامه',
-          'منابع',
-        ];
         if (sourcesWords.any((w) => parsed.plainText.contains(w))) {
           break;
         }
@@ -541,14 +544,21 @@ abstract final class ReaderHtmlParser {
       if (type == ReaderBlockType.heading2 ||
           type == ReaderBlockType.heading3 ||
           type == ReaderBlockType.heading4) {
-        toc.add(
-          ReaderTocEntry(
-            id: id,
-            level: int.tryParse(tag.substring(1)) ?? 2,
-            title: parsed.plainText,
-            blockIndex: blockIndex,
-          ),
+        if (sourcesStartBlockIndex == null &&
+            sourcesWords.any((w) => parsed.plainText.contains(w))) {
+          sourcesStartBlockIndex = blockIndex;
+        }
+        final entry = ReaderTocEntry(
+          id: id,
+          level: int.tryParse(tag.substring(1)) ?? 2,
+          title: parsed.plainText,
+          blockIndex: blockIndex,
         );
+        if (sourcesStartBlockIndex != null) {
+          sourcesToc.add(entry);
+        } else {
+          toc.add(entry);
+        }
         prevWasParagraph = false;
       } else if (type == ReaderBlockType.paragraph && !isColophon) {
         prevWasParagraph = true;
@@ -577,24 +587,47 @@ abstract final class ReaderHtmlParser {
     }
     footnotes.sort((a, b) => a.number.compareTo(b.number));
 
-    // 4. Append locked headings for premium previews
+    // 4. Append locked headings for premium previews (never lock footnotes;
+    // keep sources after footnotes).
+    final lockedSources = <ReaderTocEntry>[];
     for (var i = 0; i < lockedHeadings.length; i++) {
       final h = lockedHeadings[i];
+      final trimmed = h.text.trim();
+      if (trimmed.isEmpty || footnotesTitleRe.hasMatch(trimmed)) continue;
+      final entry = ReaderTocEntry(
+        id: 'locked-$i',
+        level: int.tryParse(h.level.replaceAll(RegExp(r'[^0-9]'), '')) ?? 2,
+        title: trimmed,
+        blockIndex: -1,
+        isLocked: true,
+      );
+      if (sourcesWords.any((w) => trimmed.contains(w))) {
+        lockedSources.add(entry);
+      } else {
+        toc.add(entry);
+      }
+    }
+
+    // 5. Footnotes (always unlocked when visible) followed by Sources.
+    if (footnotes.isNotEmpty) {
       toc.add(
         ReaderTocEntry(
-          id: 'locked-$i',
-          level: int.tryParse(h.level.replaceAll(RegExp(r'[^0-9]'), '')) ?? 2,
-          title: h.text,
-          blockIndex: -1,
-          isLocked: true,
+          id: '__footnotes__',
+          level: 3,
+          title: footnotes.length == 1 ? 'پانویس' : 'پانویس‌ها',
+          blockIndex: -2,
+          isLocked: false,
         ),
       );
     }
+    toc.addAll(sourcesToc);
+    toc.addAll(lockedSources);
 
     return ParsedReaderDocument(
       blocks: blocks,
       footnotes: footnotes,
       toc: toc,
+      sourcesStartBlockIndex: sourcesStartBlockIndex,
     );
   }
 

@@ -56,10 +56,13 @@ void main() {
     expect(doc.footnotes, hasLength(1));
     expect(doc.footnotes.first.text, contains('Ronald Colman'));
 
-    expect(doc.toc, hasLength(2));
+    expect(doc.toc, hasLength(3));
     expect(doc.toc[0].title, 'فصل اول');
     expect(doc.toc[1].title, 'فصل دوم');
     expect(doc.toc[1].isLocked, isTrue);
+    expect(doc.toc[2].id, '__footnotes__');
+    expect(doc.toc[2].title, 'پانویس');
+    expect(doc.toc[2].isLocked, isFalse);
   });
 
   testWidgets(
@@ -180,9 +183,9 @@ void main() {
     expect(boxes, isNotEmpty);
     await tester.tapAt(rp.localToGlobal(boxes.first.toRect().center));
     await tester.pumpAndSettle();
-    expect(find.text('پانویس'), findsOneWidget);
+    // Singular heading 'پانویس' appears in both floating fn-card and footnotes section
+    expect(find.text('پانویس'), findsNWidgets(2));
     expect(find.textContaining('Ronald Colman'), findsNWidgets(2));
-    expect(find.text('پانویس‌ها'), findsOneWidget);
     expect(find.text('پایان'), findsOneWidget);
   });
 

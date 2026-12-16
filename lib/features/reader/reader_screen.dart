@@ -1336,7 +1336,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     }
 
     if (clampedPct >= 99.8 && !_isSampleLocked && doc.footnotes.isNotEmpty) {
-      unawaited(_scrollToEndKey(_footnotesSectionKey));
+      unawaited(_scrollToFootnotes());
       return;
     }
 
@@ -1411,6 +1411,17 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
 
         for (var pass = 0; pass < 24; pass++) {
           if (!alive() || _blockKeys[index]?.currentContext != null) break;
+          final curMax = _scrollController.position.maxScrollExtent;
+          final cur = _scrollController.offset;
+          final viewportH = _scrollController.position.viewportDimension;
+          if (index == 0) {
+            if (cur > 0) {
+              _scrollController.jumpTo(0.0);
+              await WidgetsBinding.instance.endOfFrame;
+              continue;
+            }
+            break;
+          }
           int? minMounted;
           int? maxMounted;
           for (final entry in _blockKeys.entries) {
@@ -1423,11 +1434,17 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
               }
             }
           }
-          if (minMounted == null || maxMounted == null) break;
-          final curMax = _scrollController.position.maxScrollExtent;
-          final cur = _scrollController.offset;
+          if (minMounted == null || maxMounted == null) {
+            // Viewer may be standing in _ReaderEndSection beyond the last block;
+            // step upward one viewport to re-mount block items.
+            if (cur <= 0.5) break;
+            final stepUp = (cur - viewportH * 1.4).clamp(0.0, curMax);
+            if ((stepUp - cur).abs() < 1.0) break;
+            _scrollController.jumpTo(stepUp);
+            await WidgetsBinding.instance.endOfFrame;
+            continue;
+          }
           final spanBlocks = math.max(1, maxMounted - minMounted);
-          final viewportH = _scrollController.position.viewportDimension;
           final pxPerBlock = viewportH / spanBlocks;
           final double delta;
           if (index < minMounted) {
@@ -1453,49 +1470,77 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     final ctx = _blockKeys[index]?.currentContext;
     if (ctx != null && _scrollController.hasClients) {
       final block = doc.blocks[index];
-      double? targetGlobalY;
-      final rp = _proseRichTextKeys[index]?.currentContext?.findRenderObject();
-      if (rp is RenderParagraph && rp.attached && rp.hasSize) {
-        if (startOffset != null &&
-            endOffset != null &&
-            endOffset > startOffset) {
-          final s = plainOffsetToSpanOffset(block, startOffset);
-          final e = plainOffsetToSpanOffset(block, endOffset);
-          final boxes = rp.getBoxesForSelection(
-            TextSelection(baseOffset: s, extentOffset: e),
-          );
-          if (boxes.isNotEmpty) {
-            targetGlobalY = rp.localToGlobal(Offset(0, boxes.first.top)).dy;
-          }
-        } else if (footnoteId != null || footnoteNumber != null) {
-          ReaderFootnoteRef? fnRef;
-          for (final f in block.footnoteRefs) {
-            if ((footnoteId != null && f.id == footnoteId) ||
-                (footnoteNumber != null && f.number == footnoteNumber)) {
-              fnRef = f;
-              break;
-            }
-          }
-          if (fnRef != null) {
-            final range = footnoteSpanRange(block, fnRef);
+
+      ({double y, bool isInlineLine})? measureTargetY(BuildContext bCtx) {
+        final rp = _proseRichTextKeys[index]?.currentContext?.findRenderObject();
+        if (rp is RenderParagraph && rp.attached && rp.hasSize) {
+          if (startOffset != null &&
+              endOffset != null &&
+              endOffset > startOffset) {
+            final s = plainOffsetToSpanOffset(block, startOffset);
+            final e = plainOffsetToSpanOffset(block, endOffset);
             final boxes = rp.getBoxesForSelection(
-              TextSelection(baseOffset: range.start, extentOffset: range.end),
+              TextSelection(baseOffset: s, extentOffset: e),
             );
             if (boxes.isNotEmpty) {
-              targetGlobalY = rp.localToGlobal(Offset(0, boxes.first.top)).dy;
+              return (
+                y: rp.localToGlobal(Offset(0, boxes.first.top)).dy,
+                isInlineLine: true,
+              );
+            }
+          } else if (footnoteId != null || footnoteNumber != null) {
+            ReaderFootnoteRef? fnRef;
+            for (final f in block.footnoteRefs) {
+              if ((footnoteId != null && f.id == footnoteId) ||
+                  (footnoteNumber != null && f.number == footnoteNumber)) {
+                fnRef = f;
+                break;
+              }
+            }
+            if (fnRef != null) {
+              final range = footnoteSpanRange(block, fnRef);
+              final digitStart = (range.start + 2).clamp(0, range.end);
+              final digitEnd = (range.end - 1).clamp(digitStart, range.end);
+              var boxes = digitEnd > digitStart
+                  ? rp.getBoxesForSelection(
+                      TextSelection(baseOffset: digitStart, extentOffset: digitEnd),
+                    )
+                  : const <TextBox>[];
+              if (boxes.isEmpty) {
+                boxes = rp.getBoxesForSelection(
+                  TextSelection(baseOffset: range.start, extentOffset: range.end),
+                );
+              }
+              if (boxes.isNotEmpty) {
+                return (
+                  y: rp.localToGlobal(Offset(0, boxes.first.top)).dy,
+                  isInlineLine: true,
+                );
+              }
             }
           }
         }
+        final ro = bCtx.mounted ? bCtx.findRenderObject() : null;
+        if (ro is RenderBox && ro.attached) {
+          return (
+            y: ro.localToGlobal(Offset.zero).dy,
+            isInlineLine: false,
+          );
+        }
+        return null;
       }
 
-      if (!mounted) return;
+      if (!mounted || !ctx.mounted) return;
       final mediaH = MediaQuery.sizeOf(context).height;
       final topSafe = math.max(MediaQuery.paddingOf(context).top, 16.0);
-      final curMax = _scrollController.position.maxScrollExtent;
-      if (targetGlobalY != null) {
-        final desiredScreenY = mediaH / 3.0;
+      final measured = measureTargetY(ctx);
+      if (measured != null) {
+        final desiredScreenY = (!measured.isInlineLine && isHeading)
+            ? (topSafe + 48.0)
+            : (mediaH / 3.0);
+        final curMax = _scrollController.position.maxScrollExtent;
         final targetScroll =
-            (_scrollController.offset + (targetGlobalY - desiredScreenY))
+            (_scrollController.offset + (measured.y - desiredScreenY))
                 .clamp(0.0, curMax);
         if (instant) {
           _scrollController.jumpTo(targetScroll);
@@ -1506,33 +1551,39 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
             curve: Curves.easeOutCubic,
           );
         }
-      } else {
-        final ro = ctx.mounted ? ctx.findRenderObject() : null;
-        if (ro is RenderBox && ro.attached) {
-          final blockTopY = ro.localToGlobal(Offset.zero).dy;
-          final desiredScreenY =
-              isHeading ? (topSafe + 48.0) : (mediaH / 3.0);
-          final targetScroll =
-              (_scrollController.offset + (blockTopY - desiredScreenY))
-                  .clamp(0.0, curMax);
+        // Variable-height blocks entering the viewport can shift extent; re-check twice.
+        for (var adj = 0; adj < 2; adj++) {
+          if (!alive() || !_scrollController.hasClients) break;
+          await WidgetsBinding.instance.endOfFrame;
+          if (!alive() || !_scrollController.hasClients) break;
+          final bCtx = _blockKeys[index]?.currentContext;
+          if (bCtx == null || !bCtx.mounted) break;
+          final re = measureTargetY(bCtx);
+          if (re == null) break;
+          final delta = re.y - desiredScreenY;
+          if (delta.abs() <= 24.0) break;
+          final adjMax = _scrollController.position.maxScrollExtent;
+          final nextOff =
+              (_scrollController.offset + delta).clamp(0.0, adjMax);
+          if ((nextOff - _scrollController.offset).abs() < 2.0) break;
           if (instant) {
-            _scrollController.jumpTo(targetScroll);
+            _scrollController.jumpTo(nextOff);
           } else {
             await _scrollController.animateTo(
-              targetScroll,
-              duration: const Duration(milliseconds: 320),
+              nextOff,
+              duration: const Duration(milliseconds: 160),
               curve: Curves.easeOutCubic,
             );
           }
-        } else if (ctx.mounted) {
-          await Scrollable.ensureVisible(
-            ctx,
-            duration:
-                instant ? Duration.zero : const Duration(milliseconds: 320),
-            curve: Curves.easeOutCubic,
-            alignment: 0.25,
-          );
         }
+      } else if (ctx.mounted) {
+        await Scrollable.ensureVisible(
+          ctx,
+          duration:
+              instant ? Duration.zero : const Duration(milliseconds: 320),
+          curve: Curves.easeOutCubic,
+          alignment: 0.25,
+        );
       }
     }
 
@@ -1664,6 +1715,25 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         }
       });
     });
+  }
+
+  Future<void> _scrollToFootnotes() async {
+    final srcIdx = _doc?.sourcesStartBlockIndex;
+    if (srcIdx != null) {
+      await _jumpToTarget(srcIdx, isHeading: true);
+      if (!mounted) return;
+      final fnCtx = _footnotesSectionKey.currentContext;
+      if (fnCtx != null && fnCtx.mounted) {
+        await Scrollable.ensureVisible(
+          fnCtx,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          alignment: 0.08,
+        );
+      }
+      return;
+    }
+    await _scrollToEndKey(_footnotesSectionKey);
   }
 
   Future<void> _scrollToEndKey(GlobalKey key) async {
@@ -2135,6 +2205,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
           Navigator.of(ctx).pop();
           unawaited(_jumpToTarget(blockIndex, isHeading: true));
         },
+        onOpenFootnotes: () => unawaited(_scrollToFootnotes()),
         onLockedTap: () {
           Navigator.of(ctx).pop();
           unawaited(_scrollToEndKey(_paywallSectionKey));
@@ -2607,16 +2678,22 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                           }
                           final blockIdx = index - 1;
                           if (blockIdx >= _doc!.blocks.length) {
+                            final footnotesAtEnd =
+                                _doc!.sourcesStartBlockIndex == null &&
+                                    _doc!.footnotes.isNotEmpty;
                             return Padding(
                               padding: EdgeInsets.symmetric(horizontal: gutter),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  if (_doc!.footnotes.isNotEmpty ||
-                                      !isPaywallLocked)
+                                  if (footnotesAtEnd || !isPaywallLocked)
                                     _ReaderEndSection(
-                                      footnotesKey: _footnotesSectionKey,
-                                      footnotes: _doc!.footnotes,
+                                      footnotesKey: footnotesAtEnd
+                                          ? _footnotesSectionKey
+                                          : null,
+                                      footnotes: footnotesAtEnd
+                                          ? _doc!.footnotes
+                                          : const [],
                                       showEndMark: !isPaywallLocked,
                                       isPremium: isPremiumWork,
                                       workTitle: title,
@@ -2718,7 +2795,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                             blockIdx,
                             () => GlobalKey(),
                           );
-                          return KeyedSubtree(
+                          final blockWidget = KeyedSubtree(
                             key: key,
                             child: _buildBlock(
                               block,
@@ -2728,6 +2805,28 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                               gutter: gutter,
                             ),
                           );
+                          if (_doc!.sourcesStartBlockIndex == blockIdx &&
+                              _doc!.footnotes.isNotEmpty) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: gutter,
+                                  ),
+                                  child: _ReaderFootnotesBlock(
+                                    key: _footnotesSectionKey,
+                                    footnotes: _doc!.footnotes,
+                                    theme: t,
+                                    onTapBackref: _jumpToFootnote,
+                                    onOpenHref: _handleFootnoteLink,
+                                  ),
+                                ),
+                                blockWidget,
+                              ],
+                            );
+                          }
+                          return blockWidget;
                         },
                       ),
                     ),
@@ -3444,7 +3543,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
           totalCount: doc.footnotes.length,
           readerTheme: settings.theme,
           onOpenIndex: (doc.footnotes.length >= 2 && !isPaywallLocked)
-              ? () => unawaited(_scrollToEndKey(_footnotesSectionKey))
+              ? () => unawaited(_scrollToFootnotes())
               : null,
           onOpenHref: _handleFootnoteLink,
           onDismissed: () {
@@ -4470,36 +4569,25 @@ class _FootnoteSuperscriptPainter extends CustomPainter {
       oldDelegate.activeColor != activeColor;
 }
 
-class _ReaderEndSection extends StatefulWidget {
-  const _ReaderEndSection({
-    this.footnotesKey,
+class _ReaderFootnotesBlock extends StatefulWidget {
+  const _ReaderFootnotesBlock({
+    super.key,
     required this.footnotes,
-    required this.showEndMark,
-    this.isPremium = true,
-    this.workTitle = '',
-    this.creatorName = '',
     required this.theme,
     required this.onTapBackref,
     this.onOpenHref,
-    this.onOpenTip,
   });
 
-  final GlobalKey? footnotesKey;
   final List<ReaderFootnote> footnotes;
-  final bool showEndMark;
-  final bool isPremium;
-  final String workTitle;
-  final String creatorName;
   final ReaderThemeKind theme;
   final ValueChanged<ReaderFootnote> onTapBackref;
   final ValueChanged<String>? onOpenHref;
-  final ValueChanged<int>? onOpenTip;
 
   @override
-  State<_ReaderEndSection> createState() => _ReaderEndSectionState();
+  State<_ReaderFootnotesBlock> createState() => _ReaderFootnotesBlockState();
 }
 
-class _ReaderEndSectionState extends State<_ReaderEndSection> {
+class _ReaderFootnotesBlockState extends State<_ReaderFootnotesBlock> {
   static const String _backrefSvg =
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" '
       'stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'
@@ -4525,75 +4613,31 @@ class _ReaderEndSectionState extends State<_ReaderEndSection> {
       r.dispose();
     }
     _recognizers.clear();
+    final heading = widget.footnotes.length == 1 ? 'پانویس' : 'پانویس‌ها';
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (widget.footnotes.isNotEmpty)
-          Container(
-            key: widget.footnotesKey,
-            margin: const EdgeInsets.only(top: 48),
-            padding: const EdgeInsets.only(top: 24),
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: widget.theme.border)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'پانویس‌ها',
-                  style: TextStyle(
-                    fontFamily: AsbFonts.display,
-                    fontSize: 17.6,
-                    fontWeight: FontWeight.w700,
-                    color: AsbColors.ochre,
-                    height: 1.5,
-                  ),
-                ),
-                const SizedBox(height: 24),
-                for (final fn in widget.footnotes) _buildFootnoteItem(fn),
-              ],
+    return Container(
+      margin: const EdgeInsets.only(top: 48),
+      padding: const EdgeInsets.only(top: 24),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: widget.theme.border)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            heading,
+            style: const TextStyle(
+              fontFamily: AsbFonts.display,
+              fontSize: 17.6,
+              fontWeight: FontWeight.w700,
+              color: AsbColors.ochre,
+              height: 1.5,
             ),
           ),
-        if (widget.showEndMark)
-          Padding(
-            padding: const EdgeInsets.only(top: 56, bottom: 32),
-            child: Column(
-              children: [
-                _endHairline(),
-                const SizedBox(height: 17.6),
-                const Text(
-                  'پایان',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: AsbFonts.display,
-                    fontSize: 16.0,
-                    fontWeight: FontWeight.w700,
-                    color: AsbColors.ochre,
-                    height: 1.7,
-                  ),
-                ),
-                const SizedBox(height: 17.6),
-                _endHairline(),
-              ],
-            ),
-          ),
-        if (widget.showEndMark && !widget.isPremium && widget.onOpenTip != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 10, bottom: 24),
-            child: AsbSupportBox(
-              title: widget.workTitle,
-              creatorName: widget.creatorName,
-              surfaceColor: widget.theme.cardSurface,
-              bodyColor: widget.theme.background,
-              borderColor: widget.theme.border,
-              textPrimary: widget.theme.textPrimary,
-              textSecondary: widget.theme.textSecondary,
-              textMuted: widget.theme.textSecondary,
-              onOpenTip: widget.onOpenTip!,
-            ),
-          ),
-      ],
+          const SizedBox(height: 24),
+          for (final fn in widget.footnotes) _buildFootnoteItem(fn),
+        ],
+      ),
     );
   }
 
@@ -4677,6 +4721,92 @@ class _ReaderEndSectionState extends State<_ReaderEndSection> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ReaderEndSection extends StatefulWidget {
+  const _ReaderEndSection({
+    this.footnotesKey,
+    required this.footnotes,
+    required this.showEndMark,
+    this.isPremium = true,
+    this.workTitle = '',
+    this.creatorName = '',
+    required this.theme,
+    required this.onTapBackref,
+    this.onOpenHref,
+    this.onOpenTip,
+  });
+
+  final GlobalKey? footnotesKey;
+  final List<ReaderFootnote> footnotes;
+  final bool showEndMark;
+  final bool isPremium;
+  final String workTitle;
+  final String creatorName;
+  final ReaderThemeKind theme;
+  final ValueChanged<ReaderFootnote> onTapBackref;
+  final ValueChanged<String>? onOpenHref;
+  final ValueChanged<int>? onOpenTip;
+
+  @override
+  State<_ReaderEndSection> createState() => _ReaderEndSectionState();
+}
+
+class _ReaderEndSectionState extends State<_ReaderEndSection> {
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.footnotes.isNotEmpty)
+          _ReaderFootnotesBlock(
+            key: widget.footnotesKey,
+            footnotes: widget.footnotes,
+            theme: widget.theme,
+            onTapBackref: widget.onTapBackref,
+            onOpenHref: widget.onOpenHref,
+          ),
+        if (widget.showEndMark)
+          Padding(
+            padding: const EdgeInsets.only(top: 56, bottom: 32),
+            child: Column(
+              children: [
+                _endHairline(),
+                const SizedBox(height: 17.6),
+                const Text(
+                  'پایان',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.display,
+                    fontSize: 16.0,
+                    fontWeight: FontWeight.w700,
+                    color: AsbColors.ochre,
+                    height: 1.7,
+                  ),
+                ),
+                const SizedBox(height: 17.6),
+                _endHairline(),
+              ],
+            ),
+          ),
+        if (widget.showEndMark && !widget.isPremium && widget.onOpenTip != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 10, bottom: 24),
+            child: AsbSupportBox(
+              title: widget.workTitle,
+              creatorName: widget.creatorName,
+              surfaceColor: widget.theme.cardSurface,
+              bodyColor: widget.theme.background,
+              borderColor: widget.theme.border,
+              textPrimary: widget.theme.textPrimary,
+              textSecondary: widget.theme.textSecondary,
+              textMuted: widget.theme.textSecondary,
+              onOpenTip: widget.onOpenTip!,
+            ),
+          ),
+      ],
     );
   }
 

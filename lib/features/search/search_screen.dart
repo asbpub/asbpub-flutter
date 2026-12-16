@@ -123,7 +123,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               : results.isEmpty
                   ? Center(
                       child: Text(
-                        'نتیجه‌ای برای «$_query» پیدا نشد.',
+                        'متأسفانه نتیجه‌ای یافت نشد.',
                         style: TextStyle(color: palette.textMuted),
                       ),
                     )

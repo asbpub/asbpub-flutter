@@ -812,14 +812,34 @@ class LibraryService {
 
     try {
       final results = await Future.wait<Object?>([
-        supabase!.from('entitlements').select('*').eq('user_id', user.id),
+        supabase!
+            .from('entitlements')
+            .select('*')
+            .eq('user_id', user.id)
+            .then<Object?>((v) => v)
+            .catchError((_) => null),
         api
             .getApi('/site/admin')
             .then<Object?>((v) => v)
             .catchError((_) => null),
-        supabase!.from('reading_progress').select('*').eq('user_id', user.id),
-        supabase!.from('highlights').select('*').eq('user_id', user.id),
-        supabase!.from('notes').select('*').eq('user_id', user.id),
+        supabase!
+            .from('reading_progress')
+            .select('*')
+            .eq('user_id', user.id)
+            .then<Object?>((v) => v)
+            .catchError((_) => null),
+        supabase!
+            .from('highlights')
+            .select('*')
+            .eq('user_id', user.id)
+            .then<Object?>((v) => v)
+            .catchError((_) => null),
+        supabase!
+            .from('notes')
+            .select('*')
+            .eq('user_id', user.id)
+            .then<Object?>((v) => v)
+            .catchError((_) => null),
         supabase!
             .from('reading_days')
             .select('day, content_slug, seconds, finished')
@@ -843,46 +863,54 @@ class LibraryService {
             .timeout(const Duration(seconds: 9))
             .then<Object?>((v) => v)
             .catchError((_) => null),
-      ]).timeout(const Duration(seconds: 10));
+      ]).timeout(const Duration(seconds: 12));
 
-      final entRows =
-          (results[0] as List<dynamic>).whereType<Map<String, dynamic>>();
+      final entRaw = results[0] as List<dynamic>?;
       final adminRes = results[1] as Map<String, dynamic>?;
-      final progRows =
-          (results[2] as List<dynamic>).whereType<Map<String, dynamic>>();
-      final hlRows =
-          (results[3] as List<dynamic>).whereType<Map<String, dynamic>>();
-      final noteRows =
-          (results[4] as List<dynamic>).whereType<Map<String, dynamic>>();
+      final progRaw = results[2] as List<dynamic>?;
+      final hlRaw = results[3] as List<dynamic>?;
+      final noteRaw = results[4] as List<dynamic>?;
       final dayRowsRaw = results[5] as List<dynamic>?;
       final shelfRowsRaw = results[6] as List<dynamic>?;
       final commentsRes = results[7] as Map<String, dynamic>?;
       final giftsRes = results[8] as Map<String, dynamic>?;
 
-      await saveCloudProgressCache(
-        user.id,
-        progRows.toList(growable: false),
-      );
+      final progRows =
+          progRaw?.whereType<Map<String, dynamic>>().toList(growable: false);
+      if (progRows != null) {
+        await saveCloudProgressCache(user.id, progRows);
+      }
 
       // 1. Entitlements + Admin
       final isAdmin = adminRes != null
           ? (adminRes['isAdmin'] == true)
           : (cached?.isAdmin ?? false);
-      final purchasedSet = <String>{};
-      final savedSet = <String>{};
-      final ownedSet = <String>{};
-      final grantedAtBySlug = <String, String>{};
-      for (final row in entRows) {
-        final slug = normalizeWorkSlug((row['content_slug'] ?? '').toString());
-        if (slug.isEmpty) continue;
-        final type = (row['access_type'] ?? '').toString().toLowerCase();
-        final grantedAt = (row['granted_at'] ?? row['created_at'] ?? '').toString();
-        if (grantedAt.isNotEmpty) grantedAtBySlug[slug] = grantedAt;
-        if (type == 'saved') {
-          savedSet.add(slug);
-        } else {
-          purchasedSet.add(slug);
-          ownedSet.add(slug);
+      final purchasedSet = <String>{
+        if (entRaw == null && cached != null) ...cached.purchasedSlugs,
+      };
+      final savedSet = <String>{
+        if (entRaw == null && cached != null) ...cached.savedSlugs,
+      };
+      final ownedSet = <String>{
+        if (entRaw == null && cached != null) ...cached.ownedSlugs,
+      };
+      final grantedAtBySlug = <String, String>{
+        if (entRaw == null && cached != null) ...cached.grantedAtBySlug,
+      };
+      if (entRaw != null) {
+        for (final row in entRaw.whereType<Map<String, dynamic>>()) {
+          final slug = normalizeWorkSlug((row['content_slug'] ?? '').toString());
+          if (slug.isEmpty) continue;
+          final type = (row['access_type'] ?? '').toString().toLowerCase();
+          final grantedAt =
+              (row['granted_at'] ?? row['created_at'] ?? '').toString();
+          if (grantedAt.isNotEmpty) grantedAtBySlug[slug] = grantedAt;
+          if (type == 'saved') {
+            savedSet.add(slug);
+          } else {
+            purchasedSet.add(slug);
+            ownedSet.add(slug);
+          }
         }
       }
       if (isAdmin) {
@@ -892,7 +920,14 @@ class LibraryService {
       }
 
       // 2. Merged Reading Progress (cloud + local Drift)
-      final cloudItems = progRows.map(LibraryProgressItem.fromJson).toList();
+      final cloudItems = progRows != null
+          ? progRows.map(LibraryProgressItem.fromJson).toList()
+          : (cached?.progressItems ?? const <LibraryProgressItem>[]);
+
+      final hlRows = hlRaw?.whereType<Map<String, dynamic>>() ??
+          const Iterable<Map<String, dynamic>>.empty();
+      final noteRows = noteRaw?.whereType<Map<String, dynamic>>() ??
+          const Iterable<Map<String, dynamic>>.empty();
       final cloudFinishedSlugs = {
         for (final c in cloudItems)
           if (c.isFinished && c.slug.isNotEmpty) c.slug: c,

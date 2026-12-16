@@ -8,6 +8,7 @@ import '../../../core/network/asb_image_cache.dart';
 import '../../../core/providers/catalog_providers.dart';
 import '../../../core/theme/asb_tokens.dart';
 import '../../../core/utils/persian_utils.dart';
+import '../../../shared/widgets/asb_confirm_dialog.dart';
 import '../../../shared/widgets/asb_icons.dart';
 import '../../../shared/widgets/asb_rounded_frame.dart';
 import '../library_service.dart';
@@ -448,6 +449,12 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
                 ),
                 onTap: () async {
                   Navigator.of(ctx).pop();
+                  if (!mounted) return;
+                  final ok = await showAsbConfirmDialog(
+                    context,
+                    message: 'آیا از حذف این قفسه مطمئن هستید؟',
+                  );
+                  if (ok != true || !mounted) return;
                   await ref.read(libraryServiceProvider).deleteShelf(shelf.id);
                   await ref.read(librarySnapshotProvider.notifier).refresh();
                   widget.onBackToHome();
@@ -674,6 +681,13 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
                           ),
                           onTap: () async {
                             Navigator.of(ctx).pop();
+                            if (!mounted) return;
+                            final ok = await showAsbConfirmDialog(
+                              context,
+                              message:
+                                  'آیا از حذف این اثر از کتابخانه‌ی خود مطمئن هستید؟',
+                            );
+                            if (ok != true || !mounted) return;
                             await lib.removeSavedWorkFromLibrary(slug);
                             await ref
                                 .read(librarySnapshotProvider.notifier)

@@ -234,56 +234,11 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
     if (!mounted || info == null || _updatePromptedThisSession) return;
     _updatePromptedThisSession = true;
 
-    final palette = context.asb;
-    final accepted = await showDialog<bool>(
-      context: context,
-      useRootNavigator: true,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          backgroundColor: palette.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-            side: BorderSide(color: palette.border),
-          ),
-          title: Text(
-            'نسخه‌ی جدید برنامه‌ی نشر اسب در دسترس است. مایلید به‌روز کنید؟ 💛',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: AsbFonts.primary,
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: palette.textPrimary,
-              height: 1.7,
-            ),
-          ),
-          actionsAlignment: MainAxisAlignment.center,
-          actions: [
-            OutlinedButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: palette.textSecondary,
-                side: BorderSide(color: palette.border),
-              ),
-              child: const Text(
-                'خیر',
-                style: TextStyle(fontFamily: AsbFonts.ui),
-              ),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              style: FilledButton.styleFrom(
-                backgroundColor: AsbColors.ochre,
-                foregroundColor: Colors.white,
-              ),
-              child: const Text(
-                'بله',
-                style: TextStyle(fontFamily: AsbFonts.ui),
-              ),
-            ),
-          ],
-        ),
-      ),
+    final accepted = await showAsbConfirmDialog(
+      context,
+      message:
+          'نسخه‌ی جدید برنامه‌ی نشر اسب در دسترس است. مایلید به‌روز کنید؟ 💛',
+      tone: AsbConfirmTone.positive,
     );
     if (accepted == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
