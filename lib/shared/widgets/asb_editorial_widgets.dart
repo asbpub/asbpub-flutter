@@ -76,34 +76,10 @@ class AsbWordmarkHeader extends ConsumerWidget implements PreferredSizeWidget {
                 if (update == null) return const SizedBox(width: 56);
                 return IconButton(
                   tooltip: 'نسخه‌ی جدیدی در دسترس است.',
-                  onPressed: () async {
-                    ScaffoldMessenger.of(context)
-                      ..hideCurrentSnackBar()
-                      ..showSnackBar(
-                        const SnackBar(
-                          behavior: SnackBarBehavior.floating,
-                          content: Text(
-                            'در حال دریافت نسخه‌ی جدید…',
-                            style: TextStyle(fontFamily: AsbFonts.ui),
-                          ),
-                        ),
-                      );
-                    final err = await ref
-                        .read(updateServiceProvider)
-                        .installUpdate(update);
-                    if (err != null && context.mounted) {
-                      ScaffoldMessenger.of(context)
-                        ..hideCurrentSnackBar()
-                        ..showSnackBar(
-                          SnackBar(
-                            behavior: SnackBarBehavior.floating,
-                            content: Text(
-                              err,
-                              style: const TextStyle(fontFamily: AsbFonts.ui),
-                            ),
-                          ),
-                        );
-                    }
+                  onPressed: () {
+                    ref
+                        .read(asbUpdateDownloadProvider.notifier)
+                        .startUpdate(update);
                   },
                   icon: Stack(
                     clipBehavior: Clip.none,

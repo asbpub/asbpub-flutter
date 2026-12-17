@@ -146,6 +146,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final catalog = ref.watch(catalogProvider);
     final palette = context.asb;
     final screenW = MediaQuery.sizeOf(context).width;
+    final textScale =
+        MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.25);
+    final compactPhone = screenW < 370;
+    final heroCoverW = compactPhone ? 128.0 : 144.0;
+    final heroCoverH =
+        (heroCoverW / AsbSpacing.bookCoverAspectRatio).roundToDouble();
+    final heroHeight = (heroCoverH + (186.0 * textScale) + 34.0).ceilToDouble();
     final ownedSlugs =
         ref.watch(ownedSlugsProvider).valueOrNull ?? const <String>{};
     final continueRows =
@@ -324,7 +331,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   child: Column(
                     children: [
                       SizedBox(
-                        height: 392,
+                        height: heroHeight,
                         child: PageView.builder(
                           controller: _heroController,
                           itemCount: heroWorks.length <= 1 ? 1 : null,
@@ -336,6 +343,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             final work = heroWorks[_heroLogicalIndex(index)];
                             return _HeroObsidianSlide(
                               work: work,
+                              coverWidth: heroCoverW,
+                              coverHeight: heroCoverH,
+                              compactPhone: compactPhone,
                               onReadTap: () => context.push(
                                 '/work/${work.slug}',
                                 extra: work,
@@ -454,22 +464,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: Row(
                     children: [
-                      const AsbSvgIcon(
+                      AsbSvgIcon(
                         AsbIcons.continueReader,
-                        size: 26,
+                        size: compactPhone ? 22 : 25,
                         color: AsbColors.ochre,
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 8),
                       Expanded(
-                        child: Text(
-                          'در حال مطالعه',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: AsbFonts.display,
-                            fontSize: 20,
-                            fontWeight: FontWeight.w600,
-                            color: palette.textPrimary,
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Text(
+                              'در حال مطالعه',
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontFamily: AsbFonts.display,
+                                fontSize: compactPhone ? 17.5 : 19.0,
+                                fontWeight: FontWeight.w600,
+                                color: palette.textPrimary,
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -480,7 +496,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           'مشاهده‌ی فهرست کامل',
                           style: TextStyle(
                             fontFamily: AsbFonts.ui,
-                            fontSize: 13,
+                            fontSize: compactPhone ? 11.8 : 12.6,
                             color: palette.textSecondary,
                           ),
                         ),
@@ -490,7 +506,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
                 const SizedBox(height: 14),
                 SizedBox(
-                  height: 112,
+                  height: (110.0 * textScale).clamp(112.0, 140.0).ceilToDouble(),
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -546,22 +562,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             borderRadius: BorderRadius.circular(4),
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: 10),
                         Expanded(
-                          child: Text(
-                            'تازه‌های نشر اسب',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: AsbFonts.display,
-                              fontSize: 20,
-                              fontWeight: FontWeight.w700,
-                              color: palette.textPrimary,
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Text(
+                                'تازه‌های نشر اسب',
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.display,
+                                  fontSize: compactPhone ? 17.5 : 19.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: palette.textPrimary,
+                                ),
+                              ),
                             ),
                           ),
                         ),
                         const SizedBox(width: 8),
                         AsbSeeAllButton(
+                          fontSize: compactPhone ? 12.2 : 13.0,
                           onTap: () => context.push('/latest'),
                           padding: const EdgeInsets.symmetric(
                             vertical: 4,
@@ -778,7 +801,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         const SizedBox(height: 18),
                         SizedBox(
                           height: shelfCardW / AsbSpacing.bookCoverAspectRatio +
-                              114,
+                              (128.0 * textScale).ceilToDouble(),
                           child: ListView.separated(
                             scrollDirection: Axis.horizontal,
                             padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -955,10 +978,16 @@ class _HeroObsidianSlide extends StatelessWidget {
   const _HeroObsidianSlide({
     required this.work,
     required this.onReadTap,
+    this.coverWidth = 144,
+    this.coverHeight = 193,
+    this.compactPhone = false,
   });
 
   final WorkSummary work;
   final VoidCallback onReadTap;
+  final double coverWidth;
+  final double coverHeight;
+  final bool compactPhone;
 
   @override
   Widget build(BuildContext context) {
@@ -1015,8 +1044,8 @@ class _HeroObsidianSlide extends StatelessWidget {
                     ],
                   ),
                   child: AsbRoundedFrame(
-                    width: 148,
-                    height: 197,
+                    width: coverWidth,
+                    height: coverHeight,
                     radius: 8,
                     backgroundColor: const Color(0xFF202020),
                     border: Border.all(
@@ -1048,10 +1077,10 @@ class _HeroObsidianSlide extends StatelessWidget {
                 textAlign: TextAlign.center,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AsbFonts.display,
                   fontWeight: FontWeight.w700,
-                  fontSize: 22,
+                  fontSize: compactPhone ? 19.5 : 21.5,
                   color: Colors.white,
                   height: 1.32,
                 ),
@@ -1739,8 +1768,11 @@ class _AsbCreatorsStageState extends State<_AsbCreatorsStage> {
 
     final palette = context.asb;
     final screenW = MediaQuery.sizeOf(context).width;
+    final textScale =
+        MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.25);
     final isPhone = screenW < 600;
-    final stageHeight = isPhone ? 150.0 : 165.0;
+    final stageHeight =
+        (isPhone ? 150.0 : 165.0) + ((textScale - 1.0) * 34.0);
     final avatarSize = isPhone ? 78.0 : 92.0;
     final laneStep = isPhone ? 108.0 : 150.0;
     final sideScale = isPhone ? 0.72 : 0.78;

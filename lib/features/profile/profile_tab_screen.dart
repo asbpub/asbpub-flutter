@@ -440,70 +440,77 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             // 2x2 Stats Grid (flex rows immune to text-scale overflow)
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: _ProfileStatBox(
-                                    svgIcon: AsbIcons.myBooks,
-                                    value: PersianUtils.toPersianDigits(
-                                      snapshot.ownedSlugs.length,
-                                    ),
-                                    label: 'کتاب‌های من',
-                                    onTap: () => _openLibraryView(
-                                      LibraryView.books,
-                                      route: '/library?view=books',
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8.8),
-                                Expanded(
-                                  child: _ProfileStatBox(
-                                    svgIcon: AsbIcons.pencil,
-                                    value: PersianUtils.toPersianDigits(
-                                      snapshot.totalMarksCount,
-                                    ),
-                                    label: 'یادداشت و برجسته‌ها',
-                                    onTap: () => _openLibraryView(
-                                      LibraryView.notebook,
-                                      filter: NotebookFilter.all,
-                                      route: '/library?view=notebook',
+                            // Stats 2x2 grid
+                            IntrinsicHeight(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Expanded(
+                                    child: _ProfileStatBox(
+                                      svgIcon: AsbIcons.myBooks,
+                                      value: PersianUtils.toPersianDigits(
+                                        snapshot.ownedSlugs.length,
+                                      ),
+                                      label: 'کتاب‌های من',
+                                      onTap: () => _openLibraryView(
+                                        LibraryView.books,
+                                        route: '/library?view=books',
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(width: 8.8),
+                                  Expanded(
+                                    child: _ProfileStatBox(
+                                      svgIcon: AsbIcons.pencil,
+                                      value: PersianUtils.toPersianDigits(
+                                        snapshot.totalMarksCount,
+                                      ),
+                                      label: 'یادداشت و برجسته‌ها',
+                                      onTap: () => _openLibraryView(
+                                        LibraryView.notebook,
+                                        filter: NotebookFilter.all,
+                                        route: '/library?view=notebook',
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                             const SizedBox(height: 8.8),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: _ProfileStatBox(
-                                    svgIcon: AsbIcons.libTileGifts,
-                                    value: PersianUtils.toPersianDigits(
-                                      snapshot.totalGiftCount,
-                                    ),
-                                    label: 'هدیه‌ها',
-                                    onTap: () => _openLibraryView(
-                                      LibraryView.gifts,
-                                      route: '/library?view=gifts',
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8.8),
-                                Expanded(
-                                  child: _ProfileStatBox(
-                                    svgIcon: AsbIcons.commentBubble,
-                                    value: PersianUtils.toPersianDigits(
-                                      snapshot.myComments.length,
-                                    ),
-                                    label: 'دیدگاه‌ها',
-                                    onTap: () => _openLibraryView(
-                                      LibraryView.notebook,
-                                      filter: NotebookFilter.comments,
-                                      route: '/library?view=comments',
+                            IntrinsicHeight(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Expanded(
+                                    child: _ProfileStatBox(
+                                      svgIcon: AsbIcons.libTileGifts,
+                                      value: PersianUtils.toPersianDigits(
+                                        snapshot.totalGiftCount,
+                                      ),
+                                      label: 'هدیه‌ها',
+                                      onTap: () => _openLibraryView(
+                                        LibraryView.gifts,
+                                        route: '/library?view=gifts',
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(width: 8.8),
+                                  Expanded(
+                                    child: _ProfileStatBox(
+                                      svgIcon: AsbIcons.commentBubble,
+                                      value: PersianUtils.toPersianDigits(
+                                        snapshot.myComments.length,
+                                      ),
+                                      label: 'دیدگاه‌ها',
+                                      onTap: () => _openLibraryView(
+                                        LibraryView.notebook,
+                                        filter: NotebookFilter.comments,
+                                        route: '/library?view=comments',
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                             const SizedBox(height: 12),
 
@@ -530,21 +537,23 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                                       backgroundColor: AsbColors.ochre,
                                       foregroundColor: Colors.white,
                                       padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
+                                        horizontal: 8,
                                         vertical: 10.5,
                                       ),
                                       shape: RoundedRectangleBorder(
                                         borderRadius: BorderRadius.circular(10),
                                       ),
                                     ),
-                                    child: const Text(
-                                      'اطلاعات حساب',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontFamily: AsbFonts.ui,
-                                        fontSize: 13.6,
-                                        fontWeight: FontWeight.w700,
+                                    child: const FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        'اطلاعات حساب',
+                                        maxLines: 1,
+                                        style: TextStyle(
+                                          fontFamily: AsbFonts.ui,
+                                          fontSize: 13.2,
+                                          fontWeight: FontWeight.w700,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -559,21 +568,23 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                                         color: AsbColors.ochre,
                                       ),
                                       padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
+                                        horizontal: 8,
                                         vertical: 10.5,
                                       ),
                                       shape: RoundedRectangleBorder(
                                         borderRadius: BorderRadius.circular(10),
                                       ),
                                     ),
-                                    child: const Text(
-                                      'مشاهده‌ی کتابخانه',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontFamily: AsbFonts.ui,
-                                        fontSize: 13.6,
-                                        fontWeight: FontWeight.w600,
+                                    child: const FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        'مشاهده‌ی کتابخانه',
+                                        maxLines: 1,
+                                        style: TextStyle(
+                                          fontFamily: AsbFonts.ui,
+                                          fontSize: 13.2,
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -1095,30 +1106,10 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                     if (update == null) return const SizedBox.shrink();
                     return Center(
                       child: TextButton.icon(
-                        onPressed: () async {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              behavior: SnackBarBehavior.floating,
-                              content: Text(
-                                'در حال دریافت نسخه‌ی جدید…',
-                                style: TextStyle(fontFamily: AsbFonts.ui),
-                              ),
-                            ),
-                          );
-                          final err = await ref
-                              .read(updateServiceProvider)
-                              .installUpdate(update);
-                          if (err != null && context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                behavior: SnackBarBehavior.floating,
-                                content: Text(
-                                  err,
-                                  style: const TextStyle(fontFamily: AsbFonts.ui),
-                                ),
-                              ),
-                            );
-                          }
+                        onPressed: () {
+                          ref
+                              .read(asbUpdateDownloadProvider.notifier)
+                              .startUpdate(update);
                         },
                         icon: const Icon(
                           Icons.download_rounded,
@@ -2992,13 +2983,13 @@ class _ProfileStatBox extends StatelessWidget {
               const SizedBox(height: 1.6),
               Text(
                 label,
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontFamily: AsbFonts.ui,
-                  fontSize: 11.84,
-                  height: 1.7,
+                  fontSize: 11.6,
+                  height: 1.4,
                   color: palette.textSecondary,
                 ),
               ),

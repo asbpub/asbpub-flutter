@@ -373,7 +373,11 @@ class _AsbEditorPicksSectionState extends State<AsbEditorPicksSection> {
                 ),
                 const SizedBox(height: 14),
                 SizedBox(
-                  height: 92,
+                  height: (94.0 *
+                          MediaQuery.textScalerOf(context)
+                              .scale(1.0)
+                              .clamp(1.0, 1.25))
+                      .ceilToDouble(),
                   child: Container(
                     padding: const EdgeInsetsDirectional.only(start: 12),
                     decoration: const BoxDecoration(

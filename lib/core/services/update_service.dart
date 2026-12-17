@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -12,6 +13,63 @@ import '../providers/core_providers.dart';
 /// Current native app build number & version (`pubspec.yaml` `0.7.0+12`).
 const int kCurrentAppVersionCode = 12;
 const String kCurrentAppVersionLabel = '۰.۷';
+
+enum AsbUpdatePhase {
+  idle,
+  downloading,
+  verifying,
+  installing,
+  error,
+}
+
+class AsbUpdateDownloadState {
+  const AsbUpdateDownloadState({
+    this.phase = AsbUpdatePhase.idle,
+    this.progress,
+    this.receivedBytes = 0,
+    this.totalBytes = -1,
+    this.versionName = '',
+    this.info,
+    this.errorMessage,
+  });
+
+  final AsbUpdatePhase phase;
+  final double? progress;
+  final int receivedBytes;
+  final int totalBytes;
+  final String versionName;
+  final AppUpdateInfo? info;
+  final String? errorMessage;
+
+  bool get isVisible => phase != AsbUpdatePhase.idle;
+  bool get isBusy =>
+      phase == AsbUpdatePhase.downloading ||
+      phase == AsbUpdatePhase.verifying ||
+      phase == AsbUpdatePhase.installing;
+
+  AsbUpdateDownloadState copyWith({
+    AsbUpdatePhase? phase,
+    double? progress,
+    bool clearProgress = false,
+    int? receivedBytes,
+    int? totalBytes,
+    String? versionName,
+    AppUpdateInfo? info,
+    bool clearInfo = false,
+    String? errorMessage,
+    bool clearError = false,
+  }) {
+    return AsbUpdateDownloadState(
+      phase: phase ?? this.phase,
+      progress: clearProgress ? null : (progress ?? this.progress),
+      receivedBytes: receivedBytes ?? this.receivedBytes,
+      totalBytes: totalBytes ?? this.totalBytes,
+      versionName: versionName ?? this.versionName,
+      info: clearInfo ? null : (info ?? this.info),
+      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+    );
+  }
+}
 
 class AppUpdateInfo {
   const AppUpdateInfo({
@@ -69,6 +127,17 @@ class UpdateService {
 
   final AsbApiClient api;
   static const MethodChannel _channel = MethodChannel('ir.asbpub.app/updater');
+  static const EventChannel _progressChannel =
+      EventChannel('ir.asbpub.app/updater_progress');
+
+  Stream<Map<String, dynamic>> watchDownloadProgress() {
+    return _progressChannel.receiveBroadcastStream().map((event) {
+      if (event is Map) {
+        return Map<String, dynamic>.from(event);
+      }
+      return const <String, dynamic>{};
+    });
+  }
 
   Future<AppUpdateInfo?> checkForUpdate() async {
     try {
@@ -84,18 +153,32 @@ class UpdateService {
     }
   }
 
+  Future<void> cancelUpdate() async {
+    try {
+      await _channel.invokeMethod<bool>('cancelUpdate');
+    } catch (_) {}
+  }
+
   /// Downloads and invokes Android's local package installer in-app, falling
   /// back to `https://dl.asbpub.ir/...` only if the native channel is absent.
-  Future<String?> installUpdate(AppUpdateInfo info) async {
+  Future<({bool cancelled, String? error})> installUpdate(
+    AppUpdateInfo info,
+  ) async {
     try {
-      await _channel.invokeMethod<bool>('installUpdate', {
+      final ok = await _channel.invokeMethod<bool>('installUpdate', {
         'url': info.downloadUrl,
         if (info.sha256 != null) 'sha256': info.sha256,
       });
-      return null;
+      if (ok == false) {
+        return (cancelled: true, error: null);
+      }
+      return (cancelled: false, error: null);
     } on PlatformException catch (e) {
       debugPrint('[AsbUpdater] PlatformException ${e.code}: ${e.message}');
-      return e.message ?? 'خطا در دریافت فایل به‌روزرسانی.';
+      return (
+        cancelled: false,
+        error: e.message ?? 'خطا در دریافت فایل به‌روزرسانی.',
+      );
     } on MissingPluginException {
       final parsed = Uri.tryParse(info.downloadUrl);
       if (parsed != null) {
@@ -105,8 +188,128 @@ class UpdateService {
             : parsed;
         await launchUrl(target, mode: LaunchMode.externalApplication);
       }
-      return null;
+      return (cancelled: false, error: null);
     }
+  }
+}
+
+class AsbUpdateDownloadController
+    extends StateNotifier<AsbUpdateDownloadState> {
+  AsbUpdateDownloadController(this._service)
+      : super(const AsbUpdateDownloadState());
+
+  final UpdateService _service;
+  StreamSubscription<Map<String, dynamic>>? _sub;
+  Timer? _hideTimer;
+
+  Future<void> startUpdate(AppUpdateInfo info) async {
+    if (state.isBusy) return;
+    _hideTimer?.cancel();
+    final prevSub = _sub;
+    _sub = null;
+
+    state = AsbUpdateDownloadState(
+      phase: AsbUpdatePhase.downloading,
+      progress: null,
+      receivedBytes: 0,
+      totalBytes: -1,
+      versionName: info.versionName,
+      info: info,
+    );
+
+    if (prevSub != null) {
+      await prevSub.cancel();
+    }
+    if (!mounted) return;
+
+    _sub = _service.watchDownloadProgress().listen(
+      _onProgressEvent,
+      onError: (_) {},
+    );
+
+    final result = await _service.installUpdate(info);
+    await _sub?.cancel();
+    _sub = null;
+
+    if (!mounted) return;
+    if (result.cancelled) {
+      state = const AsbUpdateDownloadState();
+      return;
+    }
+    if (result.error != null) {
+      state = state.copyWith(
+        phase: AsbUpdatePhase.error,
+        errorMessage: result.error,
+      );
+      return;
+    }
+
+    state = state.copyWith(
+      phase: AsbUpdatePhase.installing,
+      progress: 1.0,
+    );
+    _hideTimer?.cancel();
+    _hideTimer = Timer(const Duration(milliseconds: 1200), () {
+      if (mounted && state.phase == AsbUpdatePhase.installing) {
+        state = const AsbUpdateDownloadState();
+      }
+    });
+  }
+
+  void _onProgressEvent(Map<String, dynamic> event) {
+    if (!mounted) return;
+    final stage = (event['stage'] ?? '').toString();
+    final received = (event['receivedBytes'] as num?)?.toInt() ?? 0;
+    final total = (event['totalBytes'] as num?)?.toInt() ?? -1;
+    final rawProgress = (event['progress'] as num?)?.toDouble() ?? -1.0;
+
+    switch (stage) {
+      case 'downloading':
+        state = state.copyWith(
+          phase: AsbUpdatePhase.downloading,
+          receivedBytes: received,
+          totalBytes: total,
+          progress: rawProgress >= 0 ? rawProgress.clamp(0.0, 1.0) : null,
+          clearProgress: rawProgress < 0,
+        );
+      case 'verifying':
+        state = state.copyWith(
+          phase: AsbUpdatePhase.verifying,
+          receivedBytes: received > 0 ? received : state.receivedBytes,
+          totalBytes: total > 0 ? total : state.totalBytes,
+          progress: 1.0,
+        );
+      case 'installing':
+      case 'done':
+        state = state.copyWith(
+          phase: AsbUpdatePhase.installing,
+          progress: 1.0,
+        );
+      case 'cancelled':
+        state = const AsbUpdateDownloadState();
+    }
+  }
+
+  Future<void> cancelUpdate() async {
+    _hideTimer?.cancel();
+    await _service.cancelUpdate();
+    await _sub?.cancel();
+    _sub = null;
+    if (mounted) {
+      state = const AsbUpdateDownloadState();
+    }
+  }
+
+  void dismiss() {
+    _hideTimer?.cancel();
+    state = const AsbUpdateDownloadState();
+  }
+
+  @override
+  void dispose() {
+    _hideTimer?.cancel();
+    unawaited(_sub?.cancel());
+    super.dispose();
   }
 }
 
@@ -116,4 +319,9 @@ final updateServiceProvider = Provider<UpdateService>((ref) {
 
 final availableUpdateProvider = FutureProvider<AppUpdateInfo?>((ref) async {
   return ref.read(updateServiceProvider).checkForUpdate();
+});
+
+final asbUpdateDownloadProvider = StateNotifierProvider<
+    AsbUpdateDownloadController, AsbUpdateDownloadState>((ref) {
+  return AsbUpdateDownloadController(ref.watch(updateServiceProvider));
 });

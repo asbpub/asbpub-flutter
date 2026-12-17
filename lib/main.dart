@@ -504,14 +504,24 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
         darkTheme: AsbTheme.dark(),
         themeMode: themeMode,
         routerConfig: router,
-        builder: (context, child) => ColoredBox(
-          color: effectiveNavBg,
-          child: SafeArea(
-            top: false,
-            bottom: !isImmersive,
-            child: child ?? const SizedBox.shrink(),
-          ),
-        ),
+        builder: (context, child) {
+          final mq = MediaQuery.of(context);
+          final clampedScaler = mq.textScaler.clamp(
+            minScaleFactor: 0.88,
+            maxScaleFactor: 1.18,
+          );
+          return MediaQuery(
+            data: mq.copyWith(textScaler: clampedScaler),
+            child: ColoredBox(
+              color: effectiveNavBg,
+              child: SafeArea(
+                top: false,
+                bottom: !isImmersive,
+                child: child ?? const SizedBox.shrink(),
+              ),
+            ),
+          );
+        },
       ),
     );
   }

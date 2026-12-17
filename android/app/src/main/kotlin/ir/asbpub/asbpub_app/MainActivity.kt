@@ -21,6 +21,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Log
@@ -61,6 +62,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
@@ -82,6 +84,9 @@ class MainActivity : FlutterActivity() {
     private var pushChannel: MethodChannel? = null
     private var smsOtpChannel: MethodChannel? = null
     private var smsConsentReceiver: BroadcastReceiver? = null
+    private var updateProgressSink: EventChannel.EventSink? = null
+    @Volatile
+    private var updateDownloadCancelled: Boolean = false
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingPushLink: String? = null
     private var turnstileOverlay: FrameLayout? = null
@@ -264,20 +269,39 @@ class MainActivity : FlutterActivity() {
             }
         }
 
+        EventChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "ir.asbpub.app/updater_progress"
+        ).setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                updateProgressSink = events
+            }
+
+            override fun onCancel(arguments: Any?) {
+                updateProgressSink = null
+            }
+        })
+
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "ir.asbpub.app/updater"
         ).setMethodCallHandler { call, result ->
-            if (call.method == "installUpdate") {
-                val url = call.argument<String>("url") ?: ""
-                val sha256 = call.argument<String>("sha256")
-                if (url.isBlank()) {
-                    result.error("INVALID_URL", "Missing APK url", null)
-                } else {
-                    downloadAndInstallApk(url, sha256, result)
+            when (call.method) {
+                "installUpdate" -> {
+                    val url = call.argument<String>("url") ?: ""
+                    val sha256 = call.argument<String>("sha256")
+                    if (url.isBlank()) {
+                        result.error("INVALID_URL", "Missing APK url", null)
+                    } else {
+                        updateDownloadCancelled = false
+                        downloadAndInstallApk(url, sha256, result)
+                    }
                 }
-            } else {
-                result.notImplemented()
+                "cancelUpdate" -> {
+                    updateDownloadCancelled = true
+                    result.success(true)
+                }
+                else -> result.notImplemented()
             }
         }
 
@@ -642,6 +666,23 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun emitUpdateProgress(
+        stage: String,
+        received: Long = 0L,
+        total: Long = -1L,
+        progress: Double = -1.0,
+    ) {
+        val payload = mapOf(
+            "stage" to stage,
+            "receivedBytes" to received,
+            "totalBytes" to total,
+            "progress" to progress,
+        )
+        mainHandler.post {
+            updateProgressSink?.success(payload)
+        }
+    }
+
     private fun downloadAndInstallApk(
         apkUrl: String,
         expectedSha256: String?,
@@ -649,12 +690,14 @@ class MainActivity : FlutterActivity() {
     ) {
         Thread {
             try {
+                emitUpdateProgress("downloading", 0L, -1L, -1.0)
                 val updatesDir = File(cacheDir, "updates").apply { mkdirs() }
                 val outFile = File(updatesDir, "asbpub-update.apk")
                 if (outFile.exists()) outFile.delete()
 
                 var currentUrl = URL(apkUrl)
                 if (!isTrustedUpdateUrl(currentUrl)) {
+                    emitUpdateProgress("error")
                     mainHandler.post {
                         result.error("UNTRUSTED_HOST", "نشانی به‌روزرسانی معتبر نیست.", null)
                     }
@@ -663,6 +706,11 @@ class MainActivity : FlutterActivity() {
                 var conn: HttpURLConnection
                 var redirects = 0
                 while (true) {
+                    if (updateDownloadCancelled) {
+                        emitUpdateProgress("cancelled")
+                        mainHandler.post { result.success(false) }
+                        return@Thread
+                    }
                     conn = (currentUrl.openConnection() as HttpURLConnection).apply {
                         connectTimeout = 20_000
                         readTimeout = 60_000
@@ -675,6 +723,7 @@ class MainActivity : FlutterActivity() {
                         val nextUrl = URL(currentUrl, loc)
                         conn.disconnect()
                         if (!isTrustedUpdateUrl(nextUrl)) {
+                            emitUpdateProgress("error")
                             mainHandler.post {
                                 result.error("UNTRUSTED_HOST", "نشانی تغییرمسیر به‌روزرسانی معتبر نیست.", null)
                             }
@@ -690,32 +739,70 @@ class MainActivity : FlutterActivity() {
                 if (conn.responseCode !in 200..299) {
                     val code = conn.responseCode
                     conn.disconnect()
+                    emitUpdateProgress("error")
                     mainHandler.post {
                         result.error("HTTP_$code", "خطا در دریافت فایل به‌روزرسانی ($code)", null)
                     }
                     return@Thread
                 }
 
+                val rawLength = conn.contentLengthLong
+                val totalBytes = if (rawLength > 0L) rawLength else -1L
+                var receivedBytes = 0L
+                var lastEmitAt = 0L
+                emitUpdateProgress(
+                    "downloading",
+                    0L,
+                    totalBytes,
+                    if (totalBytes > 0L) 0.0 else -1.0,
+                )
+
                 val digest = MessageDigest.getInstance("SHA-256")
+                var cancelledDuringStream = false
                 conn.inputStream.use { input ->
                     FileOutputStream(outFile).use { output ->
                         val buf = ByteArray(16 * 1024)
                         while (true) {
+                            if (updateDownloadCancelled) {
+                                cancelledDuringStream = true
+                                break
+                            }
                             val read = input.read(buf)
                             if (read <= 0) break
                             digest.update(buf, 0, read)
                             output.write(buf, 0, read)
+                            receivedBytes += read
+                            val now = SystemClock.elapsedRealtime()
+                            if (now - lastEmitAt >= 90L) {
+                                lastEmitAt = now
+                                val frac = if (totalBytes > 0L) {
+                                    (receivedBytes.toDouble() / totalBytes.toDouble()).coerceIn(0.0, 1.0)
+                                } else {
+                                    -1.0
+                                }
+                                emitUpdateProgress("downloading", receivedBytes, totalBytes, frac)
+                            }
                         }
                         output.flush()
                     }
                 }
                 conn.disconnect()
 
+                if (cancelledDuringStream || updateDownloadCancelled) {
+                    outFile.delete()
+                    emitUpdateProgress("cancelled")
+                    mainHandler.post { result.success(false) }
+                    return@Thread
+                }
+
+                emitUpdateProgress("verifying", receivedBytes, totalBytes, 1.0)
+
                 val cleanExpectedSha = expectedSha256?.trim()?.lowercase()
                 if (!cleanExpectedSha.isNullOrEmpty()) {
                     val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
                     if (actualSha != cleanExpectedSha) {
                         outFile.delete()
+                        emitUpdateProgress("error")
                         mainHandler.post {
                             result.error("CHECKSUM_MISMATCH", "امضای یکپارچگی فایل به‌روزرسانی مطابقت ندارد.", null)
                         }
@@ -725,14 +812,18 @@ class MainActivity : FlutterActivity() {
 
                 if (!apkMatchesInstalledSigningCert(outFile)) {
                     outFile.delete()
+                    emitUpdateProgress("error")
                     mainHandler.post {
                         result.error("INVALID_SIGNATURE", "امضای دیجیتال فایل به‌روزرسانی معتبر نیست.", null)
                     }
                     return@Thread
                 }
 
+                emitUpdateProgress("installing", receivedBytes, totalBytes, 1.0)
+
                 mainHandler.post {
                     if (isFinishing || isDestroyed) {
+                        emitUpdateProgress("error")
                         result.error("ACTIVITY_CLOSED", "Activity unavailable", null)
                         return@post
                     }
@@ -744,6 +835,7 @@ class MainActivity : FlutterActivity() {
                             Uri.parse("package:$packageName"),
                         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         startActivity(permIntent)
+                        emitUpdateProgress("error")
                         result.error(
                             "INSTALL_PERMISSION_NEEDED",
                             "ابتدا اجازه‌ی نصب از این برنامه را در تنظیمات اندروید فعال کنید و دوباره تلاش کنید.",
@@ -762,10 +854,12 @@ class MainActivity : FlutterActivity() {
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
                     startActivity(installIntent)
+                    emitUpdateProgress("done", receivedBytes, totalBytes, 1.0)
                     result.success(true)
                 }
             } catch (t: Throwable) {
                 Log.e("AsbUpdater", "APK update error", t)
+                emitUpdateProgress("error")
                 mainHandler.post {
                     result.error("UPDATE_FAILED", t.message ?: "خطا در دریافت به‌روزرسانی", null)
                 }

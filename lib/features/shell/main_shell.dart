@@ -16,6 +16,7 @@ import '../../core/utils/orientation_helper.dart';
 import '../../shared/widgets/asb_confirm_dialog.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_update_progress_bar.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
 import '../auth/onboarding_modals.dart';
@@ -241,24 +242,7 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
       tone: AsbConfirmTone.positive,
     );
     if (accepted == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          behavior: SnackBarBehavior.floating,
-          content: Text(
-            'در حال دریافت نسخه‌ی جدید…',
-            style: TextStyle(fontFamily: AsbFonts.ui),
-          ),
-        ),
-      );
-      final err = await ref.read(updateServiceProvider).installUpdate(info);
-      if (err != null && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            behavior: SnackBarBehavior.floating,
-            content: Text(err, style: const TextStyle(fontFamily: AsbFonts.ui)),
-          ),
-        );
-      }
+      unawaited(ref.read(asbUpdateDownloadProvider.notifier).startUpdate(info));
     }
   }
 
@@ -357,6 +341,12 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
           body: Stack(
             children: [
               widget.child,
+              const Positioned(
+                left: 0,
+                right: 0,
+                bottom: AsbSpacing.bottomNavHorseCrest + 10,
+                child: AsbUpdateProgressBar(),
+              ),
               AsbSlideDownSearch(
                 visible: _searchOpen,
                 topOffset: headerBottom,
