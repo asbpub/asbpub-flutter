@@ -9,7 +9,7 @@ import '../network/api_client.dart';
 abstract final class InstallTelemetryService {
   static const String _noticedKey = 'asb_install_noticed_v1';
   static const String _deviceIdKey = 'asb_device_id';
-  static const String appVersion = '0.7';
+  static const String appVersion = '2.0';
 
   static Future<void> reportIfNeeded(
     AsbApiClient api, {

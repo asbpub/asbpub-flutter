@@ -10,9 +10,9 @@ import '../config/app_config.dart';
 import '../network/api_client.dart';
 import '../providers/core_providers.dart';
 
-/// Current native app build number & version (`pubspec.yaml` `0.7.0+12`).
-const int kCurrentAppVersionCode = 12;
-const String kCurrentAppVersionLabel = '۰.۷';
+/// Current native app build number & version (`pubspec.yaml` `2.0.0+13`).
+const int kCurrentAppVersionCode = 13;
+const String kCurrentAppVersionLabel = '۲.۰';
 
 enum AsbUpdatePhase {
   idle,

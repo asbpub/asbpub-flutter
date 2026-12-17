@@ -112,7 +112,7 @@ final _sampleBookMap = {
 };
 
 void main() {
-  testWidgets('ProfileTabScreen displays Jalali date, real stats, 3 footer rows, and نسخه ۰.۷',
+  testWidgets('ProfileTabScreen displays Jalali date, real stats, 3 footer rows, and نسخه ۲.۰',
       (tester) async {
     final snapshot = _sampleSnapshot();
     await tester.pumpWidget(
@@ -143,7 +143,7 @@ void main() {
     expect(find.text('حمایت'), findsOneWidget);
     expect(find.text('ارتباط با ما'), findsOneWidget);
     expect(find.text('حریم خصوصی'), findsOneWidget);
-    expect(find.textContaining('نسخه‌ی ۰.۷'), findsOneWidget);
+    expect(find.textContaining('نسخه‌ی ۲.۰'), findsOneWidget);
     expect(find.text('طراح و توسعه‌دهنده: امیرمحمد شیرازیان'), findsOneWidget);
     expect(find.text('خبرنامه'), findsOneWidget);
     expect(find.text('شما عضو خبرنامه نیستید.'), findsOneWidget);
