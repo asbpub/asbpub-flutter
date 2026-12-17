@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:asbpub_app/core/network/api_client.dart';
 import 'package:asbpub_app/core/services/update_service.dart';
 import 'package:asbpub_app/core/theme/asb_theme.dart';
+import 'package:asbpub_app/core/theme/asb_tokens.dart';
+import 'package:asbpub_app/features/shell/main_shell.dart';
 import 'package:asbpub_app/shared/widgets/asb_update_progress_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -178,5 +180,130 @@ void main() {
 
     errController.dismiss();
     expect(errController.state.phase, AsbUpdatePhase.idle);
+  });
+
+  testWidgets(
+      'AsbRaisedHorseCircle renders update progress ring across phases cleanly on 360x640 with 1.45x textScale',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    const sampleInfo = AppUpdateInfo(
+      versionCode: 99,
+      versionName: '1.0',
+      downloadUrl: 'https://www.asbpub.ir/download/asbpub-1.0.apk',
+    );
+
+    Widget wrapOrb(AsbUpdateDownloadState st) {
+      return MaterialApp(
+        theme: AsbTheme.light(),
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(360, 640),
+              textScaler: TextScaler.linear(1.45),
+            ),
+            child: Scaffold(
+              body: Center(
+                child: AsbRaisedHorseCircle(
+                  active: false,
+                  surfaceColor: AsbColors.lightSurface,
+                  arcColor: AsbColors.lightBorder,
+                  horseColor: AsbColors.lightTextSecondary,
+                  horseKey: const ValueKey('test-horse'),
+                  hideHorse: false,
+                  updateState: st,
+                  onTap: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    await tester.pumpWidget(wrapOrb(const AsbUpdateDownloadState()));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('test-horse')), findsOneWidget);
+
+    await tester.pumpWidget(
+      wrapOrb(
+        const AsbUpdateDownloadState(
+          phase: AsbUpdatePhase.downloading,
+          progress: 0.45,
+          receivedBytes: 13200000,
+          totalBytes: 29400000,
+          versionName: '1.0',
+          info: sampleInfo,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('۴۵٪'), findsOneWidget);
+
+    await tester.pumpWidget(
+      wrapOrb(
+        const AsbUpdateDownloadState(
+          phase: AsbUpdatePhase.downloading,
+          progress: 1.0,
+          receivedBytes: 29400000,
+          totalBytes: 29400000,
+          versionName: '1.0',
+          info: sampleInfo,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('۱۰۰٪'), findsOneWidget);
+
+    await tester.pumpWidget(
+      wrapOrb(
+        const AsbUpdateDownloadState(
+          phase: AsbUpdatePhase.verifying,
+          progress: 1.0,
+          versionName: '1.0',
+          info: sampleInfo,
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(tester.takeException(), isNull);
+    expect(find.byIcon(Icons.verified_user_outlined), findsOneWidget);
+
+    await tester.pumpWidget(
+      wrapOrb(
+        const AsbUpdateDownloadState(
+          phase: AsbUpdatePhase.installing,
+          progress: 1.0,
+          versionName: '1.0',
+          info: sampleInfo,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+
+    await tester.pumpWidget(
+      wrapOrb(
+        const AsbUpdateDownloadState(
+          phase: AsbUpdatePhase.error,
+          versionName: '1.0',
+          info: sampleInfo,
+          errorMessage: 'خطا در دریافت',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
   });
 }

@@ -13,6 +13,7 @@ import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/utils/orientation_helper.dart';
+import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_confirm_dialog.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
@@ -246,6 +247,53 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
     }
   }
 
+  Future<void> _handleUpdateOrbTap(AsbUpdateDownloadState updateState) async {
+    if (!mounted) return;
+    if (updateState.phase == AsbUpdatePhase.downloading) {
+      final got = AsbUpdateProgressBar.formatMegabytes(
+        updateState.receivedBytes,
+      );
+      final tot = updateState.totalBytes > 0
+          ? AsbUpdateProgressBar.formatMegabytes(updateState.totalBytes)
+          : null;
+      final sizeText =
+          tot != null ? '$got از $tot مگابایت' : '$got مگابایت';
+      final cancel = await showAsbConfirmDialog(
+        context,
+        message:
+            'بارگیری نسخه‌ی جدید در جریان است ($sizeText). مایلید لغو شود؟',
+        tone: AsbConfirmTone.destructive,
+        confirmLabel: 'لغو بارگیری',
+        cancelLabel: 'ادامه',
+      );
+      if (cancel == true && mounted) {
+        await ref.read(asbUpdateDownloadProvider.notifier).cancelUpdate();
+      }
+      return;
+    }
+
+    if (updateState.phase == AsbUpdatePhase.error) {
+      final msg = (updateState.errorMessage != null &&
+              updateState.errorMessage!.isNotEmpty)
+          ? updateState.errorMessage!
+          : 'دریافت فایل به‌روزرسانی ناموفق بود. دوباره تلاش کنیم؟';
+      final retry = await showAsbConfirmDialog(
+        context,
+        message: msg,
+        tone: AsbConfirmTone.positive,
+        confirmLabel: 'تلاش مجدد',
+        cancelLabel: 'بستن',
+      );
+      if (!mounted) return;
+      final notifier = ref.read(asbUpdateDownloadProvider.notifier);
+      if (retry == true && updateState.info != null) {
+        unawaited(notifier.startUpdate(updateState.info!));
+      } else if (retry == false) {
+        notifier.dismiss();
+      }
+    }
+  }
+
   @override
   void didUpdateWidget(covariant AsbPersistentShell oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -301,6 +349,21 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
   Widget build(BuildContext context) {
     final palette = context.asb;
     final auth = ref.watch(authProvider);
+    final updateState = ref.watch(asbUpdateDownloadProvider);
+    final centerOnTap = updateState.isVisible
+        ? () => _handleUpdateOrbTap(updateState)
+        : _toggleSearch;
+    final (String centerLabelText, Color centerLabelColor) = switch (
+        updateState.phase) {
+      AsbUpdatePhase.idle => (
+          'جست‌وجو',
+          _searchOpen ? AsbColors.ochre : palette.textSecondary,
+        ),
+      AsbUpdatePhase.downloading => ('به‌روزرسانی', AsbColors.ochre),
+      AsbUpdatePhase.verifying => ('بررسی…', AsbColors.ochre),
+      AsbUpdatePhase.installing => ('نصب…', AsbColors.ochre),
+      AsbUpdatePhase.error => ('تلاش مجدد', AsbColors.highlightRed),
+    };
     ref.listen<AsbAuthState>(authProvider, (prev, next) {
       if (next.isLoggedIn && prev?.isLoggedIn != true) {
         _scheduleIncomingGiftsCheck();
@@ -341,12 +404,6 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
           body: Stack(
             children: [
               widget.child,
-              const Positioned(
-                left: 0,
-                right: 0,
-                bottom: AsbSpacing.bottomNavHorseCrest + 10,
-                child: AsbUpdateProgressBar(),
-              ),
               AsbSlideDownSearch(
                 visible: _searchOpen,
                 topOffset: headerBottom,
@@ -386,22 +443,21 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
                     ),
                     Expanded(
                       child: InkWell(
-                        onTap: _toggleSearch,
+                        onTap: centerOnTap,
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             const SizedBox(width: 24, height: 24),
                             const SizedBox(height: 4),
                             Text(
-                              'جست‌وجو',
+                              centerLabelText,
                               maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontFamily: AsbFonts.ui,
                                 fontSize: 11.2,
                                 fontWeight: FontWeight.w600,
-                                color: _searchOpen
-                                    ? AsbColors.ochre
-                                    : palette.textSecondary,
+                                color: centerLabelColor,
                               ),
                             ),
                           ],
@@ -446,7 +502,7 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
                   left: 0,
                   right: 0,
                   child: Center(
-                    child: _RaisedHorseCircle(
+                    child: AsbRaisedHorseCircle(
                       active: _searchOpen || current == 2,
                       surfaceColor: palette.surface,
                       arcColor:
@@ -455,7 +511,8 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
                           _searchOpen ? AsbColors.ochre : palette.textSecondary,
                       horseKey: _searchHorseKey,
                       hideHorse: _hideSearchHorse,
-                      onTap: _toggleSearch,
+                      updateState: updateState,
+                      onTap: centerOnTap,
                     ),
                   ),
                 ),
@@ -607,8 +664,12 @@ class _LibraryNavTabItem extends StatelessWidget {
   }
 }
 
-class _RaisedHorseCircle extends StatelessWidget {
-  const _RaisedHorseCircle({
+/// Raised 56x56 center bottom-nav circle that normally hosts the Asb horse
+/// search button and morphs cleanly into a 360° progress orb during in-app
+/// APK updates (`downloading`, `verifying`, `installing`, `error`).
+class AsbRaisedHorseCircle extends StatefulWidget {
+  const AsbRaisedHorseCircle({
+    super.key,
     required this.active,
     required this.surfaceColor,
     required this.arcColor,
@@ -616,45 +677,248 @@ class _RaisedHorseCircle extends StatelessWidget {
     required this.horseKey,
     required this.hideHorse,
     required this.onTap,
+    this.updateState = const AsbUpdateDownloadState(),
   });
 
   final bool active;
   final Color surfaceColor;
   final Color arcColor;
   final Color horseColor;
-  final GlobalKey horseKey;
+  final Key horseKey;
   final bool hideHorse;
   final VoidCallback onTap;
+  final AsbUpdateDownloadState updateState;
+
+  @override
+  State<AsbRaisedHorseCircle> createState() => _AsbRaisedHorseCircleState();
+}
+
+class _AsbRaisedHorseCircleState extends State<AsbRaisedHorseCircle>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _spinCtrl;
+
+  bool _needsSpin(AsbUpdateDownloadState s) =>
+      s.phase == AsbUpdatePhase.verifying ||
+      (s.phase == AsbUpdatePhase.downloading && s.progress == null);
+
+  @override
+  void initState() {
+    super.initState();
+    _spinCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    );
+    if (_needsSpin(widget.updateState)) {
+      _spinCtrl.repeat();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant AsbRaisedHorseCircle oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final shouldSpin = _needsSpin(widget.updateState);
+    if (shouldSpin && !_spinCtrl.isAnimating) {
+      _spinCtrl.repeat();
+    } else if (!shouldSpin && _spinCtrl.isAnimating) {
+      _spinCtrl.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _spinCtrl.dispose();
+    super.dispose();
+  }
+
+  Widget _buildInner(AsbUpdateDownloadState st) {
+    switch (st.phase) {
+      case AsbUpdatePhase.idle:
+        return Opacity(
+          key: const ValueKey('orb-idle'),
+          opacity: widget.hideHorse ? 0.0 : 1.0,
+          child: SvgPicture.string(
+            kAsbBottomNavHorseSvg,
+            key: widget.horseKey,
+            width: 32,
+            height: 32,
+            colorFilter: ColorFilter.mode(widget.horseColor, BlendMode.srcIn),
+          ),
+        );
+      case AsbUpdatePhase.downloading:
+        if (st.progress == null) {
+          return const Icon(
+            Icons.arrow_downward_rounded,
+            key: ValueKey('orb-dl-indet'),
+            size: 22,
+            color: AsbColors.ochre,
+          );
+        }
+        final pct = (st.progress! * 100).round().clamp(0, 100);
+        return MediaQuery.withNoTextScaling(
+          key: const ValueKey('orb-dl-pct'),
+          child: Text(
+            '${PersianUtils.toPersianDigits(pct)}٪',
+            textDirection: TextDirection.rtl,
+            maxLines: 1,
+            style: const TextStyle(
+              fontFamily: AsbFonts.ui,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w800,
+              height: 1.0,
+              fontFeatures: [FontFeature.tabularFigures()],
+              color: AsbColors.ochre,
+            ),
+          ),
+        );
+      case AsbUpdatePhase.verifying:
+        return const Icon(
+          Icons.verified_user_outlined,
+          key: ValueKey('orb-verify'),
+          size: 22,
+          color: AsbColors.ochre,
+        );
+      case AsbUpdatePhase.installing:
+        return const Icon(
+          Icons.check_rounded,
+          key: ValueKey('orb-install'),
+          size: 25,
+          color: AsbColors.ochre,
+        );
+      case AsbUpdatePhase.error:
+        return const Icon(
+          Icons.refresh_rounded,
+          key: ValueKey('orb-error'),
+          size: 22,
+          color: AsbColors.highlightRed,
+        );
+    }
+  }
+
+  Widget _wrapWithRing(Widget circleBody, AsbUpdateDownloadState st) {
+    if (!st.isVisible) return circleBody;
+    final isError = st.phase == AsbUpdatePhase.error;
+    final ringColor = isError ? AsbColors.highlightRed : AsbColors.ochre;
+
+    if (st.phase == AsbUpdatePhase.verifying ||
+        (st.phase == AsbUpdatePhase.downloading && st.progress == null)) {
+      return AnimatedBuilder(
+        animation: _spinCtrl,
+        builder: (_, child) => CustomPaint(
+          foregroundPainter: _HorseUpdateRingPainter(
+            color: ringColor,
+            indeterminateAngle: _spinCtrl.value * 2 * math.pi,
+          ),
+          child: child,
+        ),
+        child: circleBody,
+      );
+    }
+
+    if (st.phase == AsbUpdatePhase.downloading && st.progress != null) {
+      return TweenAnimationBuilder<double>(
+        tween: Tween<double>(end: st.progress!.clamp(0.0, 1.0)),
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        builder: (_, val, child) => CustomPaint(
+          foregroundPainter: _HorseUpdateRingPainter(
+            color: ringColor,
+            progress: val,
+          ),
+          child: child,
+        ),
+        child: circleBody,
+      );
+    }
+
+    return CustomPaint(
+      foregroundPainter: _HorseUpdateRingPainter(
+        color: ringColor,
+        progress: 1.0,
+      ),
+      child: circleBody,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: CustomPaint(
-        painter: _RaisedTopArcPainter(color: arcColor),
-        child: Container(
-          width: 56,
-          height: 56,
-          decoration: BoxDecoration(
-            color: surfaceColor,
-            shape: BoxShape.circle,
-          ),
-          alignment: Alignment.center,
-          child: Opacity(
-            opacity: hideHorse ? 0.0 : 1.0,
-            child: SvgPicture.string(
-              kAsbBottomNavHorseSvg,
-              key: horseKey,
-              width: 32,
-              height: 32,
-              colorFilter: ColorFilter.mode(horseColor, BlendMode.srcIn),
-            ),
-          ),
+    final st = widget.updateState;
+    final circleBody = CustomPaint(
+      painter: _RaisedTopArcPainter(color: widget.arcColor),
+      child: Container(
+        width: 56,
+        height: 56,
+        decoration: BoxDecoration(
+          color: widget.surfaceColor,
+          shape: BoxShape.circle,
+        ),
+        alignment: Alignment.center,
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 220),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          child: _buildInner(st),
         ),
       ),
     );
+
+    return GestureDetector(
+      onTap: widget.onTap,
+      behavior: HitTestBehavior.opaque,
+      child: _wrapWithRing(circleBody, st),
+    );
   }
+}
+
+class _HorseUpdateRingPainter extends CustomPainter {
+  const _HorseUpdateRingPainter({
+    required this.color,
+    this.progress,
+    this.indeterminateAngle,
+  });
+
+  final Color color;
+  final double? progress;
+  final double? indeterminateAngle;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Rect.fromLTWH(2.5, 2.5, size.width - 5.0, size.height - 5.0);
+    final trackPaint = Paint()
+      ..color = color.withValues(alpha: 0.16)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.0;
+    canvas.drawArc(rect, 0, 2 * math.pi, false, trackPaint);
+
+    final activePaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.0
+      ..strokeCap = StrokeCap.round;
+
+    if (indeterminateAngle != null) {
+      canvas.drawArc(
+        rect,
+        -math.pi / 2 + indeterminateAngle!,
+        1.9,
+        false,
+        activePaint,
+      );
+    } else if (progress != null && progress! > 0) {
+      canvas.drawArc(
+        rect,
+        -math.pi / 2,
+        2 * math.pi * progress!.clamp(0.0, 1.0),
+        false,
+        activePaint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _HorseUpdateRingPainter oldDelegate) =>
+      oldDelegate.color != color ||
+      oldDelegate.progress != progress ||
+      oldDelegate.indeterminateAngle != indeterminateAngle;
 }
 
 /// Exact bottom-nav horse SVG from `asbpub/templates/_footer.html:286`
