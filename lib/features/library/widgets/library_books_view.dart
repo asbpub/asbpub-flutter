@@ -11,6 +11,7 @@ import '../../../core/utils/persian_utils.dart';
 import '../../../shared/widgets/asb_confirm_dialog.dart';
 import '../../../shared/widgets/asb_icons.dart';
 import '../../../shared/widgets/asb_rounded_frame.dart';
+import '../../../shared/widgets/asb_text_context_menu.dart';
 import '../../../shared/widgets/asb_toast.dart';
 import '../library_service.dart';
 
@@ -851,6 +852,7 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
                 alignment: Alignment.center,
                 child: TextField(
                   controller: _searchCtrl,
+                  contextMenuBuilder: buildAsbTextContextMenu,
                   onChanged: (v) => setState(() => _query = v),
                   style: TextStyle(
                     fontFamily: AsbFonts.ui,
@@ -1230,6 +1232,7 @@ class _RenameShelfDialogState extends State<_RenameShelfDialog> {
             const SizedBox(height: 10),
             TextField(
               controller: _ctrl,
+              contextMenuBuilder: buildAsbTextContextMenu,
               autofocus: true,
               maxLength: 60,
               onChanged: (_) => setState(() {}),

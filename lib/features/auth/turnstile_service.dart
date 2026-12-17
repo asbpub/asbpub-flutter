@@ -10,7 +10,7 @@ const Duration kTurnstileFailWait = Duration(seconds: 45);
 const String kTurnstileSlowMsg =
     'بررسی امنیتی به‌دلیل کندی اینترنت کمی بیش‌تر طول می‌کشد؛ لطفاً صبر کنید.';
 const String kTurnstileFailedMsg =
-    'بررسی امنیتی بارگذاری نشد. لطفاً اتصال اینترنت خود را بررسی و صفحه را تازه کنید.';
+    'بررسی امنیتی بارگذاری نشد. لطفاً اتصال اینترنت خود را بررسی و دوباره تلاش کنید.';
 
 @immutable
 class TurnstileState {
@@ -136,7 +136,7 @@ class TurnstileController extends Notifier<TurnstileState> {
       case 'onError':
         final code = args['code'] as String? ?? '';
         debugPrint('[AsbTurnstile] native error code=$code');
-        if (code == 'SCRIPT_LOAD_FAILED') {
+        if (code == 'SCRIPT_LOAD_FAILED' || code == 'SSL_ERROR') {
           _cancelTimers();
           state = const TurnstileState(
             token: '',
@@ -180,6 +180,7 @@ class TurnstileController extends Notifier<TurnstileState> {
       await _invokeSafe('reset', {
         'dark': isDark,
         'allowInteractive': allowInteractive,
+        'hardReload': true,
       });
       return;
     }
@@ -190,9 +191,24 @@ class TurnstileController extends Notifier<TurnstileState> {
     });
   }
 
+  Future<void> retry({
+    required bool isDark,
+    bool allowInteractive = true,
+  }) async {
+    _cancelTimers();
+    _resolveWaiters('');
+    state = const TurnstileState();
+    _restartTimers();
+    await _invokeSafe('reset', {
+      'dark': isDark,
+      'allowInteractive': allowInteractive,
+      'hardReload': true,
+    });
+  }
+
   Future<String> waitForToken({
     required bool isDark,
-    Duration timeout = const Duration(seconds: 8),
+    Duration timeout = const Duration(seconds: 20),
     bool allowInteractive = true,
   }) async {
     if (state.hasToken) return state.token;

@@ -12,6 +12,7 @@ import '../../core/providers/core_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_text_context_menu.dart';
 import '../../shared/widgets/asb_toast.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
@@ -1325,6 +1326,7 @@ class _ContactPageScreenState extends ConsumerState<ContactPageScreen> {
             const SizedBox(height: 8),
             TextField(
               controller: _nameController,
+              contextMenuBuilder: buildAsbTextContextMenu,
               focusNode: _nameFocus,
               maxLength: 100,
               textInputAction: TextInputAction.next,
@@ -1341,6 +1343,7 @@ class _ContactPageScreenState extends ConsumerState<ContactPageScreen> {
               descendantsAreFocusable: false,
               child: TextField(
                 controller: _accountController,
+                contextMenuBuilder: buildAsbTextContextMenu,
                 readOnly: true,
                 textDirection:
                     email.isEmpty ? TextDirection.rtl : TextDirection.ltr,
@@ -1360,6 +1363,7 @@ class _ContactPageScreenState extends ConsumerState<ContactPageScreen> {
             const SizedBox(height: 8),
             TextField(
               controller: _subjectController,
+              contextMenuBuilder: buildAsbTextContextMenu,
               focusNode: _subjectFocus,
               maxLength: 200,
               textInputAction: TextInputAction.next,
@@ -1372,6 +1376,7 @@ class _ContactPageScreenState extends ConsumerState<ContactPageScreen> {
             const SizedBox(height: 8),
             TextField(
               controller: _messageController,
+              contextMenuBuilder: buildAsbTextContextMenu,
               focusNode: _messageFocus,
               maxLength: 4000,
               minLines: 6,

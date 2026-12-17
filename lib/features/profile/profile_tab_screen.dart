@@ -19,6 +19,7 @@ import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../../shared/widgets/asb_reading_lamp.dart';
 import '../../shared/widgets/asb_support_animations.dart';
+import '../../shared/widgets/asb_text_context_menu.dart';
 import '../../shared/widgets/asb_toast.dart';
 import '../../shared/widgets/persian_input_formatters.dart';
 import '../auth/auth_modal.dart';
@@ -2220,6 +2221,7 @@ class _AccountInfoModalState extends State<_AccountInfoModal> {
                     const SizedBox(height: 8),
                     TextField(
                       controller: _nameCtrl,
+                      contextMenuBuilder: buildAsbTextContextMenu,
                       style: TextStyle(
                         fontFamily: AsbFonts.primary,
                         fontSize: 15,
@@ -2297,6 +2299,7 @@ class _AccountInfoModalState extends State<_AccountInfoModal> {
                     if (!_awaitingEmailOtp) ...[
                       TextField(
                         controller: _emailCtrl,
+                        contextMenuBuilder: buildAsbTextContextMenu,
                         enabled: _editingEmail || !hasEmail,
                         keyboardType: TextInputType.emailAddress,
                         textDirection: TextDirection.ltr,
@@ -2365,6 +2368,7 @@ class _AccountInfoModalState extends State<_AccountInfoModal> {
                       const SizedBox(height: 8),
                       TextField(
                         controller: _emailOtpCtrl,
+                        contextMenuBuilder: buildAsbTextContextMenu,
                         keyboardType: TextInputType.number,
                         textDirection: TextDirection.ltr,
                         decoration: _fieldDecoration(
@@ -2469,6 +2473,7 @@ class _AccountInfoModalState extends State<_AccountInfoModal> {
                     if (!_awaitingPhoneOtp) ...[
                       TextField(
                         controller: _phoneCtrl,
+                        contextMenuBuilder: buildAsbTextContextMenu,
                         enabled: _editingPhone || !hasPhone,
                         keyboardType: TextInputType.phone,
                         inputFormatters: const [PersianDigitsInputFormatter()],
@@ -2540,6 +2545,7 @@ class _AccountInfoModalState extends State<_AccountInfoModal> {
                       const SizedBox(height: 8),
                       TextField(
                         controller: _phoneOtpCtrl,
+                        contextMenuBuilder: buildAsbTextContextMenu,
                         keyboardType: TextInputType.number,
                         inputFormatters: const [PersianDigitsInputFormatter()],
                         textDirection: TextDirection.ltr,
@@ -3148,6 +3154,7 @@ class _DeleteAccountConfirmDialogState
               const SizedBox(height: 14),
               TextField(
                 controller: _confirmCtrl,
+                contextMenuBuilder: buildAsbTextContextMenu,
                 textAlign: TextAlign.center,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(

@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/services/push_notification_service.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_text_context_menu.dart';
 import '../../shared/widgets/asb_toast.dart';
 import '../profile/profile_service.dart';
 
@@ -180,6 +181,7 @@ class _FirstRunNameDialogBoxState extends State<_FirstRunNameDialogBox> {
                 TextField(
                   controller: _ctrl,
                   autofocus: true,
+                  contextMenuBuilder: buildAsbTextContextMenu,
                   textInputAction: TextInputAction.done,
                   onSubmitted: (_) => _submit(),
                   style: TextStyle(

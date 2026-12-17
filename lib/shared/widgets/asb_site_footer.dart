@@ -10,6 +10,7 @@ import '../../core/providers/core_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import 'asb_icons.dart';
 import 'asb_support_animations.dart';
+import 'asb_text_context_menu.dart';
 
 const String _kThreeMountainsSvg =
     '<svg viewBox="0 0 300 46" xmlns="http://www.w3.org/2000/svg">'
@@ -801,6 +802,7 @@ class _FooterNewsletterCol extends StatelessWidget {
               Expanded(
                 child: TextField(
                   controller: controller,
+                  contextMenuBuilder: buildAsbTextContextMenu,
                   keyboardType: TextInputType.emailAddress,
                   textInputAction: TextInputAction.done,
                   onSubmitted: (_) => onSubmit(),

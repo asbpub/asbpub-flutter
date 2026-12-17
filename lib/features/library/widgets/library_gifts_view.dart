@@ -15,6 +15,7 @@ import '../../../core/utils/persian_utils.dart';
 import '../../../shared/widgets/asb_confirm_dialog.dart';
 import '../../../shared/widgets/asb_icons.dart';
 import '../../../shared/widgets/asb_rounded_frame.dart';
+import '../../../shared/widgets/asb_text_context_menu.dart';
 import '../../../shared/widgets/asb_toast.dart';
 import '../../gift/gift_card_widget.dart';
 import '../library_service.dart';
@@ -719,6 +720,7 @@ class _RedeemGiftDialogState extends ConsumerState<_RedeemGiftDialog> {
             const SizedBox(height: 12),
             TextField(
               controller: _codeCtrl,
+              contextMenuBuilder: buildAsbTextContextMenu,
               textDirection: TextDirection.ltr,
               textAlign: TextAlign.center,
               textCapitalization: TextCapitalization.characters,
@@ -764,6 +766,7 @@ class _RedeemGiftDialogState extends ConsumerState<_RedeemGiftDialog> {
                         .redeemGiftCode(code);
                     if (!mounted) return;
                     if (res.ok) {
+                      ref.invalidate(ownedAccessTypesProvider);
                       ref.invalidate(ownedSlugsProvider);
                       ref.invalidate(continueReadingProvider);
                       await ref
@@ -838,6 +841,7 @@ class _EditGiftDialogState extends ConsumerState<_EditGiftDialog> {
             children: [
               TextField(
                 controller: _nameCtrl,
+                contextMenuBuilder: buildAsbTextContextMenu,
                 maxLength: 60,
                 buildCounter: (
                   context, {
@@ -861,6 +865,7 @@ class _EditGiftDialogState extends ConsumerState<_EditGiftDialog> {
               const SizedBox(height: 8),
               TextField(
                 controller: _msgCtrl,
+                contextMenuBuilder: buildAsbTextContextMenu,
                 maxLines: 3,
                 maxLength: GiftMessageWordLimit.maxChars,
                 inputFormatters: const [MaxWordsTextInputFormatter()],

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_text_context_menu.dart';
 import 'payment_service.dart';
 import 'paywall_tier_picker.dart';
 
@@ -311,6 +312,7 @@ class _AsbDiscountCodeFieldState extends ConsumerState<AsbDiscountCodeField> {
                 Expanded(
                   child: TextField(
                     controller: _ctrl,
+                    contextMenuBuilder: buildAsbTextContextMenu,
                     enabled: widget.enabled && !_loading,
                     textDirection: TextDirection.ltr,
                     textCapitalization: TextCapitalization.characters,

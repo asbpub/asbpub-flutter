@@ -277,16 +277,27 @@ class AsbSectionHeader extends StatelessWidget {
 }
 
 /// Soft gradient access pill mirrored 1:1 from `06-cards-carousels.css:372-484`.
+/// Resolves the badge label for an unlocked premium work: regular buyers see
+/// «خریده‌اید», whereas gifts, creators, admins, and guest readers see
+/// «دسترسی فعال».
+String asbOwnedPillLabel(String? accessType) {
+  final norm = (accessType ?? '').trim().toLowerCase();
+  if (norm == 'purchase') return 'خریده‌اید';
+  return 'دسترسی فعال';
+}
+
 class AsbAccessPill extends StatelessWidget {
   const AsbAccessPill({
     super.key,
     required this.work,
     this.isUnlocked = false,
+    this.accessType,
     this.compact = false,
   });
 
   final WorkSummary work;
   final bool isUnlocked;
+  final String? accessType;
   final bool compact;
 
   @override
@@ -391,7 +402,7 @@ class AsbAccessPill extends StatelessWidget {
       return buildPill('رایگان بخوانید');
     }
     if (isUnlocked) {
-      return buildPill('دسترسی فعال');
+      return buildPill(asbOwnedPillLabel(accessType));
     }
     if (fw != null && isFreeWeek) {
       return buildPill(formatFreeWeekPill(fw.expiresAt));

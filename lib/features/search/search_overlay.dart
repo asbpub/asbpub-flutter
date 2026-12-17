@@ -7,6 +7,7 @@ import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_text_context_menu.dart';
 import 'search_screen.dart';
 
 /// Slide-down instant search bar anchored directly under `AsbWordmarkHeader`,
@@ -89,6 +90,7 @@ class _AsbSlideDownSearchState extends ConsumerState<AsbSlideDownSearch> {
                   ),
                   child: TextField(
                     controller: _controller,
+                    contextMenuBuilder: buildAsbTextContextMenu,
                     focusNode: _focusNode,
                     onChanged: (v) => setState(() => _query = v),
                     textInputAction: TextInputAction.search,

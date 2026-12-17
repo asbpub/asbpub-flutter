@@ -9,6 +9,7 @@ import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_footnote_popover.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_text_context_menu.dart';
 import 'reader_models.dart';
 import 'reader_settings_provider.dart';
 
@@ -1558,6 +1559,8 @@ class _ReaderSearchSheetState extends State<ReaderSearchSheet> {
               controller: _controller,
               autofocus: true,
               textDirection: TextDirection.rtl,
+              contextMenuBuilder: (ctx, state) =>
+                  buildAsbTextContextMenu(ctx, state, readerTheme: t),
               style: TextStyle(
                 fontFamily: AsbFonts.ui,
                 color: t.textPrimary,
@@ -2388,6 +2391,8 @@ class _ReaderNoteEditorDialogState extends State<ReaderNoteEditorDialog> {
                 maxLength: 1000,
                 autofocus: true,
                 textDirection: TextDirection.rtl,
+                contextMenuBuilder: (ctx, state) =>
+                    buildAsbTextContextMenu(ctx, state, readerTheme: t),
                 style: TextStyle(
                   fontFamily: AsbFonts.primary,
                   color: t.textPrimary,

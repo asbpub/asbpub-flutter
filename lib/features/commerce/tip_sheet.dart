@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_text_context_menu.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
 import 'payment_service.dart';
@@ -321,6 +322,7 @@ class _TipSheetState extends ConsumerState<TipSheet> {
               const SizedBox(height: 6),
               TextField(
                 controller: _nameCtrl,
+                contextMenuBuilder: buildAsbTextContextMenu,
                 maxLength: 60,
                 buildCounter: (_, {required currentLength, required isFocused, maxLength}) =>
                     null,
@@ -355,6 +357,7 @@ class _TipSheetState extends ConsumerState<TipSheet> {
               const SizedBox(height: 6),
               TextField(
                 controller: _noteCtrl,
+                contextMenuBuilder: buildAsbTextContextMenu,
                 maxLines: 3,
                 maxLength: 500,
                 buildCounter: (_, {required currentLength, required isFocused, maxLength}) =>

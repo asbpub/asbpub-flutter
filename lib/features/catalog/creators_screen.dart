@@ -1,8 +1,10 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models/creator_model.dart';
@@ -15,6 +17,7 @@ import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../../shared/widgets/asb_rounded_frame.dart';
+import '../../shared/widgets/asb_toast.dart';
 
 /// Craft order ranking mirrored from `asbpub/build.py:CREATOR_ROLES`.
 const kAsbCreatorRoleOrder = <String>[
@@ -1208,6 +1211,33 @@ class _CreatorHeroCard extends StatelessWidget {
                     ],
                   ),
           ),
+          PositionedDirectional(
+            top: isPhone ? 12 : 16,
+            end: isPhone ? 12 : 16,
+            child: Tooltip(
+              message: 'اشتراک‌گذاری صفحه‌ی پدیدآورنده',
+              child: InkWell(
+                key: const ValueKey<String>('creator_share_btn'),
+                onTap: () => _openCreatorShareSheet(context, creator),
+                customBorder: const CircleBorder(),
+                child: Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: palette.surfaceHover,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: palette.border),
+                  ),
+                  alignment: Alignment.center,
+                  child: AsbSvgIcon(
+                    AsbIcons.share,
+                    size: 17,
+                    color: palette.textSecondary,
+                  ),
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -1276,6 +1306,200 @@ class _SocialCircleButton extends StatelessWidget {
       ),
     );
   }
+}
+
+void _openCreatorShareSheet(BuildContext context, CreatorModel creator) {
+  final cleanUrl = 'https://www.asbpub.ir/creators/${creator.slug}';
+  final caption = 'صفحه‌ی ${creator.name} در نشر اسب';
+  final encodedUrl = Uri.encodeComponent(cleanUrl);
+  final encodedSentence = Uri.encodeComponent(caption);
+  final palette = context.asb;
+
+  showDialog<void>(
+    context: context,
+    useRootNavigator: true,
+    builder: (dlgCtx) => Directionality(
+      textDirection: TextDirection.rtl,
+      child: Dialog(
+        backgroundColor: palette.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: palette.border),
+        ),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'اشتراک‌گذاری',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.display,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'بستن',
+                      onPressed: () => Navigator.of(dlgCtx).pop(),
+                      icon: AsbSvgIcon(
+                        AsbIcons.close,
+                        size: 19,
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+                Text(
+                  '${creator.name} — نشر اسب',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 13,
+                    color: palette.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  height: 44,
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      if (dlgCtx.mounted) Navigator.of(dlgCtx).pop();
+                      try {
+                        await SharePlus.instance.share(
+                          ShareParams(
+                            text: '$caption\n$cleanUrl',
+                            title: '${creator.name} | نشر اسب',
+                          ),
+                        );
+                      } catch (_) {
+                        if (context.mounted) {
+                          showAsbToast(context, 'اشتراک‌گذاری انجام نشد.');
+                        }
+                      }
+                    },
+                    icon: AsbSvgIcon(
+                      AsbIcons.share,
+                      size: 16,
+                      color: palette.textPrimary,
+                    ),
+                    label: Text(
+                      'اشتراک‌گذاری در برنامه‌ها',
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      side: BorderSide(color: palette.border),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _SocialCircleButton(
+                      url: 'https://twitter.com/intent/tweet?text=$encodedSentence&url=$encodedUrl',
+                      svgIcon: AsbIcons.xTwitter,
+                      tooltip: 'ارسال به ایکس',
+                    ),
+                    const SizedBox(width: 12),
+                    _SocialCircleButton(
+                      url: 'https://t.me/share/url?url=$encodedUrl&text=$encodedSentence',
+                      svgIcon: AsbIcons.telegram,
+                      tooltip: 'ارسال به تلگرام',
+                    ),
+                    const SizedBox(width: 12),
+                    Tooltip(
+                      message: 'کپی پیوند برای اینستاگرام',
+                      child: InkWell(
+                        onTap: () async {
+                          await Clipboard.setData(ClipboardData(text: cleanUrl));
+                          if (dlgCtx.mounted) Navigator.of(dlgCtx).pop();
+                          if (context.mounted) {
+                            showAsbToast(context, 'پیوند برای اینستاگرام کپی شد.');
+                          }
+                        },
+                        customBorder: const CircleBorder(),
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: palette.surfaceHover,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: palette.border),
+                          ),
+                          alignment: Alignment.center,
+                          child: AsbSvgIcon(
+                            AsbIcons.instagram,
+                            size: 17,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    _SocialCircleButton(
+                      url: 'https://www.linkedin.com/sharing/share-offsite/?url=$encodedUrl',
+                      svgIcon: AsbIcons.linkedin,
+                      tooltip: 'ارسال به لینکدین',
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  height: 44,
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: cleanUrl));
+                      if (dlgCtx.mounted) Navigator.of(dlgCtx).pop();
+                      if (context.mounted) {
+                        showAsbToast(context, 'پیوند صفحه‌ی پدیدآورنده کپی شد.');
+                      }
+                    },
+                    icon: AsbSvgIcon(
+                      AsbIcons.linkChain,
+                      size: 16,
+                      color: palette.textPrimary,
+                    ),
+                    label: Text(
+                      'کپی پیوند',
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      side: BorderSide(color: palette.border),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _PortfolioRoleTab extends StatelessWidget {

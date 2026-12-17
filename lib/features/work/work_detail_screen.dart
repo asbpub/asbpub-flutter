@@ -33,6 +33,7 @@ import '../../core/utils/screen_security.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_footnote_popover.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_text_context_menu.dart';
 import '../../shared/widgets/asb_toast.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../../shared/widgets/asb_rounded_frame.dart';
@@ -1119,6 +1120,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
         preselectedEuroLane: preselectedEuroLane,
         returnTo: _canonicalWorkPath(),
         onUnlocked: () {
+          ref.invalidate(ownedAccessTypesProvider);
           ref.invalidate(ownedSlugsProvider);
           setState(() {
             _ownership = const OwnershipStatus(owned: true, accessType: 'paid');
@@ -1478,6 +1480,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
       appBar: const AsbWordmarkHeader(showBack: true),
       body: AsbPullToRefresh(
         onRefresh: () async {
+          ref.invalidate(ownedAccessTypesProvider);
           ref.invalidate(ownedSlugsProvider);
           await _loadAll();
         },
@@ -2992,6 +2995,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                         const SizedBox(height: 6),
                         TextField(
                           controller: _commentNameCtrl,
+                          contextMenuBuilder: buildAsbTextContextMenu,
                           readOnly: !_commentNameUnlocked &&
                               _commentNameCtrl.text.trim().isNotEmpty,
                           maxLength: 50,
@@ -3048,6 +3052,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                         const SizedBox(height: 6),
                         TextField(
                           controller: _commentTextCtrl,
+                          contextMenuBuilder: buildAsbTextContextMenu,
                           maxLines: 4,
                           minLines: 3,
                           maxLength: 3000,
@@ -4021,6 +4026,7 @@ class _StoryShelfPickerSheetState extends State<_StoryShelfPickerSheet> {
                 const SizedBox(height: 10),
                 TextField(
                   controller: _newCtrl,
+                  contextMenuBuilder: buildAsbTextContextMenu,
                   autofocus: true,
                   maxLength: 60,
                   textInputAction: TextInputAction.done,

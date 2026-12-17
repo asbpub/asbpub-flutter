@@ -25,6 +25,7 @@ const _seriesCacheKey = 'asb_series_cache_v1';
 const _creatorsCacheKey = 'asb_creators_cache_v1';
 const _searchIndexCacheKey = 'asb_search_index_v1';
 const _ownedSlugsPrefix = 'asb_owned_slugs_v1_';
+const _ownedAccessTypesPrefix = 'asb_owned_access_types_v1_';
 const _isAdminPrefix = 'asb_is_admin_v1_';
 const _cloudProgressPrefix = 'asb_cloud_progress_v1_';
 const _appInstallsCacheKey = 'asb_home_app_installs_v1';
@@ -630,33 +631,58 @@ final searchIndexBySlugTagsProvider =
   }
 });
 
-/// Owned slugs for the currently authenticated user (for `✓ دسترسی فعال` pills),
-/// including admin access (`GET /api/site/admin`) and offline SharedPreferences cache.
-final ownedSlugsProvider = FutureProvider<Set<String>>((ref) async {
+/// Ownership map (`slug -> access_type`) for the authenticated user (`✓ خریده‌اید`
+/// for `purchase`, `✓ دسترسی فعال` for creators, admins, gifts, and guest
+/// readers), backed by Supabase `entitlements`, `GET /api/site/admin`, and cache.
+final ownedAccessTypesProvider =
+    FutureProvider<Map<String, String>>((ref) async {
   final auth = ref.watch(authProvider);
   final client = ref.watch(supabaseClientProvider);
   final books = ref.watch(catalogProvider.select((c) => c.books));
   final user = auth.user;
   if (!auth.isLoggedIn || user == null) {
-    return const <String>{};
+    return const <String, String>{};
   }
 
   SharedPreferences? prefs;
-  Set<String> cached = <String>{};
+  final cached = <String, String>{};
   var cachedAdmin = false;
   try {
     prefs = await SharedPreferences.getInstance();
-    cached = (prefs.getStringList('$_ownedSlugsPrefix${user.id}') ?? const [])
-        .map(normalizeWorkSlug)
-        .where((s) => s.isNotEmpty)
-        .toSet();
+    final rawMapStr = prefs.getString('$_ownedAccessTypesPrefix${user.id}');
+    if (rawMapStr != null && rawMapStr.isNotEmpty) {
+      final decoded = jsonDecode(rawMapStr);
+      if (decoded is Map) {
+        decoded.forEach((k, v) {
+          final slug = normalizeWorkSlug(k.toString());
+          final type = v.toString().trim().toLowerCase();
+          if (slug.isNotEmpty && type != 'saved') {
+            cached[slug] = type.isEmpty ? 'purchase' : type;
+          }
+        });
+      }
+    }
+    if (cached.isEmpty) {
+      final legacy = prefs.getStringList('$_ownedSlugsPrefix${user.id}') ?? const [];
+      for (final rawSlug in legacy) {
+        final slug = normalizeWorkSlug(rawSlug);
+        if (slug.isNotEmpty) cached[slug] = 'other';
+      }
+    }
     cachedAdmin = prefs.getBool('$_isAdminPrefix${user.id}') ?? false;
     if (cachedAdmin) {
       AsbRoleCache.setKnownAdmin(user.id, true);
     }
   } catch (_) {}
 
-  if (client == null) return cached;
+  if (client == null) {
+    if (cachedAdmin) {
+      for (final b in books) {
+        if (b.isPremium) cached[b.slug] = 'admin';
+      }
+    }
+    return cached;
+  }
 
   try {
     final results = await Future.wait<Object?>([
@@ -674,13 +700,16 @@ final ownedSlugsProvider = FutureProvider<Set<String>>((ref) async {
     ]).timeout(const Duration(seconds: 8));
 
     final rawRows = results[0] as List<dynamic>?;
-    final owned = rawRows != null ? <String>{} : <String>{...cached};
+    final accessMap =
+        rawRows != null ? <String, String>{} : <String, String>{...cached};
     if (rawRows != null) {
       for (final row in rawRows.whereType<Map<String, dynamic>>()) {
-        final type = (row['access_type'] ?? '').toString().toLowerCase();
+        final type = (row['access_type'] ?? '').toString().trim().toLowerCase();
         if (type == 'saved') continue;
         final slug = normalizeWorkSlug((row['content_slug'] ?? '').toString());
-        if (slug.isNotEmpty) owned.add(slug);
+        if (slug.isNotEmpty) {
+          accessMap[slug] = type.isEmpty ? 'purchase' : type;
+        }
       }
     }
 
@@ -690,15 +719,19 @@ final ownedSlugsProvider = FutureProvider<Set<String>>((ref) async {
     AsbRoleCache.setKnownAdmin(user.id, isAdmin);
     if (isAdmin) {
       for (final b in books) {
-        if (b.isPremium) owned.add(b.slug);
+        if (b.isPremium) accessMap[b.slug] = 'admin';
       }
     }
 
     try {
       if (rawRows != null || isAdmin) {
+        await prefs?.setString(
+          '$_ownedAccessTypesPrefix${user.id}',
+          jsonEncode(accessMap),
+        );
         await prefs?.setStringList(
           '$_ownedSlugsPrefix${user.id}',
-          owned.toList(growable: false),
+          accessMap.keys.toList(growable: false),
         );
       }
       if (adminRes != null) {
@@ -706,15 +739,22 @@ final ownedSlugsProvider = FutureProvider<Set<String>>((ref) async {
       }
     } catch (_) {}
 
-    return owned;
+    return accessMap;
   } catch (_) {
     if (cachedAdmin) {
       for (final b in books) {
-        if (b.isPremium) cached.add(b.slug);
+        if (b.isPremium) cached[b.slug] = 'admin';
       }
     }
     return cached;
   }
+});
+
+/// Owned slugs for the currently authenticated user, derived from
+/// [ownedAccessTypesProvider].
+final ownedSlugsProvider = FutureProvider<Set<String>>((ref) async {
+  final map = await ref.watch(ownedAccessTypesProvider.future);
+  return map.keys.toSet();
 });
 
 /// Preorder/upcoming books catalog from `data/preorder.json` with local cache.

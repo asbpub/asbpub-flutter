@@ -431,6 +431,9 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
     final palette = context.asb;
     final ownedSlugs =
         ref.watch(ownedSlugsProvider).valueOrNull ?? const <String>{};
+    final ownedAccessTypes =
+        ref.watch(ownedAccessTypesProvider).valueOrNull ??
+            const <String, String>{};
     final topStats = ref.watch(homeTopStatsProvider).valueOrNull;
 
     final baseItems = _isLatest
@@ -735,6 +738,7 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
                               ? 4 / 3
                               : AsbSpacing.bookCoverAspectRatio,
                           isUnlocked: ownedSlugs.contains(work.slug),
+                          accessType: ownedAccessTypes[work.slug],
                           onTap: () =>
                               context.push('/work/${work.slug}', extra: work),
                         );

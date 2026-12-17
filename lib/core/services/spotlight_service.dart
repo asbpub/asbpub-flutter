@@ -389,6 +389,7 @@ Future<({bool ok, String? message})> claimFreeWeek(
         .read(apiClientProvider)
         .postApi('free-week/claim', data: {'slug': slug});
     if (res['ok'] == true) {
+      ref.invalidate(ownedAccessTypesProvider);
       ref.invalidate(ownedSlugsProvider);
       ref.invalidate(homeSpotlightProvider);
       return (ok: true, message: null);

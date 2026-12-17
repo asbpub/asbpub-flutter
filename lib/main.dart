@@ -264,6 +264,7 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
 
       await prefs.remove(kPendingPaymentLastSlugKey);
       await prefs.remove(pendingPaymentCodeKey(slug));
+      ref.invalidate(ownedAccessTypesProvider);
       ref.invalidate(ownedSlugsProvider);
       unawaited(ref.read(catalogProvider.notifier).refresh());
 
@@ -296,6 +297,7 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
     if (!mounted) return;
     ref.invalidate(continueReadingProvider);
     ref.invalidate(librarySnapshotProvider);
+    ref.invalidate(ownedAccessTypesProvider);
     ref.invalidate(ownedSlugsProvider);
     ref.invalidate(profileNewsletterProvider);
     ref.invalidate(profileOrdersProvider);
@@ -395,6 +397,7 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
     }
 
     if (link.refreshOwnership) {
+      ref.invalidate(ownedAccessTypesProvider);
       ref.invalidate(ownedSlugsProvider);
       ref.read(catalogProvider.notifier).refresh();
     }

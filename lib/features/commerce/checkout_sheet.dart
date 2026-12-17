@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_text_context_menu.dart';
 import '../auth/auth_provider.dart';
 import 'discount_code_field.dart';
 import 'payment_celebrations.dart';
@@ -529,6 +530,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                       const SizedBox(height: 8),
                       TextField(
                         controller: _buyerNameController,
+                        contextMenuBuilder: buildAsbTextContextMenu,
                         decoration: const InputDecoration(
                           labelText: 'نام صاحب کارت یا حساب (برای تطبیق رسید)',
                           border: OutlineInputBorder(),

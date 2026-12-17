@@ -100,8 +100,11 @@ class MainActivity : FlutterActivity() {
     private var turnstileOverlay: FrameLayout? = null
     private var turnstileWebView: WebView? = null
     private var turnstileLoaded = false
+    private var turnstileScriptReady = false
     private var turnstileCachedToken = ""
     private var turnstileInteractiveAllowed = false
+    private var turnstilePendingInteractive = false
+    private var turnstileAttemptSeq = 0
     private var turnstileCardBg: GradientDrawable? = null
     private var turnstileTitleView: TextView? = null
     private var turnstileSubtitleView: TextView? = null
@@ -334,12 +337,14 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
                     "reset" -> {
+                        val hardReload = call.argument<Boolean>("hardReload") ?: false
                         turnstileInteractiveAllowed = allowInteractive
-                        resetTurnstile(isDark)
+                        resetTurnstile(isDark, hardReload = hardReload)
                         result.success(true)
                     }
                     "hideInteractive" -> {
                         turnstileInteractiveAllowed = false
+                        turnstilePendingInteractive = false
                         setTurnstileOverlayVisible(false)
                         turnstileWebView?.evaluateJavascript(
                             "window.asbSetTurnstilePaused && window.asbSetTurnstilePaused(true);",
@@ -349,6 +354,7 @@ class MainActivity : FlutterActivity() {
                     }
                     "clearTokenAndHide" -> {
                         turnstileInteractiveAllowed = false
+                        turnstilePendingInteractive = false
                         turnstileCachedToken = ""
                         setTurnstileOverlayVisible(false)
                         turnstileWebView?.evaluateJavascript(
@@ -1154,6 +1160,8 @@ class MainActivity : FlutterActivity() {
         }
         turnstileWebView = null
         turnstileLoaded = false
+        turnstileScriptReady = false
+        turnstilePendingInteractive = false
     }
 
     private fun setTurnstileOverlayVisible(visible: Boolean) {
@@ -1201,14 +1209,22 @@ class MainActivity : FlutterActivity() {
             }
 
             if (turnstileWebView != null) {
-                updateTurnstileOverlayTheme(isDark)
-                if (turnstileLoaded) {
-                    turnstileWebView?.evaluateJavascript(
-                        "window.asbSetTurnstilePaused && window.asbSetTurnstilePaused(false); window.asbEnsureTurnstile && window.asbEnsureTurnstile();",
-                        null,
-                    )
+                if (!turnstileScriptReady && turnstileLoaded) {
+                    destroyTurnstileViews()
+                } else {
+                    updateTurnstileOverlayTheme(isDark)
+                    if (turnstileInteractiveAllowed && turnstilePendingInteractive) {
+                        turnstilePendingInteractive = false
+                        setTurnstileOverlayVisible(true)
+                        turnstileChannel?.invokeMethod("onBeforeInteractive", null)
+                    } else if (turnstileLoaded && turnstileScriptReady) {
+                        turnstileWebView?.evaluateJavascript(
+                            "window.asbSetTurnstilePaused && window.asbSetTurnstilePaused(false); window.asbEnsureTurnstile && window.asbEnsureTurnstile();",
+                            null,
+                        )
+                    }
+                    return@post
                 }
-                return@post
             }
 
             val rootContent = findViewById<ViewGroup>(android.R.id.content) ?: return@post
@@ -1287,10 +1303,18 @@ class MainActivity : FlutterActivity() {
 
             class Bridge {
                 @JavascriptInterface
+                fun onScriptReady() {
+                    mainHandler.post {
+                        turnstileScriptReady = true
+                    }
+                }
+
+                @JavascriptInterface
                 fun onToken(token: String) {
                     mainHandler.post {
                         if (token.isNotBlank()) {
                             turnstileInteractiveAllowed = false
+                            turnstilePendingInteractive = false
                             turnstileCachedToken = token
                             setTurnstileOverlayVisible(false)
                             try {
@@ -1314,6 +1338,10 @@ class MainActivity : FlutterActivity() {
                     mainHandler.post {
                         Log.w("AsbTurnstile", "Turnstile callback error: $code")
                         turnstileCachedToken = ""
+                        if (code == "SCRIPT_LOAD_FAILED") {
+                            turnstileScriptReady = false
+                            turnstileLoaded = false
+                        }
                         setTurnstileOverlayVisible(false)
                         turnstileChannel?.invokeMethod("onError", mapOf("code" to code))
                     }
@@ -1333,9 +1361,11 @@ class MainActivity : FlutterActivity() {
                 fun onBeforeInteractive() {
                     mainHandler.post {
                         if (!turnstileInteractiveAllowed) {
-                            Log.d("AsbTurnstile", "Suppressed background interactive challenge while auth modal closed")
+                            turnstilePendingInteractive = true
+                            Log.d("AsbTurnstile", "Queued background interactive challenge until auth modal opens")
                             return@post
                         }
+                        turnstilePendingInteractive = false
                         Log.d("AsbTurnstile", "Turnstile requested interactive challenge")
                         setTurnstileOverlayVisible(true)
                         turnstileChannel?.invokeMethod("onBeforeInteractive", null)
@@ -1345,6 +1375,7 @@ class MainActivity : FlutterActivity() {
                 @JavascriptInterface
                 fun onAfterInteractive() {
                     mainHandler.post {
+                        turnstilePendingInteractive = false
                         Log.d("AsbTurnstile", "Turnstile completed interactive challenge")
                         setTurnstileOverlayVisible(false)
                         turnstileChannel?.invokeMethod("onAfterInteractive", null)
@@ -1419,8 +1450,10 @@ class MainActivity : FlutterActivity() {
                 addView(cancelView)
             }
 
-            val wvWidthPx = (320 * density).toInt()
-            val wvHeightPx = (100 * density).toInt()
+            val maxCardW = (resources.displayMetrics.widthPixels - (40 * density).toInt())
+                .coerceAtLeast((260 * density).toInt())
+            val wvWidthPx = (320 * density).toInt().coerceAtMost(maxCardW)
+            val wvHeightPx = (112 * density).toInt()
             val wvWrap = FrameLayout(this).apply {
                 setPadding(
                     (10 * density).toInt(),
@@ -1474,6 +1507,8 @@ class MainActivity : FlutterActivity() {
                 ),
             )
 
+            turnstileAttemptSeq += 1
+            val attemptSeq = turnstileAttemptSeq
             val bgCss = if (isDark) "#1E1E1E" else "#FBF8F0"
             val tsTheme = if (isDark) "dark" else "light"
             val html = """
@@ -1485,7 +1520,6 @@ class MainActivity : FlutterActivity() {
 <style>
   html,body{margin:0;padding:0;background:$bgCss;display:flex;align-items:center;justify-content:center;min-height:100vh;overflow:hidden;}
 </style>
-<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer onerror="AsbTurnstile.onError('SCRIPT_LOAD_FAILED')"></script>
 </head>
 <body>
 <div id="ts"></div>
@@ -1493,27 +1527,47 @@ class MainActivity : FlutterActivity() {
 (function(){
   var wid = null;
   var paused = false;
+  var scriptRetries = 0;
+  var maxScriptRetries = 2;
+  var widgetErrorCount = 0;
+  var maxWidgetErrors = 3;
+  var retryResetTimer = null;
   window.asbSetTurnstilePaused = function(p) { paused = !!p; };
+  function scheduleRetryReset() {
+    if (paused || retryResetTimer !== null || widgetErrorCount >= maxWidgetErrors) return;
+    retryResetTimer = setTimeout(function() {
+      retryResetTimer = null;
+      if (paused || wid === null || typeof turnstile === 'undefined') return;
+      try { turnstile.reset(wid); } catch(e) {}
+    }, 1500);
+  }
   function renderWidget() {
     if (wid !== null || typeof turnstile === 'undefined') return;
+    try { AsbTurnstile.onScriptReady(); } catch(e) {}
     try {
       wid = turnstile.render('#ts', {
         sitekey: '0x4AAAAAAD458RlLbsbXZwcg',
         theme: '$tsTheme',
         language: 'fa',
         appearance: 'interaction-only',
-        callback: function(token) { AsbTurnstile.onToken(token || ''); },
+        callback: function(token) {
+          widgetErrorCount = 0;
+          if (retryResetTimer !== null) { clearTimeout(retryResetTimer); retryResetTimer = null; }
+          AsbTurnstile.onToken(token || '');
+        },
         'expired-callback': function() {
           AsbTurnstile.onExpired();
-          if (!paused) { try { if (wid !== null) turnstile.reset(wid); } catch(e){} }
+          scheduleRetryReset();
         },
         'error-callback': function(err) {
+          widgetErrorCount += 1;
           AsbTurnstile.onError(String(err || 'error'));
-          if (!paused) { try { if (wid !== null) turnstile.reset(wid); } catch(e){} }
+          scheduleRetryReset();
         },
         'timeout-callback': function() {
+          widgetErrorCount += 1;
           AsbTurnstile.onTimeout();
-          if (!paused) { try { if (wid !== null) turnstile.reset(wid); } catch(e){} }
+          scheduleRetryReset();
         },
         'before-interactive-callback': function() { AsbTurnstile.onBeforeInteractive(); },
         'after-interactive-callback': function() { AsbTurnstile.onAfterInteractive(); }
@@ -1522,9 +1576,42 @@ class MainActivity : FlutterActivity() {
       AsbTurnstile.onError(String(e));
     }
   }
+  function loadScript(cacheBust) {
+    var existing = document.getElementById('cf-turnstile-js');
+    if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+    var s = document.createElement('script');
+    s.id = 'cf-turnstile-js';
+    s.async = true;
+    s.defer = true;
+    s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
+      + (cacheBust ? '&_r=' + encodeURIComponent(cacheBust) : '');
+    s.onload = function() {
+      scriptRetries = 0;
+      renderWidget();
+    };
+    s.onerror = function() {
+      if (s.parentNode) s.parentNode.removeChild(s);
+      if (scriptRetries < maxScriptRetries) {
+        scriptRetries += 1;
+        setTimeout(function() {
+          loadScript('${attemptSeq}_' + scriptRetries + '_' + Date.now());
+        }, scriptRetries * 2000);
+      } else {
+        AsbTurnstile.onError('SCRIPT_LOAD_FAILED');
+      }
+    };
+    (document.head || document.body || document.documentElement).appendChild(s);
+  }
   window.asbResetTurnstile = function() {
     paused = false;
-    if (typeof turnstile === 'undefined') return;
+    widgetErrorCount = 0;
+    if (retryResetTimer !== null) { clearTimeout(retryResetTimer); retryResetTimer = null; }
+    if (typeof turnstile === 'undefined') {
+      scriptRetries = 0;
+      loadScript('${attemptSeq}_manual_' + Date.now());
+      return;
+    }
+    try { AsbTurnstile.onScriptReady(); } catch(e) {}
     if (wid !== null) {
       try { turnstile.reset(wid); return; } catch(e){}
     }
@@ -1532,7 +1619,14 @@ class MainActivity : FlutterActivity() {
   };
   window.asbEnsureTurnstile = function() {
     paused = false;
-    if (typeof turnstile === 'undefined') return;
+    if (typeof turnstile === 'undefined') {
+      if (!document.getElementById('cf-turnstile-js')) {
+        scriptRetries = 0;
+        loadScript('${attemptSeq}_ensure_' + Date.now());
+      }
+      return;
+    }
+    try { AsbTurnstile.onScriptReady(); } catch(e) {}
     if (wid === null) { renderWidget(); return; }
     try {
       if (!turnstile.getResponse(wid)) {
@@ -1542,10 +1636,7 @@ class MainActivity : FlutterActivity() {
       renderWidget();
     }
   };
-  (function waitAndRender(){
-    if (typeof turnstile === 'undefined') { setTimeout(waitAndRender, 100); return; }
-    renderWidget();
-  })();
+  loadScript(${if (attemptSeq > 1) "'$attemptSeq'" else "''"});
 })();
 </script>
 </body>
@@ -1556,12 +1647,13 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun resetTurnstile(isDark: Boolean) {
+    private fun resetTurnstile(isDark: Boolean, hardReload: Boolean = false) {
         mainHandler.post {
             turnstileCachedToken = ""
+            turnstilePendingInteractive = false
             setTurnstileOverlayVisible(false)
             if (isFinishing || isDestroyed) return@post
-            if (turnstileLoaded && turnstileWebView != null) {
+            if (!hardReload && turnstileLoaded && turnstileScriptReady && turnstileWebView != null) {
                 updateTurnstileOverlayTheme(isDark)
                 turnstileWebView?.evaluateJavascript(
                     "window.asbResetTurnstile && window.asbResetTurnstile();",

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_text_context_menu.dart';
 import '../../shared/widgets/persian_input_formatters.dart';
 import 'auth_provider.dart';
 import 'turnstile_service.dart';
@@ -133,7 +134,7 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
         _turnstileCtrl!.prepare(
           isDark: isDark,
           forceRetryIfGaveUp: true,
-          allowInteractive: false,
+          allowInteractive: true,
         ),
       );
     });
@@ -502,9 +503,10 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
           ),
           child: Stack(
             children: [
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),
-                child: Column(
+              SingleChildScrollView(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),
+                  child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -719,8 +721,48 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
                         ),
                       ),
                     ],
+                    if (!_onCodeStep &&
+                        (ts.gaveUp ||
+                            (_statusIsError &&
+                                _statusMsg == kTurnstileFailedMsg)) &&
+                        !ts.hasToken &&
+                        !_waitingToken &&
+                        !_sending) ...[
+                      const SizedBox(height: 6),
+                      Center(
+                        child: TextButton.icon(
+                          key: const ValueKey<String>('auth_turnstile_retry_btn'),
+                          onPressed: () {
+                            final isDark =
+                                Theme.of(context).brightness == Brightness.dark;
+                            setState(_clearStatus);
+                            unawaited(
+                              ref.read(turnstileControllerProvider.notifier).retry(
+                                    isDark: isDark,
+                                    allowInteractive: true,
+                                  ),
+                            );
+                          },
+                          icon: const Icon(
+                            Icons.refresh_rounded,
+                            size: 17,
+                            color: AsbColors.ochre,
+                          ),
+                          label: const Text(
+                            'تلاش دوباره برای بررسی امنیتی',
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: AsbColors.ochre,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
+              ),
               ),
               Positioned(
                 top: 14,
@@ -840,6 +882,7 @@ class _AuthModalField extends StatelessWidget {
     final palette = context.asb;
     return TextField(
       controller: controller,
+      contextMenuBuilder: buildAsbTextContextMenu,
       keyboardType: keyboardType,
       autofillHints: autofillHints,
       inputFormatters: inputFormatters,

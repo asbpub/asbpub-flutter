@@ -7,6 +7,7 @@ import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_text_context_menu.dart';
 import '../../shared/widgets/work_card.dart';
 
 /// Tolerant Persian search helper (matches with or without ZWNJ / Arabic chars).
@@ -63,6 +64,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
           child: TextField(
             controller: _controller,
+            contextMenuBuilder: buildAsbTextContextMenu,
             onChanged: (v) => setState(() => _query = v),
             textInputAction: TextInputAction.search,
             decoration: InputDecoration(

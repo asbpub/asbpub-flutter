@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
+import '../../shared/widgets/asb_text_context_menu.dart';
 import '../commerce/payment_service.dart';
 import '../library/library_service.dart';
 import 'gift_card_widget.dart';
@@ -93,6 +94,7 @@ class _GiftRedeemScreenState extends ConsumerState<GiftRedeemScreen> {
     try {
       final res = await ref.read(paymentServiceProvider).redeemGift(code);
       if (res['ok'] == true) {
+        ref.invalidate(ownedAccessTypesProvider);
         ref.invalidate(ownedSlugsProvider);
         ref.invalidate(librarySnapshotProvider);
         ref.invalidate(continueReadingProvider);
@@ -158,6 +160,7 @@ class _GiftRedeemScreenState extends ConsumerState<GiftRedeemScreen> {
                 const SizedBox(height: 16),
                 TextField(
                   controller: _codeController,
+                  contextMenuBuilder: buildAsbTextContextMenu,
                   textDirection: TextDirection.ltr,
                   textAlign: TextAlign.center,
                   decoration: const InputDecoration(

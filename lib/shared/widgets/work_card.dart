@@ -125,6 +125,7 @@ class WorkCard extends StatelessWidget {
     this.width = 142,
     this.compact = false,
     this.isUnlocked = false,
+    this.accessType,
     this.showCategoryBadge = false,
     this.orderBadge,
     this.pinPillToBottom = false,
@@ -136,6 +137,7 @@ class WorkCard extends StatelessWidget {
   final double? width;
   final bool compact;
   final bool isUnlocked;
+  final String? accessType;
   final bool showCategoryBadge;
   final int? orderBadge;
   final bool pinPillToBottom;
@@ -198,6 +200,7 @@ class WorkCard extends StatelessWidget {
         child: AsbAccessPill(
           work: work,
           isUnlocked: isUnlocked,
+          accessType: accessType,
           compact: compact,
         ),
       ),

@@ -79,6 +79,9 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
     final catalog = ref.watch(catalogProvider);
     final ownedSlugs =
         ref.watch(ownedSlugsProvider).valueOrNull ?? const <String>{};
+    final ownedAccessTypes =
+        ref.watch(ownedAccessTypesProvider).valueOrNull ??
+            const <String, String>{};
     final width = MediaQuery.sizeOf(context).width;
     final isWideMasthead = width >= 700;
     final isTwoColFeature = width >= 860;
@@ -318,6 +321,7 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
                                   child: AsbAccessPill(
                                     work: post,
                                     isUnlocked: ownedSlugs.contains(post.slug),
+                                    accessType: ownedAccessTypes[post.slug],
                                     compact: true,
                                   ),
                                 ),

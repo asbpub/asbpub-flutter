@@ -23,6 +23,9 @@ class SeriesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final catalog = ref.watch(catalogProvider);
     final owned = ref.watch(ownedSlugsProvider).valueOrNull ?? const <String>{};
+    final ownedAccessTypes =
+        ref.watch(ownedAccessTypesProvider).valueOrNull ??
+            const <String, String>{};
     final palette = context.asb;
     final screenW = MediaQuery.sizeOf(context).width;
     final isMobile = screenW <= 600;
@@ -42,6 +45,7 @@ class SeriesScreen extends ConsumerWidget {
       body: AsbPullToRefresh(
         onRefresh: () async {
           await ref.read(catalogProvider.notifier).refresh();
+          ref.invalidate(ownedAccessTypesProvider);
           ref.invalidate(ownedSlugsProvider);
         },
         child: series == null
@@ -107,6 +111,8 @@ class SeriesScreen extends ConsumerWidget {
                             isUnlocked: owned.contains(
                               normalizeWorkSlug(series.works[i].slug),
                             ),
+                            accessType: ownedAccessTypes[
+                                normalizeWorkSlug(series.works[i].slug)],
                           ),
                         ],
                     ],
@@ -321,6 +327,7 @@ class _SeriesRow extends ConsumerWidget {
     required this.isFirst,
     required this.isMobile,
     required this.isUnlocked,
+    this.accessType,
   });
 
   final SeriesWorkItem item;
@@ -329,6 +336,7 @@ class _SeriesRow extends ConsumerWidget {
   final bool isFirst;
   final bool isMobile;
   final bool isUnlocked;
+  final String? accessType;
 
   static String _stripHtml(String raw) {
     return raw
@@ -550,6 +558,7 @@ class _SeriesRow extends ConsumerWidget {
                         AsbAccessPill(
                           work: summary,
                           isUnlocked: isUnlocked,
+                          accessType: accessType,
                           compact: false,
                         ),
                         if (item.readingTime > 0) ...[
@@ -574,6 +583,7 @@ class _SeriesRow extends ConsumerWidget {
                         AsbAccessPill(
                           work: summary,
                           isUnlocked: isUnlocked,
+                          accessType: accessType,
                           compact: false,
                         ),
                         if (item.readingTime > 0)

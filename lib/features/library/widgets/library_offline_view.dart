@@ -10,6 +10,7 @@ import '../../../core/theme/asb_tokens.dart';
 import '../../../core/utils/persian_utils.dart';
 import '../../../shared/widgets/asb_icons.dart';
 import '../../../shared/widgets/asb_rounded_frame.dart';
+import '../../../shared/widgets/asb_text_context_menu.dart';
 import '../../../shared/widgets/asb_toast.dart';
 import '../../reader/reader_sync_service.dart';
 import '../library_service.dart';
@@ -61,6 +62,7 @@ class _LibraryOfflineViewState extends ConsumerState<LibraryOfflineView> {
           alignment: Alignment.center,
           child: TextField(
             controller: _searchCtrl,
+            contextMenuBuilder: buildAsbTextContextMenu,
             onChanged: (v) => setState(() => _query = v),
             style: TextStyle(
               fontFamily: AsbFonts.ui,

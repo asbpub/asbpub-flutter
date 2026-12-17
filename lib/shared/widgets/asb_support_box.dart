@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import 'asb_support_animations.dart';
+import 'asb_text_context_menu.dart';
 
 /// Shared free-work support card mirroring `.story-support-box` in
 /// `asbpub/templates/template.html:485-521`, `css/src/14-support-box.css`,
@@ -366,6 +367,7 @@ class _AsbSupportBoxState extends State<AsbSupportBox>
       },
       child: TextField(
         controller: _amountCtrl,
+        contextMenuBuilder: buildAsbTextContextMenu,
         focusNode: _focusNode,
         keyboardType: TextInputType.number,
         textInputAction: TextInputAction.done,

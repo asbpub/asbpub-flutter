@@ -155,6 +155,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final heroHeight = (heroCoverH + (186.0 * textScale) + 34.0).ceilToDouble();
     final ownedSlugs =
         ref.watch(ownedSlugsProvider).valueOrNull ?? const <String>{};
+    final ownedAccessTypes =
+        ref.watch(ownedAccessTypesProvider).valueOrNull ??
+            const <String, String>{};
     final continueRows =
         ref.watch(continueReadingProvider).valueOrNull ?? const [];
     final topStatsAsync = ref.watch(homeTopStatsProvider);
@@ -603,6 +606,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       work: latestWorks[i],
                       isNewest: i == 0,
                       isUnlocked: ownedSlugs.contains(latestWorks[i].slug),
+                      accessType: ownedAccessTypes[latestWorks[i].slug],
                       onTap: () => context.push(
                         '/work/${latestWorks[i].slug}',
                         extra: latestWorks[i],
@@ -734,6 +738,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 AsbEditorPicksSection(
                   items: spotlight.editorPicks,
                   ownedSlugs: ownedSlugs,
+                  ownedAccessTypes: ownedAccessTypes,
                   freeWeekSlug: activeFreeWeek?.slug,
                   onOpenWork: (item) => context.push(
                     '/work/${item.slug}',
@@ -814,6 +819,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               pinPillToBottom: true,
                               isUnlocked:
                                   ownedSlugs.contains(items[index].slug),
+                              accessType: ownedAccessTypes[items[index].slug],
                               onTap: () => context.push(
                                 '/work/${items[index].slug}',
                                 extra: items[index],
@@ -1253,12 +1259,14 @@ class _LatestStoryRow extends ConsumerWidget {
     required this.work,
     required this.isNewest,
     required this.isUnlocked,
+    this.accessType,
     required this.onTap,
   });
 
   final WorkSummary work;
   final bool isNewest;
   final bool isUnlocked;
+  final String? accessType;
   final VoidCallback onTap;
 
   @override
@@ -1351,6 +1359,7 @@ class _LatestStoryRow extends ConsumerWidget {
               AsbAccessPill(
                 work: work,
                 isUnlocked: isUnlocked,
+                accessType: accessType,
               ),
             ],
           ),

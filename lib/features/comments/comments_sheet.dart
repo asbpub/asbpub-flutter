@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_text_context_menu.dart';
 import '../../shared/widgets/asb_toast.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
@@ -492,6 +493,8 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                                     child: TextField(
                                       controller: _textController,
                                       focusNode: _inputFocus,
+                                      contextMenuBuilder:
+                                          buildAsbTextContextMenu,
                                       maxLines: 3,
                                       minLines: 1,
                                       style: TextStyle(

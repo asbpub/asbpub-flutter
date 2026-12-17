@@ -18,12 +18,14 @@ class AsbEditorPicksSection extends StatefulWidget {
     super.key,
     required this.items,
     required this.ownedSlugs,
+    this.ownedAccessTypes = const <String, String>{},
     required this.freeWeekSlug,
     required this.onOpenWork,
   });
 
   final List<EditorPickItem> items;
   final Set<String> ownedSlugs;
+  final Map<String, String> ownedAccessTypes;
   final String? freeWeekSlug;
   final ValueChanged<EditorPickItem> onOpenWork;
 
@@ -152,7 +154,7 @@ class _AsbEditorPicksSectionState extends State<AsbEditorPicksSection>
     }
     if (widget.ownedSlugs.contains(item.slug)) {
       return _pillBox(
-        label: 'دسترسی فعال',
+        label: asbOwnedPillLabel(widget.ownedAccessTypes[item.slug]),
         svgIcon: AsbIcons.check,
         fg: isDark ? const Color(0xFFE2B02A) : const Color(0xFF8A6400),
         bg: const Color(0x28D49A00),

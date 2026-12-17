@@ -11,6 +11,7 @@ import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../../shared/widgets/asb_rounded_frame.dart';
+import '../../shared/widgets/asb_text_context_menu.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
 import '../shell/main_shell.dart';
@@ -958,6 +959,7 @@ class _CreateShelfDialogState extends State<_CreateShelfDialog> {
             const SizedBox(height: 10),
             TextField(
               controller: _ctrl,
+              contextMenuBuilder: buildAsbTextContextMenu,
               autofocus: true,
               maxLength: 60,
               onChanged: (_) => setState(() {}),

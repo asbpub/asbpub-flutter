@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_text_context_menu.dart';
 import '../auth/auth_provider.dart';
 import '../commerce/checkout_sheet.dart';
 import '../commerce/discount_code_field.dart';
@@ -590,6 +591,7 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
                   const SizedBox(height: 5),
                   TextField(
                     controller: _recipientNameController,
+                    contextMenuBuilder: buildAsbTextContextMenu,
                     style: _giftInputStyle(palette),
                     decoration: _giftInputDecoration(palette),
                   ),
@@ -601,6 +603,7 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
                   const SizedBox(height: 5),
                   TextField(
                     controller: _recipientContactController,
+                    contextMenuBuilder: buildAsbTextContextMenu,
                     textDirection: TextDirection.ltr,
                     style: _giftInputStyle(palette),
                     decoration: _giftInputDecoration(palette),
@@ -613,6 +616,7 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
                   const SizedBox(height: 5),
                   TextField(
                     controller: _messageController,
+                    contextMenuBuilder: buildAsbTextContextMenu,
                     onChanged: (_) => setState(() {}),
                     minLines: 2,
                     maxLines: 2,
@@ -664,6 +668,7 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
                   const SizedBox(height: 5),
                   TextField(
                     controller: _senderNameController,
+                    contextMenuBuilder: buildAsbTextContextMenu,
                     style: _giftInputStyle(palette),
                     decoration: _giftInputDecoration(palette),
                   ),
