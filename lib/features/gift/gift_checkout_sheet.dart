@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
@@ -295,7 +294,7 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
             giftMessage: _messageController.text.trim(),
             cardTheme: _defaultThemeId,
           );
-      if (!usePaypal && res.isManualFallback) {
+      if (!usePaypal && res.shouldTriggerManualFallback) {
         type = 'telegram';
         res = await ref.read(paymentServiceProvider).initPayment(
               slug: widget.slug,
@@ -384,11 +383,12 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
       if (type == 'bitpay' &&
           res.paymentUrl != null &&
           res.paymentUrl!.isNotEmpty) {
-        final uri = PaymentService.resolveBitpayLaunchUri(res.paymentUrl!);
-        if (uri != null &&
-            uri.host != 't.me' &&
-            !uri.host.endsWith('.t.me')) {
-          await launchUrl(uri, mode: LaunchMode.externalApplication);
+        final opened = await PaymentService.launchBitpayGateway(res.paymentUrl!);
+        if (!opened && mounted) {
+          setState(() {
+            _statusNote =
+                'مرورگر به‌صورت خودکار باز نشد؛ روی «باز کردن دوباره درگاه» بزنید.';
+          });
         }
       }
     } catch (_) {
@@ -738,7 +738,7 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
                           ] else if (_pendingOrder!.provider == 'telegram' ||
                               (_pendingOrder!.cardNumber ?? '').isNotEmpty)
                             AsbCardToCardDetailsBox(order: _pendingOrder!)
-                          else
+                          else ...[
                             Text(
                               'سفارش هدیه با کد ${_pendingOrder!.trackingCode ?? ''} ثبت شد. پس از پرداخت در درگاه، دکمه‌ی زیر را بزنید.',
                               style: TextStyle(
@@ -747,6 +747,22 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
                                 color: palette.textPrimary,
                               ),
                             ),
+                            if ((_pendingOrder!.paymentUrl ?? '').isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              OutlinedButton.icon(
+                                onPressed: _busy
+                                    ? null
+                                    : () => PaymentService.launchBitpayGateway(
+                                          _pendingOrder!.paymentUrl!,
+                                        ),
+                                icon: const Icon(
+                                  Icons.open_in_new_rounded,
+                                  size: 17,
+                                ),
+                                label: const Text('باز کردن دوباره درگاه'),
+                              ),
+                            ],
+                          ],
                         ],
                       ),
                     ),

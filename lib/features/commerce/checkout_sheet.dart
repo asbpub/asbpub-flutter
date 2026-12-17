@@ -110,6 +110,20 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
   }
 
   Future<void> _startPayment({String? adoptOrderId}) async {
+    if ((_method == _PaymentMethod.telegram ||
+            _method == _PaymentMethod.paypal) &&
+        adoptOrderId == null &&
+        !PaymentService.isValidManualBuyerName(
+          _buyerNameController.text,
+          isPaypal: _method == _PaymentMethod.paypal,
+        )) {
+      setState(() {
+        _isError = true;
+        _message = 'لطفاً نام و نام خانوادگی خود را وارد کنید.';
+      });
+      return;
+    }
+
     setState(() {
       _busy = true;
       _message = null;
@@ -117,50 +131,46 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
       if (adoptOrderId == null) _decisionPending = null;
     });
     try {
-      var type = switch (_method) {
+      final type = switch (_method) {
         _PaymentMethod.bitpay => 'bitpay',
         _PaymentMethod.telegram => 'telegram',
         _PaymentMethod.paypal => 'paypal',
       };
-      var result = await ref.read(paymentServiceProvider).initPayment(
+      final result = await ref.read(paymentServiceProvider).initPayment(
             slug: widget.slug,
             type: type,
             tier: _specialTier ? 'special' : 'standard',
-            buyerName: _buyerNameController.text,
+            buyerName: _buyerNameController.text.trim(),
             returnTo: widget.returnTo ?? '/',
             adoptOrderId: adoptOrderId,
             discountCode: _appliedDiscount?.code,
           );
+      if (!mounted) return;
+
+      if (_method == _PaymentMethod.bitpay &&
+          result.shouldTriggerManualFallback) {
+        // Mirror website parity: switch to manual Card-to-Card and ask for
+        // the buyer's full Persian name before creating the manual order.
+        setState(() {
+          _busy = false;
+          _manualFallbackAvailable = true;
+          _method = _PaymentMethod.telegram;
+          _pendingOrder = null;
+          _decisionPending = null;
+          _isError = false;
+          _message =
+              'درگاه بانکی شتاب موقتاً در دسترس نیست؛ نام و نام خانوادگی صاحب کارت را بنویسید و با کارت‌به‌کارت پرداخت کنید.';
+        });
+        return;
+      }
+
       if (result.error != null && result.error!.isNotEmpty) {
-        if (!mounted) return;
         setState(() {
           _busy = false;
           _isError = true;
           _message = result.error;
         });
         return;
-      }
-      if (_method == _PaymentMethod.bitpay && result.isManualFallback) {
-        type = 'telegram';
-        _manualFallbackAvailable = true;
-        _method = _PaymentMethod.telegram;
-        result = await ref.read(paymentServiceProvider).initPayment(
-              slug: widget.slug,
-              type: 'telegram',
-              tier: _specialTier ? 'special' : 'standard',
-              buyerName: _buyerNameController.text,
-              returnTo: widget.returnTo ?? '/',
-              discountCode: _appliedDiscount?.code,
-            );
-        if (result.error != null && result.error!.isNotEmpty) {
-          if (!mounted) return;
-          setState(() {
-            _busy = false;
-            _isError = true;
-            _message = result.error;
-          });
-          return;
-        }
       }
       if (result.completedInstant) {
         try {
@@ -178,16 +188,13 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
         return;
       }
       if (result.needsDecision) {
-        if (!mounted) return;
         setState(() {
           _busy = false;
           _decisionPending = result;
         });
         return;
       }
-      if (type == 'bitpay' &&
-          result.trackingCode != null &&
-          result.trackingCode!.isNotEmpty) {
+      if (result.trackingCode != null && result.trackingCode!.isNotEmpty) {
         try {
           final prefs = await SharedPreferences.getInstance();
           await prefs.setString(kPendingPaymentLastSlugKey, widget.slug);
@@ -208,19 +215,31 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
       if (type == 'bitpay' &&
           result.paymentUrl != null &&
           result.paymentUrl!.isNotEmpty) {
-        final uri = PaymentService.resolveBitpayLaunchUri(result.paymentUrl!);
-        if (uri != null &&
-            uri.host != 't.me' &&
-            !uri.host.endsWith('.t.me')) {
-          await launchUrl(uri, mode: LaunchMode.externalApplication);
+        final opened =
+            await PaymentService.launchBitpayGateway(result.paymentUrl!);
+        if (!opened && mounted) {
+          setState(() {
+            _manualFallbackAvailable = true;
+            _isError = false;
+            _message =
+                'مرورگر به‌صورت خودکار باز نشد؛ روی «باز کردن دوباره درگاه» بزنید یا با کارت‌به‌کارت ادامه دهید.';
+          });
         }
       }
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _isError = true;
-        _message = 'خطا در شروع پرداخت. اتصال اینترنت را بررسی کنید.';
+        if (_method == _PaymentMethod.bitpay) {
+          _manualFallbackAvailable = true;
+          _method = _PaymentMethod.telegram;
+          _isError = false;
+          _message =
+              'درگاه بانکی شتاب موقتاً در دسترس نیست؛ نام و نام خانوادگی صاحب کارت را بنویسید و با کارت‌به‌کارت پرداخت کنید.';
+        } else {
+          _isError = true;
+          _message = 'خطا در شروع پرداخت. اتصال اینترنت را بررسی کنید.';
+        }
       });
     }
   }
@@ -335,7 +354,17 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                     children: [
                       Expanded(
                         child: Text(
-                          'خرید «${widget.title}»',
+                          _pendingOrder != null
+                              ? ((_pendingOrder!.provider == 'paypal' ||
+                                      _method == _PaymentMethod.paypal)
+                                  ? 'پرداخت با پی‌پال'
+                                  : ((_pendingOrder!.provider == 'telegram' ||
+                                          (_pendingOrder!.cardNumber ?? '')
+                                              .trim()
+                                              .isNotEmpty)
+                                      ? 'پرداخت کارت‌به‌کارت'
+                                      : 'درگاه بانکی شتاب'))
+                              : 'خرید «${widget.title}»',
                           style: TextStyle(
                             fontFamily: AsbFonts.display,
                             fontSize: 18.5,
@@ -356,94 +385,63 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                     ],
                   ),
                   const SizedBox(height: 10),
-                  if (widget.preselectedSpecialTier == null &&
-                      widget.preselectedEuroLane == null &&
-                      (hasSpecial || _hasEurOption)) ...[
-                    AsbPaywallTierPicker(
-                      price: widget.price,
-                      specialPrice: widget.specialPrice,
-                      hasPaypal: widget.hasPaypal,
-                      paypalPrice: widget.paypalPrice,
-                      specialPaypalPrice: widget.specialPaypalPrice,
-                      selectedSpecial: _specialTier,
-                      selectedEuro: _euroLane,
-                      onChanged: ({required special, required euro}) {
+                  if (_decisionPending == null && _pendingOrder == null) ...[
+                    if (widget.preselectedSpecialTier == null &&
+                        widget.preselectedEuroLane == null &&
+                        (hasSpecial || _hasEurOption)) ...[
+                      AsbPaywallTierPicker(
+                        price: widget.price,
+                        specialPrice: widget.specialPrice,
+                        hasPaypal: widget.hasPaypal,
+                        paypalPrice: widget.paypalPrice,
+                        specialPaypalPrice: widget.specialPaypalPrice,
+                        selectedSpecial: _specialTier,
+                        selectedEuro: _euroLane,
+                        onChanged: ({required special, required euro}) {
+                          setState(() {
+                            _specialTier = special;
+                            _euroLane = euro;
+                            _method = euro
+                                ? _PaymentMethod.paypal
+                                : (_manualFallbackAvailable
+                                    ? _PaymentMethod.telegram
+                                    : _PaymentMethod.bitpay);
+                          });
+                        },
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                    Text(
+                      'روش پرداخت',
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    RadioGroup<_PaymentMethod>(
+                      groupValue: _method,
+                      onChanged: (v) {
+                        if (v == null) return;
                         setState(() {
-                          _specialTier = special;
-                          _euroLane = euro;
-                          _method = euro
-                              ? _PaymentMethod.paypal
-                              : (_manualFallbackAvailable
-                                  ? _PaymentMethod.telegram
-                                  : _PaymentMethod.bitpay);
+                          _method = v;
+                          _euroLane = v == _PaymentMethod.paypal;
                         });
                       },
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                  Text(
-                    'روش پرداخت',
-                    style: TextStyle(
-                      fontFamily: AsbFonts.ui,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: palette.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  RadioGroup<_PaymentMethod>(
-                    groupValue: _method,
-                    onChanged: (v) {
-                      if (v == null) return;
-                      setState(() {
-                        _method = v;
-                        _euroLane = v == _PaymentMethod.paypal;
-                      });
-                    },
-                    child: Column(
-                      children: [
-                        _PaymentOptionTile(
-                          selected: _method == _PaymentMethod.bitpay,
-                          onTap: () => setState(() {
-                            _method = _PaymentMethod.bitpay;
-                            _euroLane = false;
-                          }),
-                          child: RadioListTile<_PaymentMethod>(
-                            value: _PaymentMethod.bitpay,
-                            title: Text(
-                              'درگاه بانکی شتاب (بیت‌پی)',
-                              style: TextStyle(
-                                fontFamily: AsbFonts.ui,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: palette.textPrimary,
-                              ),
-                            ),
-                            subtitle: Text(
-                              'باز شدن خودکار بلافاصله پس از پرداخت',
-                              style: TextStyle(
-                                fontFamily: AsbFonts.ui,
-                                fontSize: 12,
-                                color: palette.textSecondary,
-                              ),
-                            ),
-                            activeColor: AsbColors.ochre,
-                            contentPadding:
-                                const EdgeInsets.symmetric(horizontal: 6),
-                          ),
-                        ),
-                        if (_manualFallbackAvailable) ...[
-                          const SizedBox(height: 8),
+                      child: Column(
+                        children: [
                           _PaymentOptionTile(
-                            selected: _method == _PaymentMethod.telegram,
+                            selected: _method == _PaymentMethod.bitpay,
                             onTap: () => setState(() {
-                              _method = _PaymentMethod.telegram;
+                              _method = _PaymentMethod.bitpay;
                               _euroLane = false;
                             }),
                             child: RadioListTile<_PaymentMethod>(
-                              value: _PaymentMethod.telegram,
+                              value: _PaymentMethod.bitpay,
                               title: Text(
-                                'کارت‌به‌کارت',
+                                'درگاه بانکی شتاب (بیت‌پی)',
                                 style: TextStyle(
                                   fontFamily: AsbFonts.ui,
                                   fontSize: 14,
@@ -452,7 +450,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                                 ),
                               ),
                               subtitle: Text(
-                                'واریز مستقیم و ارسال رسید',
+                                'باز شدن خودکار بلافاصله پس از پرداخت',
                                 style: TextStyle(
                                   fontFamily: AsbFonts.ui,
                                   fontSize: 12,
@@ -464,48 +462,81 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                                   const EdgeInsets.symmetric(horizontal: 6),
                             ),
                           ),
-                        ],
-                        if (widget.hasPaypal) ...[
-                          const SizedBox(height: 8),
-                          _PaymentOptionTile(
-                            selected: _method == _PaymentMethod.paypal,
-                            onTap: () => setState(() {
-                              _method = _PaymentMethod.paypal;
-                              _euroLane = true;
-                            }),
-                            child: RadioListTile<_PaymentMethod>(
-                              value: _PaymentMethod.paypal,
-                              title: Text(
-                                _activePaypalPrice != null
-                                    ? 'پی‌پال (ارزی — ${formatEuroFa(_activePaypalPrice!)})'
-                                    : 'پی‌پال (ارزی)',
-                                style: TextStyle(
-                                  fontFamily: AsbFonts.ui,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: palette.textPrimary,
+                          if (_manualFallbackAvailable) ...[
+                            const SizedBox(height: 8),
+                            _PaymentOptionTile(
+                              selected: _method == _PaymentMethod.telegram,
+                              onTap: () => setState(() {
+                                _method = _PaymentMethod.telegram;
+                                _euroLane = false;
+                              }),
+                              child: RadioListTile<_PaymentMethod>(
+                                value: _PaymentMethod.telegram,
+                                title: Text(
+                                  'کارت‌به‌کارت',
+                                  style: TextStyle(
+                                    fontFamily: AsbFonts.ui,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: palette.textPrimary,
+                                  ),
                                 ),
+                                subtitle: Text(
+                                  'واریز مستقیم و ارسال رسید',
+                                  style: TextStyle(
+                                    fontFamily: AsbFonts.ui,
+                                    fontSize: 12,
+                                    color: palette.textSecondary,
+                                  ),
+                                ),
+                                activeColor: AsbColors.ochre,
+                                contentPadding:
+                                    const EdgeInsets.symmetric(horizontal: 6),
                               ),
-                              activeColor: AsbColors.ochre,
-                              contentPadding:
-                                  const EdgeInsets.symmetric(horizontal: 6),
                             ),
-                          ),
+                          ],
+                          if (widget.hasPaypal) ...[
+                            const SizedBox(height: 8),
+                            _PaymentOptionTile(
+                              selected: _method == _PaymentMethod.paypal,
+                              onTap: () => setState(() {
+                                _method = _PaymentMethod.paypal;
+                                _euroLane = true;
+                              }),
+                              child: RadioListTile<_PaymentMethod>(
+                                value: _PaymentMethod.paypal,
+                                title: Text(
+                                  _activePaypalPrice != null
+                                      ? 'پی‌پال (ارزی — ${formatEuroFa(_activePaypalPrice!)})'
+                                      : 'پی‌پال (ارزی)',
+                                  style: TextStyle(
+                                    fontFamily: AsbFonts.ui,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: palette.textPrimary,
+                                  ),
+                                ),
+                                activeColor: AsbColors.ochre,
+                                contentPadding:
+                                    const EdgeInsets.symmetric(horizontal: 6),
+                              ),
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
-                  ),
-            if (_method != _PaymentMethod.bitpay) ...[
-              const SizedBox(height: 8),
-              TextField(
-                controller: _buyerNameController,
-                decoration: const InputDecoration(
-                  labelText: 'نام صاحب کارت یا حساب (برای تطبیق رسید)',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-            ],
+                    if (_method != _PaymentMethod.bitpay) ...[
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: _buyerNameController,
+                        decoration: const InputDecoration(
+                          labelText: 'نام صاحب کارت یا حساب (برای تطبیق رسید)',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                      ),
+                    ],
+                  ],
             if (_decisionPending != null) ...[
               const SizedBox(height: 12),
               Container(
@@ -704,13 +735,35 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                           color: palette.textSecondary,
                         ),
                       ),
-                    ] else if (_pendingOrder!.provider != 'paypal' &&
-                        _method != _PaymentMethod.paypal) ...[
+                    ] else if (_pendingOrder!.provider == 'telegram' ||
+                        (_pendingOrder!.cardNumber ?? '').trim().isNotEmpty) ...[
                       const SizedBox(height: 8),
                       AsbCardToCardDetailsBox(
                         order: _pendingOrder!,
                         showTrackingCode: false,
                       ),
+                    ] else ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        'درگاه پرداخت بانکی در مرورگر باز شد. پس از تکمیل پرداخت، برای باز شدن اثر دکمه‌ی زیر را بزنید.',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          height: 1.7,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                      if ((_pendingOrder!.paymentUrl ?? '').isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          onPressed: _busy
+                              ? null
+                              : () => PaymentService.launchBitpayGateway(
+                                    _pendingOrder!.paymentUrl!,
+                                  ),
+                          icon: const Icon(Icons.open_in_new_rounded, size: 17),
+                          label: const Text('باز کردن دوباره درگاه'),
+                        ),
+                      ],
                     ],
                   ],
                 ),
@@ -786,7 +839,9 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                             ? (_appliedDiscount!.isFree
                                 ? 'دریافت رایگان با کد تخفیف'
                                 : 'پرداخت (${formatDiscountMoney(_appliedDiscount!.finalAmount, isEuro: _appliedDiscount!.isEuro)})')
-                            : 'پرداخت',
+                            : (_method == _PaymentMethod.telegram
+                                ? 'پرداخت کارت‌به‌کارت'
+                                : 'پرداخت'),
                       ),
               )
             else if (_pendingOrder != null) ...[
@@ -819,6 +874,8 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                         ? null
                         : () => setState(() {
                               _pendingOrder = null;
+                              _method = _PaymentMethod.bitpay;
+                              _euroLane = false;
                               _message = null;
                               _isError = false;
                             }),
@@ -999,7 +1056,7 @@ class _AsbCardToCardDetailsBoxState extends State<AsbCardToCardDetailsBox> {
           const SizedBox(height: 6),
         ],
         Text(
-          'مبلغ دقیق را با سه‌رقم آخرِ یکتا (برای شناسایی خودکار واریز) به کارت بالا واریز کنید؛ با کلیک روی «کپی مبلغ»، معادل ریالی آماده برای برنامه‌های بانکی کپی می‌شود.',
+          'مبلغ دقیق را با سه‌رقم آخرِ یکتا (برای شناسایی خودکار واریز) به کارت بالا واریز کنید؛ با زدن «کپی مبلغ»، معادل ریالی آماده برای برنامه‌های بانکی کپی می‌شود.',
           style: TextStyle(
             fontSize: 12,
             height: 1.7,

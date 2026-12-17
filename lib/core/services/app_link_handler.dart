@@ -75,6 +75,9 @@ class AsbAppLinkHandler {
     } else if (path.startsWith('/main/')) {
       path = path.substring(5);
     }
+    if (path == '/api' || path.startsWith('/api/')) {
+      return null;
+    }
 
     // Detect BitPay payment or tip return parameters.
     final qp = uri.queryParameters;

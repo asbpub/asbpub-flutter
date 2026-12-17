@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/services/push_notification_service.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_toast.dart';
 import '../profile/profile_service.dart';
 
 const String kAsbWelcomedPrefsKey = 'asb_welcomed';
@@ -73,17 +74,7 @@ Future<bool> showFirstRunNameModal(
   if (saved != true) return false;
 
   if (messenger != null) {
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          behavior: SnackBarBehavior.floating,
-          content: Text(
-            'نام شما ذخیره شد.',
-            style: TextStyle(fontFamily: AsbFonts.ui),
-          ),
-        ),
-      );
+    showAsbToastWithMessenger(messenger, 'نام شما ذخیره شد.');
   }
   final hostCtx = rootNav.context;
   if (hostCtx.mounted) {

@@ -33,6 +33,7 @@ import 'features/gift/gift_checkout_sheet.dart';
 import 'features/library/library_service.dart';
 import 'features/profile/profile_service.dart';
 import 'features/shell/launch_horse_overlay.dart';
+import 'shared/widgets/asb_toast.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -423,18 +424,11 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
 
     final toast = link.toastMessage;
     if (toast != null && toast.isNotEmpty) {
-      _messengerKey.currentState
-        ?..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: link.toastIsError ? AsbColors.highlightRed : null,
-            content: Text(
-              toast,
-              style: const TextStyle(fontFamily: AsbFonts.ui),
-            ),
-          ),
-        );
+      showAsbToastWithMessenger(
+        _messengerKey.currentState,
+        toast,
+        isError: link.toastIsError,
+      );
     }
   }
 

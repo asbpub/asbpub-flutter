@@ -19,6 +19,7 @@ import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../../shared/widgets/asb_reading_lamp.dart';
 import '../../shared/widgets/asb_support_animations.dart';
+import '../../shared/widgets/asb_toast.dart';
 import '../../shared/widgets/persian_input_formatters.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
@@ -97,15 +98,7 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
 
   void _showPushSnack(String msg, {bool isError = false}) {
     if (!mounted || msg.isEmpty) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: isError ? AsbColors.highlightRed : null,
-          content: Text(msg, style: const TextStyle(fontFamily: AsbFonts.ui)),
-        ),
-      );
+    showAsbToast(context, msg, isError: isError);
   }
 
   Future<void> _toggleMasterNotifications(bool goingOn) async {
@@ -954,18 +947,11 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                                       ref.invalidate(
                                         profileNewsletterProvider,
                                       );
-                                      messenger.showSnackBar(
-                                        SnackBar(
-                                          behavior: SnackBarBehavior.floating,
-                                          content: Text(
-                                            updated
-                                                ? 'عضو خبرنامه شدید. سپاسگزاریم.'
-                                                : 'عضویت شما لغو شد.',
-                                            style: const TextStyle(
-                                              fontFamily: AsbFonts.ui,
-                                            ),
-                                          ),
-                                        ),
+                                      showAsbToastWithMessenger(
+                                        messenger,
+                                        updated
+                                            ? 'عضو خبرنامه شدید. سپاسگزاریم.'
+                                            : 'عضویت شما لغو شد.',
                                       );
                                     }
                                   } catch (_) {
@@ -973,16 +959,9 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                                       setState(
                                         () => _optimisticNewsletter = null,
                                       );
-                                      messenger.showSnackBar(
-                                        const SnackBar(
-                                          behavior: SnackBarBehavior.floating,
-                                          content: Text(
-                                            'انجام نشد. لطفاً دوباره تلاش کنید.',
-                                            style: TextStyle(
-                                              fontFamily: AsbFonts.ui,
-                                            ),
-                                          ),
-                                        ),
+                                      showAsbToastWithMessenger(
+                                        messenger,
+                                        'انجام نشد. لطفاً دوباره تلاش کنید.',
                                       );
                                     }
                                   } finally {
@@ -1587,15 +1566,7 @@ class _TransactionItemCardState extends State<_TransactionItemCard> {
     if (!mounted) return;
     if (ok) {
       setState(() => _verifyText = 'تأیید شد');
-      messenger.showSnackBar(
-        const SnackBar(
-          behavior: SnackBarBehavior.floating,
-          content: Text(
-            'پرداخت تأیید شد.',
-            style: TextStyle(fontFamily: AsbFonts.ui),
-          ),
-        ),
-      );
+      showAsbToastWithMessenger(messenger, 'پرداخت تأیید شد.');
       widget.onChanged();
       return;
     }
@@ -1629,15 +1600,7 @@ class _TransactionItemCardState extends State<_TransactionItemCard> {
     if (!mounted) return;
     if (ok) {
       setState(() => _cancelText = 'لغو شد');
-      messenger.showSnackBar(
-        const SnackBar(
-          behavior: SnackBarBehavior.floating,
-          content: Text(
-            'سفارش لغو شد.',
-            style: TextStyle(fontFamily: AsbFonts.ui),
-          ),
-        ),
-      );
+      showAsbToastWithMessenger(messenger, 'سفارش لغو شد.');
       widget.onChanged();
       return;
     }
@@ -1757,25 +1720,9 @@ class _TransactionItemCardState extends State<_TransactionItemCard> {
                 final messenger = ScaffoldMessenger.of(context);
                 try {
                   await Clipboard.setData(ClipboardData(text: order.orderCode));
-                  messenger.showSnackBar(
-                    const SnackBar(
-                      behavior: SnackBarBehavior.floating,
-                      content: Text(
-                        'کد پیگیری کپی شد.',
-                        style: TextStyle(fontFamily: AsbFonts.ui),
-                      ),
-                    ),
-                  );
+                  showAsbToastWithMessenger(messenger, 'کد پیگیری کپی شد.');
                 } catch (_) {
-                  messenger.showSnackBar(
-                    const SnackBar(
-                      behavior: SnackBarBehavior.floating,
-                      content: Text(
-                        'کد پیگیری کپی نشد.',
-                        style: TextStyle(fontFamily: AsbFonts.ui),
-                      ),
-                    ),
-                  );
+                  showAsbToastWithMessenger(messenger, 'کد پیگیری کپی نشد.');
                 }
               },
               child: CustomPaint(
@@ -2135,14 +2082,9 @@ class _AccountInfoModalState extends State<_AccountInfoModal> {
       Navigator.of(context).pop();
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            behavior: SnackBarBehavior.floating,
-            content: Text(
-              'حذف حساب انجام نشد. لطفاً دوباره تلاش کنید یا با ما تماس بگیرید.',
-              style: TextStyle(fontFamily: AsbFonts.ui),
-            ),
-          ),
+        showAsbToast(
+          context,
+          'حذف حساب انجام نشد. لطفاً دوباره تلاش کنید یا با ما تماس بگیرید.',
         );
       }
     }

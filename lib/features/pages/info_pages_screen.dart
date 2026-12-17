@@ -12,6 +12,7 @@ import '../../core/providers/core_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_toast.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
 
@@ -1103,17 +1104,7 @@ class _ContactPageScreenState extends ConsumerState<ContactPageScreen> {
 
   void _notify(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            message,
-            style: const TextStyle(fontFamily: AsbFonts.primary),
-          ),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+    showAsbToast(context, message);
   }
 
   Future<void> _handleSubmit() async {

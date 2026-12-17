@@ -11,6 +11,7 @@ import '../../../core/utils/persian_utils.dart';
 import '../../../shared/widgets/asb_confirm_dialog.dart';
 import '../../../shared/widgets/asb_icons.dart';
 import '../../../shared/widgets/asb_rounded_frame.dart';
+import '../../../shared/widgets/asb_toast.dart';
 import '../library_service.dart';
 
 enum NotebookFilter { all, highlights, notes, comments }
@@ -110,17 +111,7 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
       if (!mounted) return;
       await ref.read(librarySnapshotProvider.notifier).refresh();
       if (mounted) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            const SnackBar(
-              behavior: SnackBarBehavior.floating,
-              content: Text(
-                'برجسته‌سازی برداشته شد.',
-                style: TextStyle(fontFamily: AsbFonts.ui),
-              ),
-            ),
-          );
+        showAsbToast(context, 'برجسته‌سازی برداشته شد.');
       }
       return;
     }
@@ -134,17 +125,7 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
     if (!mounted) return;
     await ref.read(librarySnapshotProvider.notifier).refresh();
     if (mounted) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            behavior: SnackBarBehavior.floating,
-            content: Text(
-              'یادداشت حذف شد.',
-              style: TextStyle(fontFamily: AsbFonts.ui),
-            ),
-          ),
-        );
+      showAsbToast(context, 'یادداشت حذف شد.');
     }
   }
 

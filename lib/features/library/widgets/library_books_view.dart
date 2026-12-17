@@ -11,6 +11,7 @@ import '../../../core/utils/persian_utils.dart';
 import '../../../shared/widgets/asb_confirm_dialog.dart';
 import '../../../shared/widgets/asb_icons.dart';
 import '../../../shared/widgets/asb_rounded_frame.dart';
+import '../../../shared/widgets/asb_toast.dart';
 import '../library_service.dart';
 
 enum _BooksSortMode { title, dateAdded }
@@ -631,21 +632,13 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
                               .refresh();
                           ref.invalidate(continueReadingProvider);
                           if (!mounted) return;
-                          messenger
-                            ..hideCurrentSnackBar()
-                            ..showSnackBar(
-                              SnackBar(
-                                behavior: SnackBarBehavior.floating,
-                                content: Text(
-                                  isFinished
-                                      ? 'به «در حال مطالعه» بازگشت.'
-                                      : 'در مطالعه‌شده‌ها ثبت شد.',
-                                  style:
-                                      const TextStyle(fontFamily: AsbFonts.ui),
-                                ),
-                                duration: const Duration(seconds: 2),
-                              ),
-                            );
+                          showAsbToastWithMessenger(
+                            messenger,
+                            isFinished
+                                ? 'به «در حال مطالعه» بازگشت.'
+                                : 'در مطالعه‌شده‌ها ثبت شد.',
+                            duration: const Duration(seconds: 2),
+                          );
                         },
                       ),
                       ListTile(

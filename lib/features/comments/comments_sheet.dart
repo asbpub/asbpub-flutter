@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_toast.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
 import 'comments_model.dart';
@@ -189,17 +190,10 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
               if (c.id == comment.id) c.copyWith(likes: previousLikes) else c,
           ];
         });
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            const SnackBar(
-              behavior: SnackBarBehavior.floating,
-              content: Text(
-                'ثبت پسند با خطا روبه‌رو شد. دوباره تلاش کنید.',
-                style: TextStyle(fontFamily: AsbFonts.ui),
-              ),
-            ),
-          );
+        showAsbToast(
+          context,
+          'ثبت پسند با خطا روبه‌رو شد. دوباره تلاش کنید.',
+        );
       }
     } catch (_) {
       if (mounted) {
@@ -214,17 +208,10 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
               if (c.id == comment.id) c.copyWith(likes: previousLikes) else c,
           ];
         });
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            const SnackBar(
-              behavior: SnackBarBehavior.floating,
-              content: Text(
-                'ثبت پسند با خطا روبه‌رو شد. دوباره تلاش کنید.',
-                style: TextStyle(fontFamily: AsbFonts.ui),
-              ),
-            ),
-          );
+        showAsbToast(
+          context,
+          'ثبت پسند با خطا روبه‌رو شد. دوباره تلاش کنید.',
+        );
       }
     } finally {
       _pendingCommentLikes.remove(comment.id);

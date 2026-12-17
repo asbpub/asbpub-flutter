@@ -116,10 +116,7 @@ class _TipSheetState extends ConsumerState<TipSheet> {
       final url =
           (res['paymentUrl'] ?? res['payment_url'] ?? res['url'])?.toString();
       if (url != null && url.isNotEmpty) {
-        final uri = PaymentService.resolveBitpayLaunchUri(url);
-        if (uri != null) {
-          await launchUrl(uri, mode: LaunchMode.externalApplication);
-        }
+        await PaymentService.launchBitpayGateway(url);
         if (mounted) Navigator.of(context).pop();
         return;
       }

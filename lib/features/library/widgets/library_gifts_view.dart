@@ -15,6 +15,7 @@ import '../../../core/utils/persian_utils.dart';
 import '../../../shared/widgets/asb_confirm_dialog.dart';
 import '../../../shared/widgets/asb_icons.dart';
 import '../../../shared/widgets/asb_rounded_frame.dart';
+import '../../../shared/widgets/asb_toast.dart';
 import '../../gift/gift_card_widget.dart';
 import '../library_service.dart';
 
@@ -57,12 +58,7 @@ class _LibraryGiftsViewState extends ConsumerState<LibraryGiftsView> {
       builder: (_) => _RedeemGiftDialog(initialCode: initialCode),
     );
     if (msg != null && msg.isNotEmpty && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          content: Text(msg, style: const TextStyle(fontFamily: AsbFonts.ui)),
-        ),
-      );
+      showAsbToast(context, msg);
     }
   }
 
@@ -73,9 +69,7 @@ class _LibraryGiftsViewState extends ConsumerState<LibraryGiftsView> {
       builder: (_) => _EditGiftDialog(gift: gift),
     );
     if (msg != null && msg.isNotEmpty && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(behavior: SnackBarBehavior.floating, content: Text(msg)),
-      );
+      showAsbToast(context, msg);
     }
   }
 
@@ -88,12 +82,7 @@ class _LibraryGiftsViewState extends ConsumerState<LibraryGiftsView> {
     final res = await ref.read(libraryServiceProvider).revokeGift(gift.code);
     await ref.read(librarySnapshotProvider.notifier).refresh();
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          content: Text(res.message),
-        ),
-      );
+      showAsbToast(context, res.message);
     }
   }
 
@@ -546,15 +535,7 @@ class _GiftRowTile extends StatelessWidget {
                         InkWell(
                           onTap: () {
                             Clipboard.setData(ClipboardData(text: copyTarget));
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                behavior: SnackBarBehavior.floating,
-                                content: Text(
-                                  'کد کپی شد.',
-                                  style: TextStyle(fontFamily: AsbFonts.ui),
-                                ),
-                              ),
-                            );
+                            showAsbToast(context, 'کد کپی شد.');
                           },
                           borderRadius: BorderRadius.circular(6),
                           child: Container(

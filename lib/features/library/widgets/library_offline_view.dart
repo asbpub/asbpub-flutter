@@ -10,6 +10,7 @@ import '../../../core/theme/asb_tokens.dart';
 import '../../../core/utils/persian_utils.dart';
 import '../../../shared/widgets/asb_icons.dart';
 import '../../../shared/widgets/asb_rounded_frame.dart';
+import '../../../shared/widgets/asb_toast.dart';
 import '../../reader/reader_sync_service.dart';
 import '../library_service.dart';
 
@@ -300,14 +301,9 @@ class _LibraryOfflineViewState extends ConsumerState<LibraryOfflineView> {
                                   .read(librarySnapshotProvider.notifier)
                                   .refresh();
                               if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    behavior: SnackBarBehavior.floating,
-                                    content: Text(
-                                      'نسخه‌ی آفلاین این اثر از دستگاه حذف شد.',
-                                      style: TextStyle(fontFamily: AsbFonts.ui),
-                                    ),
-                                  ),
+                                showAsbToast(
+                                  context,
+                                  'نسخه‌ی آفلاین این اثر از دستگاه حذف شد.',
                                 );
                               }
                             },

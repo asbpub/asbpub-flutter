@@ -1,7 +1,10 @@
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/network/api_client.dart';
 import '../../core/providers/core_providers.dart';
@@ -127,6 +130,8 @@ class PaymentInitResult {
     this.originalAmount,
     this.discountAmount,
     this.discountCode,
+    this.statusCode,
+    this.networkOrServerError = false,
     this.error,
   });
 
@@ -161,9 +166,13 @@ class PaymentInitResult {
   final int? originalAmount;
   final int? discountAmount;
   final String? discountCode;
+  final int? statusCode;
+  final bool networkOrServerError;
   final String? error;
 
   bool get isManualFallback => fallback == 'manual';
+  bool get shouldTriggerManualFallback =>
+      isManualFallback || networkOrServerError;
 
   static int? _parseInt(Object? raw) {
     if (raw is int) return raw;
@@ -298,6 +307,52 @@ class PaymentService {
     return uri;
   }
 
+  static const MethodChannel _systemBarsChannel =
+      MethodChannel('ir.asbpub.app/system_bars');
+
+  /// Validates the buyer full name on manual Card-to-Card / PayPal orders,
+  /// matching `16-premium-content-payments.js` (`>= 3` Persian letters without
+  /// digits for domestic receipts, `>= 2` letters for PayPal).
+  static bool isValidManualBuyerName(String raw, {bool isPaypal = false}) {
+    final nameCore = raw
+        .trim()
+        .replaceAll(RegExp(r'[\s\u200c\u200e\u200f]+'), '');
+    if (isPaypal) return nameCore.length >= 2;
+    return nameCore.length >= 3 &&
+        RegExp(r'^[\u0621-\u06FF]+$').hasMatch(nameCore) &&
+        !RegExp(r'[0-9\u0660-\u0669\u06F0-\u06F9]').hasMatch(nameCore);
+  }
+
+  /// Launches BitPay via an explicit external browser on Android so App Links on
+  /// `www.asbpub.ir` never loop `/api/payment/bitpay/go` back into this app.
+  static Future<bool> launchBitpayGateway(String rawUrl) async {
+    final uri = resolveBitpayLaunchUri(rawUrl);
+    if (uri == null ||
+        uri.host == 't.me' ||
+        uri.host.endsWith('.t.me')) {
+      return false;
+    }
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        final opened = await _systemBarsChannel.invokeMethod<bool>(
+          'openExternalBrowser',
+          {'url': uri.toString()},
+        );
+        if (opened == true) return true;
+      } catch (_) {}
+    }
+    try {
+      if (await launchUrl(uri, mode: LaunchMode.inAppBrowserView)) {
+        return true;
+      }
+    } catch (_) {}
+    try {
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<OwnershipStatus> checkOwnership(String slug) async {
     final res = await _api.getApi(
       '/payment/owned',
@@ -383,9 +438,17 @@ class PaymentService {
       return PaymentInitResult.fromJson(res);
     } on DioException catch (e) {
       final decoded = _decodeErrorBody(e.response?.data);
+      final status = e.response?.statusCode;
       return PaymentInitResult(
+        statusCode: status,
+        networkOrServerError: status == null || status >= 500,
         error: decoded?['error']?.toString() ??
             'خطا در برقراری ارتباط با سرور.',
+      );
+    } catch (_) {
+      return const PaymentInitResult(
+        networkOrServerError: true,
+        error: 'خطا در برقراری ارتباط با سرور.',
       );
     }
   }

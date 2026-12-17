@@ -17,6 +17,7 @@ import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_confirm_dialog.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_toast.dart';
 import '../../shared/widgets/asb_update_progress_bar.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
@@ -129,16 +130,11 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
     if (res.ok) {
       ref.invalidate(librarySnapshotProvider);
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        content: Text(
-          res.ok
-              ? 'هدیه به کتابخانه‌ی شما اضافه شد. 💛'
-              : (res.message.isNotEmpty ? res.message : 'دریافت هدیه انجام نشد.'),
-          style: const TextStyle(fontFamily: AsbFonts.ui),
-        ),
-      ),
+    showAsbToast(
+      context,
+      res.ok
+          ? 'هدیه به کتابخانه‌ی شما اضافه شد. 💛'
+          : (res.message.isNotEmpty ? res.message : 'دریافت هدیه انجام نشد.'),
     );
   }
 

@@ -33,6 +33,7 @@ import '../../core/utils/screen_security.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_footnote_popover.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_toast.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../../shared/widgets/asb_rounded_frame.dart';
 import '../../shared/widgets/asb_support_animations.dart';
@@ -746,18 +747,11 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
     final prevWant = _inWant;
     final nextDone = !prevDone;
     if (isPremium && !_ownership.owned && nextDone) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            behavior: SnackBarBehavior.floating,
-            content: Text(
-              'ابتدا نسخه‌ی کامل این اثر را تهیه کنید.',
-              style: TextStyle(fontFamily: AsbFonts.ui),
-            ),
-            duration: Duration(seconds: 2),
-          ),
-        );
+      showAsbToast(
+        context,
+        'ابتدا نسخه‌ی کامل این اثر را تهیه کنید.',
+        duration: const Duration(seconds: 2),
+      );
       return;
     }
     setState(() {
@@ -778,18 +772,11 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
       ref.invalidate(librarySnapshotProvider);
       ref.invalidate(continueReadingProvider);
       if (mounted) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              behavior: SnackBarBehavior.floating,
-              content: Text(
-                nextDone ? 'در مطالعه‌شده‌ها ثبت شد.' : 'از مطالعه‌شده‌ها حذف شد.',
-                style: const TextStyle(fontFamily: AsbFonts.ui),
-              ),
-              duration: const Duration(seconds: 2),
-            ),
-          );
+        showAsbToast(
+          context,
+          nextDone ? 'در مطالعه‌شده‌ها ثبت شد.' : 'از مطالعه‌شده‌ها حذف شد.',
+          duration: const Duration(seconds: 2),
+        );
       }
     } catch (_) {
       if (mounted) {
@@ -797,17 +784,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
           _isCompleted = prevDone;
           _inWant = prevWant;
         });
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            const SnackBar(
-              behavior: SnackBarBehavior.floating,
-              content: Text(
-                'انجام نشد. دوباره تلاش کنید.',
-                style: TextStyle(fontFamily: AsbFonts.ui),
-              ),
-            ),
-          );
+        showAsbToast(context, 'انجام نشد. دوباره تلاش کنید.');
       }
     } finally {
       if (mounted) setState(() => _readBusy = false);
@@ -852,17 +829,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
           _inWant = prevWant;
           _isCompleted = prevDone;
         });
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            const SnackBar(
-              behavior: SnackBarBehavior.floating,
-              content: Text(
-                'انجام نشد. دوباره تلاش کنید.',
-                style: TextStyle(fontFamily: AsbFonts.ui),
-              ),
-            ),
-          );
+        showAsbToast(context, 'انجام نشد. دوباره تلاش کنید.');
       }
     } finally {
       if (mounted) setState(() => _wantBusy = false);
@@ -899,15 +866,10 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
       await prefs.setStringList(_savedWorksPrefsKey, list);
     } catch (_) {}
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        content: Text(
-          next ? 'به کتابخانه‌ی شما افزوده شد.' : 'از کتابخانه‌ی شما برداشته شد.',
-          style: const TextStyle(fontFamily: AsbFonts.ui),
-        ),
-        duration: const Duration(seconds: 2),
-      ),
+    showAsbToast(
+      context,
+      next ? 'به کتابخانه‌ی شما افزوده شد.' : 'از کتابخانه‌ی شما برداشته شد.',
+      duration: const Duration(seconds: 2),
     );
   }
 
@@ -961,17 +923,10 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
               if (c.id == comment.id) c.copyWith(likes: previousLikes) else c,
           ];
         });
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            const SnackBar(
-              behavior: SnackBarBehavior.floating,
-              content: Text(
-                'ثبت پسند با خطا روبه‌رو شد. دوباره تلاش کنید.',
-                style: TextStyle(fontFamily: AsbFonts.ui),
-              ),
-            ),
-          );
+        showAsbToast(
+          context,
+          'ثبت پسند با خطا روبه‌رو شد. دوباره تلاش کنید.',
+        );
       }
     } catch (_) {
       if (mounted) {
@@ -986,17 +941,10 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
               if (c.id == comment.id) c.copyWith(likes: previousLikes) else c,
           ];
         });
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            const SnackBar(
-              behavior: SnackBarBehavior.floating,
-              content: Text(
-                'ثبت پسند با خطا روبه‌رو شد. دوباره تلاش کنید.',
-                style: TextStyle(fontFamily: AsbFonts.ui),
-              ),
-            ),
-          );
+        showAsbToast(
+          context,
+          'ثبت پسند با خطا روبه‌رو شد. دوباره تلاش کنید.',
+        );
       }
     } finally {
       _pendingCommentLikes.remove(comment.id);
@@ -1121,15 +1069,11 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
         },
         onShowToast: (msg) {
           if (!mounted) return;
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(
-              SnackBar(
-                behavior: SnackBarBehavior.floating,
-                content: Text(msg, style: const TextStyle(fontFamily: AsbFonts.ui)),
-                duration: const Duration(seconds: 2),
-              ),
-            );
+          showAsbToast(
+            context,
+            msg,
+            duration: const Duration(seconds: 2),
+          );
         },
       ),
     );
@@ -4751,14 +4695,9 @@ Future<void> _openShareModal(
                                   );
                                 } catch (_) {
                                   if (!dlgCtx.mounted) return;
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      behavior: SnackBarBehavior.floating,
-                                      content: Text(
-                                        'اشتراک‌گذاری تصویر انجام نشد.',
-                                        style: TextStyle(fontFamily: AsbFonts.ui),
-                                      ),
-                                    ),
+                                  showAsbToast(
+                                    context,
+                                    'اشتراک‌گذاری تصویر انجام نشد.',
                                   );
                                 }
                               },
@@ -4794,18 +4733,11 @@ Future<void> _openShareModal(
                                   filename: workShareFilename(slug),
                                 );
                                 if (!dlgCtx.mounted) return;
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    behavior: SnackBarBehavior.floating,
-                                    content: Text(
-                                      saved
-                                          ? 'تصویر کارت در گالری ذخیره شد.'
-                                          : 'ذخیره‌ی تصویر انجام نشد.',
-                                      style: const TextStyle(
-                                        fontFamily: AsbFonts.ui,
-                                      ),
-                                    ),
-                                  ),
+                                showAsbToast(
+                                  context,
+                                  saved
+                                      ? 'تصویر کارت در گالری ذخیره شد.'
+                                      : 'ذخیره‌ی تصویر انجام نشد.',
                                 );
                               },
                               icon: Icon(
@@ -4867,14 +4799,9 @@ Future<void> _openShareModal(
                           await Clipboard.setData(ClipboardData(text: cleanUrl));
                           if (!dlgCtx.mounted) return;
                           Navigator.of(dlgCtx).pop();
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              behavior: SnackBarBehavior.floating,
-                              content: Text(
-                                'پیوند برای اینستاگرام کپی شد.',
-                                style: TextStyle(fontFamily: AsbFonts.ui),
-                              ),
-                            ),
+                          showAsbToast(
+                            context,
+                            'پیوند برای اینستاگرام کپی شد.',
                           );
                         },
                       ),
@@ -4899,15 +4826,7 @@ Future<void> _openShareModal(
                         await Clipboard.setData(ClipboardData(text: cleanUrl));
                         if (!dlgCtx.mounted) return;
                         Navigator.of(dlgCtx).pop();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            behavior: SnackBarBehavior.floating,
-                            content: Text(
-                              'پیوند کپی شد.',
-                              style: TextStyle(fontFamily: AsbFonts.ui),
-                            ),
-                          ),
-                        );
+                        showAsbToast(context, 'پیوند کپی شد.');
                       },
                       icon: AsbSvgIcon(
                         AsbIcons.linkChain,

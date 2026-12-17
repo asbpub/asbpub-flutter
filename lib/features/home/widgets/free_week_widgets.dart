@@ -13,6 +13,7 @@ import '../../../core/theme/asb_tokens.dart';
 import '../../../core/utils/persian_utils.dart';
 import '../../../shared/widgets/asb_icons.dart';
 import '../../../shared/widgets/asb_support_animations.dart';
+import '../../../shared/widgets/asb_toast.dart';
 import '../../auth/auth_modal.dart';
 import '../../auth/auth_provider.dart';
 
@@ -667,14 +668,10 @@ class _AsbPromoOfferCardState extends State<_AsbPromoOfferCard> {
     await Clipboard.setData(ClipboardData(text: widget.code));
     if (!mounted) return;
     setState(() => _copied = true);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'کد ${widget.code} کپی شد.',
-          style: const TextStyle(fontFamily: AsbFonts.ui),
-        ),
-        duration: const Duration(seconds: 2),
-      ),
+    showAsbToast(
+      context,
+      'کد ${widget.code} کپی شد.',
+      duration: const Duration(seconds: 2),
     );
     Future.delayed(const Duration(seconds: 2), () {
       if (mounted) setState(() => _copied = false);
@@ -908,23 +905,15 @@ Future<bool> claimFreeWeekWithAuth(
   if (!context.mounted) return res.ok;
 
   if (res.ok) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'هدیه به کتابخانه‌ی شما اضافه شد.',
-          style: TextStyle(fontFamily: AsbFonts.ui),
-        ),
-        duration: Duration(seconds: 3),
-      ),
+    showAsbToast(
+      context,
+      'هدیه به کتابخانه‌ی شما اضافه شد.',
+      duration: const Duration(seconds: 3),
     );
   } else {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          res.message ?? 'ثبت هدیه انجام نشد.',
-          style: const TextStyle(fontFamily: AsbFonts.ui),
-        ),
-      ),
+    showAsbToast(
+      context,
+      res.message ?? 'ثبت هدیه انجام نشد.',
     );
   }
   return res.ok;

@@ -273,6 +273,10 @@ class MainActivity : FlutterActivity() {
                         savePngToGallery(bytes, rawName, result)
                     }
                 }
+                "openExternalBrowser" -> {
+                    val url = call.argument<String>("url")?.trim() ?: ""
+                    result.success(openExternalBrowser(url))
+                }
                 else -> result.notImplemented()
             }
         }
@@ -1567,6 +1571,47 @@ class MainActivity : FlutterActivity() {
                 destroyTurnstileViews()
                 prepareTurnstile(isDark)
             }
+        }
+    }
+
+    private fun openExternalBrowser(rawUrl: String): Boolean {
+        val parsed = runCatching { Uri.parse(rawUrl) }.getOrNull() ?: return false
+        val scheme = parsed.scheme?.lowercase() ?: ""
+        if (scheme != "https" && scheme != "http") return false
+        return try {
+            val probe = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com"))
+                .addCategory(Intent.CATEGORY_BROWSABLE)
+            val preferred = listOf(
+                "com.android.chrome",
+                "com.sec.android.app.sbrowser",
+                "org.mozilla.firefox",
+                "com.microsoft.emmx",
+                "com.brave.browser",
+                "com.opera.browser",
+                "com.mi.globalbrowser",
+            )
+            var targetPkg: String? = null
+            val defInfo = packageManager.resolveActivity(probe, PackageManager.MATCH_DEFAULT_ONLY)
+            val defPkg = defInfo?.activityInfo?.packageName
+            if (!defPkg.isNullOrBlank() && defPkg != packageName && defPkg != "android") {
+                targetPkg = defPkg
+            }
+            if (targetPkg == null) {
+                val candidates = packageManager.queryIntentActivities(probe, PackageManager.MATCH_ALL)
+                    .mapNotNull { it.activityInfo?.packageName }
+                    .filter { it.isNotBlank() && it != packageName && it != "android" }
+                targetPkg = preferred.firstOrNull { it in candidates } ?: candidates.firstOrNull()
+            }
+            val viewIntent = Intent(Intent.ACTION_VIEW, parsed)
+                .addCategory(Intent.CATEGORY_BROWSABLE)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (targetPkg != null) {
+                viewIntent.setPackage(targetPkg)
+            }
+            startActivity(viewIntent)
+            true
+        } catch (_: Throwable) {
+            false
         }
     }
 }

@@ -15,6 +15,7 @@ import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/asb_gallery_saver.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_rounded_frame.dart';
+import '../../shared/widgets/asb_toast.dart';
 import '../library/library_service.dart';
 
 /// Shared gift dedication limit matching web checkout/edit forms (`140` chars).
@@ -1313,16 +1314,11 @@ class _GiftCardSheetBodyState extends ConsumerState<_GiftCardSheetBody> {
           ref.invalidate(librarySnapshotProvider);
         } else {
           setState(() => _themeId = previousId);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              behavior: SnackBarBehavior.floating,
-              content: Text(
-                res.message.isNotEmpty
-                    ? res.message
-                    : 'ذخیره‌ی رنگ کارت هدیه انجام نشد.',
-                style: const TextStyle(fontFamily: AsbFonts.ui),
-              ),
-            ),
+          showAsbToast(
+            context,
+            res.message.isNotEmpty
+                ? res.message
+                : 'ذخیره‌ی رنگ کارت هدیه انجام نشد.',
           );
         }
       } catch (_) {
@@ -1350,15 +1346,7 @@ class _GiftCardSheetBodyState extends ConsumerState<_GiftCardSheetBody> {
       if (png == null || png.isEmpty) {
         await Clipboard.setData(ClipboardData(text: _shareCaption));
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            behavior: SnackBarBehavior.floating,
-            content: Text(
-              'متن و لینک هدیه کپی شد.',
-              style: TextStyle(fontFamily: AsbFonts.ui),
-            ),
-          ),
-        );
+        showAsbToast(context, 'متن و لینک هدیه کپی شد.');
         return;
       }
 
@@ -1405,15 +1393,7 @@ class _GiftCardSheetBodyState extends ConsumerState<_GiftCardSheetBody> {
       final saved = await AsbGallerySaver.savePng(png, filename: filename);
       if (!mounted) return;
       if (saved) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            behavior: SnackBarBehavior.floating,
-            content: Text(
-              'تصویر کارت هدیه در گالری ذخیره شد.',
-              style: TextStyle(fontFamily: AsbFonts.ui),
-            ),
-          ),
-        );
+        showAsbToast(context, 'تصویر کارت هدیه در گالری ذخیره شد.');
       } else {
         final dir = await getTemporaryDirectory();
         final file = File('${dir.path}/$filename');

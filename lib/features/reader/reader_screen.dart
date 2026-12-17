@@ -1700,30 +1700,33 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                           offset: _toastVisible
                               ? const Offset(0, 0.2)
                               : Offset.zero,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 24,
-                              vertical: 12.8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AsbColors.ochre,
-                              borderRadius: BorderRadius.circular(30),
-                              boxShadow: const [
-                                BoxShadow(
-                                  color: Color(0x66D49A00),
-                                  blurRadius: 20,
-                                  offset: Offset(0, 4),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 420),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 24,
+                                vertical: 12.8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AsbColors.ochre,
+                                borderRadius: BorderRadius.circular(30),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Color(0x66D49A00),
+                                    blurRadius: 20,
+                                    offset: Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              child: Text(
+                                msg,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  color: Colors.white,
+                                  fontSize: 15.2,
+                                  fontWeight: FontWeight.w700,
                                 ),
-                              ],
-                            ),
-                            child: Text(
-                              msg,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontFamily: AsbFonts.ui,
-                                color: Colors.white,
-                                fontSize: 15.2,
-                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
