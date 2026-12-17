@@ -107,7 +107,7 @@ void main() {
     expect(router.routerDelegate.currentConfiguration.uri.path, '/library');
   });
 
-  test('AppUpdateInfo compares against v1.0 build 13', () {
+  test('AppUpdateInfo compares against v1.0 build 14', () {
     final olderOrSame = AppUpdateInfo.fromJson({
       'versionCode': kCurrentAppVersionCode,
       'versionName': '1.0',
@@ -123,6 +123,44 @@ void main() {
     });
     expect(newer.isNewer, isTrue);
     expect(newer.downloadUrl, 'https://www.asbpub.ir/download/asbpub-1.1.apk');
+  });
+
+  test('AppUpdateInfo selects matching ABI URL and sha256 from version.json',
+      () {
+    final payload = {
+      'versionCode': kCurrentAppVersionCode + 1,
+      'versionName': '1.0',
+      'url': '/download/asbpub-1.0.apk',
+      'sha256': 'sha-arm64',
+      'urls': {
+        'arm64-v8a': '/download/asbpub-1.0.apk',
+        'armeabi-v7a': '/download/asbpub-1.0-armeabi-v7a.apk',
+      },
+      'sha256s': {
+        'arm64-v8a': 'sha-arm64',
+        'armeabi-v7a': 'sha-arm32',
+      },
+    };
+
+    final arm32 = AppUpdateInfo.fromJson(
+      payload,
+      supportedAbis: const ['armeabi-v7a', 'armeabi'],
+    );
+    expect(
+      arm32.downloadUrl,
+      'https://www.asbpub.ir/download/asbpub-1.0-armeabi-v7a.apk',
+    );
+    expect(arm32.sha256, 'sha-arm32');
+
+    final arm64 = AppUpdateInfo.fromJson(
+      payload,
+      supportedAbis: const ['arm64-v8a', 'armeabi-v7a'],
+    );
+    expect(
+      arm64.downloadUrl,
+      'https://www.asbpub.ir/download/asbpub-1.0.apk',
+    );
+    expect(arm64.sha256, 'sha-arm64');
   });
 
   testWidgets('AsbPullToRefresh triggers on pull down and displays AsbLoadingDots',

@@ -42,11 +42,19 @@ import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Status
 import com.google.firebase.messaging.FirebaseMessaging
 import java.lang.ref.WeakReference
+import java.io.EOFException
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.ProtocolException
+import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.net.URL
+import java.net.UnknownHostException
 import java.security.MessageDigest
+import javax.net.ssl.SSLException
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
@@ -300,6 +308,9 @@ class MainActivity : FlutterActivity() {
                 "cancelUpdate" -> {
                     updateDownloadCancelled = true
                     result.success(true)
+                }
+                "getSupportedAbis" -> {
+                    result.success(Build.SUPPORTED_ABIS.toList())
                 }
                 else -> result.notImplemented()
             }
@@ -683,6 +694,30 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun friendlyUpdateError(t: Throwable): String = when (t) {
+        is UnknownHostException ->
+            "به اینترنت متصل نیستید. لطفاً اتصال خود را بررسی کنید و دوباره تلاش کنید."
+        is SocketTimeoutException ->
+            "سرور پاسخ نداد. لطفاً چند لحظه‌ی دیگر دوباره تلاش کنید."
+        is EOFException,
+        is ProtocolException,
+        is SocketException,
+        is SSLException,
+        is IOException ->
+            "اتصال اینترنت حین دریافت قطع شد. لطفاً دوباره تلاش کنید."
+        else ->
+            "دریافت به‌روزرسانی ناموفق بود. لطفاً دوباره تلاش کنید."
+    }
+
+    private fun parseContentRangeTotal(header: String?): Long {
+        if (header.isNullOrBlank()) return -1L
+        val slash = header.lastIndexOf('/')
+        if (slash < 0 || slash == header.length - 1) return -1L
+        val raw = header.substring(slash + 1).trim()
+        if (raw == "*") return -1L
+        return raw.toLongOrNull()?.takeIf { it > 0L } ?: -1L
+    }
+
     private fun downloadAndInstallApk(
         apkUrl: String,
         expectedSha256: String?,
@@ -703,108 +738,213 @@ class MainActivity : FlutterActivity() {
                     }
                     return@Thread
                 }
-                var conn: HttpURLConnection
-                var redirects = 0
+
+                val maxAttempts = 6
+                var attempt = 0
+                var receivedBytes = 0L
+                var totalBytes = -1L
+                var lastEmitAt = 0L
+
                 while (true) {
                     if (updateDownloadCancelled) {
+                        outFile.delete()
                         emitUpdateProgress("cancelled")
                         mainHandler.post { result.success(false) }
                         return@Thread
                     }
-                    conn = (currentUrl.openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 20_000
-                        readTimeout = 60_000
-                        instanceFollowRedirects = false
-                        setRequestProperty("User-Agent", "AsbApp-Native/0.7")
-                    }
-                    val code = conn.responseCode
-                    if (code in 300..399 && redirects < 5) {
-                        val loc = conn.getHeaderField("Location") ?: break
-                        val nextUrl = URL(currentUrl, loc)
-                        conn.disconnect()
-                        if (!isTrustedUpdateUrl(nextUrl)) {
+
+                    var conn: HttpURLConnection? = null
+                    try {
+                        var redirects = 0
+                        var resolvedUrl = currentUrl
+                        while (true) {
+                            if (updateDownloadCancelled) {
+                                outFile.delete()
+                                emitUpdateProgress("cancelled")
+                                mainHandler.post { result.success(false) }
+                                return@Thread
+                            }
+                            conn = (resolvedUrl.openConnection() as HttpURLConnection).apply {
+                                connectTimeout = 20_000
+                                readTimeout = 45_000
+                                instanceFollowRedirects = false
+                                setRequestProperty("User-Agent", "AsbApp-Native/1.0")
+                                setRequestProperty("Accept-Encoding", "identity")
+                                if (receivedBytes > 0L) {
+                                    setRequestProperty("Range", "bytes=$receivedBytes-")
+                                }
+                            }
+                            val code = conn.responseCode
+                            if (code in 300..399 && redirects < 5) {
+                                val loc = conn.getHeaderField("Location") ?: break
+                                val nextUrl = URL(resolvedUrl, loc)
+                                conn.disconnect()
+                                if (!isTrustedUpdateUrl(nextUrl)) {
+                                    outFile.delete()
+                                    emitUpdateProgress("error")
+                                    mainHandler.post {
+                                        result.error(
+                                            "UNTRUSTED_HOST",
+                                            "نشانی تغییرمسیر به‌روزرسانی معتبر نیست.",
+                                            null,
+                                        )
+                                    }
+                                    return@Thread
+                                }
+                                resolvedUrl = nextUrl
+                                redirects++
+                            } else {
+                                break
+                            }
+                        }
+                        currentUrl = resolvedUrl
+                        val activeConn = conn!!
+                        val code = activeConn.responseCode
+
+                        if (code == 416 && totalBytes > 0L && receivedBytes >= totalBytes) {
+                            activeConn.disconnect()
+                            break
+                        }
+
+                        if (code != 200 && code != 206) {
+                            activeConn.disconnect()
+                            if ((code >= 500 || code == 429) && attempt + 1 < maxAttempts) {
+                                attempt++
+                                Thread.sleep(600L * attempt)
+                                continue
+                            }
+                            outFile.delete()
                             emitUpdateProgress("error")
                             mainHandler.post {
-                                result.error("UNTRUSTED_HOST", "نشانی تغییرمسیر به‌روزرسانی معتبر نیست.", null)
+                                result.error(
+                                    "HTTP_$code",
+                                    "دریافت فایل به‌روزرسانی از سرور ناموفق بود. لطفاً دوباره تلاش کنید.",
+                                    null,
+                                )
                             }
                             return@Thread
                         }
-                        currentUrl = nextUrl
-                        redirects++
-                    } else {
-                        break
-                    }
-                }
 
-                if (conn.responseCode !in 200..299) {
-                    val code = conn.responseCode
-                    conn.disconnect()
-                    emitUpdateProgress("error")
-                    mainHandler.post {
-                        result.error("HTTP_$code", "خطا در دریافت فایل به‌روزرسانی ($code)", null)
-                    }
-                    return@Thread
-                }
-
-                val rawLength = conn.contentLengthLong
-                val totalBytes = if (rawLength > 0L) rawLength else -1L
-                var receivedBytes = 0L
-                var lastEmitAt = 0L
-                emitUpdateProgress(
-                    "downloading",
-                    0L,
-                    totalBytes,
-                    if (totalBytes > 0L) 0.0 else -1.0,
-                )
-
-                val digest = MessageDigest.getInstance("SHA-256")
-                var cancelledDuringStream = false
-                conn.inputStream.use { input ->
-                    FileOutputStream(outFile).use { output ->
-                        val buf = ByteArray(16 * 1024)
-                        while (true) {
-                            if (updateDownloadCancelled) {
-                                cancelledDuringStream = true
-                                break
-                            }
-                            val read = input.read(buf)
-                            if (read <= 0) break
-                            digest.update(buf, 0, read)
-                            output.write(buf, 0, read)
-                            receivedBytes += read
-                            val now = SystemClock.elapsedRealtime()
-                            if (now - lastEmitAt >= 90L) {
-                                lastEmitAt = now
-                                val frac = if (totalBytes > 0L) {
-                                    (receivedBytes.toDouble() / totalBytes.toDouble()).coerceIn(0.0, 1.0)
+                        val appendMode = (code == 206 && receivedBytes > 0L)
+                        if (appendMode) {
+                            if (totalBytes <= 0L) {
+                                val parsed = parseContentRangeTotal(
+                                    activeConn.getHeaderField("Content-Range"),
+                                )
+                                if (parsed > 0L) {
+                                    totalBytes = parsed
                                 } else {
-                                    -1.0
+                                    val rem = activeConn.contentLengthLong
+                                    if (rem > 0L) totalBytes = receivedBytes + rem
                                 }
-                                emitUpdateProgress("downloading", receivedBytes, totalBytes, frac)
+                            }
+                        } else {
+                            receivedBytes = 0L
+                            val rawLength = activeConn.contentLengthLong
+                            if (rawLength > 0L) {
+                                totalBytes = rawLength
                             }
                         }
-                        output.flush()
-                    }
-                }
-                conn.disconnect()
 
-                if (cancelledDuringStream || updateDownloadCancelled) {
-                    outFile.delete()
-                    emitUpdateProgress("cancelled")
-                    mainHandler.post { result.success(false) }
-                    return@Thread
+                        emitUpdateProgress(
+                            "downloading",
+                            receivedBytes,
+                            totalBytes,
+                            if (totalBytes > 0L) {
+                                (receivedBytes.toDouble() / totalBytes.toDouble()).coerceIn(0.0, 1.0)
+                            } else {
+                                -1.0
+                            },
+                        )
+
+                        var cancelledDuringStream = false
+                        activeConn.inputStream.use { input ->
+                            FileOutputStream(outFile, appendMode).use { output ->
+                                val buf = ByteArray(16 * 1024)
+                                while (true) {
+                                    if (updateDownloadCancelled) {
+                                        cancelledDuringStream = true
+                                        break
+                                    }
+                                    val read = input.read(buf)
+                                    if (read <= 0) break
+                                    output.write(buf, 0, read)
+                                    receivedBytes += read
+                                    val now = SystemClock.elapsedRealtime()
+                                    if (now - lastEmitAt >= 90L) {
+                                        lastEmitAt = now
+                                        val frac = if (totalBytes > 0L) {
+                                            (receivedBytes.toDouble() / totalBytes.toDouble()).coerceIn(0.0, 1.0)
+                                        } else {
+                                            -1.0
+                                        }
+                                        emitUpdateProgress("downloading", receivedBytes, totalBytes, frac)
+                                    }
+                                }
+                                output.flush()
+                            }
+                        }
+                        activeConn.disconnect()
+                        conn = null
+
+                        if (cancelledDuringStream || updateDownloadCancelled) {
+                            outFile.delete()
+                            emitUpdateProgress("cancelled")
+                            mainHandler.post { result.success(false) }
+                            return@Thread
+                        }
+
+                        if (totalBytes > 0L && receivedBytes < totalBytes) {
+                            throw EOFException("Truncated download at $receivedBytes/$totalBytes")
+                        }
+                        break
+                    } catch (ioe: IOException) {
+                        try {
+                            conn?.disconnect()
+                        } catch (_: Throwable) {}
+                        if (updateDownloadCancelled) {
+                            outFile.delete()
+                            emitUpdateProgress("cancelled")
+                            mainHandler.post { result.success(false) }
+                            return@Thread
+                        }
+                        if (attempt + 1 < maxAttempts) {
+                            attempt++
+                            Log.w(
+                                "AsbUpdater",
+                                "Download interrupted at $receivedBytes/$totalBytes; retry $attempt/$maxAttempts",
+                                ioe,
+                            )
+                            Thread.sleep(600L * attempt)
+                            continue
+                        }
+                        throw ioe
+                    }
                 }
 
                 emitUpdateProgress("verifying", receivedBytes, totalBytes, 1.0)
 
                 val cleanExpectedSha = expectedSha256?.trim()?.lowercase()
                 if (!cleanExpectedSha.isNullOrEmpty()) {
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    FileInputStream(outFile).use { fis ->
+                        val buf = ByteArray(16 * 1024)
+                        while (true) {
+                            val n = fis.read(buf)
+                            if (n <= 0) break
+                            digest.update(buf, 0, n)
+                        }
+                    }
                     val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
                     if (actualSha != cleanExpectedSha) {
                         outFile.delete()
                         emitUpdateProgress("error")
                         mainHandler.post {
-                            result.error("CHECKSUM_MISMATCH", "امضای یکپارچگی فایل به‌روزرسانی مطابقت ندارد.", null)
+                            result.error(
+                                "CHECKSUM_MISMATCH",
+                                "فایل دریافت‌شده ناقص است. لطفاً دوباره تلاش کنید.",
+                                null,
+                            )
                         }
                         return@Thread
                     }
@@ -814,7 +954,11 @@ class MainActivity : FlutterActivity() {
                     outFile.delete()
                     emitUpdateProgress("error")
                     mainHandler.post {
-                        result.error("INVALID_SIGNATURE", "امضای دیجیتال فایل به‌روزرسانی معتبر نیست.", null)
+                        result.error(
+                            "INVALID_SIGNATURE",
+                            "امضای فایل به‌روزرسانی معتبر نیست.",
+                            null,
+                        )
                     }
                     return@Thread
                 }
@@ -824,7 +968,7 @@ class MainActivity : FlutterActivity() {
                 mainHandler.post {
                     if (isFinishing || isDestroyed) {
                         emitUpdateProgress("error")
-                        result.error("ACTIVITY_CLOSED", "Activity unavailable", null)
+                        result.error("ACTIVITY_CLOSED", "دریافت به‌روزرسانی ناموفق بود. لطفاً دوباره تلاش کنید.", null)
                         return@post
                     }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
@@ -859,9 +1003,10 @@ class MainActivity : FlutterActivity() {
                 }
             } catch (t: Throwable) {
                 Log.e("AsbUpdater", "APK update error", t)
+                File(File(cacheDir, "updates"), "asbpub-update.apk").delete()
                 emitUpdateProgress("error")
                 mainHandler.post {
-                    result.error("UPDATE_FAILED", t.message ?: "خطا در دریافت به‌روزرسانی", null)
+                    result.error("UPDATE_FAILED", friendlyUpdateError(t), null)
                 }
             }
         }.start()

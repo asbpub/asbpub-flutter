@@ -10,8 +10,8 @@ import '../config/app_config.dart';
 import '../network/api_client.dart';
 import '../providers/core_providers.dart';
 
-/// Current native app build number & version (`pubspec.yaml` `1.0.0+13`).
-const int kCurrentAppVersionCode = 13;
+/// Current native app build number & version (`pubspec.yaml` `1.0.0+14`).
+const int kCurrentAppVersionCode = 14;
 const String kCurrentAppVersionLabel = '۱.۰';
 
 enum AsbUpdatePhase {
@@ -88,12 +88,21 @@ class AppUpdateInfo {
 
   bool get isNewer => versionCode > kCurrentAppVersionCode;
 
-  factory AppUpdateInfo.fromJson(Map<String, dynamic> json) {
+  factory AppUpdateInfo.fromJson(
+    Map<String, dynamic> json, {
+    List<String>? supportedAbis,
+  }) {
     final rawUrls = json['urls'];
     var rawUrl = (json['url'] ?? '/download/asbpub.apk').toString();
     var preferredArch = '';
     if (rawUrls is Map) {
-      for (final arch in const ['arm64-v8a', 'universal', 'armeabi-v7a']) {
+      final candidates = <String>[
+        if (supportedAbis != null && supportedAbis.isNotEmpty) ...supportedAbis,
+        'arm64-v8a',
+        'universal',
+        'armeabi-v7a',
+      ];
+      for (final arch in candidates) {
         final v = rawUrls[arch];
         if (v != null && v.toString().trim().isNotEmpty) {
           rawUrl = v.toString().trim();
@@ -139,14 +148,28 @@ class UpdateService {
     });
   }
 
+  Future<List<String>> getSupportedAbis() async {
+    try {
+      final res = await _channel.invokeMethod<List<dynamic>>('getSupportedAbis');
+      if (res == null) return const [];
+      return res
+          .map((e) => e.toString().trim())
+          .where((e) => e.isNotEmpty)
+          .toList(growable: false);
+    } catch (_) {
+      return const [];
+    }
+  }
+
   Future<AppUpdateInfo?> checkForUpdate() async {
     try {
+      final abis = await getSupportedAbis();
       final response = await api.dio.get<dynamic>(AppConfig.versionJsonUrl);
       final raw = response.data is String
           ? jsonDecode(response.data as String)
           : response.data;
       if (raw is! Map<String, dynamic>) return null;
-      final info = AppUpdateInfo.fromJson(raw);
+      final info = AppUpdateInfo.fromJson(raw, supportedAbis: abis);
       return info.isNewer ? info : null;
     } catch (_) {
       return null;
