@@ -1716,17 +1716,34 @@ class _AsbCreatorsStage extends StatefulWidget {
   State<_AsbCreatorsStage> createState() => _AsbCreatorsStageState();
 }
 
-class _AsbCreatorsStageState extends State<_AsbCreatorsStage> {
+class _AsbCreatorsStageState extends State<_AsbCreatorsStage>
+    with SingleTickerProviderStateMixin {
   static const Duration _kInterval = Duration(milliseconds: 3500);
-  static const Duration _kAnim = Duration(milliseconds: 650);
-  static const Curve _kCurve = Cubic(0.4, 0, 0.2, 1);
+  static const Duration _kAnim = Duration(milliseconds: 600);
+  static const Curve _kCurve = Cubic(0.22, 1, 0.36, 1);
 
-  int _stepIdx = 0;
+  late final AnimationController _controller;
+  late final Animation<double> _curved;
+  double _startPos = 0.0;
+  double _targetPos = 0.0;
+  double _position = 0.0;
   Timer? _timer;
+
+  double get _currentPos {
+    if (!_controller.isAnimating) return _position;
+    return _startPos + (_targetPos - _startPos) * _curved.value;
+  }
 
   @override
   void initState() {
     super.initState();
+    _controller = AnimationController(vsync: this, duration: _kAnim)
+      ..addStatusListener((status) {
+        if (status == AnimationStatus.completed) {
+          _position = _targetPos;
+        }
+      });
+    _curved = CurvedAnimation(parent: _controller, curve: _kCurve);
     _startTimer();
   }
 
@@ -1734,6 +1751,10 @@ class _AsbCreatorsStageState extends State<_AsbCreatorsStage> {
   void didUpdateWidget(covariant _AsbCreatorsStage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.creators.length != widget.creators.length) {
+      _controller.stop();
+      _position = 0.0;
+      _startPos = 0.0;
+      _targetPos = 0.0;
       _startTimer();
     }
   }
@@ -1743,21 +1764,40 @@ class _AsbCreatorsStageState extends State<_AsbCreatorsStage> {
     if (widget.creators.length <= 1) return;
     _timer = Timer.periodic(_kInterval, (_) {
       if (!mounted || widget.creators.length <= 1) return;
-      setState(() => _stepIdx += 1);
+      _animateTo(_currentPos.roundToDouble() + 1.0, resetTimer: false);
     });
   }
 
+  void _animateTo(double nextTarget, {bool resetTimer = true}) {
+    if (widget.creators.length <= 1) return;
+    final from = _currentPos;
+    _startPos = from;
+    _targetPos = nextTarget;
+    _position = from;
+    _controller
+      ..value = 0.0
+      ..forward();
+    if (resetTimer) _startTimer();
+  }
+
   void _step(int delta) {
-    final n = widget.creators.length;
-    if (n <= 1) return;
-    setState(() => _stepIdx += delta);
-    _startTimer();
+    if (widget.creators.length <= 1) return;
+    _animateTo(_currentPos.roundToDouble() + delta);
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _controller.dispose();
     super.dispose();
+  }
+
+  double _chipOpacity(double absOff) {
+    if (absOff <= 1.0) return 1.0 - (absOff * 0.60);
+    if (absOff <= 1.85) {
+      return (0.40 * (1.0 - ((absOff - 1.0) / 0.85))).clamp(0.0, 0.40);
+    }
+    return 0.0;
   }
 
   @override
@@ -1780,52 +1820,129 @@ class _AsbCreatorsStageState extends State<_AsbCreatorsStage> {
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onHorizontalDragEnd: (details) {
-        final v = details.primaryVelocity ?? 0;
-        if (v.abs() < 80) return;
-        _step(v > 0 ? 1 : -1);
-      },
+      onHorizontalDragStart: n > 1
+          ? (_) {
+              _timer?.cancel();
+              _position = _currentPos;
+              _controller.stop();
+            }
+          : null,
+      onHorizontalDragUpdate: n > 1
+          ? (details) {
+              setState(() {
+                _position += details.delta.dx / laneStep;
+              });
+            }
+          : null,
+      onHorizontalDragEnd: n > 1
+          ? (details) {
+              final v = details.primaryVelocity ?? 0;
+              double snapped;
+              if (v.abs() >= 160) {
+                snapped = (v > 0
+                        ? (_position + 0.35).ceil()
+                        : (_position - 0.35).floor())
+                    .toDouble();
+              } else {
+                snapped = _position.roundToDouble();
+              }
+              _animateTo(snapped);
+            }
+          : null,
+      onHorizontalDragCancel:
+          n > 1 ? () => _animateTo(_position.roundToDouble()) : null,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final centerLeft = (constraints.maxWidth - chipWidth) / 2;
-          final lanes = n == 1
-              ? const <int>[0]
-              : const <int>[-2, 2, -1, 1, 0];
+          final fadeWidth = (constraints.maxWidth * 0.12).clamp(24.0, 64.0);
 
-          return SizedBox(
-            height: stageHeight,
-            child: ShaderMask(
-              shaderCallback: (bounds) => const LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-                colors: [
-                  Colors.transparent,
-                  Colors.white,
-                  Colors.white,
-                  Colors.transparent,
-                ],
-                stops: [0.0, 0.1, 0.9, 1.0],
-              ).createShader(bounds),
-              blendMode: BlendMode.dstIn,
-              child: ClipRect(
-                child: Stack(
-                  children: [
-                    for (final lane in lanes)
-                      _buildChip(
-                        absIdx: _stepIdx + lane,
-                        creator: creators[(((_stepIdx + lane) % n) + n) % n],
-                        lane: lane,
-                        centerLeft: centerLeft,
-                        chipWidth: chipWidth,
-                        avatarSize: avatarSize,
-                        laneStep: laneStep,
-                        sideScale: sideScale,
-                        palette: palette,
-                      ),
-                  ],
+          return AnimatedBuilder(
+            animation: _controller,
+            builder: (context, _) {
+              final pos = _currentPos;
+              final baseIdx = pos.floor();
+              final frac = pos - baseIdx;
+              final lanes = n == 1
+                  ? const <int>[0]
+                  : const <int>[-2, -1, 0, 1, 2];
+
+              final entries = <({int lane, double offset, int creatorIdx})>[];
+              for (final lane in lanes) {
+                final offset = lane - frac;
+                if (offset.abs() > 1.85 && n > 1) continue;
+                final creatorIdx = (((baseIdx + lane) % n) + n) % n;
+                entries.add((
+                  lane: lane,
+                  offset: offset,
+                  creatorIdx: creatorIdx,
+                ));
+              }
+              entries.sort((a, b) => b.offset.abs().compareTo(a.offset.abs()));
+
+              return SizedBox(
+                height: stageHeight,
+                child: ClipRect(
+                  child: Stack(
+                    children: [
+                      for (final entry in entries)
+                        _buildChip(
+                          absIdx: baseIdx + entry.lane,
+                          creator: creators[entry.creatorIdx],
+                          offset: entry.offset,
+                          centerLeft: centerLeft,
+                          chipWidth: chipWidth,
+                          avatarSize: avatarSize,
+                          laneStep: laneStep,
+                          sideScale: sideScale,
+                          palette: palette,
+                        ),
+                      if (n > 1) ...[
+                        Positioned(
+                          left: 0,
+                          top: 0,
+                          bottom: 0,
+                          width: fadeWidth,
+                          child: IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.centerLeft,
+                                  end: Alignment.centerRight,
+                                  colors: [
+                                    palette.body,
+                                    palette.body.withValues(alpha: 0.0),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          right: 0,
+                          top: 0,
+                          bottom: 0,
+                          width: fadeWidth,
+                          child: IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.centerRight,
+                                  end: Alignment.centerLeft,
+                                  colors: [
+                                    palette.body,
+                                    palette.body.withValues(alpha: 0.0),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
-              ),
-            ),
+              );
+            },
           );
         },
       ),
@@ -1835,7 +1952,7 @@ class _AsbCreatorsStageState extends State<_AsbCreatorsStage> {
   Widget _buildChip({
     required int absIdx,
     required CreatorModel creator,
-    required int lane,
+    required double offset,
     required double centerLeft,
     required double chipWidth,
     required double avatarSize,
@@ -1843,87 +1960,88 @@ class _AsbCreatorsStageState extends State<_AsbCreatorsStage> {
     required double sideScale,
     required AsbPalette palette,
   }) {
-    final active = lane == 0;
-    final visible = lane.abs() <= 1;
-    final dx = -lane * laneStep;
-    final targetScale = active ? 1.0 : sideScale;
-    final targetOpacity = active ? 1.0 : (visible ? 0.40 : 0.0);
+    final absOff = offset.abs();
+    final active = absOff < 0.35;
+    final visible = absOff <= 1.85;
+    final dx = -offset * laneStep;
+    final scaleT = absOff.clamp(0.0, 1.0);
+    final targetScale = 1.0 + (sideScale - 1.0) * scaleT;
+    final targetOpacity = _chipOpacity(absOff);
+    final stepDelta = offset.round();
 
-    return AnimatedPositioned(
+    return Positioned(
       key: ValueKey<int>(absIdx),
-      duration: _kAnim,
-      curve: _kCurve,
       top: 12,
-      left: centerLeft + dx,
+      left: centerLeft,
       width: chipWidth,
-      child: IgnorePointer(
-        ignoring: !visible,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () {
-            if (active) {
-              widget.onCreatorTap(creator);
-            } else {
-              _step(lane);
-            }
-          },
-          child: AnimatedOpacity(
-            duration: _kAnim,
-            curve: Curves.ease,
+      child: Transform.translate(
+        offset: Offset(dx, 0),
+        child: Transform.scale(
+          scale: targetScale,
+          alignment: Alignment.center,
+          child: Opacity(
             opacity: targetOpacity,
-            child: AnimatedScale(
-              duration: _kAnim,
-              curve: _kCurve,
-              scale: targetScale,
-              alignment: Alignment.center,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: avatarSize,
-                    height: avatarSize,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: palette.surface,
-                    ),
-                    foregroundDecoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: active ? AsbColors.ochre : palette.border,
-                        width: 2,
+            child: IgnorePointer(
+              ignoring: !visible,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  if (active) {
+                    widget.onCreatorTap(creator);
+                  } else if (stepDelta != 0) {
+                    _step(stepDelta);
+                  }
+                },
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: avatarSize,
+                      height: avatarSize,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: palette.surface,
+                      ),
+                      foregroundDecoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: active ? AsbColors.ochre : palette.border,
+                          width: 2,
+                        ),
+                      ),
+                      child: ClipOval(
+                        child: creator.fullImageUrl.isNotEmpty
+                            ? CachedNetworkImage(
+                                cacheManager: AsbImageCacheManager.instance,
+                                imageUrl: creator.fullImageUrl,
+                                memCacheWidth: 220,
+                                fit: BoxFit.cover,
+                              )
+                            : Center(
+                                child: AsbSvgIcon(
+                                  AsbIcons.profileOutline,
+                                  size: avatarSize * 0.44,
+                                  color: palette.textMuted,
+                                ),
+                              ),
                       ),
                     ),
-                    child: ClipOval(
-                      child: creator.fullImageUrl.isNotEmpty
-                          ? CachedNetworkImage(
-                              cacheManager: AsbImageCacheManager.instance,
-                              imageUrl: creator.fullImageUrl,
-                              fit: BoxFit.cover,
-                            )
-                          : Center(
-                              child: AsbSvgIcon(
-                                AsbIcons.profileOutline,
-                                size: avatarSize * 0.44,
-                                color: palette.textMuted,
-                              ),
-                            ),
+                    const SizedBox(height: 11),
+                    Text(
+                      creator.name,
+                      maxLines: 2,
+                      textAlign: TextAlign.center,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 13.1,
+                        fontWeight: FontWeight.w600,
+                        color: palette.textPrimary,
+                        height: 1.5,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 11),
-                  Text(
-                    creator.name,
-                    maxLines: 2,
-                    textAlign: TextAlign.center,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: AsbFonts.ui,
-                      fontSize: 13.1,
-                      fontWeight: FontWeight.w600,
-                      color: palette.textPrimary,
-                      height: 1.5,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
