@@ -107,22 +107,22 @@ void main() {
     expect(router.routerDelegate.currentConfiguration.uri.path, '/library');
   });
 
-  test('AppUpdateInfo compares against v2.0 build 13', () {
+  test('AppUpdateInfo compares against v1.0 build 13', () {
     final olderOrSame = AppUpdateInfo.fromJson({
       'versionCode': kCurrentAppVersionCode,
-      'versionName': '2.0',
-      'url': '/download/asbpub-2.0.apk',
+      'versionName': '1.0',
+      'url': '/download/asbpub-1.0.apk',
     });
     expect(olderOrSame.isNewer, isFalse);
-    expect(kCurrentAppVersionLabel, '۲.۰');
+    expect(kCurrentAppVersionLabel, '۱.۰');
 
     final newer = AppUpdateInfo.fromJson({
       'versionCode': kCurrentAppVersionCode + 1,
-      'versionName': '2.1',
-      'url': '/download/asbpub-2.1.apk',
+      'versionName': '1.1',
+      'url': '/download/asbpub-1.1.apk',
     });
     expect(newer.isNewer, isTrue);
-    expect(newer.downloadUrl, 'https://www.asbpub.ir/download/asbpub-2.1.apk');
+    expect(newer.downloadUrl, 'https://www.asbpub.ir/download/asbpub-1.1.apk');
   });
 
   testWidgets('AsbPullToRefresh triggers on pull down and displays AsbLoadingDots',

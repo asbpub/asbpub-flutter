@@ -17,11 +17,11 @@ void main() {
 
     final newer = AppUpdateInfo.fromJson({
       'versionCode': kCurrentAppVersionCode + 1,
-      'version': '2.0.1',
-      'url': '/download/asbpub-2.0.1.apk',
+      'version': '1.0.1',
+      'url': '/download/asbpub-1.0.1.apk',
     });
     expect(newer.isNewer, isTrue);
-    expect(newer.downloadUrl, 'https://www.asbpub.ir/download/asbpub-2.0.1.apk');
+    expect(newer.downloadUrl, 'https://www.asbpub.ir/download/asbpub-1.0.1.apk');
   });
 
   testWidgets('Native info pages and contact form render cleanly in RTL',
