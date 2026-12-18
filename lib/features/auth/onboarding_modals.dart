@@ -54,15 +54,20 @@ Future<bool> showFirstRunNameModal(
       canPop: false,
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-        child: Center(
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-              16,
-              24,
-              16,
-              MediaQuery.viewInsetsOf(ctx).bottom + 24,
+        child: SafeArea(
+          top: true,
+          bottom: false,
+          child: Center(
+            child: SingleChildScrollView(
+              physics: const ClampingScrollPhysics(),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                12,
+                16,
+                MediaQuery.viewInsetsOf(ctx).bottom + 16,
+              ),
+              child: _FirstRunNameDialogBox(ref: ref),
             ),
-            child: _FirstRunNameDialogBox(ref: ref),
           ),
         ),
       ),
@@ -289,10 +294,15 @@ Future<void> showAsbWelcomeModal(
     transitionDuration: const Duration(milliseconds: 240),
     pageBuilder: (ctx, _, _) => BackdropFilter(
       filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-          child: const _AsbWelcomeBox(),
+      child: SafeArea(
+        top: true,
+        bottom: false,
+        child: Center(
+          child: SingleChildScrollView(
+            physics: const ClampingScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: const _AsbWelcomeBox(),
+          ),
         ),
       ),
     ),

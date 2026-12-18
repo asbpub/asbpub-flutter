@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import '../../core/models/work_summary.dart';
 import '../../core/providers/currency_preference.dart';
 import '../../core/services/spotlight_service.dart';
-import '../../core/services/update_service.dart';
 import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/theme/theme_controller.dart';
@@ -71,42 +70,7 @@ class AsbWordmarkHeader extends ConsumerWidget implements PreferredSizeWidget {
                 color: palette.textPrimary,
               ),
             )
-          : Consumer(
-              builder: (context, ref, _) {
-                final update = ref.watch(availableUpdateProvider).valueOrNull;
-                if (update == null) return const SizedBox(width: 56);
-                return IconButton(
-                  tooltip: 'نسخه‌ی جدیدی در دسترس است.',
-                  onPressed: () {
-                    ref
-                        .read(asbUpdateDownloadProvider.notifier)
-                        .startUpdate(update);
-                  },
-                  icon: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      Icon(
-                        Icons.download_rounded,
-                        size: 22,
-                        color: palette.textPrimary,
-                      ),
-                      Positioned(
-                        top: -1,
-                        right: -2,
-                        child: Container(
-                          width: 8,
-                          height: 8,
-                          decoration: const BoxDecoration(
-                            color: AsbColors.ochre,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
+          : const SizedBox(width: 56),
       title: GestureDetector(
         onTap: onLogoTap,
         behavior: HitTestBehavior.opaque,

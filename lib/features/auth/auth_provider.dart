@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -199,7 +199,7 @@ class AuthNotifier extends Notifier<AsbAuthState> {
     } on AuthException catch (e) {
       state = state.copyWith(
         isLoading: false,
-        errorMessage: _translateAuthError(e.message),
+        errorMessage: translateAuthException(e),
       );
       return false;
     } catch (_) {
@@ -239,7 +239,7 @@ class AuthNotifier extends Notifier<AsbAuthState> {
     } on AuthException catch (e) {
       state = state.copyWith(
         isLoading: false,
-        errorMessage: _translateAuthError(e.message),
+        errorMessage: translateAuthException(e),
       );
       return false;
     } catch (_) {
@@ -271,7 +271,7 @@ class AuthNotifier extends Notifier<AsbAuthState> {
     } on AuthException catch (e) {
       state = state.copyWith(
         isLoading: false,
-        errorMessage: _translateAuthError(e.message),
+        errorMessage: translateAuthException(e),
       );
       return false;
     } catch (_) {
@@ -302,9 +302,11 @@ class AuthNotifier extends Notifier<AsbAuthState> {
     }
     state = state.copyWith(isLoading: true, clearMessages: true);
     try {
-      await client.auth.signInWithOtp(
-        email: trimmed,
-        captchaToken: captchaToken,
+      await _retryOnceOnGatewayGlitch(
+        () => client.auth.signInWithOtp(
+          email: trimmed,
+          captchaToken: captchaToken,
+        ),
       );
       state = state.copyWith(
         isLoading: false,
@@ -312,10 +314,12 @@ class AuthNotifier extends Notifier<AsbAuthState> {
       );
       return true;
     } on AuthException catch (e) {
-      debugPrint('[AsbAuth] sendEmailOtp AuthException: ${e.statusCode} ${e.message}');
+      debugPrint(
+        '[AsbAuth] sendEmailOtp AuthException: status=${e.statusCode} code=${e.code} ${e.message}',
+      );
       state = state.copyWith(
         isLoading: false,
-        errorMessage: _translateAuthError(e.message),
+        errorMessage: translateAuthException(e),
       );
       return false;
     } catch (e) {
@@ -358,10 +362,12 @@ class AuthNotifier extends Notifier<AsbAuthState> {
       );
       return res.user != null;
     } on AuthException catch (e) {
-      debugPrint('[AsbAuth] verifyEmailOtp AuthException: ${e.statusCode} ${e.message}');
+      debugPrint(
+        '[AsbAuth] verifyEmailOtp AuthException: status=${e.statusCode} code=${e.code} ${e.message}',
+      );
       state = state.copyWith(
         isLoading: false,
-        errorMessage: _translateOtpVerifyError(e.message),
+        errorMessage: translateOtpVerifyException(e),
       );
       return false;
     } catch (e) {
@@ -393,9 +399,11 @@ class AuthNotifier extends Notifier<AsbAuthState> {
     }
     state = state.copyWith(isLoading: true, clearMessages: true);
     try {
-      await client.auth.signInWithOtp(
-        phone: normalized,
-        captchaToken: captchaToken,
+      await _retryOnceOnGatewayGlitch(
+        () => client.auth.signInWithOtp(
+          phone: normalized,
+          captchaToken: captchaToken,
+        ),
       );
       final formatted = PersianUtils.toPersianDigits(
         PersianUtils.toLocalIranPhone(normalized),
@@ -407,10 +415,12 @@ class AuthNotifier extends Notifier<AsbAuthState> {
       );
       return normalized;
     } on AuthException catch (e) {
-      debugPrint('[AsbAuth] sendPhoneOtp AuthException: ${e.statusCode} ${e.message}');
+      debugPrint(
+        '[AsbAuth] sendPhoneOtp AuthException: status=${e.statusCode} code=${e.code} ${e.message}',
+      );
       state = state.copyWith(
         isLoading: false,
-        errorMessage: _translateAuthError(e.message),
+        errorMessage: translateAuthException(e),
       );
       return null;
     } catch (e) {
@@ -447,10 +457,12 @@ class AuthNotifier extends Notifier<AsbAuthState> {
       state = state.copyWith(user: res.user, isLoading: false);
       return res.user != null;
     } on AuthException catch (e) {
-      debugPrint('[AsbAuth] verifyPhoneOtp AuthException: ${e.statusCode} ${e.message}');
+      debugPrint(
+        '[AsbAuth] verifyPhoneOtp AuthException: status=${e.statusCode} code=${e.code} ${e.message}',
+      );
       state = state.copyWith(
         isLoading: false,
-        errorMessage: _translateOtpVerifyError(e.message),
+        errorMessage: translateOtpVerifyException(e),
       );
       return false;
     } catch (e) {
@@ -480,50 +492,110 @@ class AuthNotifier extends Notifier<AsbAuthState> {
     }
   }
 
-  String _translateOtpVerifyError(String msg) {
-    final m = msg.toLowerCase();
-    if (m.contains('rate limit') || m.contains('too many') || m.contains('429')) {
-      return 'تعداد درخواست‌ها بیش از حد مجاز است. لطفاً کمی بعد دوباره تلاش کنید.';
+  Future<void> _retryOnceOnGatewayGlitch(Future<void> Function() action) async {
+    try {
+      await action();
+    } on AuthRetryableFetchException {
+      await Future<void>.delayed(const Duration(milliseconds: 900));
+      await action();
     }
-    if (m.contains('expired') ||
-        m.contains('invalid') ||
-        m.contains('otp') ||
-        m.contains('token')) {
-      return 'کد واردشده نامعتبر یا منقضی شده‌است.';
-    }
-    if (m.contains('fetch') || m.contains('network') || m.contains('socket')) {
-      return 'ارتباط با سرور برقرار نشد. لطفاً اتصال اینترنت خود را بررسی کنید.';
-    }
-    return 'بررسی کد با خطا مواجه شد. لطفاً دوباره تلاش کنید.';
   }
+}
 
-  String _translateAuthError(String msg) {
-    final m = msg.toLowerCase();
-    if (m.contains('phone') && m.contains('disabled') ||
-        m.contains('sms') && m.contains('disabled')) {
-      return 'سامانه‌ی پیامک در دسترس نیست. لطفاً از طریق ایمیل وارد شوید.';
+/// Maps Supabase [AuthException] errors (status code, error code, and message)
+/// to Persian user-facing copy when sending an OTP or signing in.
+@visibleForTesting
+String translateAuthException(AuthException e) {
+  final status = (e.statusCode ?? '').trim();
+  if (e is AuthRetryableFetchException) {
+    if (status == '502' || status == '503' || status == '504') {
+      return 'ارتباط با سرور موقتاً با اختلال روبه‌رو شد. لطفاً لحظاتی بعد دوباره تلاش کنید.';
     }
-    if (m.contains('captcha') || m.contains('turnstile')) {
-      return 'تأیید امنیتی ناموفق بود. لطفاً دوباره تلاش کنید.';
-    }
-    if (m.contains('rate limit') || m.contains('too many') || m.contains('429')) {
-      return 'تعداد درخواست‌ها بیش از حد مجاز است. لطفاً کمی بعد دوباره تلاش کنید.';
-    }
-    if (m.contains('expired') || (m.contains('invalid') && m.contains('otp'))) {
-      return 'کد واردشده نامعتبر یا منقضی شده‌است.';
-    }
-    if (m.contains('email_domain_not_allowed') ||
-        m.contains('domain') && m.contains('allow')) {
-      return kEmailAllowlistError;
-    }
-    if (m.contains('already registered') || m.contains('already exists')) {
-      return 'این نشانی پیش‌تر ثبت شده است.';
-    }
-    if (m.contains('fetch') || m.contains('network') || m.contains('socket')) {
-      return 'ارتباط با سرور برقرار نشد. لطفاً اتصال اینترنت خود را بررسی کنید.';
-    }
-    return 'ارسال کد انجام نشد. لطفاً کمی بعد دوباره تلاش کنید.';
+    return 'ارتباط با سرور برقرار نشد. لطفاً اتصال اینترنت خود را بررسی کنید.';
   }
+  final code = (e.code ?? '').toLowerCase();
+  final m = e.message.toLowerCase();
+  if ((m.contains('phone') && m.contains('disabled')) ||
+      (m.contains('sms') && m.contains('disabled')) ||
+      code.contains('phone_provider_disabled')) {
+    return 'سامانه‌ی پیامک در دسترس نیست. لطفاً از طریق ایمیل وارد شوید.';
+  }
+  if (code.contains('captcha') ||
+      m.contains('captcha') ||
+      m.contains('turnstile')) {
+    return 'تأیید امنیتی ناموفق بود. لطفاً دوباره تلاش کنید.';
+  }
+  if (status == '429' ||
+      code.contains('rate_limit') ||
+      code.contains('too_many') ||
+      m.contains('rate limit') ||
+      m.contains('too many') ||
+      m.contains('429') ||
+      m.contains('only request this after') ||
+      m.contains('security purposes')) {
+    return 'تعداد درخواست‌ها بیش از حد مجاز است. لطفاً کمی بعد دوباره تلاش کنید.';
+  }
+  if (code.contains('expired') ||
+      m.contains('expired') ||
+      (m.contains('invalid') && m.contains('otp'))) {
+    return 'کد واردشده نامعتبر یا منقضی شده‌است.';
+  }
+  if (code.contains('email_domain_not_allowed') ||
+      m.contains('email_domain_not_allowed') ||
+      (m.contains('domain') && m.contains('allow'))) {
+    return kEmailAllowlistError;
+  }
+  if (m.contains('already registered') || m.contains('already exists')) {
+    return 'این نشانی پیش‌تر ثبت شده است.';
+  }
+  if (m.contains('fetch') ||
+      m.contains('network') ||
+      m.contains('socket') ||
+      m.contains('timeout') ||
+      m.contains('handshake') ||
+      m.contains('connection')) {
+    return 'ارتباط با سرور برقرار نشد. لطفاً اتصال اینترنت خود را بررسی کنید.';
+  }
+  return 'ارسال کد انجام نشد. لطفاً کمی بعد دوباره تلاش کنید.';
+}
+
+/// Maps Supabase [AuthException] errors during OTP verification to Persian copy.
+@visibleForTesting
+String translateOtpVerifyException(AuthException e) {
+  final status = (e.statusCode ?? '').trim();
+  if (e is AuthRetryableFetchException) {
+    if (status == '502' || status == '503' || status == '504') {
+      return 'ارتباط با سرور موقتاً با اختلال روبه‌رو شد. لطفاً لحظاتی بعد دوباره تلاش کنید.';
+    }
+    return 'ارتباط با سرور برقرار نشد. لطفاً اتصال اینترنت خود را بررسی کنید.';
+  }
+  final code = (e.code ?? '').toLowerCase();
+  final m = e.message.toLowerCase();
+  if (status == '429' ||
+      code.contains('rate_limit') ||
+      code.contains('too_many') ||
+      m.contains('rate limit') ||
+      m.contains('too many') ||
+      m.contains('429')) {
+    return 'تعداد درخواست‌ها بیش از حد مجاز است. لطفاً کمی بعد دوباره تلاش کنید.';
+  }
+  if (code.contains('expired') ||
+      code.contains('invalid') ||
+      m.contains('expired') ||
+      m.contains('invalid') ||
+      m.contains('otp') ||
+      m.contains('token')) {
+    return 'کد واردشده نامعتبر یا منقضی شده‌است.';
+  }
+  if (m.contains('fetch') ||
+      m.contains('network') ||
+      m.contains('socket') ||
+      m.contains('timeout') ||
+      m.contains('handshake') ||
+      m.contains('connection')) {
+    return 'ارتباط با سرور برقرار نشد. لطفاً اتصال اینترنت خود را بررسی کنید.';
+  }
+  return 'بررسی کد با خطا مواجه شد. لطفاً دوباره تلاش کنید.';
 }
 
 final authProvider = NotifierProvider<AuthNotifier, AsbAuthState>(

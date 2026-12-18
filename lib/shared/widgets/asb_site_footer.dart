@@ -657,17 +657,10 @@ class _SocialCircleButton extends StatelessWidget {
   }
 }
 
-class _FooterTrustCol extends StatefulWidget {
+class _FooterTrustCol extends StatelessWidget {
   const _FooterTrustCol({required this.onOpenUrl});
 
   final Future<void> Function(String url) onOpenUrl;
-
-  @override
-  State<_FooterTrustCol> createState() => _FooterTrustColState();
-}
-
-class _FooterTrustColState extends State<_FooterTrustCol> {
-  bool _enamadFailed = false;
 
   @override
   Widget build(BuildContext context) {
@@ -688,27 +681,33 @@ class _FooterTrustColState extends State<_FooterTrustCol> {
           spacing: 12,
           runSpacing: 12,
           children: [
-            if (!_enamadFailed)
-              _TrustSealTile(
-                onTap: () => widget.onOpenUrl(
-                  'https://trustseal.enamad.ir/?id=7468132&Code=bGfiWIUyJHoV3gw4x7KPvDkevaY7qsri',
-                ),
-                child: Image.network(
-                  'https://trustseal.enamad.ir/logo.aspx?id=7468132&Code=bGfiWIUyJHoV3gw4x7KPvDkevaY7qsri',
-                  headers: const {'Referer': 'https://www.asbpub.ir/'},
+            _TrustSealTile(
+              onTap: () => onOpenUrl(
+                'https://trustseal.enamad.ir/?id=7468132&Code=bGfiWIUyJHoV3gw4x7KPvDkevaY7qsri',
+              ),
+              child: Image.network(
+                'https://trustseal.enamad.ir/logo.aspx?id=7468132&Code=bGfiWIUyJHoV3gw4x7KPvDkevaY7qsri',
+                headers: const {
+                  'Referer': 'https://www.asbpub.ir/',
+                  'User-Agent':
+                      'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36',
+                },
+                fit: BoxFit.contain,
+                loadingBuilder: (_, child, progress) {
+                  if (progress == null) return child;
+                  return Image.asset(
+                    'assets/images/enamad_seal.png',
+                    fit: BoxFit.contain,
+                  );
+                },
+                errorBuilder: (_, _, _) => Image.asset(
+                  'assets/images/enamad_seal.png',
                   fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) {
-                    if (!_enamadFailed) {
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (mounted) setState(() => _enamadFailed = true);
-                      });
-                    }
-                    return const SizedBox.shrink();
-                  },
                 ),
               ),
+            ),
             _TrustSealTile(
-              onTap: () => widget.onOpenUrl(
+              onTap: () => onOpenUrl(
                 'https://bitpay.ir/certificate-781883-asbpub.ir',
               ),
               child: SvgPicture.asset(

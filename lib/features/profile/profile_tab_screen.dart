@@ -1059,37 +1059,68 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                           color: palette.textSecondary,
                         ),
                       ),
+                      Consumer(
+                        builder: (context, ref, _) {
+                          final update =
+                              ref.watch(availableUpdateProvider).valueOrNull;
+                          final downloadState =
+                              ref.watch(asbUpdateDownloadProvider);
+                          if (update == null || downloadState.isVisible) {
+                            return const SizedBox.shrink();
+                          }
+                          return Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const SizedBox(height: 12),
+                              OutlinedButton.icon(
+                                key: const ValueKey<String>(
+                                  'profile_about_update_btn',
+                                ),
+                                onPressed: () {
+                                  ref
+                                      .read(asbUpdateDownloadProvider.notifier)
+                                      .startUpdate(update);
+                                },
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AsbColors.ochre,
+                                  backgroundColor:
+                                      AsbColors.ochre.withValues(alpha: 0.10),
+                                  side: BorderSide(
+                                    color:
+                                        AsbColors.ochre.withValues(alpha: 0.34),
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 7,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                icon: const Icon(
+                                  Icons.download_rounded,
+                                  size: 15.5,
+                                  color: AsbColors.ochre,
+                                ),
+                                label: const Text(
+                                  'به‌روزرسانی به نسخه‌ی جدید',
+                                  style: TextStyle(
+                                    fontFamily: AsbFonts.ui,
+                                    fontSize: 12.2,
+                                    fontWeight: FontWeight.w600,
+                                    color: AsbColors.ochre,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
                     ],
                   ),
-                ),
-                Consumer(
-                  builder: (context, ref, _) {
-                    final update = ref.watch(availableUpdateProvider).valueOrNull;
-                    if (update == null) return const SizedBox.shrink();
-                    return Center(
-                      child: TextButton.icon(
-                        onPressed: () {
-                          ref
-                              .read(asbUpdateDownloadProvider.notifier)
-                              .startUpdate(update);
-                        },
-                        icon: const Icon(
-                          Icons.download_rounded,
-                          size: 16,
-                          color: AsbColors.ochre,
-                        ),
-                        label: Text(
-                          'نسخه‌ی جدیدی در دسترس است (${PersianUtils.toPersianDigits(update.versionName)})',
-                          style: const TextStyle(
-                            fontFamily: AsbFonts.ui,
-                            fontSize: 12.8,
-                            fontWeight: FontWeight.w600,
-                            color: AsbColors.ochre,
-                          ),
-                        ),
-                      ),
-                    );
-                  },
                 ),
               ],
             ),

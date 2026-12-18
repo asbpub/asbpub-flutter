@@ -39,17 +39,22 @@ Future<bool> showAsbAuthModal(
             onTap: () {},
             child: BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-              child: Center(
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(
-                    16,
-                    24,
-                    16,
-                    MediaQuery.viewInsetsOf(ctx).bottom + 24,
-                  ),
-                  child: AsbAuthModalBox(
-                    title: title,
-                    description: description,
+              child: SafeArea(
+                top: true,
+                bottom: false,
+                child: Center(
+                  child: SingleChildScrollView(
+                    physics: const ClampingScrollPhysics(),
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      12,
+                      16,
+                      MediaQuery.viewInsetsOf(ctx).bottom + 16,
+                    ),
+                    child: AsbAuthModalBox(
+                      title: title,
+                      description: description,
+                    ),
                   ),
                 ),
               ),
@@ -454,12 +459,20 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
   Widget build(BuildContext context) {
     final palette = context.asb;
     final ts = ref.watch(turnstileControllerProvider);
-    final screenW = MediaQuery.sizeOf(context).width;
+    final mq = MediaQuery.of(context);
+    final clampedScaler = mq.textScaler.clamp(
+      minScaleFactor: 0.88,
+      maxScaleFactor: 1.12,
+    );
+    final screenW = mq.size.width;
+    final kbOpen = mq.viewInsets.bottom > 0;
+    final availH = mq.size.height - mq.viewPadding.top - mq.viewInsets.bottom;
+    final isCompactV = kbOpen || availH < 520;
     final isVeryNarrow = screenW <= 360;
     final isSmall = screenW <= 480;
     final maxBoxWidth = _onCodeStep ? 460.0 : 400.0;
     final hPad = isVeryNarrow ? 15.0 : (isSmall ? 18.0 : 32.0);
-    final vPad = isVeryNarrow ? 28.0 : (isSmall ? 32.0 : 40.0);
+    final vPad = isCompactV ? 20.0 : (isVeryNarrow ? 26.0 : (isSmall ? 30.0 : 38.0));
 
     final effectiveTitle = widget.title ?? 'ورود | ثبت‌نام';
     final effectiveDesc = widget.description ??
@@ -485,7 +498,9 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
         : (!_onCodeStep && ts.noticeIsError);
     final effectiveStatusIsSuccess = _statusMsg.isNotEmpty && _statusIsSuccess;
 
-    return Material(
+    return MediaQuery(
+      data: mq.copyWith(textScaler: clampedScaler),
+      child: Material(
       color: Colors.transparent,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxBoxWidth),
@@ -512,29 +527,33 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
                   children: [
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 28),
-                      child: Text(
-                        effectiveTitle,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontFamily: AsbFonts.display,
-                          fontSize: 24,
-                          fontWeight: FontWeight.w700,
-                          color: palette.textPrimary,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          effectiveTitle,
+                          maxLines: 1,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: AsbFonts.display,
+                            fontSize: isCompactV ? 20 : 24,
+                            fontWeight: FontWeight.w700,
+                            color: palette.textPrimary,
+                          ),
                         ),
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    SizedBox(height: isCompactV ? 6 : 8),
                     Text(
                       effectiveDesc,
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontFamily: AsbFonts.primary,
-                        fontSize: 15.2,
+                        fontSize: isCompactV ? 14.2 : 15.2,
                         color: palette.textSecondary,
-                        height: 1.6,
+                        height: 1.55,
                       ),
                     ),
-                    const SizedBox(height: 24),
+                    SizedBox(height: isCompactV ? 14 : 24),
 
                     // Underline tabs matching `34-phone-login.css` (hidden on OTP step 2)
                     if (!_onCodeStep) ...[
@@ -795,6 +814,7 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
           ),
         ),
       ),
+      ),
     );
   }
 }
@@ -830,25 +850,31 @@ class _UnderlineAuthTab extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              label,
-              maxLines: 1,
-              style: TextStyle(
-                fontFamily: AsbFonts.ui,
-                fontSize: 15.2,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                color: selected ? palette.textPrimary : palette.textSecondary,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 15.2,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                  color: selected ? palette.textPrimary : palette.textSecondary,
+                ),
               ),
             ),
             const SizedBox(height: 2),
-            Text(
-              hint,
-              maxLines: 1,
-              style: TextStyle(
-                fontFamily: AsbFonts.ui,
-                fontSize: 12,
-                fontWeight: FontWeight.w400,
-                color: palette.textSecondary,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                hint,
+                maxLines: 1,
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w400,
+                  color: palette.textSecondary,
+                ),
               ),
             ),
           ],
