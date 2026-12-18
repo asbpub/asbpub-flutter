@@ -7,6 +7,7 @@ import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
+import '../../shared/widgets/asb_support_animations.dart';
 import '../shell/categories_drawer.dart';
 
 class CategoriesScreen extends ConsumerWidget {
@@ -73,11 +74,16 @@ class CategoriesScreen extends ConsumerWidget {
                       ),
                       child: Row(
                         children: [
-                          AsbSvgIcon(
-                            kAsbCategoryDrawerEntries[i].svgIcon,
-                            color: AsbColors.ochre,
-                            size: 22,
-                          ),
+                          kAsbCategoryDrawerEntries[i].route == '/support'
+                              ? const AsbSupportHeartIcon(
+                                  size: 22,
+                                  color: AsbColors.ochre,
+                                )
+                              : AsbSvgIcon(
+                                  kAsbCategoryDrawerEntries[i].svgIcon,
+                                  color: AsbColors.ochre,
+                                  size: 22,
+                                ),
                           const SizedBox(width: 14),
                           Expanded(
                             child: Text(
@@ -90,8 +96,9 @@ class CategoriesScreen extends ConsumerWidget {
                               ),
                             ),
                           ),
-                          Icon(
-                            Icons.chevron_left_rounded,
+                          AsbSvgIcon(
+                            AsbIcons.chevronLeft,
+                            size: 18,
                             color: palette.textMuted,
                           ),
                         ],
@@ -126,7 +133,11 @@ class CategoriesScreen extends ConsumerWidget {
                     'فهرست نویسندگان، مترجمان، ویراستاران و طراحان',
                     style: TextStyle(fontSize: 12, color: palette.textMuted),
                   ),
-                  trailing: const Icon(Icons.chevron_left_rounded),
+                  trailing: AsbSvgIcon(
+                    AsbIcons.chevronLeft,
+                    size: 18,
+                    color: palette.textMuted,
+                  ),
                   onTap: () => context.push('/creators'),
                 ),
               ),
@@ -153,7 +164,7 @@ class CategoriesScreen extends ConsumerWidget {
                       ),
                       child: ListTile(
                         leading: const AsbSvgIcon(
-                          AsbIcons.novelette,
+                          AsbIcons.seriesStack,
                           color: AsbColors.ochre,
                           size: 22,
                         ),
@@ -171,7 +182,11 @@ class CategoriesScreen extends ConsumerWidget {
                             color: palette.textMuted,
                           ),
                         ),
-                        trailing: const Icon(Icons.chevron_left_rounded),
+                        trailing: AsbSvgIcon(
+                          AsbIcons.chevronLeft,
+                          size: 18,
+                          color: palette.textMuted,
+                        ),
                         onTap: () => context.push('/series/${s.slug}'),
                       ),
                     ),

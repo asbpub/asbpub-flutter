@@ -369,26 +369,23 @@ class _AsbHeartPainter extends CustomPainter {
       oldDelegate.color != color || oldDelegate.fillOpacity != fillOpacity;
 }
 
-/// Unified «همه» / «همه‌ی نوشته‌های مجله» link with an animated RTL left-pointing arrow.
-class AsbSeeAllButton extends StatefulWidget {
-  const AsbSeeAllButton({
+/// Animated RTL left-pointing curved arrow shared by `AsbSeeAllButton` and
+/// the profile reading streak card (`3.2s` gentle `-3.5px` glide).
+class AsbAnimatedLeftArrow extends StatefulWidget {
+  const AsbAnimatedLeftArrow({
     super.key,
-    required this.onTap,
-    this.label = 'همه',
-    this.fontSize = 13.5,
-    this.padding = const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
+    this.size = 14,
+    this.color = AsbColors.ochre,
   });
 
-  final VoidCallback onTap;
-  final String label;
-  final double fontSize;
-  final EdgeInsetsGeometry padding;
+  final double size;
+  final Color color;
 
   @override
-  State<AsbSeeAllButton> createState() => _AsbSeeAllButtonState();
+  State<AsbAnimatedLeftArrow> createState() => _AsbAnimatedLeftArrowState();
 }
 
-class _AsbSeeAllButtonState extends State<AsbSeeAllButton>
+class _AsbAnimatedLeftArrowState extends State<AsbAnimatedLeftArrow>
     with SingleTickerProviderStateMixin, _AsbAmbientPulseMixin {
   @override
   Duration get pulseActiveDuration => const Duration(milliseconds: 1000);
@@ -416,38 +413,62 @@ class _AsbSeeAllButtonState extends State<AsbSeeAllButton>
 
   @override
   Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _pulseCtrl,
+      builder: (context, child) {
+        final nudge = math.sin(_pulseCtrl.value * math.pi) * -3.5;
+        return Transform.translate(
+          offset: Offset(nudge, 0),
+          child: child,
+        );
+      },
+      child: AsbSvgIcon(
+        AsbIcons.viewAllArrow,
+        size: widget.size,
+        color: widget.color,
+      ),
+    );
+  }
+}
+
+/// Unified «همه» / «همه‌ی نوشته‌های مجله» link with an animated RTL left-pointing arrow.
+class AsbSeeAllButton extends StatelessWidget {
+  const AsbSeeAllButton({
+    super.key,
+    required this.onTap,
+    this.label = 'همه',
+    this.fontSize = 13.5,
+    this.padding = const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
+  });
+
+  final VoidCallback onTap;
+  final String label;
+  final double fontSize;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
     return InkWell(
-      onTap: widget.onTap,
+      onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Padding(
-        padding: widget.padding,
+        padding: padding,
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              widget.label,
+              label,
               style: TextStyle(
                 fontFamily: AsbFonts.ui,
-                fontSize: widget.fontSize,
+                fontSize: fontSize,
                 fontWeight: FontWeight.w600,
                 color: AsbColors.ochre,
               ),
             ),
             const SizedBox(width: 5),
-            AnimatedBuilder(
-              animation: _pulseCtrl,
-              builder: (context, child) {
-                final nudge = math.sin(_pulseCtrl.value * math.pi) * -3.5;
-                return Transform.translate(
-                  offset: Offset(nudge, 0),
-                  child: child,
-                );
-              },
-              child: const AsbSvgIcon(
-                AsbIcons.viewAllArrow,
-                size: 14,
-                color: AsbColors.ochre,
-              ),
+            const AsbAnimatedLeftArrow(
+              size: 14,
+              color: AsbColors.ochre,
             ),
           ],
         ),

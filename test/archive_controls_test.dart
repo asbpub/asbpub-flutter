@@ -79,7 +79,7 @@ void main() {
     expect(find.text('همه'), findsNothing);
   });
 
-  testWidgets('shows sort picker sheet with 4 options and omits access switch when uniform',
+  testWidgets('shows sort picker sheet with 5 options including قدیمی‌ترین and omits access switch when uniform',
       (tester) async {
     final books = [
       _book(slug: 'w1', title: 'گورکن', author: 'یاسمن', category: 'short-story/single'),
@@ -97,14 +97,28 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('مرتب‌سازی بر اساس'), findsOneWidget);
+    expect(find.text('تازه‌ترین'), findsNWidgets(2)); // trigger + option
+    expect(find.text('قدیمی‌ترین'), findsOneWidget);
     expect(find.text('پُرخواننده‌ترین'), findsOneWidget);
     expect(find.text('الفبایی (عنوان)'), findsOneWidget);
     expect(find.text('نویسنده'), findsOneWidget);
 
+    // Pick قدیمی‌ترین -> reverses catalog newest-first order: پرواز (w3) -> آفتاب (w2) -> گورکن (w1).
+    await tester.tap(find.text('قدیمی‌ترین'));
+    await tester.pumpAndSettle();
+
+    final dyParvazOld = tester.getTopLeft(find.text('پرواز')).dy;
+    final dyAftabOld = tester.getTopLeft(find.text('آفتاب')).dy;
+    final dyGurOld = tester.getTopLeft(find.text('گورکن')).dy;
+    expect(dyParvazOld <= dyAftabOld, isTrue);
+    expect(dyAftabOld <= dyGurOld, isTrue);
+
+    // Switch to الفبایی (عنوان): آفتاب -> پرواز -> گورکن.
+    await tester.tap(find.byKey(const ValueKey<String>('archive_sort_picker_btn')));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('الفبایی (عنوان)'));
     await tester.pumpAndSettle();
 
-    // After alphabetical sort: آفتاب -> پرواز -> گورکن.
     final dyAftab = tester.getTopLeft(find.text('آفتاب')).dy;
     final dyParvaz = tester.getTopLeft(find.text('پرواز')).dy;
     final dyGur = tester.getTopLeft(find.text('گورکن')).dy;

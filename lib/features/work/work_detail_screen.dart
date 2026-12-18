@@ -2200,7 +2200,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                       children: [
                         _StatusBarCell(
                           flex: 10,
-                          svgIcon: AsbIcons.checkCircle,
+                          svgIcon: AsbIcons.libTileRead,
                           label: _isCompleted
                               ? 'مطالعه کرده‌ام'
                               : 'مطالعه کرده‌اید؟',
@@ -2245,7 +2245,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                   children: [
                     _StatusBarCell(
                       flex: 10,
-                      svgIcon: AsbIcons.checkCircle,
+                      svgIcon: AsbIcons.libTileRead,
                       label: _isCompleted
                           ? 'مطالعه کرده‌ام'
                           : 'مطالعه کرده‌اید؟',

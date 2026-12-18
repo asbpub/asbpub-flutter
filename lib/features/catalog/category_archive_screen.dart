@@ -15,34 +15,7 @@ import '../../shared/widgets/work_card.dart';
 
 enum _AccessFilter { all, free, paid }
 
-enum _ArchiveSort { newest, popular, title, author }
-
-const _kLatestClockSvg =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
-    'stroke-linecap="round" stroke-linejoin="round">'
-    '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>'
-    '</svg>';
-
-const _kSortIconSvg =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
-    'stroke-linecap="round" stroke-linejoin="round">'
-    '<path d="M3 6h18"/><path d="M7 12h10"/><path d="M10 18h4"/>'
-    '</svg>';
-
-const _kCategoryGridSvg =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
-    'stroke-linecap="round" stroke-linejoin="round">'
-    '<rect x="3" y="3" width="7" height="7" rx="1"/>'
-    '<rect x="14" y="3" width="7" height="7" rx="1"/>'
-    '<rect x="3" y="14" width="7" height="7" rx="1"/>'
-    '<rect x="14" y="14" width="7" height="7" rx="1"/>'
-    '</svg>';
-
-const _kChevronDownSvg =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
-    'stroke-linecap="round" stroke-linejoin="round">'
-    '<polyline points="6 9 12 15 18 9"/>'
-    '</svg>';
+enum _ArchiveSort { newest, oldest, popular, title, author }
 
 const _kLatestCategoryOrder = [
   'flash-fiction',
@@ -75,7 +48,7 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
 
   String _categorySvg(String slug) {
     final s = slug.toLowerCase();
-    if (s == 'latest') return _kLatestClockSvg;
+    if (s == 'latest') return AsbIcons.latestClock;
     if (s.startsWith('flash-fiction')) return AsbIcons.flashFiction;
     if (s.startsWith('short-story')) return AsbIcons.shortStory;
     if (s.startsWith('novelette')) return AsbIcons.novelette;
@@ -87,6 +60,7 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
 
   String _sortLabel(_ArchiveSort sort) => switch (sort) {
         _ArchiveSort.newest => 'تازه‌ترین',
+        _ArchiveSort.oldest => 'قدیمی‌ترین',
         _ArchiveSort.popular => 'پُرخواننده‌ترین',
         _ArchiveSort.title => 'الفبایی (عنوان)',
         _ArchiveSort.author => 'نویسنده',
@@ -484,7 +458,12 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
       for (var i = 0; i < baseItems.length; i++) baseItems[i].slug: i,
     };
 
-    if (_sort == _ArchiveSort.popular && topStats != null) {
+    if (_sort == _ArchiveSort.oldest) {
+      items.sort(
+        (a, b) =>
+            (originalIndex[b.slug] ?? 0).compareTo(originalIndex[a.slug] ?? 0),
+      );
+    } else if (_sort == _ArchiveSort.popular && topStats != null) {
       final rankMap = <String, int>{};
       for (var i = 0; i < topStats.topViews.length; i++) {
         rankMap[topStats.topViews[i].slug] = i;
@@ -575,7 +554,7 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
                                 key: const ValueKey<String>(
                                   'archive_cat_picker_btn',
                                 ),
-                                leadingSvg: _kCategoryGridSvg,
+                                leadingSvg: AsbIcons.categoryGridRounded,
                                 label: _categoryTriggerLabel(
                                   hasCategoryMenu: showCategoryMenu,
                                 ),
@@ -612,7 +591,7 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
                             key: const ValueKey<String>(
                               'archive_sort_picker_btn',
                             ),
-                            leadingSvg: _kSortIconSvg,
+                            leadingSvg: AsbIcons.sortLines,
                             label: _sortLabel(_sort),
                             isOpen: _openPicker == 'sort',
                             onTap: () => _showSortPopover(sortBtnCtx),
@@ -824,7 +803,7 @@ class _ArchivePickerTrigger extends StatelessWidget {
                 turns: isOpen ? 0.5 : 0.0,
                 duration: const Duration(milliseconds: 160),
                 child: AsbSvgIcon(
-                  _kChevronDownSvg,
+                  AsbIcons.chevronDown,
                   size: 14,
                   color: accent,
                 ),

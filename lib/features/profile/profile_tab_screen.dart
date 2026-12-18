@@ -24,6 +24,7 @@ import '../../shared/widgets/asb_toast.dart';
 import '../../shared/widgets/persian_input_formatters.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
+import '../home/widgets/free_week_widgets.dart';
 import '../library/library_service.dart';
 import '../library/library_tab_screen.dart';
 import '../library/widgets/library_notebook_view.dart';
@@ -440,7 +441,7 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                                 children: [
                                   Expanded(
                                     child: _ProfileStatBox(
-                                      svgIcon: AsbIcons.myBooks,
+                                      svgIcon: AsbIcons.libTileBooks,
                                       value: PersianUtils.toPersianDigits(
                                         snapshot.ownedSlugs.length,
                                       ),
@@ -454,7 +455,7 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                                   const SizedBox(width: 8.8),
                                   Expanded(
                                     child: _ProfileStatBox(
-                                      svgIcon: AsbIcons.pencil,
+                                      svgIcon: AsbIcons.notebook,
                                       value: PersianUtils.toPersianDigits(
                                         snapshot.totalMarksCount,
                                       ),
@@ -642,7 +643,7 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                     ),
                     Divider(height: 1, color: palette.border),
                     _SettingsRowTile(
-                      svgIcon: AsbIcons.privacyCreditCard,
+                      svgIcon: AsbIcons.receipt,
                       title: 'تراکنش‌ها',
                       trailingChevronDown: _txExpanded,
                       onTap: () => setState(() => _txExpanded = !_txExpanded),
@@ -865,7 +866,7 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                         child: Row(
                           children: [
                             const AsbSvgIcon(
-                              AsbIcons.contactMail,
+                              AsbIcons.newsletterMail,
                               size: 20,
                               color: AsbColors.ochre,
                             ),
@@ -1767,8 +1768,8 @@ class _TransactionItemCardState extends State<_TransactionItemCard> {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        Icon(
-                          Icons.copy_rounded,
+                        AsbSvgIcon(
+                          AsbIcons.copy,
                           size: 14,
                           color: palette.textSecondary.withValues(alpha: 0.85),
                         ),
@@ -3300,10 +3301,9 @@ class _ProfileStreakLampCard extends StatelessWidget {
                       ),
                     ),
                     alignment: Alignment.center,
-                    child: Icon(
-                      Icons.chevron_left_rounded,
-                      size: 18,
-                      color: palette.textSecondary,
+                    child: AsbAnimatedLeftArrow(
+                      size: 15,
+                      color: isLit ? AsbColors.ochre : palette.textSecondary,
                     ),
                   ),
                 ],

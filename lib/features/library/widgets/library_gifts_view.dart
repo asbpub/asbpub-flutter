@@ -503,8 +503,13 @@ class _GiftRowTile extends StatelessWidget {
                           imageUrl: cover,
                           fit: BoxFit.cover,
                         )
-                      : Icon(Icons.card_giftcard_outlined,
-                          size: 18, color: palette.textMuted),
+                      : Center(
+                          child: AsbSvgIcon(
+                            AsbIcons.libTileGifts,
+                            size: 18,
+                            color: palette.textMuted,
+                          ),
+                        ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -563,8 +568,8 @@ class _GiftRowTile extends StatelessWidget {
                                   ),
                                 ),
                                 const SizedBox(width: 6),
-                                Icon(
-                                  Icons.copy_rounded,
+                                AsbSvgIcon(
+                                  AsbIcons.copy,
                                   size: 12,
                                   color: palette.textMuted,
                                 ),

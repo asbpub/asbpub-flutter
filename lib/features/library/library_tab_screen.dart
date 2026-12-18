@@ -14,6 +14,7 @@ import '../../shared/widgets/asb_rounded_frame.dart';
 import '../../shared/widgets/asb_text_context_menu.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
+import '../home/widgets/free_week_widgets.dart';
 import '../shell/main_shell.dart';
 import 'library_service.dart';
 import 'widgets/library_books_view.dart';
@@ -389,7 +390,7 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
           bookBySlug: bookBySlug,
           headingTitle: 'آن‌چه می‌خواهم مطالعه کنم',
           slugs: snapshot.wantSlugs,
-          emptyIcon: AsbIcons.shelfBookmark,
+          emptyIcon: AsbIcons.bookmarkPlus,
           emptyMessage:
               'آثاری که به کتاب‌خانه اضافه کرده‌اید، اما هنوز سراغ خواندنشان نرفته‌اید در این‌جا می‌نشینند.',
           onBackToHome: _goHome,
@@ -484,17 +485,11 @@ class _LibraryHomeBody extends StatelessWidget {
                   ),
                 ),
               ),
-              GestureDetector(
+              AsbSeeAllButton(
+                label: 'همه',
+                fontSize: 13,
+                padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
                 onTap: () => onOpenView(LibraryView.path),
-                child: const Text(
-                  'همه',
-                  style: TextStyle(
-                    fontFamily: AsbFonts.ui,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AsbColors.ochre,
-                  ),
-                ),
               ),
             ],
           ),
@@ -601,7 +596,7 @@ class _LibraryHomeBody extends StatelessWidget {
               onTap: () => onOpenView(LibraryView.books),
             ),
             _LibHomeTile(
-              svgIcon: AsbIcons.pencil,
+              svgIcon: AsbIcons.notebook,
               label: 'دفترچه',
               onTap: () => onOpenView(
                 LibraryView.notebook,
@@ -678,7 +673,7 @@ class _LibraryHomeBody extends StatelessWidget {
           title: 'آن‌چه می‌خواهم مطالعه کنم',
           slugs: snapshot.wantSlugs,
           bookBySlug: bookBySlug,
-          emptyIconSvg: AsbIcons.shelfBookmark,
+          emptyIconSvg: AsbIcons.bookmarkPlus,
           onTap: () => onOpenView(LibraryView.want),
         ),
         const SizedBox(height: 10),
@@ -763,7 +758,7 @@ class _ShelfCardRow extends StatelessWidget {
     required this.slugs,
     required this.bookBySlug,
     required this.onTap,
-    this.emptyIconSvg = AsbIcons.myBooks,
+    this.emptyIconSvg = AsbIcons.libTileBooks,
   });
 
   final String title;

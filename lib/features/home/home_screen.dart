@@ -600,16 +600,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      GestureDetector(
-                        onTap: () => context.go('/library'),
-                        child: Text(
-                          'مشاهده‌ی فهرست کامل',
-                          style: TextStyle(
-                            fontFamily: AsbFonts.ui,
-                            fontSize: compactPhone ? 11.8 : 12.6,
-                            color: palette.textSecondary,
-                          ),
+                      AsbSeeAllButton(
+                        label: 'مشاهده‌ی فهرست کامل',
+                        fontSize: compactPhone ? 11.8 : 12.6,
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 4,
+                          horizontal: 2,
                         ),
+                        onTap: () => context.go('/library'),
                       ),
                     ],
                   ),

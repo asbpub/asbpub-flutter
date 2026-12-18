@@ -167,7 +167,11 @@ class _LibraryReadingPathViewState extends State<LibraryReadingPathView> {
                   borderRadius: BorderRadius.circular(999),
                 ),
               ),
-              icon: const Icon(Icons.sort_rounded, size: 16),
+              icon: AsbSvgIcon(
+                AsbIcons.sortLines,
+                size: 16,
+                color: palette.textPrimary,
+              ),
               label: Text(
                 _sortLabel,
                 style: const TextStyle(fontFamily: AsbFonts.ui, fontSize: 12),
@@ -890,9 +894,9 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
                   border: Border.all(color: palette.border),
                 ),
                 alignment: Alignment.center,
-                child: Icon(
-                  Icons.sort_rounded,
-                  size: 20,
+                child: AsbSvgIcon(
+                  AsbIcons.sortLines,
+                  size: 18,
                   color: palette.textPrimary,
                 ),
               ),
