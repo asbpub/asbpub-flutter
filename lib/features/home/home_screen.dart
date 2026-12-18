@@ -21,12 +21,10 @@ import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../../shared/widgets/asb_rounded_frame.dart';
 import '../../shared/widgets/asb_site_footer.dart';
-import '../../shared/widgets/asb_support_animations.dart';
 import '../../shared/widgets/asb_tag_works_sheet.dart';
 import '../../shared/widgets/work_card.dart';
 import '../reader/reader_sync_service.dart';
 import '../shell/main_shell.dart';
-import '../work/preorder_screen.dart';
 import 'widgets/editor_picks_section.dart';
 import 'widgets/free_week_widgets.dart';
 
@@ -217,6 +215,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final now = DateTime.now();
     final activeLanding = preorder.activeLanding(now);
     final activeUpcoming = preorder.activeUpcoming(now);
+    final PreorderItem? featuredPreorder =
+        activeLanding ?? (activeUpcoming.isNotEmpty ? activeUpcoming.first : null);
+    final preorderSoldCount = featuredPreorder != null
+        ? (ref.watch(preorderCountProvider(featuredPreorder.slug)).valueOrNull ??
+            0)
+        : 0;
     final bookBySlug = {for (final b in catalog.books) b.slug: b};
     final activePromo = (spotlight.promoBanner != null &&
             !spotlight.promoBanner!.isExpiredAt(now))
@@ -280,6 +284,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       onRefresh: () async {
         await ref.read(catalogProvider.notifier).refresh();
         ref.invalidate(preorderProvider);
+        if (featuredPreorder != null) {
+          ref.invalidate(preorderCountProvider(featuredPreorder.slug));
+        }
         ref.invalidate(homeSpotlightProvider);
         ref.invalidate(myPersonalOffersProvider);
         ref.invalidate(homeTopStatsProvider);
@@ -290,14 +297,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             controller: _scrollController,
             padding: EdgeInsets.zero,
             children: [
-              // 0. Automatic Preorder Announcement Bar OR Personal Offer OR Public Promo Ribbon
-              if (activeLanding != null)
-                _PreorderAnnounceBanner(
-                  item: activeLanding,
-                  onTap: () => context.push(
-                    '/preorder/${activeLanding.slug}',
-                    extra: activeLanding,
-                  ),
+              // 0. Automatic Single Unified Preorder Card OR Personal Offer OR Public Promo Ribbon
+              if (featuredPreorder != null)
+                AsbPreorderHomeCard(
+                  item: featuredPreorder,
+                  soldCount: preorderSoldCount,
+                  onTap: () => featuredPreorder.landing
+                      ? context.push(
+                          '/preorder/${featuredPreorder.slug}',
+                          extra: featuredPreorder,
+                        )
+                      : context.push(
+                          '/work/${featuredPreorder.slug}',
+                          extra: featuredPreorder.toWorkSummary(),
+                        ),
                 )
               else if (activePersonalOffer != null)
                 AsbPersonalOfferRibbon(
@@ -552,18 +565,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ),
                     );
                   },
-                ),
-
-              // 1b. Automatic Preorder Band («در دست انتشار», `32-home-sections.css`)
-              if (activeUpcoming.isNotEmpty)
-                _PreorderBandSection(
-                  items: activeUpcoming,
-                  onItemTap: (item) => item.landing
-                      ? context.push('/preorder/${item.slug}', extra: item)
-                      : context.push(
-                          '/work/${item.slug}',
-                          extra: item.toWorkSummary(),
-                        ),
                 ),
 
               // 2. Continue Reading strip (`24-continue-reading.css`)
@@ -2139,367 +2140,6 @@ class GoldStatCounter extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _PreorderAnnounceBanner extends StatelessWidget {
-  const _PreorderAnnounceBanner({
-    required this.item,
-    required this.onTap,
-  });
-
-  final PreorderItem item;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    const gold = Color(0xFFE2AE1C);
-    const ink = Color(0xFF100F0D);
-    const cream = Color(0xFFF5F1E6);
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-      child: Material(
-        color: AsbColors.charcoalDark,
-        borderRadius: BorderRadius.circular(18),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(18),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: gold.withValues(alpha: 0.55),
-                width: 1.2,
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(999),
-                      child: Stack(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 7,
-                            ),
-                            decoration: BoxDecoration(
-                              color: gold,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: const Text(
-                              'پیش‌خرید کنید',
-                              style: TextStyle(
-                                fontFamily: AsbFonts.ui,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: ink,
-                              ),
-                            ),
-                          ),
-                          const Positioned.fill(child: AsbPillSheenOverlay()),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        item.displayTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontFamily: AsbFonts.display,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: cream,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                if (item.releaseIso.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'تا انتشار نسخه‌ی کامل',
-                        style: TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 11.5,
-                          color: gold.withValues(alpha: 0.9),
-                        ),
-                      ),
-                      PreorderCountdownTiles(
-                        releaseIso: item.releaseIso,
-                        goldColor: gold,
-                        compact: true,
-                      ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PreorderBandSection extends StatelessWidget {
-  const _PreorderBandSection({
-    required this.items,
-    required this.onItemTap,
-  });
-
-  final List<PreorderItem> items;
-  final ValueChanged<PreorderItem> onItemTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.asb;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 26, 20, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Center(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: AsbColors.ochre),
-              ),
-              child: const Text(
-                'به‌زودی',
-                style: TextStyle(
-                  fontFamily: AsbFonts.ui,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                  color: AsbColors.ochre,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            'در دست انتشار',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontFamily: AsbFonts.display,
-              fontSize: 22,
-              fontWeight: FontWeight.w700,
-              color: palette.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 16),
-          for (var i = 0; i < items.length; i++) ...[
-            if (i > 0) const SizedBox(height: 12),
-            _PreorderBandCard(
-              item: items[i],
-              onTap: () => onItemTap(items[i]),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _PreorderBandCard extends StatelessWidget {
-  const _PreorderBandCard({
-    required this.item,
-    required this.onTap,
-  });
-
-  final PreorderItem item;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.asb;
-    final isFeatured = item.landing;
-    final cardBg = isFeatured ? AsbColors.charcoalDark : palette.surface;
-    final titleColor = isFeatured ? const Color(0xFFF5F1E6) : palette.textPrimary;
-    final subColor = isFeatured
-        ? const Color(0xFFF5F1E6).withValues(alpha: 0.72)
-        : palette.textSecondary;
-    const gold = Color(0xFFE2AE1C);
-
-    return Material(
-      color: cardBg,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: isFeatured
-                  ? gold.withValues(alpha: 0.45)
-                  : palette.border,
-            ),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: SizedBox(
-                  width: 84,
-                  height: 112,
-                  child: item.fullCoverUrl.isNotEmpty
-                      ? CachedNetworkImage(
-                          cacheManager: AsbImageCacheManager.instance,
-                          imageUrl: item.fullCoverUrl,
-                          fit: BoxFit.cover,
-                        )
-                      : Container(
-                          color: isFeatured
-                              ? const Color(0xFF222222)
-                              : palette.surfaceHover,
-                          alignment: Alignment.center,
-                          child: const Text(
-                            'به‌زودی…',
-                            style: TextStyle(
-                              fontFamily: AsbFonts.ui,
-                              fontSize: 11.5,
-                              color: gold,
-                            ),
-                          ),
-                        ),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        if (item.categoryTitle.isNotEmpty)
-                          Text(
-                            item.categoryTitle,
-                            style: TextStyle(
-                              fontFamily: AsbFonts.ui,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: gold,
-                            ),
-                          ),
-                        if (item.formattedRelease.isNotEmpty)
-                          Text(
-                            'انتشار: ${item.formattedRelease}',
-                            style: TextStyle(
-                              fontFamily: AsbFonts.ui,
-                              fontSize: 11.5,
-                              color: subColor,
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      item.displayTitle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: AsbFonts.display,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        color: titleColor,
-                      ),
-                    ),
-                    if (item.author.isNotEmpty || item.translator.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        [
-                          if (item.author.isNotEmpty) item.author,
-                          if (item.translator.isNotEmpty)
-                            'ترجمه‌ی ${item.translator}',
-                        ].join('، '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 12,
-                          color: subColor,
-                        ),
-                      ),
-                    ],
-                    if (item.teaser.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        item.teaser,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: AsbFonts.primary,
-                          fontSize: 12.5,
-                          color: subColor,
-                        ),
-                      ),
-                    ],
-                    if (item.effectivePreorderPrice > 0) ...[
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 10,
-                        runSpacing: 6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          if (isFeatured)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: gold,
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: const Text(
-                                'پیش‌خرید کنید',
-                                style: TextStyle(
-                                  fontFamily: AsbFonts.ui,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: Color(0xFF100F0D),
-                                ),
-                              ),
-                            ),
-                          Text(
-                            PersianUtils.formatToman(
-                              item.effectivePreorderPrice,
-                            ),
-                            style: TextStyle(
-                              fontFamily: AsbFonts.ui,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: titleColor,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

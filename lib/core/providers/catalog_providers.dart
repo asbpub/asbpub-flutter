@@ -783,6 +783,24 @@ final preorderProvider = FutureProvider<PreorderData>((ref) async {
   }
 });
 
+/// Real paid-buyer count for a preorder slug via `/api/preorder/counts`.
+final preorderCountProvider =
+    FutureProvider.family<int, String>((ref, slug) async {
+  final clean = slug.trim().toLowerCase();
+  if (clean.isEmpty) return 0;
+  try {
+    final res = await ref.read(apiClientProvider).getApi(
+      '/preorder/counts',
+      queryParameters: {'slugs': clean},
+    );
+    final raw = res[clean] ??
+        (res['counts'] is Map ? (res['counts'] as Map)[clean] : null);
+    if (raw is num) return raw.toInt();
+    if (raw is String) return int.tryParse(raw) ?? 0;
+  } catch (_) {}
+  return 0;
+});
+
 /// Persists merged cloud `reading_progress` rows per user for instant offline use.
 Future<void> saveCloudProgressCache(
   String userId,

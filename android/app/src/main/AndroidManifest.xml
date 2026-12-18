@@ -32,13 +32,42 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
             <!-- Verified strictly against https://www.asbpub.ir/.well-known/assetlinks.json.
-                 Keeping apex asbpub.ir outside autoVerify lets BitPay callbacks hit the
-                 Worker first and redirect to www.asbpub.ir back into the app. -->
+                 List in-app routes explicitly so `/app`, `/download/*`, `/api/*`,
+                 `/admin`, `/creators-desk`, and `/.well-known/*` open in the
+                 system browser instead of hijacking APK downloads into Flutter. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="https" android:host="www.asbpub.ir"/>
+                <data android:scheme="https" android:host="www.asbpub.ir" android:path="/"/>
+                <data android:scheme="https" android:host="www.asbpub.ir" android:pathPrefix="/short-story"/>
+                <data android:scheme="https" android:host="www.asbpub.ir" android:pathPrefix="/flash-fiction"/>
+                <data android:scheme="https" android:host="www.asbpub.ir" android:pathPrefix="/novelette"/>
+                <data android:scheme="https" android:host="www.asbpub.ir" android:pathPrefix="/novel"/>
+                <data android:scheme="https" android:host="www.asbpub.ir" android:pathPrefix="/non-fiction"/>
+                <data android:scheme="https" android:host="www.asbpub.ir" android:pathPrefix="/magazine"/>
+                <data android:scheme="https" android:host="www.asbpub.ir" android:pathPrefix="/creators"/>
+                <data android:scheme="https" android:host="www.asbpub.ir" android:pathPrefix="/series"/>
+                <data android:scheme="https" android:host="www.asbpub.ir" android:pathPrefix="/category"/>
+                <data android:scheme="https" android:host="www.asbpub.ir" android:pathPrefix="/categories"/>
+                <data android:scheme="https" android:host="www.asbpub.ir" android:pathPrefix="/tags"/>
+                <data android:scheme="https" android:host="www.asbpub.ir" android:pathPrefix="/latest"/>
+                <data android:scheme="https" android:host="www.asbpub.ir" android:pathPrefix="/library"/>
+                <data android:scheme="https" android:host="www.asbpub.ir" android:pathPrefix="/profile"/>
+                <data android:scheme="https" android:host="www.asbpub.ir" android:pathPrefix="/search"/>
+                <data android:scheme="https" android:host="www.asbpub.ir" android:pathPrefix="/gift"/>
+                <data android:scheme="https" android:host="www.asbpub.ir" android:pathPrefix="/preorder"/>
+                <data android:scheme="https" android:host="www.asbpub.ir" android:pathPrefix="/work"/>
+                <data android:scheme="https" android:host="www.asbpub.ir" android:pathPrefix="/reader"/>
+                <data android:scheme="https" android:host="www.asbpub.ir" android:pathPrefix="/support"/>
+                <data android:scheme="https" android:host="www.asbpub.ir" android:pathPrefix="/donate"/>
+                <data android:scheme="https" android:host="www.asbpub.ir" android:pathPrefix="/about"/>
+                <data android:scheme="https" android:host="www.asbpub.ir" android:pathPrefix="/collab"/>
+                <data android:scheme="https" android:host="www.asbpub.ir" android:pathPrefix="/privacy"/>
+                <data android:scheme="https" android:host="www.asbpub.ir" android:pathPrefix="/contact"/>
+                <data android:scheme="https" android:host="www.asbpub.ir" android:pathPrefix="/payment"/>
+                <data android:scheme="https" android:host="www.asbpub.ir" android:pathPrefix="/main"/>
+                <data android:scheme="https" android:host="www.asbpub.ir" android:path="/index.html"/>
             </intent-filter>
         </activity>
         <provider

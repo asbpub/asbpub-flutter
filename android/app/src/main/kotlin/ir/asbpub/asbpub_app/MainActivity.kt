@@ -660,13 +660,38 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun apkMatchesInstalledSigningCert(apkFile: File): Boolean {
+    private enum class ApkCertCheck {
+        MATCH,
+        MISMATCH,
+        UNAVAILABLE,
+    }
+
+    private fun buildUpdateHostCandidates(primaryUrl: String): List<URL> {
+        val list = mutableListOf<URL>()
+        val primary = runCatching { URL(primaryUrl) }.getOrNull() ?: return list
+        list.add(primary)
+        val altHost = when (primary.host.lowercase()) {
+            "www.asbpub.ir", "asbpub.ir" -> "dl.asbpub.ir"
+            "dl.asbpub.ir" -> "www.asbpub.ir"
+            else -> null
+        }
+        if (altHost != null) {
+            runCatching {
+                URL(primary.protocol, altHost, primary.port, primary.file)
+            }.getOrNull()?.let { list.add(it) }
+        }
+        return list
+    }
+
+    private fun checkDownloadedApkCert(apkFile: File): ApkCertCheck {
         val expected = installedSignatureDigests()
-        if (expected.isEmpty()) return false
+        if (expected.isEmpty()) return ApkCertCheck.UNAVAILABLE
         return try {
             val pm = packageManager
+            val digests = linkedSetOf<String>()
             val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                PackageManager.GET_SIGNING_CERTIFICATES
+                @Suppress("DEPRECATION")
+                PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
             } else {
                 @Suppress("DEPRECATION")
                 PackageManager.GET_SIGNATURES
@@ -680,22 +705,43 @@ class MainActivity : FlutterActivity() {
             } else {
                 @Suppress("DEPRECATION")
                 pm.getPackageArchiveInfo(apkFile.absolutePath, flags)
-            } ?: return false
-            if (archiveInfo.packageName != packageName) return false
-            val archiveSigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                val si = archiveInfo.signingInfo ?: return false
-                if (si.hasMultipleSigners()) si.apkContentsSigners else si.signingCertificateHistory
-            } else {
-                @Suppress("DEPRECATION")
-                archiveInfo.signatures
-            } ?: return false
-            val archiveDigests = archiveSigs.map { sig ->
-                MessageDigest.getInstance("SHA-256").digest(sig.toByteArray())
+            } ?: return ApkCertCheck.UNAVAILABLE
+            if (archiveInfo.packageName != packageName) return ApkCertCheck.MISMATCH
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val si = archiveInfo.signingInfo
+                if (si != null) {
+                    val list = if (si.hasMultipleSigners()) {
+                        si.apkContentsSigners
+                    } else {
+                        si.signingCertificateHistory
+                    }
+                    list?.forEach { sig ->
+                        val hex = MessageDigest.getInstance("SHA-256")
+                            .digest(sig.toByteArray())
+                            .joinToString("") { "%02x".format(it) }
+                        digests.add(hex)
+                    }
+                }
+            }
+            @Suppress("DEPRECATION")
+            archiveInfo.signatures?.forEach { sig ->
+                val hex = MessageDigest.getInstance("SHA-256")
+                    .digest(sig.toByteArray())
                     .joinToString("") { "%02x".format(it) }
-            }.toSet()
-            archiveDigests.any { it in expected }
+                digests.add(hex)
+            }
+            if (digests.isEmpty()) {
+                // Several OEM Android ROMs return empty signingInfo/signatures for
+                // uninstalled archive files; SHA-256 verification + OS PackageInstaller
+                // still enforce cryptographic & signing integrity before installing.
+                ApkCertCheck.UNAVAILABLE
+            } else if (digests.any { it in expected }) {
+                ApkCertCheck.MATCH
+            } else {
+                ApkCertCheck.MISMATCH
+            }
         } catch (_: Throwable) {
-            false
+            ApkCertCheck.UNAVAILABLE
         }
     }
 
@@ -726,9 +772,9 @@ class MainActivity : FlutterActivity() {
         is SocketException,
         is SSLException,
         is IOException ->
-            "اتصال اینترنت حین دریافت قطع شد. لطفاً دوباره تلاش کنید."
+            "اتصال اینترنت حین دریافت قطع شد. لطفاً دوباره تلاش یا از مرورگر دریافت کنید."
         else ->
-            "دریافت به‌روزرسانی ناموفق بود. لطفاً دوباره تلاش کنید."
+            "دریافت به‌روزرسانی ناموفق بود. لطفاً دوباره تلاش یا از مرورگر دریافت کنید."
     }
 
     private fun parseContentRangeTotal(header: String?): Long {
@@ -752,8 +798,8 @@ class MainActivity : FlutterActivity() {
                 val outFile = File(updatesDir, "asbpub-update.apk")
                 if (outFile.exists()) outFile.delete()
 
-                var currentUrl = URL(apkUrl)
-                if (!isTrustedUpdateUrl(currentUrl)) {
+                val candidates = buildUpdateHostCandidates(apkUrl)
+                if (candidates.isEmpty() || !isTrustedUpdateUrl(candidates.first())) {
                     emitUpdateProgress("error")
                     mainHandler.post {
                         result.error("UNTRUSTED_HOST", "نشانی به‌روزرسانی معتبر نیست.", null)
@@ -761,7 +807,9 @@ class MainActivity : FlutterActivity() {
                     return@Thread
                 }
 
-                val maxAttempts = 6
+                var candidateIdx = 0
+                var currentUrl = candidates[candidateIdx]
+                val maxAttempts = 10
                 var attempt = 0
                 var receivedBytes = 0L
                 var totalBytes = -1L
@@ -775,6 +823,9 @@ class MainActivity : FlutterActivity() {
                         return@Thread
                     }
 
+                    // Keep resume offset synced to the bytes actually flushed on disk.
+                    receivedBytes = if (outFile.exists()) outFile.length() else 0L
+
                     var conn: HttpURLConnection? = null
                     try {
                         var redirects = 0
@@ -787,11 +838,13 @@ class MainActivity : FlutterActivity() {
                                 return@Thread
                             }
                             conn = (resolvedUrl.openConnection() as HttpURLConnection).apply {
-                                connectTimeout = 20_000
+                                connectTimeout = 25_000
                                 readTimeout = 45_000
                                 instanceFollowRedirects = false
+                                useCaches = false
                                 setRequestProperty("User-Agent", "AsbApp-Native/1.0")
                                 setRequestProperty("Accept-Encoding", "identity")
+                                setRequestProperty("Connection", "keep-alive")
                                 if (receivedBytes > 0L) {
                                     setRequestProperty("Range", "bytes=$receivedBytes-")
                                 }
@@ -830,9 +883,13 @@ class MainActivity : FlutterActivity() {
 
                         if (code != 200 && code != 206) {
                             activeConn.disconnect()
-                            if ((code >= 500 || code == 429) && attempt + 1 < maxAttempts) {
+                            if (attempt + 1 < maxAttempts) {
                                 attempt++
-                                Thread.sleep(600L * attempt)
+                                if (candidates.size > 1 && attempt % 3 == 0) {
+                                    candidateIdx = (candidateIdx + 1) % candidates.size
+                                    currentUrl = candidates[candidateIdx]
+                                }
+                                Thread.sleep((800L * attempt).coerceAtMost(5000L))
                                 continue
                             }
                             outFile.delete()
@@ -840,7 +897,7 @@ class MainActivity : FlutterActivity() {
                             mainHandler.post {
                                 result.error(
                                     "HTTP_$code",
-                                    "دریافت فایل به‌روزرسانی از سرور ناموفق بود. لطفاً دوباره تلاش کنید.",
+                                    "دریافت فایل به‌روزرسانی از سرور ناموفق بود. لطفاً دوباره تلاش یا از مرورگر دریافت کنید.",
                                     null,
                                 )
                             }
@@ -862,6 +919,7 @@ class MainActivity : FlutterActivity() {
                             }
                         } else {
                             receivedBytes = 0L
+                            if (outFile.exists()) outFile.delete()
                             val rawLength = activeConn.contentLengthLong
                             if (rawLength > 0L) {
                                 totalBytes = rawLength
@@ -882,7 +940,7 @@ class MainActivity : FlutterActivity() {
                         var cancelledDuringStream = false
                         activeConn.inputStream.use { input ->
                             FileOutputStream(outFile, appendMode).use { output ->
-                                val buf = ByteArray(16 * 1024)
+                                val buf = ByteArray(64 * 1024)
                                 while (true) {
                                     if (updateDownloadCancelled) {
                                         cancelledDuringStream = true
@@ -932,12 +990,16 @@ class MainActivity : FlutterActivity() {
                         }
                         if (attempt + 1 < maxAttempts) {
                             attempt++
+                            if (candidates.size > 1 && attempt % 3 == 0) {
+                                candidateIdx = (candidateIdx + 1) % candidates.size
+                                currentUrl = candidates[candidateIdx]
+                            }
                             Log.w(
                                 "AsbUpdater",
-                                "Download interrupted at $receivedBytes/$totalBytes; retry $attempt/$maxAttempts",
+                                "Download interrupted at $receivedBytes/$totalBytes; retry $attempt/$maxAttempts via ${currentUrl.host}",
                                 ioe,
                             )
-                            Thread.sleep(600L * attempt)
+                            Thread.sleep((800L * attempt).coerceAtMost(5000L))
                             continue
                         }
                         throw ioe
@@ -947,10 +1009,11 @@ class MainActivity : FlutterActivity() {
                 emitUpdateProgress("verifying", receivedBytes, totalBytes, 1.0)
 
                 val cleanExpectedSha = expectedSha256?.trim()?.lowercase()
+                var shaVerified = false
                 if (!cleanExpectedSha.isNullOrEmpty()) {
                     val digest = MessageDigest.getInstance("SHA-256")
                     FileInputStream(outFile).use { fis ->
-                        val buf = ByteArray(16 * 1024)
+                        val buf = ByteArray(64 * 1024)
                         while (true) {
                             val n = fis.read(buf)
                             if (n <= 0) break
@@ -964,23 +1027,28 @@ class MainActivity : FlutterActivity() {
                         mainHandler.post {
                             result.error(
                                 "CHECKSUM_MISMATCH",
-                                "فایل دریافت‌شده ناقص است. لطفاً دوباره تلاش کنید.",
+                                "فایل دریافت‌شده ناقص است. لطفاً دوباره تلاش کنید یا از مرورگر دریافت کنید.",
                                 null,
                             )
                         }
                         return@Thread
                     }
+                    shaVerified = true
                 }
 
-                if (!apkMatchesInstalledSigningCert(outFile)) {
+                val certCheck = checkDownloadedApkCert(outFile)
+                if (certCheck == ApkCertCheck.MISMATCH ||
+                    (certCheck == ApkCertCheck.UNAVAILABLE && !shaVerified)
+                ) {
                     outFile.delete()
                     emitUpdateProgress("error")
+                    val errMsg = if (certCheck == ApkCertCheck.MISMATCH) {
+                        "امضای نسخه‌ی فعلی با فایل تازه هم‌خوانی ندارد؛ نسخه‌ی جدید را از مرورگر دریافت و پس از حذف نسخه‌ی قبلی نصب کنید."
+                    } else {
+                        "امضای فایل به‌روزرسانی بررسی نشد. لطفاً نسخه‌ی جدید را از مرورگر دریافت کنید."
+                    }
                     mainHandler.post {
-                        result.error(
-                            "INVALID_SIGNATURE",
-                            "امضای فایل به‌روزرسانی معتبر نیست.",
-                            null,
-                        )
+                        result.error("INVALID_SIGNATURE", errMsg, null)
                     }
                     return@Thread
                 }

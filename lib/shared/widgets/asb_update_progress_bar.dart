@@ -152,7 +152,7 @@ class AsbUpdateProgressBarContent extends StatelessWidget {
                         children: [
                           Text(
                             _headline(),
-                            maxLines: 1,
+                            maxLines: isError ? 2 : 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontFamily: AsbFonts.ui,
@@ -164,7 +164,7 @@ class AsbUpdateProgressBarContent extends StatelessWidget {
                           const SizedBox(height: 2),
                           Text(
                             _subtitle(),
-                            maxLines: 1,
+                            maxLines: isError ? 2 : 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontFamily: AsbFonts.ui,

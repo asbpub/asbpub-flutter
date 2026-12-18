@@ -116,6 +116,7 @@ void main() {
               upcomingPosts: [upcomingItem],
             ),
           ),
+          preorderCountProvider.overrideWith((ref, slug) async => 24),
           homeTopStatsProvider.overrideWith((_) async => const HomeTopStats()),
           ownedSlugsProvider.overrideWith((_) async => const <String>{}),
           continueReadingProvider.overrideWith((_) async => const []),
@@ -134,14 +135,16 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
 
+    expect(find.text('پیش‌خرید'), findsOneWidget);
     expect(find.text('پیش‌خرید دروازه‌های سپید'), findsWidgets);
-    expect(find.text('پیش‌خرید کنید'), findsWidgets);
+    expect(find.text('پیش‌خرید کنید'), findsOneWidget);
+    expect(find.text('در دست انتشار'), findsNothing);
     await tester.scrollUntilVisible(
-      find.text('در دست انتشار'),
+      find.text('داستان کوتاه'),
       250,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('در دست انتشار'), findsOneWidget);
+    expect(find.text('داستان کوتاه'), findsOneWidget);
 
     // Floating back-to-top button is removed from Home; retapping tab scrolls to top.
     expect(

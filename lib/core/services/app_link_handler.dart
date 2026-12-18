@@ -53,11 +53,41 @@ class AsbAppLinkHandler {
     '/gift',
   };
 
+  /// Browser-only Asb routes (download / app landing / desk / API) that must
+  /// never open inside Flutter and should be forwarded to the external browser.
+  static bool isExternalOnlyUri(Uri uri) {
+    final scheme = uri.scheme.toLowerCase();
+    final host = uri.host.toLowerCase();
+    if (scheme != 'https' && scheme != 'http') return false;
+    if (host == 'dl.asbpub.ir') return true;
+    if (host != 'www.asbpub.ir' && host != 'asbpub.ir') return false;
+
+    var path = uri.path.trim().toLowerCase();
+    if (path.endsWith('.html')) {
+      path = path.substring(0, path.length - 5);
+    }
+    if (path.length > 1 && path.endsWith('/')) {
+      path = path.substring(0, path.length - 1);
+    }
+    return path == '/app' ||
+        path.startsWith('/app/') ||
+        path == '/download' ||
+        path.startsWith('/download/') ||
+        path == '/creators-desk' ||
+        path.startsWith('/creators-desk/') ||
+        path == '/admin' ||
+        path.startsWith('/admin/') ||
+        path == '/api' ||
+        path.startsWith('/api/') ||
+        path.startsWith('/.well-known');
+  }
+
   static AsbAppLinkResult? resolveUri(Uri uri) {
     final scheme = uri.scheme.toLowerCase();
     final host = uri.host.toLowerCase();
     if (scheme != 'https' && scheme != 'http') return null;
     if (host != 'www.asbpub.ir' && host != 'asbpub.ir') return null;
+    if (isExternalOnlyUri(uri)) return null;
 
     // Normalize path: strip `.html`, optional `/main` prefix, and trailing `/` (except root).
     var path = uri.path.trim();
@@ -182,19 +212,28 @@ class AsbAppLinkHandler {
 
   Future<void> start({
     required void Function(AsbAppLinkResult result) onLink,
+    void Function(Uri externalUri)? onExternalUri,
   }) async {
     try {
       _appLinks = AppLinks();
       final initial = await _appLinks!.getInitialLink();
       if (initial != null) {
-        final resolved = resolveUri(initial);
-        if (resolved != null) onLink(resolved);
+        if (isExternalOnlyUri(initial)) {
+          onExternalUri?.call(initial);
+        } else {
+          final resolved = resolveUri(initial);
+          if (resolved != null) onLink(resolved);
+        }
       }
       await _sub?.cancel();
       _sub = _appLinks!.uriLinkStream.listen(
         (uri) {
-          final resolved = resolveUri(uri);
-          if (resolved != null) onLink(resolved);
+          if (isExternalOnlyUri(uri)) {
+            onExternalUri?.call(uri);
+          } else {
+            final resolved = resolveUri(uri);
+            if (resolved != null) onLink(resolved);
+          }
         },
         onError: (Object e) {
           debugPrint('[AsbAppLinks] stream error: $e');

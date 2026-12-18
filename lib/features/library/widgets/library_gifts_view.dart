@@ -619,16 +619,18 @@ class _GiftRowTile extends StatelessWidget {
             Wrap(
               spacing: 8,
               runSpacing: 6,
-              alignment: WrapAlignment.end,
+              alignment: WrapAlignment.start,
               children: [
                 if (showViewCard)
                   OutlinedButton.icon(
                     onPressed: onViewCard,
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: palette.textPrimary,
+                      foregroundColor: palette.textSecondary,
                       side: BorderSide(color: palette.border),
+                      minimumSize: const Size(0, 36),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
+                        horizontal: 11,
                         vertical: 6,
                       ),
                       shape: RoundedRectangleBorder(
@@ -637,12 +639,16 @@ class _GiftRowTile extends StatelessWidget {
                     ),
                     icon: AsbSvgIcon(
                       AsbIcons.giftCardOutline,
-                      size: 15,
-                      color: AsbColors.ochre,
+                      size: 14,
+                      color: palette.textSecondary,
                     ),
                     label: const Text(
                       'مشاهده‌ی کارت',
-                      style: TextStyle(fontFamily: AsbFonts.ui, fontSize: 12),
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 if (sent && gift.canEdit)

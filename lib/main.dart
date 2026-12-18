@@ -110,7 +110,10 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _linkHandler.start(onLink: _handleIncomingLink);
+      _linkHandler.start(
+        onLink: _handleIncomingLink,
+        onExternalUri: _openUriExternally,
+      );
       final push = ref.read(pushNotificationServiceProvider);
       push.start(onNotificationLink: _handlePushLink);
       _pushService = push;
@@ -368,6 +371,18 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
       final push = ref.read(pushNotificationServiceProvider);
       await push.ensureDefaultSubscribed();
     });
+  }
+
+  Future<void> _openUriExternally(Uri uri) async {
+    try {
+      const bars = MethodChannel('ir.asbpub.app/system_bars');
+      final launched = await bars.invokeMethod<bool>(
+        'openExternalBrowser',
+        {'url': uri.toString()},
+      );
+      if (launched == true) return;
+    } catch (_) {}
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
   void _handlePushLink(String rawUrl) {

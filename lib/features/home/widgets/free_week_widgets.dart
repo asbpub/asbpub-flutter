@@ -7,7 +7,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/models/preorder_model.dart';
 import '../../../core/network/asb_image_cache.dart';
+import '../../../core/providers/currency_preference.dart';
 import '../../../core/services/spotlight_service.dart';
 import '../../../core/theme/asb_tokens.dart';
 import '../../../core/utils/persian_utils.dart';
@@ -16,6 +18,7 @@ import '../../../shared/widgets/asb_support_animations.dart';
 import '../../../shared/widgets/asb_toast.dart';
 import '../../auth/auth_modal.dart';
 import '../../auth/auth_provider.dart';
+import '../../commerce/paywall_tier_picker.dart';
 
 const String asbFreeWeekDismissPrefsKey = 'asb_fw_dismissed_v1';
 const String asbPersonalOfferDismissPrefsKey = 'asb_personal_offer_dismissed_v1';
@@ -232,6 +235,138 @@ class _AsbAnimatedHourglassIconState extends State<AsbAnimatedHourglassIcon>
       ),
     );
   }
+}
+
+/// Beating outline heart that pulses fill & stroke in harmony with Web `.asb-anim-heart`.
+class AsbAnimatedBeatingHeartIcon extends StatefulWidget {
+  const AsbAnimatedBeatingHeartIcon({
+    super.key,
+    this.size = 13,
+    required this.color,
+  });
+
+  final double size;
+  final Color color;
+
+  @override
+  State<AsbAnimatedBeatingHeartIcon> createState() =>
+      _AsbAnimatedBeatingHeartIconState();
+}
+
+class _AsbAnimatedBeatingHeartIconState
+    extends State<AsbAnimatedBeatingHeartIcon>
+    with SingleTickerProviderStateMixin, _AsbAmbientPulseMixin {
+  @override
+  Duration get pulseActiveDuration => const Duration(milliseconds: 1200);
+
+  @override
+  Duration get pulseIdleDuration => const Duration(milliseconds: 1600);
+
+  @override
+  void initState() {
+    super.initState();
+    initAmbientPulse();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    syncAmbientPulse();
+  }
+
+  @override
+  void dispose() {
+    disposeAmbientPulse();
+    super.dispose();
+  }
+
+  (double scale, double fillOpacity) _beatValues(double t) {
+    if (t <= 0 || t >= 1) return (1.0, 0.0);
+    if (t < 0.34) {
+      final u = t / 0.34;
+      return (1.0 + 0.16 * u, 0.92 * u);
+    }
+    if (t < 0.62) {
+      final u = (t - 0.34) / 0.28;
+      return (1.16 - 0.20 * u, 0.92 - 0.62 * u);
+    }
+    if (t < 0.80) {
+      final u = (t - 0.62) / 0.18;
+      return (0.96 + 0.14 * u, 0.30 + 0.58 * u);
+    }
+    final u = (t - 0.80) / 0.20;
+    return (1.10 - 0.10 * u, 0.88 * (1.0 - u));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _pulseCtrl,
+        builder: (context, _) {
+          final (scale, fillOpacity) = _beatValues(_pulseCtrl.value);
+          return Transform.scale(
+            scale: scale,
+            child: CustomPaint(
+              size: Size.square(widget.size),
+              painter: _AsbHeartPainter(
+                color: widget.color,
+                fillOpacity: fillOpacity,
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _AsbHeartPainter extends CustomPainter {
+  const _AsbHeartPainter({
+    required this.color,
+    required this.fillOpacity,
+  });
+
+  final Color color;
+  final double fillOpacity;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = math.min(size.width, size.height) / 24.0;
+    final path = Path()
+      ..moveTo(19 * s, 14 * s)
+      ..cubicTo(20.49 * s, 12.54 * s, 22 * s, 10.79 * s, 22 * s, 8.5 * s)
+      ..cubicTo(22 * s, 5.46 * s, 19.54 * s, 3 * s, 16.5 * s, 3 * s)
+      ..cubicTo(14.74 * s, 3 * s, 13.5 * s, 3.5 * s, 12 * s, 5 * s)
+      ..cubicTo(10.5 * s, 3.5 * s, 9.26 * s, 3 * s, 7.5 * s, 3 * s)
+      ..cubicTo(4.46 * s, 3 * s, 2 * s, 5.46 * s, 2 * s, 8.5 * s)
+      ..cubicTo(2 * s, 10.8 * s, 3.5 * s, 12.55 * s, 5 * s, 14 * s)
+      ..lineTo(12 * s, 21 * s)
+      ..close();
+
+    if (fillOpacity > 0.01) {
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = color.withValues(alpha: fillOpacity.clamp(0.0, 1.0))
+          ..style = PaintingStyle.fill,
+      );
+    }
+
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.9 * s
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _AsbHeartPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.fillOpacity != fillOpacity;
 }
 
 /// Unified «همه» / «همه‌ی نوشته‌های مجله» link with an animated RTL left-pointing arrow.
@@ -753,7 +888,7 @@ class _AsbPromoOfferCardState extends State<_AsbPromoOfferCard> {
     final subline = _resolveSubline();
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
       child: _AsbPreorderSurfaceCard(
         accentColor: gold,
         borderRadius: 18,
@@ -878,6 +1013,325 @@ class _AsbPromoOfferCardState extends State<_AsbPromoOfferCard> {
               AsbLiveTypoCountdown(
                 expiresAt: widget.expiresAt,
                 label: 'زمان باقی‌مانده تا پایان تخفیف:',
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Unified Single Above-Hero Preorder Card — shares exact surface, palette,
+/// shimmer CTA, and live typographic timer with Promo Ribbon and Free-Week Strip.
+class AsbPreorderHomeCard extends StatelessWidget {
+  const AsbPreorderHomeCard({
+    super.key,
+    required this.item,
+    required this.onTap,
+    this.soldCount = 0,
+  });
+
+  final PreorderItem item;
+  final VoidCallback onTap;
+  final int soldCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    const gold = Color(0xFFE2AE1C);
+    const ink = Color(0xFF100F0D);
+    final kickerFg = isDark ? AsbColors.foldDark : AsbColors.foldLight;
+    final proofInk =
+        isDark ? const Color(0xFF7FD3A8) : const Color(0xFF1E6B47);
+    final proofBg =
+        isDark ? const Color(0x1C7FD3A8) : const Color(0x1A2E7D32);
+    final proofBorder =
+        isDark ? const Color(0x427FD3A8) : const Color(0x3D2E7D32);
+
+    final releaseAt = DateTime.tryParse(item.releaseIso.trim());
+    final hasTimer = releaseAt != null && releaseAt.isAfter(DateTime.now());
+    final coverUrl = item.fullCoverUrl;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      child: _AsbPreorderSurfaceCard(
+        accentColor: gold,
+        borderRadius: 18,
+        padding: const EdgeInsets.fromLTRB(14, 15, 14, 13),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (coverUrl.isNotEmpty) ...[
+                  GestureDetector(
+                    onTap: onTap,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(9),
+                        border: Border.all(color: palette.border),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x2E000000),
+                            blurRadius: 16,
+                            offset: Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: SizedBox(
+                          width: 72,
+                          height: 96,
+                          child: CachedNetworkImage(
+                            cacheManager: AsbImageCacheManager.instance,
+                            imageUrl: coverUrl,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 13),
+                ],
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onTap,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'پیش‌خرید',
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: kickerFg,
+                            height: 1.4,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          item.displayTitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: AsbFonts.display,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: palette.textPrimary,
+                            height: 1.38,
+                          ),
+                        ),
+                        if (item.author.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text.rich(
+                            TextSpan(
+                              style: TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                fontSize: 13,
+                                color: palette.textSecondary,
+                                height: 1.5,
+                              ),
+                              children: [
+                                const TextSpan(text: 'اثر '),
+                                TextSpan(
+                                  text: item.author,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    color: palette.textPrimary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                        if (item.translator.isNotEmpty) ...[
+                          const SizedBox(height: 1),
+                          Text(
+                            'ترجمه‌ی ${item.translator}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 12.5,
+                              color: palette.textSecondary,
+                              height: 1.5,
+                            ),
+                          ),
+                        ],
+                        if (soldCount >= 10) ...[
+                          const SizedBox(height: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: proofBg,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(color: proofBorder),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                AsbAnimatedBeatingHeartIcon(
+                                  size: 13,
+                                  color: proofInk,
+                                ),
+                                const SizedBox(width: 5),
+                                Flexible(
+                                  child: Text(
+                                    '${PersianUtils.toPersianDigits(soldCount.toString())} نفر تا امروز پیش‌خرید کرده‌اند',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: AsbFonts.ui,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: proofInk,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Stack(
+                children: [
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: onTap,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: gold,
+                        foregroundColor: ink,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 11,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      child: const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'پیش‌خرید کنید',
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          SizedBox(width: 8),
+                          AsbSvgIcon(
+                            AsbIcons.viewAllArrow,
+                            size: 14,
+                            color: ink,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const Positioned.fill(
+                    child: IgnorePointer(child: AsbPillSheenOverlay()),
+                  ),
+                ],
+              ),
+            ),
+            ValueListenableBuilder<bool>(
+              valueListenable: AsbCurrencyPreference.preferEuro,
+              builder: (context, preferEuro, _) {
+                final eur = item.paypalPrice;
+                final showEur = preferEuro && eur != null && eur > 0;
+                final tomanPrice = item.effectivePreorderPrice;
+                if (!showEur && tomanPrice <= 0) {
+                  return const SizedBox.shrink();
+                }
+
+                final String activeStr;
+                final String? strikeStr;
+                if (showEur) {
+                  activeStr = formatEuroFa(eur);
+                  final eurOrig = item.priceEur;
+                  strikeStr = (eurOrig != null && eurOrig > eur)
+                      ? formatEuroFa(eurOrig)
+                      : null;
+                } else {
+                  activeStr = PersianUtils.formatToman(tomanPrice);
+                  strikeStr = (item.price > tomanPrice)
+                      ? PersianUtils.formatToman(item.price)
+                      : null;
+                }
+
+                return Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(
+                        activeStr,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                      if (strikeStr != null) ...[
+                        const SizedBox(width: 8),
+                        Text(
+                          strikeStr,
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 12,
+                            color:
+                                palette.textSecondary.withValues(alpha: 0.72),
+                            decoration: TextDecoration.lineThrough,
+                            decorationColor:
+                                palette.textSecondary.withValues(alpha: 0.72),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                );
+              },
+            ),
+            if (hasTimer) ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                child: Divider(
+                  height: 1,
+                  color: palette.border.withValues(alpha: 0.55),
+                ),
+              ),
+              Center(
+                child: AsbLiveTypoCountdown(
+                  expiresAt: releaseAt,
+                  label: 'زمان باقی‌مانده تا انتشار:',
+                ),
               ),
             ],
           ],

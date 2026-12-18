@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/providers/core_providers.dart';
 import '../../core/services/update_service.dart';
@@ -273,18 +274,93 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
               updateState.errorMessage!.isNotEmpty)
           ? updateState.errorMessage!
           : 'دریافت فایل به‌روزرسانی ناموفق بود. دوباره تلاش کنیم؟';
-      final retry = await showAsbConfirmDialog(
-        context,
-        message: msg,
-        tone: AsbConfirmTone.positive,
-        confirmLabel: 'تلاش مجدد',
-        cancelLabel: 'بستن',
+      final action = await showDialog<String>(
+        context: context,
+        builder: (ctx) {
+          final palette = ctx.asb;
+          return AlertDialog(
+            backgroundColor: palette.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: BorderSide(color: palette.border),
+            ),
+            content: Text(
+              msg,
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontSize: 14,
+                height: 1.75,
+                color: palette.textPrimary,
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop('dismiss'),
+                child: Text(
+                  'بستن',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    color: palette.textSecondary,
+                  ),
+                ),
+              ),
+              OutlinedButton(
+                onPressed: () => Navigator.of(ctx).pop('browser'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: palette.textPrimary,
+                  side: BorderSide(color: palette.border),
+                ),
+                child: const Text(
+                  'دریافت از مرورگر',
+                  style: TextStyle(fontFamily: AsbFonts.ui),
+                ),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(ctx).pop('retry'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AsbColors.ochre,
+                  foregroundColor: const Color(0xFF100F0D),
+                ),
+                child: const Text(
+                  'تلاش مجدد',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       );
       if (!mounted) return;
       final notifier = ref.read(asbUpdateDownloadProvider.notifier);
-      if (retry == true && updateState.info != null) {
+      if (action == 'retry' && updateState.info != null) {
         unawaited(notifier.startUpdate(updateState.info!));
-      } else if (retry == false) {
+      } else if (action == 'browser') {
+        notifier.dismiss();
+        final raw = updateState.info?.downloadUrl ??
+            'https://dl.asbpub.ir/download/asbpub-1.0.apk';
+        final parsed = Uri.tryParse(raw);
+        final dlTarget = (parsed != null &&
+                (parsed.host.toLowerCase() == 'www.asbpub.ir' ||
+                    parsed.host.toLowerCase() == 'asbpub.ir'))
+            ? Uri.https('dl.asbpub.ir', parsed.path)
+            : (parsed ?? Uri.parse('https://dl.asbpub.ir/download/asbpub-1.0.apk'));
+        var opened = false;
+        try {
+          const bars = MethodChannel('ir.asbpub.app/system_bars');
+          opened = await bars.invokeMethod<bool>(
+                'openExternalBrowser',
+                {'url': dlTarget.toString()},
+              ) ??
+              false;
+        } catch (_) {}
+        if (!opened) {
+          await launchUrl(dlTarget, mode: LaunchMode.externalApplication);
+        }
+      } else if (action == 'dismiss') {
         notifier.dismiss();
       }
     }
@@ -414,105 +490,115 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
         ),
         child: SafeArea(
           top: false,
-          child: SizedBox(
-            height: AsbSpacing.bottomNavHeight,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Row(
-                  children: [
-                    _SvgNavTabItem(
-                      label: 'خانه',
-                      svg: (!_searchOpen && current == 0)
-                          ? AsbIcons.homeFilled
-                          : AsbIcons.homeOutline,
-                      selected: !_searchOpen && current == 0,
-                      onTap: () => _goRoute('/'),
-                    ),
-                    _SvgNavTabItem(
-                      label: 'دسته‌ها',
-                      svg: (!_searchOpen && current == 1)
-                          ? AsbIcons.categoriesFilled
-                          : AsbIcons.categoriesOutline,
-                      selected: !_searchOpen && current == 1,
-                      onTap: _openCategoriesDrawer,
-                    ),
-                    Expanded(
-                      child: InkWell(
-                        onTap: centerOnTap,
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const SizedBox(width: 24, height: 24),
-                            const SizedBox(height: 4),
-                            Text(
-                              centerLabelText,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontFamily: AsbFonts.ui,
-                                fontSize: 11.2,
-                                fontWeight: FontWeight.w600,
-                                color: centerLabelColor,
+          child: MediaQuery.withClampedTextScaling(
+            minScaleFactor: 0.9,
+            maxScaleFactor: 1.0,
+            child: SizedBox(
+              height: AsbSpacing.bottomNavHeight,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Row(
+                    children: [
+                      _SvgNavTabItem(
+                        label: 'خانه',
+                        svg: (!_searchOpen && current == 0)
+                            ? AsbIcons.homeFilled
+                            : AsbIcons.homeOutline,
+                        selected: !_searchOpen && current == 0,
+                        onTap: () => _goRoute('/'),
+                      ),
+                      _SvgNavTabItem(
+                        label: 'دسته‌ها',
+                        svg: (!_searchOpen && current == 1)
+                            ? AsbIcons.categoriesFilled
+                            : AsbIcons.categoriesOutline,
+                        selected: !_searchOpen && current == 1,
+                        onTap: _openCategoriesDrawer,
+                      ),
+                      Expanded(
+                        child: InkWell(
+                          onTap: centerOnTap,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const SizedBox(width: 24, height: 24),
+                              const SizedBox(height: 3),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 2),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    centerLabelText,
+                                    maxLines: 1,
+                                    style: TextStyle(
+                                      fontFamily: AsbFonts.ui,
+                                      fontSize: 11.2,
+                                      height: 1.15,
+                                      fontWeight: FontWeight.w600,
+                                      color: centerLabelColor,
+                                    ),
+                                  ),
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                    _LibraryNavTabItem(
-                      selected: !_searchOpen && current == 3,
-                      onTap: () {
-                        if (!auth.isLoggedIn) {
-                          if (_searchOpen) setState(() => _searchOpen = false);
-                          showAsbAuthModal(
-                            context,
-                            title: 'کتابخانه‌ی شخصی شما',
-                            description:
-                                'برای استفاده از کتابخانه لطفاً وارد شوید یا ثبت‌نام کنید.',
-                          );
-                        } else {
-                          _goRoute('/library');
-                        }
-                      },
-                    ),
-                    _SvgNavTabItem(
-                      label: auth.isLoggedIn ? 'حساب من' : 'ورود | ثبت‌نام',
-                      svg: (!_searchOpen && current == 4)
-                          ? AsbIcons.profileFilled
-                          : AsbIcons.profileOutline,
-                      selected: !_searchOpen && current == 4,
-                      onTap: () {
-                        if (!auth.isLoggedIn) {
-                          if (_searchOpen) setState(() => _searchOpen = false);
-                          showAsbAuthModal(context);
-                        } else {
-                          _goRoute('/profile');
-                        }
-                      },
-                    ),
-                  ],
-                ),
-                Positioned(
-                  top: -24,
-                  left: 0,
-                  right: 0,
-                  child: Center(
-                    child: AsbRaisedHorseCircle(
-                      active: _searchOpen || current == 2,
-                      surfaceColor: palette.surface,
-                      arcColor:
-                          _searchOpen ? AsbColors.ochre : palette.border,
-                      horseColor:
-                          _searchOpen ? AsbColors.ochre : palette.textSecondary,
-                      horseKey: _searchHorseKey,
-                      hideHorse: _hideSearchHorse,
-                      updateState: updateState,
-                      onTap: centerOnTap,
+                      _LibraryNavTabItem(
+                        selected: !_searchOpen && current == 3,
+                        onTap: () {
+                          if (!auth.isLoggedIn) {
+                            if (_searchOpen) setState(() => _searchOpen = false);
+                            showAsbAuthModal(
+                              context,
+                              title: 'کتابخانه‌ی شخصی شما',
+                              description:
+                                  'برای استفاده از کتابخانه لطفاً وارد شوید یا ثبت‌نام کنید.',
+                            );
+                          } else {
+                            _goRoute('/library');
+                          }
+                        },
+                      ),
+                      _SvgNavTabItem(
+                        label: auth.isLoggedIn ? 'حساب من' : 'ورود | ثبت‌نام',
+                        svg: (!_searchOpen && current == 4)
+                            ? AsbIcons.profileFilled
+                            : AsbIcons.profileOutline,
+                        selected: !_searchOpen && current == 4,
+                        onTap: () {
+                          if (!auth.isLoggedIn) {
+                            if (_searchOpen) setState(() => _searchOpen = false);
+                            showAsbAuthModal(context);
+                          } else {
+                            _goRoute('/profile');
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                  Positioned(
+                    top: -24,
+                    left: 0,
+                    right: 0,
+                    child: Center(
+                      child: AsbRaisedHorseCircle(
+                        active: _searchOpen || current == 2,
+                        surfaceColor: palette.surface,
+                        arcColor:
+                            _searchOpen ? AsbColors.ochre : palette.border,
+                        horseColor:
+                            _searchOpen ? AsbColors.ochre : palette.textSecondary,
+                        horseKey: _searchHorseKey,
+                        hideHorse: _hideSearchHorse,
+                        updateState: updateState,
+                        onTap: centerOnTap,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -593,18 +679,21 @@ class _SvgNavTabItem extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             AsbSvgIcon(svg, size: 24, color: color),
-            const SizedBox(height: 4),
+            const SizedBox(height: 3),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 2),
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: AsbFonts.ui,
-                  fontSize: 11.2,
-                  fontWeight: FontWeight.w600,
-                  color: color,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 11.2,
+                    height: 1.15,
+                    fontWeight: FontWeight.w600,
+                    color: color,
+                  ),
                 ),
               ),
             ),
@@ -641,16 +730,22 @@ class _LibraryNavTabItem extends StatelessWidget {
               height: 24,
               colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
             ),
-            const SizedBox(height: 4),
-            Text(
-              'کتابخانه',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: AsbFonts.ui,
-                fontSize: 11.2,
-                fontWeight: FontWeight.w600,
-                color: color,
+            const SizedBox(height: 3),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'کتابخانه',
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 11.2,
+                    height: 1.15,
+                    fontWeight: FontWeight.w600,
+                    color: color,
+                  ),
+                ),
               ),
             ),
           ],

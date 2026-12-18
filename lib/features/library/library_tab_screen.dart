@@ -213,26 +213,6 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
               ),
             ),
           ),
-          if (auth.isLoggedIn && _view != LibraryView.home)
-            InkWell(
-              onTap: _goHome,
-              borderRadius: BorderRadius.circular(999),
-              child: Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: palette.surface,
-                  border: Border.all(color: palette.border),
-                ),
-                alignment: Alignment.center,
-                child: AsbSvgIcon(
-                  AsbIcons.chevronRight,
-                  size: 16,
-                  color: palette.textPrimary,
-                ),
-              ),
-            ),
         ],
       ),
     );
