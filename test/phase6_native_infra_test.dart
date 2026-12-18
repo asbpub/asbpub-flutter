@@ -98,11 +98,11 @@ void main() {
 
     expect(find.text('این صفحه پیدا نشد'), findsOneWidget);
     expect(find.text('بازگشت به خانه'), findsOneWidget);
-    expect(find.text('رفتن به کتابخانه'), findsOneWidget);
+    expect(find.text('رفتن به کتاب‌خانه'), findsOneWidget);
     expect(find.textContaining('Page Not Found'), findsNothing);
     expect(find.textContaining('GoException'), findsNothing);
 
-    await tester.tap(find.text('رفتن به کتابخانه'));
+    await tester.tap(find.text('رفتن به کتاب‌خانه'));
     await tester.pump();
     expect(router.routerDelegate.currentConfiguration.uri.path, '/library');
   });

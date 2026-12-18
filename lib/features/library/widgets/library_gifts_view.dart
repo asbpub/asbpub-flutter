@@ -720,7 +720,7 @@ class _RedeemGiftDialogState extends ConsumerState<_RedeemGiftDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Text(
-              'کد هدیه‌تان را بنویسید تا این اثر در کتابخانه‌تان قرار بگیرد.',
+              'کد هدیه‌تان را بنویسید تا این اثر در کتاب‌خانه‌تان قرار بگیرد.',
               style: TextStyle(fontFamily: AsbFonts.primary, height: 1.7),
             ),
             const SizedBox(height: 12),

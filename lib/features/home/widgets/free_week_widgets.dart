@@ -1361,7 +1361,7 @@ Future<bool> claimFreeWeekWithAuth(
   if (res.ok) {
     showAsbToast(
       context,
-      'هدیه به کتابخانه‌ی شما اضافه شد.',
+      'هدیه به کتاب‌خانه‌ی شما اضافه شد.',
       duration: const Duration(seconds: 3),
     );
   } else {

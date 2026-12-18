@@ -102,7 +102,7 @@ class _GiftRedeemScreenState extends ConsumerState<GiftRedeemScreen> {
         if (mounted) {
           setState(() {
             _busy = false;
-            _statusMessage = 'هدیه با موفقیت به کتابخانه‌ی شما اضافه شد!';
+            _statusMessage = 'هدیه با موفقیت به کتاب‌خانه‌ی شما اضافه شد!';
           });
           if (slug.isNotEmpty) {
             context.push('/work/$slug');
@@ -216,7 +216,7 @@ class _GiftRedeemScreenState extends ConsumerState<GiftRedeemScreen> {
                             foregroundColor: Colors.white,
                             padding: const EdgeInsets.symmetric(vertical: 14),
                           ),
-                          child: const Text('افزودن به کتابخانه'),
+                          child: const Text('افزودن به کتاب‌خانه'),
                         ),
                       ),
                       const SizedBox(width: 10),

@@ -1877,7 +1877,7 @@ class LibraryService {
     try {
       final res = await api.postApi('/gift/redeem', data: {'code': code.trim()});
       if (res['ok'] == true) {
-        return (ok: true, message: 'هدیه در کتابخانه‌ی شما باز شد.');
+        return (ok: true, message: 'هدیه در کتاب‌خانه‌ی شما باز شد.');
       }
       return (
         ok: false,

@@ -168,7 +168,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
 
-    final libraryBtn = find.byTooltip('افزودن به کتابخانه');
+    final libraryBtn = find.byTooltip('افزودن به کتاب‌خانه');
     expect(libraryBtn, findsOneWidget);
     final librarySvg = tester.widget<AsbSvgIcon>(
       find.descendant(of: libraryBtn, matching: find.byType(AsbSvgIcon)),
@@ -289,7 +289,7 @@ void main() {
     );
     expect(find.text('خانه'), findsOneWidget);
     expect(find.text('دسته‌ها'), findsOneWidget);
-    expect(find.text('کتابخانه'), findsOneWidget);
+    expect(find.text('کتاب‌خانه'), findsOneWidget);
     expect(
       find.descendant(
         of: find.byType(CategoryArchiveScreen),

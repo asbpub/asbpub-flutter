@@ -134,7 +134,7 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
     showAsbToast(
       context,
       res.ok
-          ? 'هدیه به کتابخانه‌ی شما اضافه شد. 💛'
+          ? 'هدیه به کتاب‌خانه‌ی شما اضافه شد. 💛'
           : (res.message.isNotEmpty ? res.message : 'دریافت هدیه انجام نشد.'),
     );
   }
@@ -552,9 +552,9 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
                             if (_searchOpen) setState(() => _searchOpen = false);
                             showAsbAuthModal(
                               context,
-                              title: 'کتابخانه‌ی شخصی شما',
+                              title: 'کتاب‌خانه‌ی شخصی شما',
                               description:
-                                  'برای استفاده از کتابخانه لطفاً وارد شوید یا ثبت‌نام کنید.',
+                                  'برای استفاده از کتاب‌خانه لطفاً وارد شوید یا ثبت‌نام کنید.',
                             );
                           } else {
                             _goRoute('/library');
@@ -736,7 +736,7 @@ class _LibraryNavTabItem extends StatelessWidget {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
-                  'کتابخانه',
+                  'کتاب‌خانه',
                   maxLines: 1,
                   style: TextStyle(
                     fontFamily: AsbFonts.ui,

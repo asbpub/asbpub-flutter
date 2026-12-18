@@ -201,7 +201,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('کتابخانه‌ی شخصی'), findsOneWidget);
+    expect(find.text('کتاب‌خانه‌ی شخصی'), findsOneWidget);
     expect(find.text('در حال مطالعه'), findsOneWidget);
     expect(find.text('۴۷٪'), findsOneWidget);
     expect(find.text('کتاب‌های من'), findsOneWidget);
@@ -513,7 +513,7 @@ void main() {
     expect(find.byTooltip('بازگشت'), findsNothing);
 
     // Go to Library -> open subview -> in-app back resets to Library home -> system back returns to Home
-    await tester.tap(find.text('کتابخانه'));
+    await tester.tap(find.text('کتاب‌خانه'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('بازگشت'), findsOneWidget);
     await tester.tap(find.text('کتاب‌های من'));

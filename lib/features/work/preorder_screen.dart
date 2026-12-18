@@ -484,7 +484,7 @@ class PreorderScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'هم‌زمان با انتشار در «کتابخانه‌ی شما» در دسترس خواهد بود.',
+                  'هم‌زمان با انتشار در «کتاب‌خانه‌ی شما» در دسترس خواهد بود.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: AsbFonts.ui,

@@ -17,8 +17,8 @@ class _TestAuthNotifier extends AuthNotifier {
 }
 
 void main() {
-  test('kCurrentAppVersionCode matches build 20', () {
-    expect(kCurrentAppVersionCode, 20);
+  test('kCurrentAppVersionCode matches build 21', () {
+    expect(kCurrentAppVersionCode, 21);
   });
 
   test('AsbAppLinkHandler rejects /app, /download/*, and dl.asbpub.ir for external browser', () {
@@ -124,7 +124,7 @@ void main() {
     expect(find.text('خانه'), findsOneWidget);
     expect(find.text('دسته‌ها'), findsOneWidget);
     expect(find.text('جست‌وجو'), findsOneWidget);
-    expect(find.text('کتابخانه'), findsOneWidget);
+    expect(find.text('کتاب‌خانه'), findsOneWidget);
 
     // Let startup timers cancel cleanly on dispose.
     await tester.pumpWidget(const SizedBox.shrink());

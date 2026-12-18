@@ -2086,7 +2086,7 @@ class _ActivityEventRow extends StatelessWidget {
       'read' => event.percentage >= 100
           ? 'پایان مطالعه‌ی اثر'
           : 'ادامه‌ی مطالعه تا ${PersianUtils.toPersianDigits(event.percentage.round())}٪',
-      'saved' => 'به کتابخانه افزوده شد.',
+      'saved' => 'به کتاب‌خانه افزوده شد.',
       'highlight' => 'برجسته‌سازی: «${event.text}»',
       'note' => 'یادداشت: ${event.text}',
       _ => '',

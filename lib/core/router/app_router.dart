@@ -339,7 +339,7 @@ class _AsbNotFoundView extends StatelessWidget {
                         size: 18,
                         color: p.textPrimary,
                       ),
-                      label: const Text('رفتن به کتابخانه'),
+                      label: const Text('رفتن به کتاب‌خانه'),
                     ),
                   ],
                 ),

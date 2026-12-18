@@ -668,7 +668,7 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
                             color: AsbColors.danger,
                           ),
                           title: const Text(
-                            'حذف از کتابخانه',
+                            'حذف از کتاب‌خانه',
                             style: TextStyle(
                               fontFamily: AsbFonts.ui,
                               fontSize: 14,
@@ -681,7 +681,7 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
                             final ok = await showAsbConfirmDialog(
                               context,
                               message:
-                                  'آیا از حذف این اثر از کتابخانه‌ی خود مطمئن هستید؟',
+                                  'آیا از حذف این اثر از کتاب‌خانه‌ی خود مطمئن هستید؟',
                             );
                             if (ok != true || !mounted) return;
                             await lib.removeSavedWorkFromLibrary(slug);
@@ -766,7 +766,7 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
                         'read' => ev.percentage >= 100
                             ? 'پایان مطالعه‌ی اثر'
                             : 'ادامه‌ی مطالعه تا ${PersianUtils.toPersianDigits(ev.percentage.round())}٪',
-                        'saved' => 'به کتابخانه افزوده شد.',
+                        'saved' => 'به کتاب‌خانه افزوده شد.',
                         'highlight' => 'برجسته‌سازی: «${ev.text}»',
                         'note' => 'یادداشت: ${ev.text}',
                         _ => '',
@@ -860,7 +860,7 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
                     color: palette.textPrimary,
                   ),
                   decoration: InputDecoration(
-                    hintText: 'جست‌وجوی اثر در کتابخانه',
+                    hintText: 'جست‌وجوی اثر در کتاب‌خانه',
                     hintStyle: TextStyle(
                       fontFamily: AsbFonts.ui,
                       fontSize: 13,
@@ -930,7 +930,7 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
                 : 'اثری با این جست‌وجو پیدا نشد.',
             description: _query.isEmpty
                 ? (widget.emptyMessage ??
-                    'آثار مورد علاقه‌تان را می‌توانید از صفحه‌ی هر کتاب به کتابخانه یا این قفسه اضافه کنید.')
+                    'آثار مورد علاقه‌تان را می‌توانید از صفحه‌ی هر کتاب به کتاب‌خانه یا این قفسه اضافه کنید.')
                 : 'واژه‌ی دیگری را امتحان کنید.',
           )
         else

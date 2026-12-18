@@ -204,7 +204,7 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'کتابخانه‌ی شخصی',
+              'کتاب‌خانه‌ی شخصی',
               style: TextStyle(
                 fontFamily: AsbFonts.display,
                 fontSize: 21,
@@ -248,7 +248,7 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    'کتابخانه‌ی شخصی شما',
+                    'کتاب‌خانه‌ی شخصی شما',
                     style: TextStyle(
                       fontFamily: AsbFonts.display,
                       fontSize: 19,
@@ -391,7 +391,7 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
           slugs: snapshot.wantSlugs,
           emptyIcon: AsbIcons.shelfBookmark,
           emptyMessage:
-              'آثاری که به کتابخانه اضافه کرده‌اید، اما هنوز سراغ خواندنشان نرفته‌اید در این‌جا می‌نشینند.',
+              'آثاری که به کتاب‌خانه اضافه کرده‌اید، اما هنوز سراغ خواندنشان نرفته‌اید در این‌جا می‌نشینند.',
           onBackToHome: _goHome,
         );
       case LibraryView.purchased:

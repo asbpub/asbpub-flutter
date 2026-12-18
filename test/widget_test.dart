@@ -180,7 +180,7 @@ void main() {
     expect(find.text('خانه'), findsOneWidget);
     expect(find.text('دسته‌ها'), findsOneWidget);
     expect(find.text('جست‌وجو'), findsOneWidget);
-    expect(find.text('کتابخانه'), findsOneWidget);
+    expect(find.text('کتاب‌خانه'), findsOneWidget);
     expect(find.text('ورود | ثبت‌نام'), findsOneWidget);
     expect(
       Directionality.of(tester.element(find.text('خانه'))),

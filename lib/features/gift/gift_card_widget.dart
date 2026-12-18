@@ -857,7 +857,7 @@ abstract final class GiftCardRenderer {
     // 6. Full-width footer row
     final footY = cardH - padY - footLh;
     final footLblTp = _makePainter(
-      text: 'لطفاً این کد را در کتابخانه ← هدیه‌ها وارد کنید:',
+      text: 'لطفاً این کد را در کتاب‌خانه ← هدیه‌ها وارد کنید:',
       fontSize: footSize,
       fontWeight: FontWeight.w400,
       color: palette.muted,
@@ -1426,7 +1426,7 @@ class _GiftCardSheetBodyState extends ConsumerState<_GiftCardSheetBody> {
     final heading =
         widget.readOnly ? 'کارت هدیه‌ی شما' : 'کارت هدیه‌ی شما آماده است';
     final sub = widget.readOnly
-        ? 'این کارت هدیه همیشه در کتابخانه‌ی شما می‌ماند.'
+        ? 'این کارت هدیه همیشه در کتاب‌خانه‌ی شما می‌ماند.'
         : 'تصویر کارت یا لینک دریافت را برای گیرنده بفرستید.';
 
     return Directionality(

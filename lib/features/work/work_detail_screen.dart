@@ -869,7 +869,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
     if (!mounted) return;
     showAsbToast(
       context,
-      next ? 'به کتابخانه‌ی شما افزوده شد.' : 'از کتابخانه‌ی شما برداشته شد.',
+      next ? 'به کتاب‌خانه‌ی شما افزوده شد.' : 'از کتاب‌خانه‌ی شما برداشته شد.',
       duration: const Duration(seconds: 2),
     );
   }
@@ -1413,7 +1413,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
       children: [
         _CircleActionIcon(
           svgIcon: AsbIcons.libraryBooks,
-          tooltip: _isSavedInLibrary ? 'در کتابخانه' : 'افزودن به کتابخانه',
+          tooltip: _isSavedInLibrary ? 'در کتاب‌خانه' : 'افزودن به کتاب‌خانه',
           savedActive: _isSavedInLibrary,
           onTap: _toggleSavedInLibrary,
         ),

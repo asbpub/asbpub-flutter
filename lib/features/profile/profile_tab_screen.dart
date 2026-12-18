@@ -249,7 +249,7 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'برای مدیریت حساب، تراکنش‌ها و کتابخانه وارد شوید یا ثبت‌نام کنید.',
+                    'برای مدیریت حساب، تراکنش‌ها و کتاب‌خانه وارد شوید یا ثبت‌نام کنید.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontFamily: AsbFonts.primary,
@@ -571,7 +571,7 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                                     child: const FittedBox(
                                       fit: BoxFit.scaleDown,
                                       child: Text(
-                                        'مشاهده‌ی کتابخانه',
+                                        'مشاهده‌ی کتاب‌خانه',
                                         maxLines: 1,
                                         style: TextStyle(
                                           fontFamily: AsbFonts.ui,
@@ -2636,7 +2636,7 @@ class _AccountInfoModalState extends State<_AccountInfoModal> {
                               children: [
                                 const TextSpan(
                                   text:
-                                      'با حذف حساب، اطلاعات و کتابخانه‌ی شما برای همیشه پاک می‌شوند و دسترسی به آثار خریداری‌شده از بین می‌رود. جزئیات بیش‌تر را در ',
+                                      'با حذف حساب، اطلاعات و کتاب‌خانه‌ی شما برای همیشه پاک می‌شوند و دسترسی به آثار خریداری‌شده از بین می‌رود. جزئیات بیش‌تر را در ',
                                 ),
                                 TextSpan(
                                   text: 'صفحه‌ی حریم خصوصی',
