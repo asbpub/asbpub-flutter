@@ -12,6 +12,7 @@ import '../../core/theme/asb_tokens.dart';
 import '../../core/theme/theme_controller.dart';
 import 'asb_icons.dart';
 import 'asb_support_animations.dart';
+import '../../features/home/widgets/free_week_widgets.dart' show AsbSeeAllButton;
 
 /// Top header mirrored 1:1 from `asbpub.ir` mobile header:
 /// height 64px, centered calligraphic `typo_part1.svg` (72x20, without horse),
@@ -211,7 +212,9 @@ class AsbThreeDotRule extends StatelessWidget {
       );
 }
 
-/// Centered editorial section header matching `asbpub.ir` shelves & Magazine.
+/// Editorial section header matching `asbpub.ir` shelves & Magazine.
+/// When [onSeeAll] is provided, renders an aligned top-row header with
+/// icon + title + subtitle on the start and [AsbSeeAllButton] on the end.
 class AsbSectionHeader extends StatelessWidget {
   const AsbSectionHeader({
     super.key,
@@ -219,16 +222,86 @@ class AsbSectionHeader extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.showRule = true,
+    this.onSeeAll,
+    this.seeAllLabel = 'همه',
   });
 
   final String svgIcon;
   final String title;
   final String? subtitle;
   final bool showRule;
+  final VoidCallback? onSeeAll;
+  final String seeAllLabel;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
+    if (onSeeAll != null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Container(
+          padding: const EdgeInsets.only(bottom: 12),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(color: palette.border),
+            ),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AsbSvgIcon(svgIcon, size: 22, color: AsbColors.ochre),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: AsbFonts.display,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 19.5,
+                              color: palette.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (subtitle != null && subtitle!.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        subtitle!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 12.5,
+                          color: palette.textSecondary,
+                          height: 1.45,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              AsbSeeAllButton(
+                label: seeAllLabel,
+                fontSize: 13.0,
+                padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
+                onTap: onSeeAll!,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Column(

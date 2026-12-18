@@ -752,18 +752,34 @@ class _AsbRaisedHorseCircleState extends State<AsbRaisedHorseCircle>
         final pct = (st.progress! * 100).round().clamp(0, 100);
         return MediaQuery.withNoTextScaling(
           key: const ValueKey('orb-dl-pct'),
-          child: Text(
-            '${PersianUtils.toPersianDigits(pct)}٪',
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: PersianUtils.toPersianDigits(pct),
+                  style: const TextStyle(
+                    fontFamily: AsbFonts.primary,
+                    fontSize: 14.0,
+                    fontWeight: FontWeight.w600,
+                    height: 1.0,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                    color: AsbColors.ochre,
+                  ),
+                ),
+                TextSpan(
+                  text: '٪',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.primary,
+                    fontSize: 10.0,
+                    fontWeight: FontWeight.w500,
+                    height: 1.0,
+                    color: AsbColors.ochre.withValues(alpha: 0.78),
+                  ),
+                ),
+              ],
+            ),
             textDirection: TextDirection.rtl,
             maxLines: 1,
-            style: const TextStyle(
-              fontFamily: AsbFonts.ui,
-              fontSize: 13.5,
-              fontWeight: FontWeight.w800,
-              height: 1.0,
-              fontFeatures: [FontFeature.tabularFigures()],
-              color: AsbColors.ochre,
-            ),
           ),
         );
       case AsbUpdatePhase.verifying:

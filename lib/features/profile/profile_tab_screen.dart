@@ -289,7 +289,6 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
     }
 
     final user = auth.user!;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final snapshot =
         ref.watch(librarySnapshotProvider).valueOrNull ?? const LibrarySnapshot();
     final orders =
@@ -706,43 +705,26 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                                       Container(
                                         padding: const EdgeInsets.symmetric(
                                           horizontal: 9,
-                                          vertical: 2,
+                                          vertical: 2.5,
                                         ),
                                         decoration: BoxDecoration(
-                                          color: isDark
-                                              ? const Color(0x1F66BB6A)
-                                              : const Color(0x1A2E7D32),
                                           borderRadius:
                                               BorderRadius.circular(999),
+                                          color: AsbColors.ochre
+                                              .withValues(alpha: 0.10),
                                           border: Border.all(
-                                            color: isDark
-                                                ? const Color(0x5966BB6A)
-                                                : const Color(0x4D2E7D32),
+                                            color: AsbColors.ochre
+                                                .withValues(alpha: 0.28),
                                           ),
                                         ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            AsbSvgIcon(
-                                              AsbIcons.check,
-                                              size: 13,
-                                              color: isDark
-                                                  ? const Color(0xFF86D293)
-                                                  : const Color(0xFF2E7D32),
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Text(
-                                              'فعال',
-                                              style: TextStyle(
-                                                fontFamily: AsbFonts.ui,
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w600,
-                                                color: isDark
-                                                    ? const Color(0xFF86D293)
-                                                    : const Color(0xFF2E7D32),
-                                              ),
-                                            ),
-                                          ],
+                                        child: const Text(
+                                          'فعال',
+                                          style: TextStyle(
+                                            fontFamily: AsbFonts.ui,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w500,
+                                            color: AsbColors.ochre,
+                                          ),
                                         ),
                                       )
                                     else

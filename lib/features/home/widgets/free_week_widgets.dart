@@ -234,12 +234,12 @@ class _AsbAnimatedHourglassIconState extends State<AsbAnimatedHourglassIcon>
   }
 }
 
-/// Unified «مشاهده‌ی همه» / «همه‌ی نوشته‌های مجله» link with an animated RTL left-pointing arrow.
+/// Unified «همه» / «همه‌ی نوشته‌های مجله» link with an animated RTL left-pointing arrow.
 class AsbSeeAllButton extends StatefulWidget {
   const AsbSeeAllButton({
     super.key,
     required this.onTap,
-    this.label = 'مشاهده‌ی همه',
+    this.label = 'همه',
     this.fontSize = 13.5,
     this.padding = const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
   });

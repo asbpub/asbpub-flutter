@@ -508,7 +508,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                                 value: _PaymentMethod.paypal,
                                 title: Text(
                                   _activePaypalPrice != null
-                                      ? 'پی‌پال (ارزی — ${formatEuroFa(_activePaypalPrice!)})'
+                                      ? 'پی‌پال (ارزی، ${formatEuroFa(_activePaypalPrice!)})'
                                       : 'پی‌پال (ارزی)',
                                   style: TextStyle(
                                     fontFamily: AsbFonts.ui,

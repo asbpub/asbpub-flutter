@@ -2779,7 +2779,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                           label: Text(
                             isMagazine
                                 ? 'پرداخت'
-                                : 'خرید نسخه‌ی کامل — ${PersianUtils.formatToman(price)}',
+                                : 'خرید نسخه‌ی کامل (${PersianUtils.formatToman(price)})',
                             style: const TextStyle(
                               fontFamily: AsbFonts.ui,
                               fontSize: 14.5,

@@ -1214,7 +1214,7 @@ void main() {
 
     await tester.tap(find.text('۱۳٫۰۰ یورو'));
     await tester.pump();
-    expect(find.textContaining('پی‌پال (ارزی — ۱۳٫۰۰ یورو)'), findsOneWidget);
+    expect(find.textContaining('پی‌پال (ارزی، ۱۳٫۰۰ یورو)'), findsOneWidget);
 
     // Preselected Euro special tier hides duplicate cards and preselects PayPal at ۱۳٫۰۰ یورو.
     await tester.pumpWidget(
@@ -1242,7 +1242,7 @@ void main() {
     );
     await tester.pump();
     expect(find.text('خارج از ایران'), findsNothing);
-    expect(find.textContaining('پی‌پال (ارزی — ۱۳٫۰۰ یورو)'), findsOneWidget);
+    expect(find.textContaining('پی‌پال (ارزی، ۱۳٫۰۰ یورو)'), findsOneWidget);
   });
 
   test('PersianDigitsInputFormatter converts ASCII & Arabic digits live while preserving E.164 normalization',

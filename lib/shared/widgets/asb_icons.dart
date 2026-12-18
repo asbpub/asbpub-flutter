@@ -593,9 +593,8 @@ abstract final class AsbIcons {
       '</svg>';
 
   static const String viewAllArrow =
-      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'
-      '<path d="M13 8H3"/>'
-      '<path d="m7 4-4 4 4 4"/>'
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M10.2 3.2C8.4 5.2 6.8 6.6 5.2 8c1.6 1.4 3.2 2.8 5 4.8"/>'
       '</svg>';
 
   /// Custom backref arrow matching `css/src/25-footnotes.css:205` (flipped in RTL).

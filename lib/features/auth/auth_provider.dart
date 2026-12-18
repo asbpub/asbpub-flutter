@@ -87,6 +87,7 @@ Future<void> clearLocalAccountCaches(AsbDatabase? db) async {
               k.startsWith('asb_lib_snapshot_v1_') ||
               k.startsWith('asb_pending_gift_order_') ||
               k.startsWith('asb_owned_slugs_v1_') ||
+              k.startsWith('asb_owned_access_types_v1_') ||
               k.startsWith('asb_is_admin_v1_') ||
               k.startsWith('asb_cloud_progress_v1_'),
         )

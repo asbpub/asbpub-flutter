@@ -7,6 +7,7 @@ import 'package:asbpub_app/features/auth/turnstile_service.dart';
 import 'package:asbpub_app/features/catalog/creators_screen.dart';
 import 'package:asbpub_app/shared/widgets/asb_editorial_widgets.dart';
 import 'package:asbpub_app/shared/widgets/asb_text_context_menu.dart';
+import 'package:asbpub_app/shared/widgets/work_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -143,6 +144,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 
+      expect(find.text('صفحه‌ی دنیل اف. گالویه در نشر اسب'), findsOneWidget);
+      expect(find.textContaining('—'), findsNothing);
       expect(find.text('اشتراک‌گذاری در برنامه‌ها'), findsOneWidget);
       expect(find.text('کپی پیوند'), findsOneWidget);
 
@@ -294,6 +297,52 @@ void main() {
       expect(find.text('دسترسی فعال'), findsNWidgets(3));
       expect(find.text('هدیه'), findsNothing);
       expect(find.text('اثر شما'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'WorkCard with titleMaxLines=1 and reserveAuthorLine keeps tight pill layout without em-dash',
+    (tester) async {
+      const longTitleWork = WorkSummary(
+        bookId: 'w3',
+        slug: 'long-title',
+        title: 'پسرک عجیب چکش‌به‌دست و قصه‌ی طولانی برای آزمایش تک‌خطی بودن',
+        author: '',
+        translator: '',
+        url: '/work/long-title',
+        key: 'w3',
+        cover: '',
+        category: 'flash-fiction',
+        isPremium: false,
+        price: 0,
+        isReaderEnabled: true,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AsbTheme.dark(),
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(
+              body: SizedBox(
+                width: 144,
+                child: WorkCard(
+                  work: longTitleWork,
+                  width: 144,
+                  titleMaxLines: 1,
+                  reserveAuthorLine: true,
+                  onTap: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final titleText = tester.widget<Text>(find.text(longTitleWork.title));
+      expect(titleText.maxLines, 1);
+      expect(titleText.overflow, TextOverflow.ellipsis);
+      expect(find.text('رایگان بخوانید'), findsOneWidget);
     },
   );
 }

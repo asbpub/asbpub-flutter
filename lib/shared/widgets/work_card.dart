@@ -129,6 +129,8 @@ class WorkCard extends StatelessWidget {
     this.showCategoryBadge = false,
     this.orderBadge,
     this.pinPillToBottom = false,
+    this.titleMaxLines = 2,
+    this.reserveAuthorLine = false,
     this.coverAspectRatio = AsbSpacing.bookCoverAspectRatio,
   });
 
@@ -141,6 +143,8 @@ class WorkCard extends StatelessWidget {
   final bool showCategoryBadge;
   final int? orderBadge;
   final bool pinPillToBottom;
+  final int titleMaxLines;
+  final bool reserveAuthorLine;
   final double coverAspectRatio;
 
   @override
@@ -170,7 +174,7 @@ class WorkCard extends StatelessWidget {
         ),
       Text(
         work.title,
-        maxLines: 2,
+        maxLines: titleMaxLines,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
           fontFamily: AsbFonts.primary,
@@ -180,7 +184,7 @@ class WorkCard extends StatelessWidget {
           height: 1.55,
         ),
       ),
-      if (work.author.isNotEmpty) ...[
+      if (work.author.isNotEmpty || reserveAuthorLine) ...[
         const SizedBox(height: 3),
         Text(
           work.author,

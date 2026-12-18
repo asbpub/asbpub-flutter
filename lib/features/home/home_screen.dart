@@ -326,126 +326,232 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       : null,
                 ),
 
-              // 1. Compact Full-Bleed Obsidian Hero Carousel
+              // 1. Compact Full-Bleed Obsidian Hero Carousel (seamless edge-to-edge aura)
               if (heroWorks.isNotEmpty)
-                Container(
-                  color: AsbColors.charcoalDark,
-                  padding: const EdgeInsets.only(top: 14, bottom: 14),
-                  child: Column(
-                    children: [
-                      SizedBox(
-                        height: heroHeight,
-                        child: PageView.builder(
-                          controller: _heroController,
-                          itemCount: heroWorks.length <= 1 ? 1 : null,
-                          onPageChanged: (i) {
-                            setState(() => _heroPage = i);
-                            _startHeroTimer();
-                          },
-                          itemBuilder: (context, index) {
-                            final work = heroWorks[_heroLogicalIndex(index)];
-                            return _HeroObsidianSlide(
-                              work: work,
-                              coverWidth: heroCoverW,
-                              coverHeight: heroCoverH,
-                              compactPhone: compactPhone,
-                              onReadTap: () => context.push(
-                                '/work/${work.slug}',
-                                extra: work,
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 28),
-                        child: Row(
+                Builder(
+                  builder: (context) {
+                    final activeHeroWork =
+                        heroWorks[_heroLogicalIndex(_heroPage)];
+                    return ClipRect(
+                      child: Container(
+                        color: AsbColors.charcoalDark,
+                        child: Stack(
                           children: [
-                            Expanded(
-                              child: Container(
-                                height: 1,
+                            Positioned.fill(
+                              child: AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 420),
+                                child: activeHeroWork.fullCoverUrl.isNotEmpty
+                                    ? ImageFiltered(
+                                        key: ValueKey<String>(
+                                          activeHeroWork.fullCoverUrl,
+                                        ),
+                                        imageFilter: ImageFilter.blur(
+                                          sigmaX: 48,
+                                          sigmaY: 48,
+                                        ),
+                                        child: Opacity(
+                                          opacity: 0.28,
+                                          child: SizedBox.expand(
+                                            child: CachedNetworkImage(
+                                              cacheManager:
+                                                  AsbImageCacheManager.instance,
+                                              imageUrl:
+                                                  activeHeroWork.fullCoverUrl,
+                                              fit: BoxFit.cover,
+                                            ),
+                                          ),
+                                        ),
+                                      )
+                                    : const SizedBox.expand(),
+                              ),
+                            ),
+                            Positioned.fill(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: RadialGradient(
+                                    center: const Alignment(0, -0.22),
+                                    radius: 1.08,
+                                    colors: [
+                                      AsbColors.charcoalDark
+                                          .withValues(alpha: 0.28),
+                                      AsbColors.charcoalDark
+                                          .withValues(alpha: 0.78),
+                                      AsbColors.charcoalDark
+                                          .withValues(alpha: 0.96),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Positioned.fill(
+                              child: DecoratedBox(
                                 decoration: BoxDecoration(
                                   gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    stops: const [0.0, 0.16, 0.76, 1.0],
                                     colors: [
-                                      Colors.white.withValues(alpha: 0.0),
-                                      Colors.white.withValues(alpha: 0.15),
+                                      AsbColors.charcoalDark
+                                          .withValues(alpha: 0.34),
+                                      AsbColors.charcoalDark
+                                          .withValues(alpha: 0.0),
+                                      AsbColors.charcoalDark
+                                          .withValues(alpha: 0.0),
+                                      AsbColors.charcoalDark
+                                          .withValues(alpha: 0.72),
                                     ],
                                   ),
                                 ),
                               ),
                             ),
                             Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 12),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children:
-                                    List.generate(heroWorks.length, (index) {
-                                  final active =
-                                      index == _heroLogicalIndex(_heroPage);
-                                  return GestureDetector(
-                                    onTap: () => _jumpHeroToDot(index),
-                                    behavior: HitTestBehavior.opaque,
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 8,
-                                        horizontal: 3.5,
-                                      ),
-                                      child: AnimatedContainer(
-                                        duration:
-                                            const Duration(milliseconds: 260),
-                                        width: active ? 28 : 12,
-                                        height: 3,
-                                        decoration: BoxDecoration(
-                                          gradient: active
-                                              ? const LinearGradient(
-                                                  colors: [
-                                                    Color(0x26D49A00),
-                                                    Color(0xF2F4CC5C),
-                                                    Color(0x26D49A00),
-                                                  ],
-                                                )
-                                              : null,
-                                          color: active
-                                              ? null
-                                              : Colors.white
-                                                  .withValues(alpha: 0.22),
-                                          borderRadius:
-                                              BorderRadius.circular(999),
-                                          boxShadow: active
-                                              ? const [
-                                                  BoxShadow(
-                                                    color: Color(0x80E2B02A),
-                                                    blurRadius: 6,
-                                                  ),
-                                                ]
-                                              : null,
-                                        ),
-                                      ),
+                              padding: const EdgeInsets.only(top: 16, bottom: 16),
+                              child: Column(
+                                children: [
+                                  SizedBox(
+                                    height: heroHeight,
+                                    child: PageView.builder(
+                                      controller: _heroController,
+                                      itemCount:
+                                          heroWorks.length <= 1 ? 1 : null,
+                                      onPageChanged: (i) {
+                                        setState(() => _heroPage = i);
+                                        _startHeroTimer();
+                                      },
+                                      itemBuilder: (context, index) {
+                                        final work =
+                                            heroWorks[_heroLogicalIndex(index)];
+                                        return _HeroObsidianSlide(
+                                          work: work,
+                                          coverWidth: heroCoverW,
+                                          coverHeight: heroCoverH,
+                                          compactPhone: compactPhone,
+                                          onReadTap: () => context.push(
+                                            '/work/${work.slug}',
+                                            extra: work,
+                                          ),
+                                        );
+                                      },
                                     ),
-                                  );
-                                }),
-                              ),
-                            ),
-                            Expanded(
-                              child: Container(
-                                height: 1,
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    colors: [
-                                      Colors.white.withValues(alpha: 0.15),
-                                      Colors.white.withValues(alpha: 0.0),
-                                    ],
                                   ),
-                                ),
+                                  const SizedBox(height: 8),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 28,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Container(
+                                            height: 1,
+                                            decoration: BoxDecoration(
+                                              gradient: LinearGradient(
+                                                colors: [
+                                                  Colors.white
+                                                      .withValues(alpha: 0.0),
+                                                  Colors.white
+                                                      .withValues(alpha: 0.15),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: List.generate(
+                                                heroWorks.length, (index) {
+                                              final active = index ==
+                                                  _heroLogicalIndex(_heroPage);
+                                              return GestureDetector(
+                                                onTap: () =>
+                                                    _jumpHeroToDot(index),
+                                                behavior:
+                                                    HitTestBehavior.opaque,
+                                                child: Padding(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                    vertical: 8,
+                                                    horizontal: 3.5,
+                                                  ),
+                                                  child: AnimatedContainer(
+                                                    duration: const Duration(
+                                                      milliseconds: 260,
+                                                    ),
+                                                    width: active ? 28 : 12,
+                                                    height: 3,
+                                                    decoration: BoxDecoration(
+                                                      gradient: active
+                                                          ? const LinearGradient(
+                                                              colors: [
+                                                                Color(
+                                                                  0x26D49A00,
+                                                                ),
+                                                                Color(
+                                                                  0xF2F4CC5C,
+                                                                ),
+                                                                Color(
+                                                                  0x26D49A00,
+                                                                ),
+                                                              ],
+                                                            )
+                                                          : null,
+                                                      color: active
+                                                          ? null
+                                                          : Colors.white
+                                                              .withValues(
+                                                                alpha: 0.22,
+                                                              ),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                        999,
+                                                      ),
+                                                      boxShadow: active
+                                                          ? const [
+                                                              BoxShadow(
+                                                                color: Color(
+                                                                  0x80E2B02A,
+                                                                ),
+                                                                blurRadius: 6,
+                                                              ),
+                                                            ]
+                                                          : null,
+                                                    ),
+                                                  ),
+                                                ),
+                                              );
+                                            }),
+                                          ),
+                                        ),
+                                        Expanded(
+                                          child: Container(
+                                            height: 1,
+                                            decoration: BoxDecoration(
+                                              gradient: LinearGradient(
+                                                colors: [
+                                                  Colors.white
+                                                      .withValues(alpha: 0.15),
+                                                  Colors.white
+                                                      .withValues(alpha: 0.0),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
                         ),
                       ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
 
               // 1b. Automatic Preorder Band («در دست انتشار», `32-home-sections.css`)
@@ -587,6 +693,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         ),
                         const SizedBox(width: 8),
                         AsbSeeAllButton(
+                          label: 'همه',
                           fontSize: compactPhone ? 12.2 : 13.0,
                           onTap: () => context.push('/latest'),
                           padding: const EdgeInsets.symmetric(
@@ -749,12 +856,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               // 6. «مجله‌ی اسب» Dark Editorial Card (`home_template.html:395-443`, `step_31.png`)
               if (magazineWorks.isNotEmpty) ...[
                 const SizedBox(height: 44),
-                const AsbSectionHeader(
+                AsbSectionHeader(
                   svgIcon: AsbIcons.magazine,
                   title: 'مجله‌ی اسب',
                   subtitle: 'تأملاتی در جهان ادبیات: گفت‌وگو، نقد و یادداشت',
+                  onSeeAll: () => context.push('/category/magazine'),
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 18),
                 _MagazineDarkFeatureBox(
                   items: magazineWorks,
                   activeIndex: _magActiveIndex.clamp(0, magazineWorks.length - 1),
@@ -769,18 +877,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     }
                   },
                   onOpenWork: (w) => context.push('/work/${w.slug}', extra: w),
-                ),
-                const SizedBox(height: 14),
-                Center(
-                  child: AsbSeeAllButton(
-                    label: 'همه‌ی نوشته‌های مجله',
-                    fontSize: 14,
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 6,
-                      horizontal: 12,
-                    ),
-                    onTap: () => context.push('/category/magazine'),
-                  ),
                 ),
               ],
 
@@ -802,11 +898,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           svgIcon: shelf.svgIcon,
                           title: shelf.title,
                           subtitle: shelf.subtitle,
+                          onSeeAll: () =>
+                              context.push('/category/${shelf.prefix}'),
                         ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 16),
                         SizedBox(
                           height: shelfCardW / AsbSpacing.bookCoverAspectRatio +
-                              (128.0 * textScale).ceilToDouble(),
+                              (16.0 + 82.0 * textScale).ceilToDouble(),
                           child: ListView.separated(
                             scrollDirection: Axis.horizontal,
                             padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -816,7 +914,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             itemBuilder: (context, index) => WorkCard(
                               work: items[index],
                               width: shelfCardW,
-                              pinPillToBottom: true,
+                              titleMaxLines: 1,
+                              reserveAuthorLine: true,
                               isUnlocked:
                                   ownedSlugs.contains(items[index].slug),
                               accessType: ownedAccessTypes[items[index].slug],
@@ -825,18 +924,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 extra: items[index],
                               ),
                             ),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Center(
-                          child: AsbSeeAllButton(
-                            fontSize: 14,
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 6,
-                              horizontal: 12,
-                            ),
-                            onTap: () =>
-                                context.push('/category/${shelf.prefix}'),
                           ),
                         ),
                       ],
@@ -848,26 +935,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               // 8. «پدیدآورندگان» Creators Stage Carousel (`32-home-sections.css:203-326`, `step_8_shot_5.png`)
               if (featuredCreators.isNotEmpty) ...[
                 const SizedBox(height: 36),
-                const AsbSectionHeader(
+                AsbSectionHeader(
                   svgIcon: AsbIcons.creators,
                   title: 'پدیدآورندگان',
                   showRule: false,
+                  onSeeAll: () => context.push('/creators'),
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 18),
                 _AsbCreatorsStage(
                   creators: featuredCreators,
                   onCreatorTap: (creator) =>
                       context.push('/creators/${creator.slug}'),
-                ),
-                Center(
-                  child: AsbSeeAllButton(
-                    fontSize: 13.5,
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 8,
-                      horizontal: 12,
-                    ),
-                    onTap: () => context.push('/creators'),
-                  ),
                 ),
               ],
 
@@ -997,45 +1075,11 @@ class _HeroObsidianSlide extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        if (work.fullCoverUrl.isNotEmpty)
-          Positioned.fill(
-            child: ClipRect(
-              child: ImageFiltered(
-                imageFilter: ImageFilter.blur(sigmaX: 46, sigmaY: 46),
-                child: Opacity(
-                  opacity: 0.24,
-                  child: CachedNetworkImage(
-                    cacheManager: AsbImageCacheManager.instance,
-                    imageUrl: work.fullCoverUrl,
-                    fit: BoxFit.cover,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: const Alignment(0, -0.25),
-                radius: 1.05,
-                colors: [
-                  AsbColors.charcoalDark.withValues(alpha: 0.35),
-                  AsbColors.charcoalDark.withValues(alpha: 0.84),
-                  AsbColors.charcoalDark.withValues(alpha: 0.96),
-                ],
-              ),
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
               GestureDetector(
                 onTap: onReadTap,
                 child: Container(
@@ -1143,9 +1187,7 @@ class _HeroObsidianSlide extends StatelessWidget {
               ),
             ],
           ),
-        ),
-      ],
-    );
+        );
   }
 }
 
