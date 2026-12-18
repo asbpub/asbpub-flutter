@@ -435,8 +435,8 @@ class LibrarySnapshot {
 
     addAll(ownedSlugs);
     addAll(savedSlugs);
+    addAll(finishedSlugs);
     addAll(wantSlugs);
-    addAll(offlineWorks.map((o) => o.slug));
     for (final s in customShelves) {
       addAll(s.bookSlugs);
     }
