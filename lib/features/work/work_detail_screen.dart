@@ -2058,7 +2058,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
               child: Text(
                 detail?.formattedRelease.isNotEmpty == true
                     ? 'پیش‌فروش ویژه · تاریخ انتشار: ${detail!.formattedRelease}'
-                    : 'پیش‌فروش ویژه · به‌زودی منتشر می‌شود',
+                    : 'پیش‌فروش ویژه · به زودی منتشر می‌شود',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontFamily: AsbFonts.ui,

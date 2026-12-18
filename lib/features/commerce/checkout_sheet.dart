@@ -223,7 +223,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
             _manualFallbackAvailable = true;
             _isError = false;
             _message =
-                'مرورگر به‌صورت خودکار باز نشد؛ روی «باز کردن دوباره درگاه» بزنید یا با کارت‌به‌کارت ادامه دهید.';
+                'مرورگر به صورت خودکار باز نشد؛ روی «باز کردن دوباره درگاه» بزنید یا با کارت‌به‌کارت ادامه دهید.';
           });
         }
       }

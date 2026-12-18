@@ -17,8 +17,8 @@ class _TestAuthNotifier extends AuthNotifier {
 }
 
 void main() {
-  test('kCurrentAppVersionCode matches build 21', () {
-    expect(kCurrentAppVersionCode, 21);
+  test('kCurrentAppVersionCode matches build 22', () {
+    expect(kCurrentAppVersionCode, 22);
   });
 
   test('AsbAppLinkHandler rejects /app, /download/*, and dl.asbpub.ir for external browser', () {

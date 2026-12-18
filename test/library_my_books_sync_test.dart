@@ -4,8 +4,8 @@ import 'package:asbpub_app/features/library/library_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('kCurrentAppVersionCode matches build 21', () {
-    expect(kCurrentAppVersionCode, 21);
+  test('kCurrentAppVersionCode matches build 22', () {
+    expect(kCurrentAppVersionCode, 22);
     expect(kCurrentAppVersionLabel, '۱.۰');
   });
 

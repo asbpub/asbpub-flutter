@@ -8,7 +8,7 @@ const Duration kTurnstileSlowWait = Duration(seconds: 10);
 const Duration kTurnstileFailWait = Duration(seconds: 45);
 
 const String kTurnstileSlowMsg =
-    'بررسی امنیتی به‌دلیل کندی اینترنت کمی بیش‌تر طول می‌کشد؛ لطفاً صبر کنید.';
+    'بررسی امنیتی به دلیل کندی اینترنت کمی بیش‌تر طول می‌کشد؛ لطفاً صبر کنید.';
 const String kTurnstileFailedMsg =
     'بررسی امنیتی بارگذاری نشد. لطفاً اتصال اینترنت خود را بررسی و دوباره تلاش کنید.';
 

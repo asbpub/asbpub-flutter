@@ -388,7 +388,7 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
         if (!opened && mounted) {
           setState(() {
             _statusNote =
-                'مرورگر به‌صورت خودکار باز نشد؛ روی «باز کردن دوباره درگاه» بزنید.';
+                'مرورگر به صورت خودکار باز نشد؛ روی «باز کردن دوباره درگاه» بزنید.';
           });
         }
       }
@@ -468,7 +468,7 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
       setState(() {
         _busy = false;
         _statusNote = (res['error'] ??
-                'پرداخت هنوز تأیید نشده‌است. به‌محض تأیید، کارت هدیه ساخته می‌شود.')
+                'پرداخت هنوز تأیید نشده‌است. به محض تأیید، کارت هدیه ساخته می‌شود.')
             .toString();
       });
     } catch (_) {

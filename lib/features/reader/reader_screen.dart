@@ -336,7 +336,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
             _awaitingInitialRestore = false;
             _chromeVisible = true;
             _error =
-                'متن این اثر به‌طور کامل بارگیری نشد. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.';
+                'متن این اثر به طور کامل بارگیری نشد. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.';
           });
         }
         return;
