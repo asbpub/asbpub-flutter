@@ -5133,7 +5133,7 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
     if (uri != null) {
       final path = uri.path;
       final isInternalSite =
-          uri.host.isEmpty || uri.host.contains('asbpub.ir');
+          uri.host.isEmpty || uri.host.contains('asbpub.org') || uri.host.contains('asbpub.ir');
       if (isInternalSite && path.isNotEmpty) {
         final segs = path.split('/').where((s) => s.isNotEmpty).toList();
         if (segs.length >= 4 && segs.first == 'main') {

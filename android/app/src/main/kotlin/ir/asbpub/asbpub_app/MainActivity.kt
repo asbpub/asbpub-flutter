@@ -635,7 +635,7 @@ class MainActivity : FlutterActivity() {
     private fun isTrustedUpdateUrl(url: URL): Boolean {
         if (!url.protocol.equals("https", ignoreCase = true)) return false
         val host = url.host.lowercase()
-        return host == "www.asbpub.ir" || host == "asbpub.ir" || host == "dl.asbpub.ir"
+        return host == "www.asbpub.org" || host == "asbpub.org" || host == "www.asbpub.ir" || host == "asbpub.ir" || host == "dl.asbpub.ir"
     }
 
     private fun installedSignatureDigests(): Set<String> {
@@ -671,8 +671,8 @@ class MainActivity : FlutterActivity() {
         val primary = runCatching { URL(primaryUrl) }.getOrNull() ?: return list
         list.add(primary)
         val altHost = when (primary.host.lowercase()) {
-            "www.asbpub.ir", "asbpub.ir" -> "dl.asbpub.ir"
-            "dl.asbpub.ir" -> "www.asbpub.ir"
+            "www.asbpub.org", "asbpub.org", "www.asbpub.ir", "asbpub.ir" -> "dl.asbpub.ir"
+            "dl.asbpub.ir" -> "www.asbpub.org"
             else -> null
         }
         if (altHost != null) {
@@ -1363,11 +1363,11 @@ class MainActivity : FlutterActivity() {
                             turnstileFallbackAttempted = true
                             turnstileLoaded = false
                             view.loadDataWithBaseURL(
-                                "https://www.asbpub.ir/",
+                                "https://www.asbpub.org/",
                                 turnstileInlineHtml,
                                 "text/html",
                                 "UTF-8",
-                                "https://www.asbpub.ir/",
+                                "https://www.asbpub.org/",
                             )
                             return
                         }
@@ -1395,11 +1395,11 @@ class MainActivity : FlutterActivity() {
                         turnstileFallbackAttempted = true
                         turnstileLoaded = false
                         view.loadDataWithBaseURL(
-                            "https://www.asbpub.ir/",
+                            "https://www.asbpub.org/",
                             turnstileInlineHtml,
                             "text/html",
                             "UTF-8",
-                            "https://www.asbpub.ir/",
+                            "https://www.asbpub.org/",
                         )
                     }
                 }
@@ -1852,7 +1852,7 @@ class MainActivity : FlutterActivity() {
 </html>
             """.trimIndent()
             turnstileInlineHtml = html
-            val remoteUrl = "https://www.asbpub.ir/app-turnstile?theme=$tsTheme&interactive=${if (turnstileInteractiveAllowed) 1 else 0}&v=$attemptSeq"
+            val remoteUrl = "https://www.asbpub.org/app-turnstile?theme=$tsTheme&interactive=${if (turnstileInteractiveAllowed) 1 else 0}&v=$attemptSeq"
             wv.loadUrl(remoteUrl)
         }
     }

@@ -155,7 +155,7 @@ void main() {
 
       expect(
         copiedText,
-        'https://www.asbpub.ir/creators/daniel-f-galouye',
+        'https://www.asbpub.org/creators/daniel-f-galouye',
       );
       expect(find.text('پیوند صفحه‌ی پدیدآورنده کپی شد.'), findsOneWidget);
     },

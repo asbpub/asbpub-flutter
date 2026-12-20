@@ -3,11 +3,11 @@
 /// All Supabase traffic is routed through `https://www.asbpub.ir/sb` (same proxy
 /// as the web app) so authentication and cloud sync work reliably inside Iran.
 abstract final class AppConfig {
-  static const String siteBaseUrl = 'https://www.asbpub.ir';
-  static const String supabaseUrl = 'https://www.asbpub.ir/sb';
+  static const String siteBaseUrl = 'https://www.asbpub.org';
+  static const String supabaseUrl = 'https://www.asbpub.org/sb';
   static const String supabaseAnonKey =
       'sb_publishable_CC6xA38bnTZC8QZNiegmKA_UVWK41W-';
-  static const String apiBaseUrl = 'https://www.asbpub.ir/api';
+  static const String apiBaseUrl = 'https://www.asbpub.org/api';
 
   static const String booksJsonUrl = '$siteBaseUrl/data/books.json';
   static const String seriesJsonUrl = '$siteBaseUrl/data/series.json';

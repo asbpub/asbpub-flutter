@@ -232,7 +232,7 @@ String buildGiftShareCaption({
     '🔑 کد هدیه: $cleanCode',
     '',
     '🔗 دریافت:',
-    'asbpub.ir/library?gift=$cleanCode',
+    'asbpub.org/library?gift=$cleanCode',
     '',
     '💬 اگر مشکلی پیش آمد پشتیبانی اسب همیشه همراه شماست:',
     't.me/asb_pub_billing',
@@ -254,7 +254,7 @@ String buildGiftReadOnlyShareCaption({
   return [
     '🎁 $greeting',
     if (cleanTitle.isNotEmpty) '«$cleanTitle» | نشر اسب',
-    'asbpub.ir/library',
+    'asbpub.org/library',
   ].join('\n');
 }
 
@@ -319,7 +319,7 @@ abstract final class GiftCardRenderer {
   static const double codeLimit = cardH - padY * 2 - footLh - footGap; // 446.8
   static const double codeTop = padY + codeLimit - pillH; // 441.45
 
-  static const String libraryDisplay = 'asbpub.ir/library';
+  static const String libraryDisplay = 'asbpub.org/library';
 
   static TextPainter _makePainter({
     required String text,

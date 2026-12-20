@@ -18,18 +18,18 @@ void main() {
   test('AsbAppLinkHandler resolves canonical work URLs, #reader, and payment returns',
       () {
     final story = AsbAppLinkHandler.resolveUri(
-      Uri.parse('https://www.asbpub.ir/short-story/philip-k-dick/small-town/'),
+      Uri.parse('https://www.asbpub.org/short-story/philip-k-dick/small-town/'),
     );
     expect(story?.routePath, '/short-story/philip-k-dick/small-town');
     expect(story?.refreshOwnership, isFalse);
 
     final reader = AsbAppLinkHandler.resolveUri(
-      Uri.parse('https://www.asbpub.ir/short-story/fredric-brown/dont-look-behind-you#reader'),
+      Uri.parse('https://www.asbpub.org/short-story/fredric-brown/dont-look-behind-you#reader'),
     );
     expect(reader?.routePath, '/reader/dont-look-behind-you');
 
     final paid = AsbAppLinkHandler.resolveUri(
-      Uri.parse('https://www.asbpub.ir/short-story/fredric-brown/dont-look-behind-you?payment=success'),
+      Uri.parse('https://www.asbpub.org/short-story/fredric-brown/dont-look-behind-you?payment=success'),
     );
     expect(paid?.routePath, '/short-story/fredric-brown/dont-look-behind-you');
     expect(paid?.refreshOwnership, isTrue);
@@ -37,21 +37,21 @@ void main() {
     expect(paid?.showPurchaseThanks, isTrue);
 
     final tip = AsbAppLinkHandler.resolveUri(
-      Uri.parse('https://www.asbpub.ir/?tip=thanks'),
+      Uri.parse('https://www.asbpub.org/?tip=thanks'),
     );
     expect(tip?.routePath, '/');
     expect(tip?.toastIsError, isFalse);
     expect(tip?.showTipThanks, isTrue);
 
     final failed = AsbAppLinkHandler.resolveUri(
-      Uri.parse('https://www.asbpub.ir/library?payment=failed'),
+      Uri.parse('https://www.asbpub.org/library?payment=failed'),
     );
     expect(failed?.routePath, '/library');
     expect(failed?.toastIsError, isTrue);
 
     final legacyEssay = AsbAppLinkHandler.resolveUri(
       Uri.parse(
-        'https://www.asbpub.ir/non-fiction/essay/single/alberto-manguel/adams-task-a-dictionary-story',
+        'https://www.asbpub.org/non-fiction/essay/single/alberto-manguel/adams-task-a-dictionary-story',
       ),
     );
     expect(
@@ -61,18 +61,18 @@ void main() {
 
     final legacyReader = AsbAppLinkHandler.resolveUri(
       Uri.parse(
-        'https://www.asbpub.ir/main/non-fiction/essay/single/alberto-manguel/adams-task-a-dictionary-story#reader',
+        'https://www.asbpub.org/main/non-fiction/essay/single/alberto-manguel/adams-task-a-dictionary-story#reader',
       ),
     );
     expect(legacyReader?.routePath, '/reader/adams-task-a-dictionary-story');
 
     final giftQuery = AsbAppLinkHandler.resolveUri(
-      Uri.parse('https://www.asbpub.ir/gift?code=GIFT-1234'),
+      Uri.parse('https://www.asbpub.org/gift?code=GIFT-1234'),
     );
     expect(giftQuery?.routePath, '/gift/GIFT-1234');
 
     final libraryGiftQuery = AsbAppLinkHandler.resolveUri(
-      Uri.parse('https://www.asbpub.ir/library?gift=GIFT-5678'),
+      Uri.parse('https://www.asbpub.org/library?gift=GIFT-5678'),
     );
     expect(libraryGiftQuery?.routePath, '/gift/GIFT-5678');
   });
@@ -122,7 +122,7 @@ void main() {
       'url': '/download/asbpub-1.1.apk',
     });
     expect(newer.isNewer, isTrue);
-    expect(newer.downloadUrl, 'https://www.asbpub.ir/download/asbpub-1.1.apk');
+    expect(newer.downloadUrl, 'https://www.asbpub.org/download/asbpub-1.1.apk');
   });
 
   test('AppUpdateInfo selects matching ABI URL and sha256 from version.json',
@@ -148,7 +148,7 @@ void main() {
     );
     expect(
       arm32.downloadUrl,
-      'https://www.asbpub.ir/download/asbpub-1.0-armeabi-v7a.apk',
+      'https://www.asbpub.org/download/asbpub-1.0-armeabi-v7a.apk',
     );
     expect(arm32.sha256, 'sha-arm32');
 
@@ -158,7 +158,7 @@ void main() {
     );
     expect(
       arm64.downloadUrl,
-      'https://www.asbpub.ir/download/asbpub-1.0.apk',
+      'https://www.asbpub.org/download/asbpub-1.0.apk',
     );
     expect(arm64.sha256, 'sha-arm64');
   });

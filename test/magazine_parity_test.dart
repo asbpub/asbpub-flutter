@@ -59,7 +59,7 @@ WorkDetail _sampleMagazineDetail() => const WorkDetail(
       image: '',
       url: '/magazine/gregg-rickman/wind-me-up',
       key: '/magazine/gregg-rickman/wind-me-up',
-      canonicalUrl: 'https://www.asbpub.ir/magazine/gregg-rickman/wind-me-up',
+      canonicalUrl: 'https://www.asbpub.org/magazine/gregg-rickman/wind-me-up',
       summary: 'گپ‌وگفتی صمیمانه با فیلیپ کی. دیک درباره‌ی نویسندگی.',
       summaryEn: '',
       hook: '',
@@ -163,7 +163,7 @@ void main() {
     );
 
     final fig = parsed.blocks[1];
-    expect(fig.imageUrl, 'https://www.asbpub.ir/main/magazine/pic.webp');
+    expect(fig.imageUrl, 'https://www.asbpub.org/main/magazine/pic.webp');
     expect(fig.plainText, 'پال ویلیامز');
 
     final poem = parsed.blocks[3];

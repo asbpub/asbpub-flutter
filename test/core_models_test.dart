@@ -9,11 +9,11 @@ void main() {
   test('AppConfig resolves relative and absolute URLs cleanly', () {
     expect(
       AppConfig.resolveSiteUrl('/images/cover.webp'),
-      'https://www.asbpub.ir/images/cover.webp',
+      'https://www.asbpub.org/images/cover.webp',
     );
     expect(
       AppConfig.resolveSiteUrl('images/cover.webp'),
-      'https://www.asbpub.ir/images/cover.webp',
+      'https://www.asbpub.org/images/cover.webp',
     );
     expect(
       AppConfig.resolveSiteUrl('https://cdn.example.com/a.webp'),
@@ -41,7 +41,7 @@ void main() {
     expect(work.slug, 'exit-west');
     expect(work.isPremium, isTrue);
     expect(work.price, 90000);
-    expect(work.fullCoverUrl, 'https://www.asbpub.ir/images/covers/exit-west.webp');
+    expect(work.fullCoverUrl, 'https://www.asbpub.org/images/covers/exit-west.webp');
     expect(work.toJson()['key'], '/main/novel/mohsin-hamid/exit-west');
   });
 
@@ -131,7 +131,7 @@ void main() {
     expect(creator.totalWorksCount, 1);
     expect(
       creator.fullImageUrl,
-      'https://www.asbpub.ir/images/creators/fredric-brown.jpg',
+      'https://www.asbpub.org/images/creators/fredric-brown.jpg',
     );
   });
 

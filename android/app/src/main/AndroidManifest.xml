@@ -69,6 +69,40 @@
                 <data android:scheme="https" android:host="www.asbpub.ir" android:pathPrefix="/main"/>
                 <data android:scheme="https" android:host="www.asbpub.ir" android:path="/index.html"/>
             </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="www.asbpub.org" android:path="/"/>
+                <data android:scheme="https" android:host="www.asbpub.org" android:pathPrefix="/short-story"/>
+                <data android:scheme="https" android:host="www.asbpub.org" android:pathPrefix="/flash-fiction"/>
+                <data android:scheme="https" android:host="www.asbpub.org" android:pathPrefix="/novelette"/>
+                <data android:scheme="https" android:host="www.asbpub.org" android:pathPrefix="/novel"/>
+                <data android:scheme="https" android:host="www.asbpub.org" android:pathPrefix="/non-fiction"/>
+                <data android:scheme="https" android:host="www.asbpub.org" android:pathPrefix="/magazine"/>
+                <data android:scheme="https" android:host="www.asbpub.org" android:pathPrefix="/creators"/>
+                <data android:scheme="https" android:host="www.asbpub.org" android:pathPrefix="/series"/>
+                <data android:scheme="https" android:host="www.asbpub.org" android:pathPrefix="/category"/>
+                <data android:scheme="https" android:host="www.asbpub.org" android:pathPrefix="/categories"/>
+                <data android:scheme="https" android:host="www.asbpub.org" android:pathPrefix="/tags"/>
+                <data android:scheme="https" android:host="www.asbpub.org" android:pathPrefix="/latest"/>
+                <data android:scheme="https" android:host="www.asbpub.org" android:pathPrefix="/library"/>
+                <data android:scheme="https" android:host="www.asbpub.org" android:pathPrefix="/profile"/>
+                <data android:scheme="https" android:host="www.asbpub.org" android:pathPrefix="/search"/>
+                <data android:scheme="https" android:host="www.asbpub.org" android:pathPrefix="/gift"/>
+                <data android:scheme="https" android:host="www.asbpub.org" android:pathPrefix="/preorder"/>
+                <data android:scheme="https" android:host="www.asbpub.org" android:pathPrefix="/work"/>
+                <data android:scheme="https" android:host="www.asbpub.org" android:pathPrefix="/reader"/>
+                <data android:scheme="https" android:host="www.asbpub.org" android:pathPrefix="/support"/>
+                <data android:scheme="https" android:host="www.asbpub.org" android:pathPrefix="/donate"/>
+                <data android:scheme="https" android:host="www.asbpub.org" android:pathPrefix="/about"/>
+                <data android:scheme="https" android:host="www.asbpub.org" android:pathPrefix="/collab"/>
+                <data android:scheme="https" android:host="www.asbpub.org" android:pathPrefix="/privacy"/>
+                <data android:scheme="https" android:host="www.asbpub.org" android:pathPrefix="/contact"/>
+                <data android:scheme="https" android:host="www.asbpub.org" android:pathPrefix="/payment"/>
+                <data android:scheme="https" android:host="www.asbpub.org" android:pathPrefix="/main"/>
+                <data android:scheme="https" android:host="www.asbpub.org" android:path="/index.html"/>
+            </intent-filter>
         </activity>
         <provider
             android:name="androidx.core.content.FileProvider"

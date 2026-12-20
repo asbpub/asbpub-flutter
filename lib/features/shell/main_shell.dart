@@ -344,7 +344,9 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
             'https://dl.asbpub.ir/download/asbpub-1.0.apk';
         final parsed = Uri.tryParse(raw);
         final dlTarget = (parsed != null &&
-                (parsed.host.toLowerCase() == 'www.asbpub.ir' ||
+                (parsed.host.toLowerCase() == 'www.asbpub.org' ||
+                    parsed.host.toLowerCase() == 'asbpub.org' ||
+                    parsed.host.toLowerCase() == 'www.asbpub.ir' ||
                     parsed.host.toLowerCase() == 'asbpub.ir'))
             ? Uri.https('dl.asbpub.ir', parsed.path)
             : (parsed ?? Uri.parse('https://dl.asbpub.ir/download/asbpub-1.0.apk'));

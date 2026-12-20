@@ -37,7 +37,7 @@ GoRouter createAsbRouter({String initialLocation = '/'}) {
       }
       if (uri.path == '/main' || uri.path.startsWith('/main/')) {
         final resolved = AsbAppLinkHandler.resolveUri(
-          Uri.https('www.asbpub.ir', uri.path, uri.queryParameters),
+          Uri.https('www.asbpub.org', uri.path, uri.queryParameters),
         );
         if (resolved != null) return resolved.routePath;
       }

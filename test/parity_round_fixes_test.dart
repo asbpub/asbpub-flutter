@@ -136,7 +136,7 @@ void main() {
       translator: 'امیرمحمد شیرازیان',
       url: '/novel/exit-west/',
       key: 'novel/exit-west',
-      cover: 'https://www.asbpub.ir/images/covers/exit-west.jpg',
+      cover: 'https://www.asbpub.org/images/covers/exit-west.jpg',
       category: 'رمان',
       isPremium: true,
       price: 50000,
@@ -457,7 +457,7 @@ void main() {
       'sha256s': {'arm64-v8a': 'abcd1234'},
     });
     expect(updateInfo.sha256, 'abcd1234');
-    expect(updateInfo.downloadUrl, 'https://www.asbpub.ir/download/asbpub-9.9-arm64.apk');
+    expect(updateInfo.downloadUrl, 'https://www.asbpub.org/download/asbpub-9.9-arm64.apk');
 
     final malformed = Uri(scheme: 'https', host: 'www.asbpub.ir', path: '/main/%ZZ/work');
     final resolved = AsbAppLinkHandler.resolveUri(malformed);

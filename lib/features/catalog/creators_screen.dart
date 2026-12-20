@@ -1309,7 +1309,7 @@ class _SocialCircleButton extends StatelessWidget {
 }
 
 void _openCreatorShareSheet(BuildContext context, CreatorModel creator) {
-  final cleanUrl = 'https://www.asbpub.ir/creators/${creator.slug}';
+  final cleanUrl = 'https://www.asbpub.org/creators/${creator.slug}';
   final caption = 'صفحه‌ی ${creator.name} در نشر اسب:';
   final encodedUrl = Uri.encodeComponent(cleanUrl);
   final encodedSentence = Uri.encodeComponent(caption);

@@ -190,7 +190,7 @@ void main() {
         recipientName: 'دانا',
         senderName: 'امیر',
       ),
-      '🎁 تقدیم به دانا، از طرف امیر.\n«خروجی غربی» | نشر اسب\nasbpub.ir/library',
+      '🎁 تقدیم به دانا، از طرف امیر.\n«خروجی غربی» | نشر اسب\nasbpub.org/library',
     );
   });
 
@@ -221,11 +221,11 @@ void main() {
       title: 'خروجی غربی',
       author: 'محسن حامد',
       canonicalUrl:
-          'https://www.asbpub.ir/novel/mohsin-hamid/exit-west?payment=gift_success#ch2',
+          'https://www.asbpub.org/novel/mohsin-hamid/exit-west?payment=gift_success#ch2',
     );
     expect(
       quoteCaption,
-      contains('https://www.asbpub.ir/novel/mohsin-hamid/exit-west'),
+      contains('https://www.asbpub.org/novel/mohsin-hamid/exit-west'),
     );
     expect(quoteCaption.contains('payment='), isFalse);
     expect(quoteCaption.contains('#ch2'), isFalse);
@@ -233,11 +233,11 @@ void main() {
     final workCaption = buildWorkShareCaption(
       title: 'خروجی غربی',
       isPremium: true,
-      canonicalUrl: 'https://www.asbpub.ir/novel/mohsin-hamid/exit-west?foo=bar',
+      canonicalUrl: 'https://www.asbpub.org/novel/mohsin-hamid/exit-west?foo=bar',
     );
     expect(
       workCaption,
-      '«خروجی غربی» را در نشر اسب مطالعه کنید:\nhttps://www.asbpub.ir/novel/mohsin-hamid/exit-west',
+      '«خروجی غربی» را در نشر اسب مطالعه کنید:\nhttps://www.asbpub.org/novel/mohsin-hamid/exit-west',
     );
   });
 
@@ -538,10 +538,10 @@ void main() {
   test('AsbAppLinkHandler resolves /library?gift=CODE on apex and www domains',
       () {
     final apex = AsbAppLinkHandler.resolveUri(
-      Uri.parse('https://asbpub.ir/library?gift=GIFT-1234-ABCD'),
+      Uri.parse('https://asbpub.org/library?gift=GIFT-1234-ABCD'),
     );
     final www = AsbAppLinkHandler.resolveUri(
-      Uri.parse('https://www.asbpub.ir/library?gift=GIFT-1234-ABCD'),
+      Uri.parse('https://www.asbpub.org/library?gift=GIFT-1234-ABCD'),
     );
     expect(apex?.routePath, '/gift/GIFT-1234-ABCD');
     expect(www?.routePath, '/gift/GIFT-1234-ABCD');

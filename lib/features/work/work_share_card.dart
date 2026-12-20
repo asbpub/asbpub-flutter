@@ -251,7 +251,7 @@ abstract final class WorkShareCardRenderer {
 
   static void _drawFooterBandText(Canvas canvas, double bandY) {
     const footLabel = 'در نشر اسب مطالعه کنید:';
-    const domainLabel = 'asbpub.ir';
+    const domainLabel = 'asbpub.org';
 
     final footPainter = TextPainter(
       text: const TextSpan(

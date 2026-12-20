@@ -18,7 +18,7 @@ void main() {
         translator: 'نیما م. اشرفی',
         editor: 'دلبر یزدان‌پناه',
         canonicalUrl:
-            'https://www.asbpub.ir/non-fiction/alberto-manguel/adams-task-a-dictionary-story',
+            'https://www.asbpub.org/non-fiction/alberto-manguel/adams-task-a-dictionary-story',
         isPremium: false,
         readingTimeMinutes: 23,
       );
@@ -29,7 +29,7 @@ void main() {
         'ترجمه‌ی نیما م. اشرفی | ویراسته‌ی دلبر یزدان‌پناه\n'
         '▪\n'
         'در نشر اسب رایگان بخوانید:\n'
-        'https://www.asbpub.ir/non-fiction/alberto-manguel/adams-task-a-dictionary-story\n'
+        'https://www.asbpub.org/non-fiction/alberto-manguel/adams-task-a-dictionary-story\n'
         'زمان مطالعه: ۲۳ دقیقه',
       );
     });
@@ -41,7 +41,7 @@ void main() {
         translator: 'نیما م. اشرفی',
         editor: 'امیرمحمد شیرازیان',
         canonicalUrl:
-            'https://www.asbpub.ir/non-fiction/julio-cortazar/some-aspects-of-the-short-story',
+            'https://www.asbpub.org/non-fiction/julio-cortazar/some-aspects-of-the-short-story',
         isPremium: true,
         readingTimeText: 'زمان مطالعه: ۱۲ دقیقه',
       );
@@ -53,7 +53,7 @@ void main() {
 
       final upcoming = buildQuoteShareCaption(
         title: 'اثری در راه',
-        canonicalUrl: 'https://www.asbpub.ir/fiction/soon',
+        canonicalUrl: 'https://www.asbpub.org/fiction/soon',
         isUpcoming: true,
       );
       expect(
@@ -61,7 +61,7 @@ void main() {
         'گزیده‌ای از «اثری در راه»\n'
         '▪\n'
         'در نشر اسب بخوانید:\n'
-        'https://www.asbpub.ir/fiction/soon',
+        'https://www.asbpub.org/fiction/soon',
       );
     });
   });
@@ -78,7 +78,7 @@ void main() {
         '🎁 تقدیم به پویا، از طرف نشر اسب.\n\n'
         '🔑 کد هدیه: GIFT-ESQG-26HK\n\n'
         '🔗 دریافت:\n'
-        'asbpub.ir/library?gift=GIFT-ESQG-26HK\n\n'
+        'asbpub.org/library?gift=GIFT-ESQG-26HK\n\n'
         '💬 اگر مشکلی پیش آمد پشتیبانی اسب همیشه همراه شماست:\n'
         't.me/asb_pub_billing',
       );

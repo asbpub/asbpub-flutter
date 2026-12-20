@@ -11,7 +11,7 @@ import '../network/api_client.dart';
 import '../providers/core_providers.dart';
 
 /// Current native app build number & version (`pubspec.yaml` `1.0.0+20`).
-const int kCurrentAppVersionCode = 23;
+const int kCurrentAppVersionCode = 24;
 const String kCurrentAppVersionLabel = '۱.۰';
 
 enum AsbUpdatePhase {
@@ -206,7 +206,10 @@ class UpdateService {
       final parsed = Uri.tryParse(info.downloadUrl);
       if (parsed != null) {
         final host = parsed.host.toLowerCase();
-        final target = (host == 'www.asbpub.ir' || host == 'asbpub.ir')
+        final target = (host == 'www.asbpub.org' ||
+                host == 'asbpub.org' ||
+                host == 'www.asbpub.ir' ||
+                host == 'asbpub.ir')
             ? Uri.https('dl.asbpub.ir', parsed.path)
             : parsed;
         await launchUrl(target, mode: LaunchMode.externalApplication);

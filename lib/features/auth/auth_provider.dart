@@ -261,7 +261,7 @@ class AuthNotifier extends Notifier<AsbAuthState> {
     try {
       await client.auth.resetPasswordForEmail(
         email.trim(),
-        redirectTo: 'https://www.asbpub.ir/profile',
+        redirectTo: 'https://www.asbpub.org/profile',
       );
       state = state.copyWith(
         isLoading: false,
