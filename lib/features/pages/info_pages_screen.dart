@@ -55,7 +55,7 @@ class _NarrowInfoScaffold extends StatelessWidget {
     final compact = MediaQuery.sizeOf(context).width <= 600;
     const double bottomPad = AsbSpacing.screenBottomClearance;
     return Scaffold(
-      appBar: const AsbWordmarkHeader(showBack: true),
+      appBar: asbAdaptiveWordmarkHeader(context, showBack: true),
       body: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
           compact ? 16 : 20,

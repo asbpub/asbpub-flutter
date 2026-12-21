@@ -41,7 +41,7 @@ class SeriesScreen extends ConsumerWidget {
     final booksBySlug = {for (final b in catalog.books) b.slug: b};
 
     return Scaffold(
-      appBar: const AsbWordmarkHeader(showBack: true),
+      appBar: asbAdaptiveWordmarkHeader(context, showBack: true),
       body: AsbPullToRefresh(
         onRefresh: () async {
           await ref.read(catalogProvider.notifier).refresh();

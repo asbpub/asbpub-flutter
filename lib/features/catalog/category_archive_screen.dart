@@ -486,7 +486,7 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
     }
 
     return Scaffold(
-      appBar: const AsbWordmarkHeader(showBack: true),
+      appBar: asbAdaptiveWordmarkHeader(context, showBack: true),
       body: AsbPullToRefresh(
         onRefresh: () => ref.read(catalogProvider.notifier).refresh(),
         child: CustomScrollView(

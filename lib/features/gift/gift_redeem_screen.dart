@@ -132,7 +132,7 @@ class _GiftRedeemScreenState extends ConsumerState<GiftRedeemScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const AsbWordmarkHeader(showBack: true),
+      appBar: asbAdaptiveWordmarkHeader(context, showBack: true),
       body: ListView(
         padding: EdgeInsets.zero,
         children: [

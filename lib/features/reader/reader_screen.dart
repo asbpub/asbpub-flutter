@@ -88,6 +88,16 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   bool _selectionClearCooldown = false;
   Timer? _selectionCooldownTimer;
 
+  // Desktop mouse drag-to-select state (routes into the custom Asb selection pill).
+  int? _mouseDragPointer;
+  Offset? _mouseDownGlobal;
+  bool _mouseDragActive = false;
+  int? _mouseAnchorBlock;
+  int? _mouseAnchorOffset;
+  DateTime? _suppressProseTapUntil;
+  DateTime? _lastMouseDownAt;
+  Offset? _lastMouseDownPos;
+
   Timer? _progressDebounce;
   Timer? _flashTimer;
   Timer? _toastHideTimer;
@@ -425,6 +435,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   }
 
   void _handleProseTap() {
+    final suppressUntil = _suppressProseTapUntil;
+    if (suppressUntil != null && DateTime.now().isBefore(suppressUntil)) {
+      return;
+    }
     if (_selection != null) {
       _clearSelection();
       return;
@@ -467,6 +481,104 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
 
   GlobalKey _richTextKeyFor(int blockIdx) =>
       _proseRichTextKeys.putIfAbsent(blockIdx, () => GlobalKey());
+
+  ({int blockIdx, int plainOffset})? _hitTestProseOffset(Offset globalPos) {
+    final doc = _doc;
+    if (doc == null) return null;
+    for (final entry in _proseRichTextKeys.entries) {
+      final ro = entry.value.currentContext?.findRenderObject();
+      if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) continue;
+      final topLeft = ro.localToGlobal(Offset.zero);
+      final rect = Rect.fromLTWH(
+        topLeft.dx,
+        topLeft.dy,
+        ro.size.width,
+        ro.size.height,
+      );
+      if (!rect.contains(globalPos)) continue;
+      final blockIdx = entry.key;
+      if (blockIdx < 0 || blockIdx >= doc.blocks.length) continue;
+      final block = doc.blocks[blockIdx];
+      final local = ro.globalToLocal(globalPos);
+      final pos = ro.getPositionForOffset(local);
+      final plainOff = spanOffsetToPlainOffset(block, pos.offset);
+      return (blockIdx: blockIdx, plainOffset: plainOff);
+    }
+    return null;
+  }
+
+  void _handleMousePointerDown(PointerDownEvent event) {
+    if (event.kind != PointerDeviceKind.mouse ||
+        (event.buttons & kPrimaryMouseButton) == 0) {
+      return;
+    }
+    final hit = _hitTestProseOffset(event.position);
+    if (hit == null) return;
+    final now = DateTime.now();
+    if (_lastMouseDownAt != null &&
+        _lastMouseDownPos != null &&
+        now.difference(_lastMouseDownAt!) < const Duration(milliseconds: 360) &&
+        (event.position - _lastMouseDownPos!).distance < 10.0) {
+      _lastMouseDownAt = null;
+      _lastMouseDownPos = null;
+      _mouseDragPointer = null;
+      _mouseDownGlobal = null;
+      _mouseDragActive = false;
+      _suppressProseTapUntil = now.add(const Duration(milliseconds: 220));
+      _beginSelectionAt(hit.blockIdx, event.position);
+      return;
+    }
+    _lastMouseDownAt = now;
+    _lastMouseDownPos = event.position;
+    _mouseDragPointer = event.pointer;
+    _mouseDownGlobal = event.position;
+    _mouseAnchorBlock = hit.blockIdx;
+    _mouseAnchorOffset = hit.plainOffset;
+    _mouseDragActive = false;
+  }
+
+  void _handleMousePointerMove(PointerMoveEvent event) {
+    if (_mouseDragPointer != event.pointer || _mouseDownGlobal == null) return;
+    if (!_mouseDragActive) {
+      if ((event.position - _mouseDownGlobal!).distance < 6.0) return;
+      final anchorBlock = _mouseAnchorBlock;
+      final anchorOff = _mouseAnchorOffset;
+      if (anchorBlock == null || anchorOff == null) return;
+      _mouseDragActive = true;
+      _handleDragOffset = Offset.zero;
+      setState(() {
+        _selection = ReaderSelectionRange(
+          startBlockIndex: anchorBlock,
+          startOffset: anchorOff,
+          endBlockIndex: anchorBlock,
+          endOffset: anchorOff,
+        );
+        _draggingHandle = 'end';
+        _chromeVisible = false;
+        _activeNote = null;
+      });
+      _footnotePopover.dismiss();
+    }
+    _updateSelectionHandle(event.position);
+  }
+
+  void _handleMousePointerEnd(PointerEvent event) {
+    if (_mouseDragPointer != event.pointer) return;
+    _mouseDragPointer = null;
+    _mouseDownGlobal = null;
+    _mouseAnchorBlock = null;
+    _mouseAnchorOffset = null;
+    if (!_mouseDragActive) return;
+    _mouseDragActive = false;
+    _suppressProseTapUntil = DateTime.now().add(const Duration(milliseconds: 180));
+    _stopHandleDrag();
+    final sel = _selection;
+    if (sel != null &&
+        sel.startBlockIndex == sel.endBlockIndex &&
+        sel.startOffset == sel.endOffset) {
+      setState(() => _selection = null);
+    }
+  }
 
   void _beginSelectionAt(int blockIdx, Offset globalPosition) {
     final doc = _doc;
@@ -2838,7 +2950,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                       constraints: BoxConstraints(
                         maxWidth: isMobile ? 700.0 : 740.0,
                       ),
-                      child: ListView.builder(
+                      child: Listener(
+                        behavior: HitTestBehavior.translucent,
+                        onPointerDown: _handleMousePointerDown,
+                        onPointerMove: _handleMousePointerMove,
+                        onPointerUp: _handleMousePointerEnd,
+                        onPointerCancel: _handleMousePointerEnd,
+                        child: ListView.builder(
                         controller: _scrollController,
                         padding: EdgeInsets.fromLTRB(
                           0,
@@ -3022,6 +3140,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                           }
                           return blockWidget;
                         },
+                      ),
                       ),
                     ),
                   ),
@@ -4227,6 +4346,11 @@ class _ReaderSelectableParagraphState
           ),
         ),
       ),
+    );
+
+    prose = MouseRegion(
+      cursor: SystemMouseCursors.text,
+      child: prose,
     );
 
     if (block.type == ReaderBlockType.blockquote) {

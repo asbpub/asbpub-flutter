@@ -1,15 +1,29 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../network/api_client.dart';
 
-/// Reports a fresh Android install once per device to `/api/app-installed`.
+/// Reports a fresh app install once per device to `/api/app-installed`.
 abstract final class InstallTelemetryService {
   static const String _noticedKey = 'asb_install_noticed_v1';
   static const String _deviceIdKey = 'asb_device_id';
   static const String appVersion = '1.0';
+
+  /// Returns the backend telemetry platform key for the current/supplied target.
+  static String platformKind([TargetPlatform? platform]) {
+    final p = platform ?? defaultTargetPlatform;
+    return switch (p) {
+      TargetPlatform.windows => 'windows',
+      TargetPlatform.macOS => 'macos',
+      TargetPlatform.linux => 'linux',
+      TargetPlatform.iOS => 'ios',
+      _ => 'android',
+    };
+  }
 
   static Future<void> reportIfNeeded(
     AsbApiClient api, {
@@ -32,7 +46,7 @@ abstract final class InstallTelemetryService {
       final res = await api.postApi(
         '/app-installed',
         data: {
-          'kind': 'android',
+          'kind': platformKind(),
           'version': appVersion,
           'device': deviceId,
         },

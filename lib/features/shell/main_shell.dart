@@ -30,7 +30,7 @@ import '../library/library_service.dart';
 import '../library/library_tab_screen.dart';
 import '../search/search_overlay.dart';
 import 'categories_drawer.dart';
-import 'desktop_nav_rail.dart';
+import 'desktop_top_bar.dart';
 import 'launch_horse_overlay.dart';
 
 final tabScrollToTopTickProvider =
@@ -457,7 +457,6 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
         ref.watch(libraryActiveSubViewProvider);
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isWide = isWideShellWidth(screenWidth);
-    final isExpanded = isExpandedRailWidth(screenWidth);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     if (isWide) {
@@ -493,16 +492,39 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
             },
             child: Scaffold(
               backgroundColor: palette.body,
-              body: Row(
+              body: Column(
                 children: [
-                  AsbDesktopNavRail(
-                    expanded: isExpanded,
+                  AsbDesktopTopBar(
+                    location: widget.location,
                     currentIndex: current,
                     searchOpen: _searchOpen,
                     isLoggedIn: auth.isLoggedIn,
                     isDark: isDark,
+                    onBackTap: () {
+                      if (_searchOpen) {
+                        setState(() => _searchOpen = false);
+                        return;
+                      }
+                      if (inLibrarySubView) {
+                        ref
+                            .read(libraryResetToHomeTickProvider.notifier)
+                            .state++;
+                        return;
+                      }
+                      final nav = Navigator.of(context);
+                      if (nav.canPop()) {
+                        nav.pop();
+                      } else if (context.canPop()) {
+                        context.pop();
+                      } else {
+                        context.go('/');
+                      }
+                    },
                     onHomeTap: () => _goRoute('/'),
-                    onCategoriesTap: _openCategoriesDrawer,
+                    onCategorySelected: (route) {
+                      if (_searchOpen) setState(() => _searchOpen = false);
+                      GoRouter.of(context).push(route);
+                    },
                     onSearchTap: centerOnTap,
                     onLibraryTap: () {
                       if (!auth.isLoggedIn) {
@@ -545,7 +567,7 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
                         ),
                         AsbSlideDownSearch(
                           visible: _searchOpen,
-                          topOffset: headerBottom,
+                          topOffset: 0,
                           onClose: () => setState(() => _searchOpen = false),
                         ),
                       ],
@@ -739,7 +761,8 @@ class MainShell extends ConsumerWidget {
         ref.watch(libraryActiveSubViewProvider);
     final showBack = navigationShell.currentIndex != 0;
     return Scaffold(
-      appBar: AsbWordmarkHeader(
+      appBar: asbAdaptiveWordmarkHeader(
+        context,
         showBack: showBack,
         onBack: () {
           if (inLibrarySubView) {

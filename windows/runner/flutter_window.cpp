@@ -58,6 +58,32 @@ bool FlutterWindow::OnCreate() {
           result->Success();
           return;
         }
+        if (call.method_name() == "windowMinimize") {
+          ::ShowWindow(GetHandle(), SW_MINIMIZE);
+          result->Success();
+          return;
+        }
+        if (call.method_name() == "windowToggleMaximize") {
+          const bool zoomed = ::IsZoomed(GetHandle()) != 0;
+          ::ShowWindow(GetHandle(), zoomed ? SW_RESTORE : SW_MAXIMIZE);
+          result->Success(flutter::EncodableValue(!zoomed));
+          return;
+        }
+        if (call.method_name() == "windowIsMaximized") {
+          result->Success(flutter::EncodableValue(::IsZoomed(GetHandle()) != 0));
+          return;
+        }
+        if (call.method_name() == "windowClose") {
+          ::PostMessage(GetHandle(), WM_CLOSE, 0, 0);
+          result->Success();
+          return;
+        }
+        if (call.method_name() == "windowStartDrag") {
+          ::ReleaseCapture();
+          ::SendMessage(GetHandle(), WM_NCLBUTTONDOWN, HTCAPTION, 0);
+          result->Success();
+          return;
+        }
         // Mobile-only system bar / orientation calls succeed as clean no-ops.
         result->Success();
       });

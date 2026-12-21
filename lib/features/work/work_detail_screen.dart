@@ -1344,7 +1344,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
 
     if (summary == null && detail == null) {
       return Scaffold(
-        appBar: const AsbWordmarkHeader(showBack: true),
+        appBar: asbAdaptiveWordmarkHeader(context, showBack: true),
         body: Center(
           child: Text(
             'اثر مورد نظر پیدا نشد.',
@@ -1477,7 +1477,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
     );
 
     return Scaffold(
-      appBar: const AsbWordmarkHeader(showBack: true),
+      appBar: asbAdaptiveWordmarkHeader(context, showBack: true),
       body: AsbPullToRefresh(
         onRefresh: () async {
           ref.invalidate(ownedAccessTypesProvider);
@@ -2512,16 +2512,32 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _InlineWorkProseBody(
-                            doc: parsedInlineDoc,
-                            isMagazine: true,
-                            popoverController: _footnotePopover,
-                            onImageTap: (url, alt) => _showCoverLightbox(
-                              context,
-                              url,
-                              alt.isNotEmpty ? alt : title,
+                          if (!isPremium)
+                            SelectionArea(
+                              contextMenuBuilder:
+                                  buildAsbSelectableRegionContextMenu,
+                              child: _InlineWorkProseBody(
+                                doc: parsedInlineDoc,
+                                isMagazine: true,
+                                popoverController: _footnotePopover,
+                                onImageTap: (url, alt) => _showCoverLightbox(
+                                  context,
+                                  url,
+                                  alt.isNotEmpty ? alt : title,
+                                ),
+                              ),
+                            )
+                          else
+                            _InlineWorkProseBody(
+                              doc: parsedInlineDoc,
+                              isMagazine: true,
+                              popoverController: _footnotePopover,
+                              onImageTap: (url, alt) => _showCoverLightbox(
+                                context,
+                                url,
+                                alt.isNotEmpty ? alt : title,
+                              ),
                             ),
-                          ),
                           if (isSoftPaywalled) ...[
                             _buildSoftPaywallBox(palette),
                           ] else ...[
@@ -2560,15 +2576,30 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _InlineWorkProseBody(
-                        doc: parsedInlineDoc,
-                        popoverController: _footnotePopover,
-                        onImageTap: (url, alt) => _showCoverLightbox(
-                          context,
-                          url,
-                          alt.isNotEmpty ? alt : title,
+                      if (!isPremium)
+                        SelectionArea(
+                          contextMenuBuilder:
+                              buildAsbSelectableRegionContextMenu,
+                          child: _InlineWorkProseBody(
+                            doc: parsedInlineDoc,
+                            popoverController: _footnotePopover,
+                            onImageTap: (url, alt) => _showCoverLightbox(
+                              context,
+                              url,
+                              alt.isNotEmpty ? alt : title,
+                            ),
+                          ),
+                        )
+                      else
+                        _InlineWorkProseBody(
+                          doc: parsedInlineDoc,
+                          popoverController: _footnotePopover,
+                          onImageTap: (url, alt) => _showCoverLightbox(
+                            context,
+                            url,
+                            alt.isNotEmpty ? alt : title,
+                          ),
                         ),
-                      ),
                       if (isSoftPaywalled) ...[
                         _buildSoftPaywallBox(palette),
                       ] else ...[
@@ -5721,13 +5752,17 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
                                     ? block.imageAlt
                                     : block.plainText,
                               ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
-                        child: CachedNetworkImage(
-                          cacheManager: AsbImageCacheManager.instance,
-                          imageUrl: block.imageUrl,
-                          width: double.infinity,
-                          fit: BoxFit.contain,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 480),
+                        child: ClipRRect(
+                          borderRadius:
+                              BorderRadius.circular(AsbSpacing.radiusMd),
+                          child: CachedNetworkImage(
+                            cacheManager: AsbImageCacheManager.instance,
+                            imageUrl: block.imageUrl,
+                            width: double.infinity,
+                            fit: BoxFit.contain,
+                          ),
                         ),
                       ),
                     ),
@@ -6046,8 +6081,26 @@ class _InlineFootnoteOverlayPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final ro = richTextKey.currentContext?.findRenderObject();
-    if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) return;
+    RenderParagraph? found;
+    final ctx = richTextKey.currentContext;
+    if (ctx != null) {
+      final direct = ctx.findRenderObject();
+      if (direct is RenderParagraph) {
+        found = direct;
+      } else {
+        void visit(Element el) {
+          if (found != null) return;
+          if (el.renderObject is RenderParagraph) {
+            found = el.renderObject as RenderParagraph;
+            return;
+          }
+          el.visitChildren(visit);
+        }
+        (ctx as Element).visitChildren(visit);
+      }
+    }
+    if (found == null || !found!.attached || !found!.hasSize) return;
+    final ro = found!;
 
     final supSize = (baseFontSize * 0.65).clamp(9.5, 13.0);
     final lift = baseFontSize * 0.22;

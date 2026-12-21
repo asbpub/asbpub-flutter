@@ -217,7 +217,7 @@ class PreorderScreen extends ConsumerWidget {
 
     if (item == null) {
       return Scaffold(
-        appBar: const AsbWordmarkHeader(showBack: true),
+        appBar: asbAdaptiveWordmarkHeader(context, showBack: true),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -250,7 +250,7 @@ class PreorderScreen extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: bgNight,
-      appBar: const AsbWordmarkHeader(showBack: true),
+      appBar: asbAdaptiveWordmarkHeader(context, showBack: true),
       body: AsbPullToRefresh(
         onRefresh: () async {
           ref.invalidate(preorderProvider);

@@ -12,15 +12,18 @@ bool get isDesktopNative =>
         defaultTargetPlatform == TargetPlatform.macOS ||
         defaultTargetPlatform == TargetPlatform.linux);
 
-/// Compact side-rail threshold (tablets & landscape phones).
-bool isWideShellWidth(double width) => width >= 840.0;
+/// Desktop & landscape-tablet top-header threshold (matches website breakpoint).
+bool isWideShellWidth(double width) => width >= 900.0;
 
-/// Full sidebar threshold (desktop monitors & wide tablets).
+/// Full expanded desktop header threshold (shows keyboard shortcut badge).
 bool isExpandedRailWidth(double width) => width >= 1160.0;
 
 /// Maximum readable stage width inside the desktop/tablet shell.
-const double kAsbDesktopContentMaxWidth = 1180.0;
+const double kAsbDesktopContentMaxWidth = 1240.0;
 
-/// Widths for the adaptive navigation rail.
+/// Height of the unified desktop top bar (matches website header).
+const double kAsbDesktopTopBarHeight = 64.0;
+
+/// Legacy widths kept only for reference if needed by tests/layout helpers.
 const double kAsbCompactRailWidth = 88.0;
 const double kAsbExpandedRailWidth = 224.0;

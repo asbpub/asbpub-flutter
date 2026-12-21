@@ -685,25 +685,9 @@ class _FooterTrustCol extends StatelessWidget {
               onTap: () => onOpenUrl(
                 'https://trustseal.enamad.ir/?id=7468132&Code=bGfiWIUyJHoV3gw4x7KPvDkevaY7qsri',
               ),
-              child: Image.network(
-                'https://trustseal.enamad.ir/logo.aspx?id=7468132&Code=bGfiWIUyJHoV3gw4x7KPvDkevaY7qsri',
-                headers: const {
-                  'Referer': 'https://www.asbpub.ir/',
-                  'User-Agent':
-                      'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36',
-                },
+              child: Image.asset(
+                'assets/images/enamad_seal.png',
                 fit: BoxFit.contain,
-                loadingBuilder: (_, child, progress) {
-                  if (progress == null) return child;
-                  return Image.asset(
-                    'assets/images/enamad_seal.png',
-                    fit: BoxFit.contain,
-                  );
-                },
-                errorBuilder: (_, _, _) => Image.asset(
-                  'assets/images/enamad_seal.png',
-                  fit: BoxFit.contain,
-                ),
               ),
             ),
             _TrustSealTile(

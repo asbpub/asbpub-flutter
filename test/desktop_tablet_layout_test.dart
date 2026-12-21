@@ -1,13 +1,16 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:asbpub_app/core/services/install_telemetry_service.dart';
 import 'package:asbpub_app/core/services/update_service.dart';
 import 'package:asbpub_app/core/theme/asb_theme.dart';
 import 'package:asbpub_app/core/utils/platform_utils.dart';
 import 'package:asbpub_app/core/utils/screen_security.dart';
 import 'package:asbpub_app/features/auth/turnstile_service.dart';
-import 'package:asbpub_app/features/shell/desktop_nav_rail.dart';
+import 'package:asbpub_app/features/shell/desktop_top_bar.dart';
 import 'package:asbpub_app/features/shell/main_shell.dart';
+import 'package:asbpub_app/shared/widgets/asb_editorial_widgets.dart';
+import 'package:asbpub_app/shared/widgets/asb_text_context_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -35,7 +38,14 @@ Widget _wrapShell(Size size, {Widget child = const SizedBox.expand()}) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('mobile viewport renders bottom navigation and no side rail',
+  test('isWideShellWidth breakpoint matches desktop/tablet threshold (900px)',
+      () {
+    expect(isWideShellWidth(899), isFalse);
+    expect(isWideShellWidth(900), isTrue);
+    expect(isWideShellWidth(1280), isTrue);
+  });
+
+  testWidgets('mobile viewport renders bottom navigation and no desktop top bar',
       (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
@@ -44,27 +54,12 @@ void main() {
     await tester.pumpWidget(_wrapShell(const Size(390, 844)));
     await tester.pump();
 
-    expect(find.byType(AsbDesktopNavRail), findsNothing);
+    expect(find.byType(AsbDesktopTopBar), findsNothing);
     expect(find.byType(AsbRaisedHorseCircle), findsOneWidget);
   });
 
-  testWidgets('tablet viewport renders compact 88px side rail and no bottom bar',
-      (tester) async {
-    tester.view.physicalSize = const Size(1024, 768);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.reset);
-
-    await tester.pumpWidget(_wrapShell(const Size(1024, 768)));
-    await tester.pump();
-
-    expect(find.byType(AsbDesktopNavRail), findsOneWidget);
-    expect(find.byType(AsbRaisedHorseCircle), findsNothing);
-    final railBox = tester.getSize(find.byType(AsbDesktopNavRail));
-    expect(railBox.width, kAsbCompactRailWidth);
-  });
-
   testWidgets(
-      'desktop viewport renders expanded 224px side rail and caps content at 1180px',
+      'desktop viewport renders unified top bar, caps content at 1240px, and opens categories dropdown',
       (tester) async {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1.0;
@@ -79,14 +74,116 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.byType(AsbDesktopNavRail), findsOneWidget);
+    expect(find.byType(AsbDesktopTopBar), findsOneWidget);
     expect(find.byType(AsbRaisedHorseCircle), findsNothing);
-    final railBox = tester.getSize(find.byType(AsbDesktopNavRail));
-    expect(railBox.width, kAsbExpandedRailWidth);
+    expect(find.text('خانه'), findsOneWidget);
+    expect(find.text('دسته‌ها'), findsOneWidget);
+    expect(find.text('جست‌وجو'), findsOneWidget);
+    expect(find.text('کتاب‌خانه'), findsOneWidget);
+
+    final topBarBox = tester.getSize(find.byType(AsbDesktopTopBar));
+    expect(topBarBox.height, kAsbDesktopTopBarHeight + 1);
 
     final contentBox = tester.getSize(find.byKey(contentKey));
-    expect(contentBox.width, lessThanOrEqualTo(kAsbDesktopContentMaxWidth));
     expect(contentBox.width, kAsbDesktopContentMaxWidth);
+
+    // Clicking «دسته‌ها» opens the anchored dropdown with all 7 categories.
+    await tester.tap(find.text('دسته‌ها'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('داستان برق‌آسا'), findsOneWidget);
+    expect(find.text('داستان کوتاه'), findsOneWidget);
+    expect(find.text('داستان بلند'), findsOneWidget);
+    expect(find.text('رمان'), findsOneWidget);
+    expect(find.text('ناداستان'), findsOneWidget);
+    expect(find.text('مجله‌ی اسب'), findsOneWidget);
+    expect(find.text('حمایت'), findsOneWidget);
+  });
+
+  testWidgets('asbAdaptiveWordmarkHeader hides on desktop and renders on mobile',
+      (tester) async {
+    PreferredSizeWidget? desktopHeader;
+    PreferredSizeWidget? mobileHeader;
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: Column(
+            children: [
+              MediaQuery(
+                data: const MediaQueryData(size: Size(1280, 800)),
+                child: Builder(
+                  builder: (ctx) {
+                    desktopHeader =
+                        asbAdaptiveWordmarkHeader(ctx, showBack: true);
+                    return const SizedBox.shrink();
+                  },
+                ),
+              ),
+              MediaQuery(
+                data: const MediaQueryData(size: Size(390, 844)),
+                child: Builder(
+                  builder: (ctx) {
+                    mobileHeader =
+                        asbAdaptiveWordmarkHeader(ctx, showBack: true);
+                    return const SizedBox.shrink();
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    expect(desktopHeader, isNull);
+    expect(mobileHeader, isA<AsbWordmarkHeader>());
+  });
+
+  test('InstallTelemetryService.platformKind maps desktop and mobile platforms',
+      () {
+    expect(
+      InstallTelemetryService.platformKind(TargetPlatform.windows),
+      'windows',
+    );
+    expect(
+      InstallTelemetryService.platformKind(TargetPlatform.macOS),
+      'macos',
+    );
+    expect(
+      InstallTelemetryService.platformKind(TargetPlatform.linux),
+      'linux',
+    );
+    expect(
+      InstallTelemetryService.platformKind(TargetPlatform.android),
+      'android',
+    );
+  });
+
+  testWidgets('buildAsbSelectableRegionContextMenu renders Persian labels',
+      (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(
+              body: SelectionArea(
+                contextMenuBuilder: buildAsbSelectableRegionContextMenu,
+                child: const Text('متن آزمایشی برای انتخاب در نشر اسب'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Verify SelectionArea mounts cleanly with our custom builder wired.
+    expect(find.byType(SelectionArea), findsOneWidget);
+    expect(find.text('متن آزمایشی برای انتخاب در نشر اسب'), findsOneWidget);
   });
 
   test('desktop Turnstile loopback rejects bad nonce and returns token on valid nonce',

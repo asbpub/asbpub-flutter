@@ -16,6 +16,7 @@ import '../../core/providers/catalog_providers.dart';
 import '../../core/services/spotlight_service.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../core/utils/platform_utils.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
@@ -1645,20 +1646,15 @@ class _MagazineDarkFeatureBox extends ConsumerWidget {
     final featureImg = (activeSnippet?.fullImageUrl.isNotEmpty == true)
         ? activeSnippet!.fullImageUrl
         : activeWork.fullCoverUrl;
+    final isWide = isWideShellWidth(MediaQuery.sizeOf(context).width);
 
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 20),
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        color: AsbColors.charcoalMain,
-        borderRadius: BorderRadius.circular(AsbSpacing.radiusLg),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (featureImg.isNotEmpty) ...[
-            GestureDetector(
-              onTap: () => onOpenWork(activeWork),
+    final imageWidget = featureImg.isNotEmpty
+        ? GestureDetector(
+            onTap: () => onOpenWork(activeWork),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: isWide ? 380 : double.infinity,
+              ),
               child: AspectRatio(
                 aspectRatio: 4 / 3,
                 child: ClipRRect(
@@ -1674,81 +1670,114 @@ class _MagazineDarkFeatureBox extends ConsumerWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 20),
-          ],
-          for (var i = 0; i < items.length; i++) ...[
-            Builder(
-              builder: (context) {
-                final item = items[i];
-                final snippet =
-                    ref.watch(workSnippetProvider(item.slug)).valueOrNull;
-                final kicker = (snippet?.section.isNotEmpty == true)
-                    ? snippet!.section
-                    : (snippet != null && snippet.tags.isNotEmpty
-                        ? snippet.tags.first
-                        : 'یادداشت');
-                final isActive = i == activeIndex;
-                return Opacity(
-                  opacity: isActive ? 1.0 : 0.55,
-                  child: InkWell(
-                    onTap: () => onSelectOrOpen(i),
-                    child: Padding(
-                      padding: EdgeInsets.only(
-                        top: i == 0 ? 4 : 16,
-                        bottom: i == items.length - 1 ? 4 : 16,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
+          )
+        : null;
+
+    final listWidget = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < items.length; i++) ...[
+          Builder(
+            builder: (context) {
+              final item = items[i];
+              final snippet =
+                  ref.watch(workSnippetProvider(item.slug)).valueOrNull;
+              final kicker = (snippet?.section.isNotEmpty == true)
+                  ? snippet!.section
+                  : (snippet != null && snippet.tags.isNotEmpty
+                      ? snippet.tags.first
+                      : 'یادداشت');
+              final isActive = i == activeIndex;
+              return Opacity(
+                opacity: isActive ? 1.0 : 0.55,
+                child: InkWell(
+                  onTap: () => onSelectOrOpen(i),
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      top: i == 0 ? 4 : 16,
+                      bottom: i == items.length - 1 ? 4 : 16,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          kicker,
+                          style: const TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AsbColors.ochre,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          item.title,
+                          style: const TextStyle(
+                            fontFamily: AsbFonts.display,
+                            fontSize: 19,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                            height: 1.45,
+                          ),
+                        ),
+                        if (item.author.isNotEmpty ||
+                            item.translator.isNotEmpty) ...[
+                          const SizedBox(height: 5),
                           Text(
-                            kicker,
+                            item.author.isNotEmpty
+                                ? item.author
+                                : 'ترجمه‌ی ${item.translator}',
                             style: const TextStyle(
-                              fontFamily: AsbFonts.ui,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: AsbColors.ochre,
+                              fontFamily: AsbFonts.primary,
+                              fontSize: 13,
+                              color: Color(0xFFB0B0B0),
                             ),
                           ),
-                          const SizedBox(height: 6),
-                          Text(
-                            item.title,
-                            style: const TextStyle(
-                              fontFamily: AsbFonts.display,
-                              fontSize: 19,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                              height: 1.45,
-                            ),
-                          ),
-                          if (item.author.isNotEmpty ||
-                              item.translator.isNotEmpty) ...[
-                            const SizedBox(height: 5),
-                            Text(
-                              item.author.isNotEmpty
-                                  ? item.author
-                                  : 'ترجمه‌ی ${item.translator}',
-                              style: const TextStyle(
-                                fontFamily: AsbFonts.primary,
-                                fontSize: 13,
-                                color: Color(0xFFB0B0B0),
-                              ),
-                            ),
-                          ],
                         ],
-                      ),
+                      ],
                     ),
                   ),
-                );
-              },
+                ),
+              );
+            },
+          ),
+          if (i < items.length - 1)
+            Divider(
+              height: 1,
+              color: Colors.white.withValues(alpha: 0.12),
             ),
-            if (i < items.length - 1)
-              Divider(
-                height: 1,
-                color: Colors.white.withValues(alpha: 0.12),
-              ),
-          ],
         ],
+      ],
+    );
+
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 20),
+      padding: EdgeInsets.all(isWide ? 28 : 22),
+      decoration: BoxDecoration(
+        color: AsbColors.charcoalMain,
+        borderRadius: BorderRadius.circular(AsbSpacing.radiusLg),
       ),
+      child: isWide
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(flex: 5, child: listWidget),
+                if (imageWidget != null) ...[
+                  const SizedBox(width: 28),
+                  Expanded(flex: 6, child: imageWidget),
+                ],
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (imageWidget != null) ...[
+                  imageWidget,
+                  const SizedBox(height: 20),
+                ],
+                listWidget,
+              ],
+            ),
     );
   }
 }

@@ -271,7 +271,7 @@ class _CreatorsDirectoryScreenState
             .toList(growable: false);
 
     return Scaffold(
-      appBar: const AsbWordmarkHeader(showBack: true),
+      appBar: asbAdaptiveWordmarkHeader(context, showBack: true),
       body: AsbPullToRefresh(
         onRefresh: () => ref.read(catalogProvider.notifier).refresh(),
         child: creators.isEmpty
@@ -651,7 +651,7 @@ class _CreatorProfileScreenState extends ConsumerState<CreatorProfileScreen> {
 
     if (creator == null) {
       return Scaffold(
-        appBar: const AsbWordmarkHeader(showBack: true),
+        appBar: asbAdaptiveWordmarkHeader(context, showBack: true),
         body: Center(
           child: Text(
             'پروفایل پدیدآورنده پیدا نشد.',
@@ -680,7 +680,7 @@ class _CreatorProfileScreenState extends ConsumerState<CreatorProfileScreen> {
     final remainingCount = matching.length - _portfolioCap;
 
     return Scaffold(
-      appBar: const AsbWordmarkHeader(showBack: true),
+      appBar: asbAdaptiveWordmarkHeader(context, showBack: true),
       body: AsbPullToRefresh(
         onRefresh: () => ref.read(catalogProvider.notifier).refresh(),
         child: LayoutBuilder(

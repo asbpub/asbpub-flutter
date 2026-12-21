@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "ir.asbpub" "\0"
-            VALUE "FileDescription", "asbpub_app" "\0"
+            VALUE "CompanyName", "Asb Publishing" "\0"
+            VALUE "FileDescription", "Asb Publishing Reader" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "asbpub_app" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 ir.asbpub. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Asb Publishing. All rights reserved." "\0"
             VALUE "OriginalFilename", "asbpub_app.exe" "\0"
-            VALUE "ProductName", "asbpub_app" "\0"
+            VALUE "ProductName", "AsbPub" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

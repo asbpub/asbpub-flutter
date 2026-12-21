@@ -422,7 +422,8 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
     }
 
     return Scaffold(
-      appBar: AsbWordmarkHeader(
+      appBar: asbAdaptiveWordmarkHeader(
+        context,
         showBack: true,
         onLogoTap: () => context.go('/'),
       ),

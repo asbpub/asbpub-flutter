@@ -9,9 +9,30 @@ import '../../core/services/spotlight_service.dart';
 import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/theme/theme_controller.dart';
+import '../../core/utils/platform_utils.dart';
 import 'asb_icons.dart';
 import 'asb_support_animations.dart';
 import '../../features/home/widgets/free_week_widgets.dart' show AsbSeeAllButton;
+
+/// Returns `null` on wide desktop/tablet screens (`>= 900px`) where
+/// [AsbDesktopTopBar] already provides the single unified top header, and
+/// returns [AsbWordmarkHeader] on narrow mobile screens so there is no blank
+/// 65px `Scaffold.appBar` gap.
+PreferredSizeWidget? asbAdaptiveWordmarkHeader(
+  BuildContext context, {
+  bool showBack = false,
+  VoidCallback? onLogoTap,
+  VoidCallback? onBack,
+}) {
+  if (isWideShellWidth(MediaQuery.sizeOf(context).width)) {
+    return null;
+  }
+  return AsbWordmarkHeader(
+    showBack: showBack,
+    onLogoTap: onLogoTap,
+    onBack: onBack,
+  );
+}
 
 /// Top header mirrored 1:1 from `asbpub.ir` mobile header:
 /// height 64px, centered calligraphic `typo_part1.svg` (72x20, without horse),
