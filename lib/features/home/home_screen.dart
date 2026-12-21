@@ -149,11 +149,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final textScale =
         MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.25);
     final compactPhone = screenW < 370;
-    final heroCoverW = isWide ? 212.0 : (compactPhone ? 128.0 : 144.0);
+    final heroCoverW = isWide ? 236.0 : (compactPhone ? 128.0 : 144.0);
     final heroCoverH =
         (heroCoverW / AsbSpacing.bookCoverAspectRatio).roundToDouble();
     final heroHeight = isWide
-        ? 382.0
+        ? 406.0
         : (heroCoverH + (186.0 * textScale) + 34.0).ceilToDouble();
     final ownedSlugs =
         ref.watch(ownedSlugsProvider).valueOrNull ?? const <String>{};
@@ -1269,6 +1269,12 @@ class _HeroArrowButtonState extends State<_HeroArrowButton> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.asb;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final restBg = palette.surface;
+    final restFg = isDark ? AsbColors.ochre : AsbColors.ochreHover;
+    final borderColor = AsbColors.ochre.withValues(alpha: 0.45);
+
     return Tooltip(
       message: widget.tooltip,
       child: MouseRegion(
@@ -1278,26 +1284,22 @@ class _HeroArrowButtonState extends State<_HeroArrowButton> {
           color: Colors.transparent,
           child: InkWell(
             onTap: widget.onTap,
-            customBorder: const CircleBorder(),
+            borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 140),
-              width: 44,
-              height: 44,
+              duration: const Duration(milliseconds: 160),
+              width: 42,
+              height: 42,
               decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: _hovered
-                    ? Colors.white.withValues(alpha: 0.16)
-                    : Colors.black.withValues(alpha: 0.30),
+                borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
+                color: _hovered ? AsbColors.ochre : restBg,
                 border: Border.all(
-                  color: _hovered
-                      ? AsbColors.ochre.withValues(alpha: 0.70)
-                      : Colors.white.withValues(alpha: 0.18),
+                  color: _hovered ? AsbColors.ochre : borderColor,
                 ),
               ),
               child: Icon(
                 widget.icon,
-                size: 26,
-                color: Colors.white,
+                size: 24,
+                color: _hovered ? const Color(0xFF1A1408) : restFg,
               ),
             ),
           ),
@@ -1330,22 +1332,22 @@ class _HeroObsidianSlide extends StatelessWidget {
       onTap: onReadTap,
       child: Container(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(isWide ? 6 : 10),
           boxShadow: const [
             BoxShadow(
-              color: Color(0x99000000),
-              blurRadius: 34,
-              offset: Offset(0, 18),
+              color: Color(0x8C000000),
+              blurRadius: 40,
+              offset: Offset(0, 22),
             ),
           ],
         ),
         child: AsbRoundedFrame(
           width: coverWidth,
           height: coverHeight,
-          radius: 10,
+          radius: isWide ? 6 : 10,
           backgroundColor: const Color(0xFF202020),
           border: Border.all(
-            color: Colors.white.withValues(alpha: 0.16),
+            color: Colors.white.withValues(alpha: 0.14),
           ),
           child: work.fullCoverUrl.isNotEmpty
               ? CachedNetworkImage(
@@ -1360,16 +1362,11 @@ class _HeroObsidianSlide extends StatelessWidget {
     );
 
     if (isWide) {
-      final metaParts = <String>[
-        work.isPremium && work.price > 0
-            ? PersianUtils.formatToman(work.price)
-            : 'رایگان',
-      ];
       return Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1120),
+          constraints: const BoxConstraints(maxWidth: 1180),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 76),
+            padding: const EdgeInsets.symmetric(horizontal: 68),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
@@ -1381,13 +1378,13 @@ class _HeroObsidianSlide extends StatelessWidget {
                       Text(
                         PersianUtils.categoryLabel(work.category),
                         style: const TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
+                          fontFamily: AsbFonts.display,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
                           color: AsbColors.ochre,
                         ),
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 12),
                       Text(
                         work.title,
                         maxLines: 2,
@@ -1395,20 +1392,20 @@ class _HeroObsidianSlide extends StatelessWidget {
                         style: const TextStyle(
                           fontFamily: AsbFonts.display,
                           fontWeight: FontWeight.w700,
-                          fontSize: 34,
+                          fontSize: 38,
                           color: Colors.white,
-                          height: 1.28,
+                          height: 1.3,
                         ),
                       ),
                       if (work.author.isNotEmpty ||
                           work.translator.isNotEmpty) ...[
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 14),
                         Text.rich(
                           TextSpan(
                             style: TextStyle(
                               fontFamily: AsbFonts.ui,
-                              fontSize: 15.5,
-                              color: Colors.white.withValues(alpha: 0.90),
+                              fontSize: 15.2,
+                              color: Colors.white.withValues(alpha: 0.95),
                             ),
                             children: [
                               if (work.author.isNotEmpty)
@@ -1434,33 +1431,15 @@ class _HeroObsidianSlide extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ],
-                      const SizedBox(height: 16),
-                      Container(
-                        width: 56,
-                        height: 2,
-                        decoration: BoxDecoration(
-                          color: AsbColors.ochre,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      Text(
-                        metaParts.join('  ·  '),
-                        style: TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 13.5,
-                          color: Colors.white.withValues(alpha: 0.72),
-                        ),
-                      ),
-                      const SizedBox(height: 22),
+                      const SizedBox(height: 26),
                       FilledButton(
                         onPressed: onReadTap,
                         style: FilledButton.styleFrom(
                           backgroundColor: AsbColors.ochre,
-                          foregroundColor: const Color(0xFF14120E),
+                          foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 34,
-                            vertical: 14,
+                            horizontal: 28,
+                            vertical: 12,
                           ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(10),
@@ -1470,15 +1449,15 @@ class _HeroObsidianSlide extends StatelessWidget {
                           'مطالعه',
                           style: TextStyle(
                             fontFamily: AsbFonts.ui,
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 56),
+                const SizedBox(width: 60),
                 coverWidget,
               ],
             ),

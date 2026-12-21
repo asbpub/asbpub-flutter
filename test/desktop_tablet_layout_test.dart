@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:asbpub_app/core/models/work_summary.dart';
+import 'package:asbpub_app/core/providers/catalog_providers.dart';
 import 'package:asbpub_app/core/services/install_telemetry_service.dart';
 import 'package:asbpub_app/core/services/update_service.dart';
 import 'package:asbpub_app/core/theme/asb_scroll_behavior.dart';
@@ -18,8 +20,25 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Widget _wrapShell(Size size, {Widget child = const SizedBox.expand()}) {
+class _StaticCatalogNotifier extends CatalogNotifier {
+  _StaticCatalogNotifier(this._books);
+
+  final List<WorkSummary> _books;
+
+  @override
+  CatalogState build() => CatalogState(books: _books);
+}
+
+Widget _wrapShell(
+  Size size, {
+  Widget child = const SizedBox.expand(),
+  List<WorkSummary> books = const [],
+}) {
   return ProviderScope(
+    overrides: [
+      if (books.isNotEmpty)
+        catalogProvider.overrideWith(() => _StaticCatalogNotifier(books)),
+    ],
     child: MaterialApp(
       theme: AsbTheme.light(),
       builder: (context, inner) => Directionality(
@@ -61,7 +80,7 @@ void main() {
   });
 
   testWidgets(
-      'desktop viewport renders unified top bar, full-bleed stage, no Ctrl+K badge, and opens categories dropdown',
+      'desktop viewport renders 2-band website header with inline search, all 9 direct nav links, full-bleed stage, and exit confirmation',
       (tester) async {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1.0;
@@ -78,12 +97,25 @@ void main() {
 
     expect(find.byType(AsbDesktopTopBar), findsOneWidget);
     expect(find.byType(AsbRaisedHorseCircle), findsNothing);
-    expect(find.text('خانه'), findsOneWidget);
-    expect(find.text('دسته‌ها'), findsOneWidget);
-    expect(find.text('جست‌وجو'), findsOneWidget);
-    expect(find.text('کتاب‌خانه'), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+    expect(find.text('جست‌وجو در نشر اسب…'), findsOneWidget);
     expect(find.text('Ctrl+K'), findsNothing);
     expect(find.text('⌘K'), findsNothing);
+
+    // All 9 website navigation links are directly visible in Band 2.
+    for (final label in const [
+      'خانه',
+      'داستان برق‌آسا',
+      'داستان کوتاه',
+      'داستان بلند',
+      'رمان',
+      'ناداستان',
+      'مجله‌ی اسب',
+      'کتاب‌خانه',
+      'حمایت',
+    ]) {
+      expect(find.text(label), findsOneWidget);
+    }
 
     final contentBox = tester.getSize(find.byKey(contentKey));
     expect(contentBox.width, 1440.0);
@@ -96,18 +128,61 @@ void main() {
     expect(find.text('آیا می‌خواهید برنامه را ببندید؟'), findsOneWidget);
     await tester.tap(find.text('خیر'));
     await tester.pumpAndSettle();
+  });
 
-    // Clicking «دسته‌ها» opens the anchored dropdown with all 7 categories.
-    await tester.tap(find.text('دسته‌ها'));
+  testWidgets(
+      'typing in desktop inline search field opens anchored results dropdown with matching books',
+      (tester) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final sampleBooks = <WorkSummary>[
+      const WorkSummary(
+        bookId: 'b1',
+        slug: 'snow-ghoul',
+        title: 'غول برفی',
+        author: 'فردریک براون',
+        translator: 'حسین شهرابی',
+        url: '/main/flash-fiction/single/fredric-brown/abominable/',
+        key: 'snow-ghoul',
+        cover: '',
+        category: 'flash-fiction/single',
+        isPremium: false,
+        price: 0,
+        isReaderEnabled: false,
+      ),
+      const WorkSummary(
+        bookId: 'b2',
+        slug: 'the-fight',
+        title: 'دعوا',
+        author: 'شروود اندرسن',
+        translator: '',
+        url: '/main/short-story/single/sherwood-anderson/the-fight/',
+        key: 'the-fight',
+        cover: '',
+        category: 'short-story/single',
+        isPremium: false,
+        price: 0,
+        isReaderEnabled: false,
+      ),
+    ];
+
+    await tester.pumpWidget(
+      _wrapShell(
+        const Size(1440, 900),
+        books: sampleBooks,
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byType(TextField));
+    await tester.enterText(find.byType(TextField), 'غول');
     await tester.pumpAndSettle();
 
-    expect(find.text('داستان برق‌آسا'), findsOneWidget);
-    expect(find.text('داستان کوتاه'), findsOneWidget);
-    expect(find.text('داستان بلند'), findsOneWidget);
-    expect(find.text('رمان'), findsOneWidget);
-    expect(find.text('ناداستان'), findsOneWidget);
-    expect(find.text('مجله‌ی اسب'), findsOneWidget);
-    expect(find.text('حمایت'), findsOneWidget);
+    expect(find.text('غول برفی'), findsOneWidget);
+    expect(find.text('فردریک براون • داستان برق‌آسا'), findsOneWidget);
+    expect(find.text('دعوا'), findsNothing);
   });
 
   test('AsbScrollBehavior excludes mouse drag so desktop click-drag selects text',

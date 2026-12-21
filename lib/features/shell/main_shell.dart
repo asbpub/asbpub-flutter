@@ -82,6 +82,7 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
   static final Set<String> _promptedIncomingGiftCodes = <String>{};
 
   final GlobalKey _searchHorseKey = GlobalKey();
+  final FocusNode _desktopSearchFocusNode = FocusNode();
   bool _searchOpen = false;
   bool _hideSearchHorse = false;
   bool _exitDialogOpen = false;
@@ -124,6 +125,7 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
     _updateTimer?.cancel();
     _turnstileWarmTimer?.cancel();
     _incomingGiftTimer?.cancel();
+    _desktopSearchFocusNode.dispose();
     super.dispose();
   }
 
@@ -467,13 +469,16 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
     if (isWide) {
       return CallbackShortcuts(
         bindings: <ShortcutActivator, VoidCallback>{
-          const SingleActivator(LogicalKeyboardKey.keyK, control: true):
-              _toggleSearch,
-          const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
-              _toggleSearch,
+          const SingleActivator(LogicalKeyboardKey.keyK, control: true): () =>
+              _desktopSearchFocusNode.requestFocus(),
+          const SingleActivator(LogicalKeyboardKey.keyK, meta: true): () =>
+              _desktopSearchFocusNode.requestFocus(),
           const SingleActivator(LogicalKeyboardKey.f4, alt: true): () =>
               unawaited(_confirmExitApp()),
           const SingleActivator(LogicalKeyboardKey.escape): () {
+            if (_desktopSearchFocusNode.hasFocus) {
+              _desktopSearchFocusNode.unfocus();
+            }
             if (_searchOpen) setState(() => _searchOpen = false);
           },
         },
@@ -483,6 +488,10 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
             canPop: false,
             onPopInvokedWithResult: (didPop, _) {
               if (didPop) return;
+              if (_desktopSearchFocusNode.hasFocus) {
+                _desktopSearchFocusNode.unfocus();
+                return;
+              }
               if (_searchOpen) {
                 setState(() => _searchOpen = false);
                 return;
@@ -503,11 +512,13 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
                 children: [
                   AsbDesktopTopBar(
                     location: widget.location,
-                    currentIndex: current,
-                    searchOpen: _searchOpen,
                     isLoggedIn: auth.isLoggedIn,
                     isDark: isDark,
+                    searchFocusNode: _desktopSearchFocusNode,
                     onBackTap: () {
+                      if (_desktopSearchFocusNode.hasFocus) {
+                        _desktopSearchFocusNode.unfocus();
+                      }
                       if (_searchOpen) {
                         setState(() => _searchOpen = false);
                         return;
@@ -528,14 +539,19 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
                       }
                     },
                     onHomeTap: () => _goRoute('/'),
-                    onCategorySelected: (route) {
-                      if (_searchOpen) setState(() => _searchOpen = false);
-                      GoRouter.of(context).push(route);
+                    onNavigateRoute: (route) {
+                      if (_desktopSearchFocusNode.hasFocus) {
+                        _desktopSearchFocusNode.unfocus();
+                      }
+                      if (widget.location != route) {
+                        GoRouter.of(context).push(route);
+                      }
                     },
-                    onSearchTap: centerOnTap,
                     onLibraryTap: () {
                       if (!auth.isLoggedIn) {
-                        if (_searchOpen) setState(() => _searchOpen = false);
+                        if (_desktopSearchFocusNode.hasFocus) {
+                          _desktopSearchFocusNode.unfocus();
+                        }
                         showAsbAuthModal(
                           context,
                           title: 'کتاب‌خانه‌ی شخصی شما',
@@ -548,7 +564,9 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
                     },
                     onProfileTap: () {
                       if (!auth.isLoggedIn) {
-                        if (_searchOpen) setState(() => _searchOpen = false);
+                        if (_desktopSearchFocusNode.hasFocus) {
+                          _desktopSearchFocusNode.unfocus();
+                        }
                         showAsbAuthModal(context);
                       } else {
                         _goRoute('/profile');
@@ -556,21 +574,18 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
                     },
                     onToggleTheme: () =>
                         ref.read(themeModeProvider.notifier).toggle(),
+                    onOpenWork: (work) {
+                      if (_desktopSearchFocusNode.hasFocus) {
+                        _desktopSearchFocusNode.unfocus();
+                      }
+                      context.push('/work/${work.slug}', extra: work);
+                    },
                     onRequestClose: () => unawaited(_confirmExitApp()),
                   ),
                   Expanded(
-                    child: Stack(
-                      children: [
-                        ColoredBox(
-                          color: palette.body,
-                          child: widget.child,
-                        ),
-                        AsbSlideDownSearch(
-                          visible: _searchOpen,
-                          topOffset: 0,
-                          onClose: () => setState(() => _searchOpen = false),
-                        ),
-                      ],
+                    child: ColoredBox(
+                      color: palette.body,
+                      child: widget.child,
                     ),
                   ),
                 ],

@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/config/app_config.dart';
 import '../../core/providers/core_providers.dart';
 import '../../core/theme/asb_tokens.dart';
+import '../../core/utils/platform_utils.dart';
 import 'asb_icons.dart';
 import 'asb_support_animations.dart';
 import 'asb_text_context_menu.dart';
@@ -316,9 +317,12 @@ class _AsbSiteFooterState extends ConsumerState<AsbSiteFooter> {
             ),
 
             // 2. Main Footer Body
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-              child: LayoutBuilder(
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1300),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                  child: LayoutBuilder(
                 builder: (context, constraints) {
                   final w = constraints.maxWidth;
                   final brandCol = _FooterBrandBlock();
@@ -423,31 +427,40 @@ class _AsbSiteFooterState extends ConsumerState<AsbSiteFooter> {
                   );
                 },
               ),
-            ),
-
-            // 3. Bottom Copyright Bar (64px+ bottom clearance for bottom nav & FAB)
-            Container(
-              width: double.infinity,
-              margin: const EdgeInsets.symmetric(horizontal: 20),
-              decoration: const BoxDecoration(
-                border: Border(
-                  top: BorderSide(color: Color(0xFF2B2B2B), width: 1),
                 ),
               ),
-              padding: const EdgeInsets.fromLTRB(
-                0,
-                20,
-                0,
-                AsbSpacing.screenBottomClearance + 8,
-              ),
-              child: const Text(
-                '© ۱۴۰۵ نشر اسب. تمامی حقوق محفوظ است.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: AsbFonts.primary,
-                  fontSize: 13.5,
-                  color: Color(0xFFA3A3A3),
-                  height: 1.9,
+            ),
+
+            // 3. Bottom Copyright Bar (extra bottom clearance only on mobile for bottom nav & FAB)
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1300),
+                child: Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.symmetric(horizontal: 20),
+                  decoration: const BoxDecoration(
+                    border: Border(
+                      top: BorderSide(color: Color(0xFF2B2B2B), width: 1),
+                    ),
+                  ),
+                  padding: EdgeInsets.fromLTRB(
+                    0,
+                    20,
+                    0,
+                    isWideShellWidth(MediaQuery.sizeOf(context).width)
+                        ? 24.0
+                        : AsbSpacing.screenBottomClearance + 8,
+                  ),
+                  child: const Text(
+                    '© ۱۴۰۵ نشر اسب. تمامی حقوق محفوظ است.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: AsbFonts.primary,
+                      fontSize: 13.5,
+                      color: Color(0xFFA3A3A3),
+                      height: 1.9,
+                    ),
+                  ),
                 ),
               ),
             ),
