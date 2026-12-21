@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../core/utils/platform_utils.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_text_context_menu.dart';
 import '../../shared/widgets/persian_input_formatters.dart';
@@ -155,29 +156,33 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
     _otpFocus.addListener(() {
       if (mounted) setState(() {});
     });
-    _smsOtpChannel.setMethodCallHandler((call) async {
-      if (call.method == 'onOtpReceived') {
-        final raw = call.arguments?.toString() ?? '';
-        final clean = PersianUtils.toLatinDigits(raw)
-            .replaceAll(RegExp(r'[^0-9]'), '');
-        if (clean.length == 6 && mounted && _onCodeStep) {
-          _otpCtrl.value = TextEditingValue(
-            text: clean,
-            selection: TextSelection.collapsed(offset: clean.length),
-          );
-          unawaited(_submitOtp());
+    if (isAndroidNative) {
+      _smsOtpChannel.setMethodCallHandler((call) async {
+        if (call.method == 'onOtpReceived') {
+          final raw = call.arguments?.toString() ?? '';
+          final clean = PersianUtils.toLatinDigits(raw)
+              .replaceAll(RegExp(r'[^0-9]'), '');
+          if (clean.length == 6 && mounted && _onCodeStep) {
+            _otpCtrl.value = TextEditingValue(
+              text: clean,
+              selection: TextSelection.collapsed(offset: clean.length),
+            );
+            unawaited(_submitOtp());
+          }
         }
-      }
-    });
+      });
+    }
   }
 
   Future<void> _startSmsConsentListener() async {
+    if (!isAndroidNative) return;
     try {
       await _smsOtpChannel.invokeMethod<bool>('startListening');
     } catch (_) {}
   }
 
   Future<void> _stopSmsConsentListener() async {
+    if (!isAndroidNative) return;
     try {
       await _smsOtpChannel.invokeMethod<bool>('stopListening');
     } catch (_) {}
@@ -185,8 +190,10 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
 
   @override
   void dispose() {
-    _smsOtpChannel.setMethodCallHandler(null);
-    unawaited(_stopSmsConsentListener());
+    if (isAndroidNative) {
+      _smsOtpChannel.setMethodCallHandler(null);
+      unawaited(_stopSmsConsentListener());
+    }
     unawaited(_turnstileCtrl?.hideInteractive());
     _resendTimer?.cancel();
     _emailCtrl.dispose();

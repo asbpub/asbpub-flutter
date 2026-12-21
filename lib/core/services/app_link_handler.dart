@@ -63,7 +63,9 @@ class AsbAppLinkHandler {
     if (host != 'www.asbpub.org' &&
         host != 'asbpub.org' &&
         host != 'www.asbpub.ir' &&
-        host != 'asbpub.ir') return false;
+        host != 'asbpub.ir') {
+      return false;
+    }
 
     var path = uri.path.trim().toLowerCase();
     if (path.endsWith('.html')) {
@@ -92,7 +94,9 @@ class AsbAppLinkHandler {
     if (host != 'www.asbpub.org' &&
         host != 'asbpub.org' &&
         host != 'www.asbpub.ir' &&
-        host != 'asbpub.ir') return null;
+        host != 'asbpub.ir') {
+      return null;
+    }
     if (isExternalOnlyUri(uri)) return null;
 
     // Normalize path: strip `.html`, optional `/main` prefix, and trailing `/` (except root).

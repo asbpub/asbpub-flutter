@@ -26,6 +26,7 @@ import '../../core/theme/asb_tokens.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/utils/orientation_helper.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../core/utils/platform_utils.dart';
 import '../../core/utils/screen_security.dart';
 import '../../shared/widgets/asb_confirm_dialog.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
@@ -2591,7 +2592,57 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         !isPaywallLocked ||
         isPaywallLocked;
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          if (mounted) setState(() => _chromeVisible = !_chromeVisible);
+        },
+        const SingleActivator(LogicalKeyboardKey.pageDown): () {
+          if (!_scrollController.hasClients) return;
+          final target = (_scrollController.offset + media.size.height * 0.85)
+              .clamp(0.0, _scrollController.position.maxScrollExtent);
+          _scrollController.animateTo(
+            target,
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
+          );
+        },
+        const SingleActivator(LogicalKeyboardKey.pageUp): () {
+          if (!_scrollController.hasClients) return;
+          final target = (_scrollController.offset - media.size.height * 0.85)
+              .clamp(0.0, _scrollController.position.maxScrollExtent);
+          _scrollController.animateTo(
+            target,
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
+          );
+        },
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): () {
+          // RTL reading: ArrowLeft advances forward.
+          if (!_scrollController.hasClients) return;
+          final target = (_scrollController.offset + media.size.height * 0.72)
+              .clamp(0.0, _scrollController.position.maxScrollExtent);
+          _scrollController.animateTo(
+            target,
+            duration: const Duration(milliseconds: 240),
+            curve: Curves.easeOutCubic,
+          );
+        },
+        const SingleActivator(LogicalKeyboardKey.arrowRight): () {
+          // RTL reading: ArrowRight steps backward.
+          if (!_scrollController.hasClients) return;
+          final target = (_scrollController.offset - media.size.height * 0.72)
+              .clamp(0.0, _scrollController.position.maxScrollExtent);
+          _scrollController.animateTo(
+            target,
+            duration: const Duration(milliseconds: 240),
+            curve: Curves.easeOutCubic,
+          );
+        },
+      },
+      child: Focus(
+        autofocus: isDesktopNative,
+        child: AnnotatedRegion<SystemUiOverlayStyle>(
       value: AsbTheme.overlayStyleFor(readerBarColor, darkIcons: darkIcons),
       child: Directionality(
         textDirection: TextDirection.rtl,
@@ -3060,6 +3111,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
           ),
           ),
         ),
+      ),
+      ),
       ),
     );
   }

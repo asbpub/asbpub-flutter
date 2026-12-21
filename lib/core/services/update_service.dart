@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../config/app_config.dart';
 import '../network/api_client.dart';
 import '../providers/core_providers.dart';
+import '../utils/platform_utils.dart';
 
 /// Current native app build number & version (`pubspec.yaml` `1.0.0+20`).
 const int kCurrentAppVersionCode = 24;
@@ -91,7 +92,38 @@ class AppUpdateInfo {
   factory AppUpdateInfo.fromJson(
     Map<String, dynamic> json, {
     List<String>? supportedAbis,
+    String? desktopPlatformKey,
   }) {
+    // On Windows/macOS, read the dedicated optional platform block so desktop
+    // builds never attempt to download an Android APK.
+    if (desktopPlatformKey != null && desktopPlatformKey.isNotEmpty) {
+      final block = json[desktopPlatformKey];
+      if (block is! Map) {
+        return const AppUpdateInfo(
+          versionCode: 0,
+          versionName: '',
+          downloadUrl: '',
+        );
+      }
+      final url = (block['url'] ?? '').toString().trim();
+      if (url.isEmpty) {
+        return const AppUpdateInfo(
+          versionCode: 0,
+          versionName: '',
+          downloadUrl: '',
+        );
+      }
+      final sha = (block['sha256'] ?? '').toString().trim();
+      return AppUpdateInfo(
+        versionCode: block['versionCode'] is num
+            ? (block['versionCode'] as num).round()
+            : (int.tryParse((block['code'] ?? '0').toString()) ?? 0),
+        versionName: (block['versionName'] ?? block['version'] ?? '').toString(),
+        downloadUrl: AppConfig.resolveSiteUrl(url),
+        notes: (block['notes'] ?? json['notes'] ?? '').toString(),
+        sha256: sha.isEmpty ? null : sha,
+      );
+    }
     final rawUrls = json['urls'];
     var rawUrl = (json['url'] ?? '/download/asbpub.apk').toString();
     var preferredArch = '';
@@ -163,13 +195,23 @@ class UpdateService {
 
   Future<AppUpdateInfo?> checkForUpdate() async {
     try {
-      final abis = await getSupportedAbis();
+      String? desktopKey;
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
+        desktopKey = 'windows';
+      } else if (!kIsWeb && defaultTargetPlatform == TargetPlatform.macOS) {
+        desktopKey = 'macos';
+      }
+      final abis = desktopKey == null ? await getSupportedAbis() : const <String>[];
       final response = await api.dio.get<dynamic>(AppConfig.versionJsonUrl);
       final raw = response.data is String
           ? jsonDecode(response.data as String)
           : response.data;
       if (raw is! Map<String, dynamic>) return null;
-      final info = AppUpdateInfo.fromJson(raw, supportedAbis: abis);
+      final info = AppUpdateInfo.fromJson(
+        raw,
+        supportedAbis: abis,
+        desktopPlatformKey: desktopKey,
+      );
       return info.isNewer ? info : null;
     } catch (_) {
       return null;
@@ -187,6 +229,17 @@ class UpdateService {
   Future<({bool cancelled, String? error})> installUpdate(
     AppUpdateInfo info,
   ) async {
+    if (isDesktopNative) {
+      final parsed = Uri.tryParse(info.downloadUrl);
+      if (parsed == null) {
+        return (
+          cancelled: false,
+          error: 'نشانی دریافت نسخه معتبر نیست.',
+        );
+      }
+      await launchUrl(parsed, mode: LaunchMode.externalApplication);
+      return (cancelled: false, error: null);
+    }
     try {
       final ok = await _channel.invokeMethod<bool>('installUpdate', {
         'url': info.downloadUrl,

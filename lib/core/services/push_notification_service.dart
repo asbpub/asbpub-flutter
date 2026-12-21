@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../features/profile/profile_service.dart';
 import '../network/api_client.dart';
 import '../providers/core_providers.dart';
+import '../utils/platform_utils.dart';
 
 class PushActionResult {
   const PushActionResult({required this.ok, required this.message});
@@ -61,6 +62,7 @@ class PushNotificationService {
 
   void start({required void Function(String url) onNotificationLink}) {
     _onNotificationLink = onNotificationLink;
+    if (!isAndroidNative) return;
     if (_started) return;
     _started = true;
 

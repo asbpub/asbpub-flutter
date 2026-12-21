@@ -1,0 +1,198 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:asbpub_app/core/services/update_service.dart';
+import 'package:asbpub_app/core/theme/asb_theme.dart';
+import 'package:asbpub_app/core/utils/platform_utils.dart';
+import 'package:asbpub_app/core/utils/screen_security.dart';
+import 'package:asbpub_app/features/auth/turnstile_service.dart';
+import 'package:asbpub_app/features/shell/desktop_nav_rail.dart';
+import 'package:asbpub_app/features/shell/main_shell.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Widget _wrapShell(Size size, {Widget child = const SizedBox.expand()}) {
+  return ProviderScope(
+    child: MaterialApp(
+      theme: AsbTheme.light(),
+      builder: (context, inner) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: MediaQuery(
+          data: MediaQuery.of(context).copyWith(size: size),
+          child: inner!,
+        ),
+      ),
+      home: AsbPersistentShell(
+        location: '/',
+        child: child,
+      ),
+    ),
+  );
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('mobile viewport renders bottom navigation and no side rail',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(_wrapShell(const Size(390, 844)));
+    await tester.pump();
+
+    expect(find.byType(AsbDesktopNavRail), findsNothing);
+    expect(find.byType(AsbRaisedHorseCircle), findsOneWidget);
+  });
+
+  testWidgets('tablet viewport renders compact 88px side rail and no bottom bar',
+      (tester) async {
+    tester.view.physicalSize = const Size(1024, 768);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(_wrapShell(const Size(1024, 768)));
+    await tester.pump();
+
+    expect(find.byType(AsbDesktopNavRail), findsOneWidget);
+    expect(find.byType(AsbRaisedHorseCircle), findsNothing);
+    final railBox = tester.getSize(find.byType(AsbDesktopNavRail));
+    expect(railBox.width, kAsbCompactRailWidth);
+  });
+
+  testWidgets(
+      'desktop viewport renders expanded 224px side rail and caps content at 1180px',
+      (tester) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    const contentKey = Key('desktop-stage-probe');
+    await tester.pumpWidget(
+      _wrapShell(
+        const Size(1440, 900),
+        child: const SizedBox.expand(key: contentKey),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byType(AsbDesktopNavRail), findsOneWidget);
+    expect(find.byType(AsbRaisedHorseCircle), findsNothing);
+    final railBox = tester.getSize(find.byType(AsbDesktopNavRail));
+    expect(railBox.width, kAsbExpandedRailWidth);
+
+    final contentBox = tester.getSize(find.byKey(contentKey));
+    expect(contentBox.width, lessThanOrEqualTo(kAsbDesktopContentMaxWidth));
+    expect(contentBox.width, kAsbDesktopContentMaxWidth);
+  });
+
+  test('desktop Turnstile loopback rejects bad nonce and returns token on valid nonce',
+      () async {
+    final prevOverrides = HttpOverrides.current;
+    HttpOverrides.global = null;
+    addTearDown(() => HttpOverrides.global = prevOverrides);
+
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final ctrl = container.read(turnstileControllerProvider.notifier);
+    ctrl.forceDesktopLoopback = true;
+    ctrl.desktopTimeout = const Duration(seconds: 5);
+
+    Uri? launchedUri;
+    final launchedCompleter = Completer<Uri>();
+    ctrl.desktopLauncher = (uri) async {
+      launchedUri = uri;
+      if (!launchedCompleter.isCompleted) launchedCompleter.complete(uri);
+      return true;
+    };
+
+    final tokenFuture = ctrl.ensureToken(isDark: true);
+    final uri = await launchedCompleter.future;
+    expect(uri.host, 'www.asbpub.org');
+    expect(uri.path, '/app-turnstile');
+    expect(uri.queryParameters['theme'], 'dark');
+    expect(uri.queryParameters['interactive'], '1');
+
+    final port = int.parse(uri.queryParameters['desktop_port']!);
+    final nonce = uri.queryParameters['nonce']!;
+    expect(nonce.length, 24);
+
+    final client = HttpClient();
+    addTearDown(client.close);
+
+    // Bad nonce must receive 403 and must NOT resolve the token.
+    final badReq = await client.getUrl(
+      Uri.parse('http://127.0.0.1:$port/cb?token=evil&nonce=wrongnonce1234567890'),
+    );
+    final badRes = await badReq.close();
+    await badRes.drain<void>();
+    expect(badRes.statusCode, HttpStatus.forbidden);
+
+    // Valid nonce must receive 200 and resolve with exact token.
+    final okReq = await client.getUrl(
+      Uri.parse('http://127.0.0.1:$port/cb?token=cf_ok_token_999&nonce=$nonce'),
+    );
+    final okRes = await okReq.close();
+    await okRes.drain<void>();
+    expect(okRes.statusCode, HttpStatus.ok);
+
+    final token = await tokenFuture;
+    expect(token, 'cf_ok_token_999');
+    expect(launchedUri, isNotNull);
+  });
+
+  test('AsbScreenSecurity invokes setSecureScreen cleanly', () async {
+    AsbScreenSecurity.resetForTest();
+    final calls = <MethodCall>[];
+    const channel = MethodChannel('ir.asbpub.app/system_bars');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+      AsbScreenSecurity.resetForTest();
+    });
+
+    final owner = Object();
+    await AsbScreenSecurity.setProtected(owner, true);
+    await AsbScreenSecurity.setProtected(owner, false);
+
+    expect(calls.length, 2);
+    expect(calls[0].method, 'setSecureScreen');
+    expect((calls[0].arguments as Map)['secure'], true);
+    expect(calls[1].method, 'setSecureScreen');
+    expect((calls[1].arguments as Map)['secure'], false);
+  });
+
+  test('AppUpdateInfo parses optional desktop platform blocks without falling back to APK',
+      () {
+    final json = <String, dynamic>{
+      'versionCode': 99,
+      'versionName': '2.0',
+      'url': '/download/asbpub.apk',
+      'windows': {
+        'versionCode': 25,
+        'versionName': '1.1',
+        'url': 'https://github.com/asbpub/asbpub-flutter/releases/latest/download/asbpub-windows-x64.zip',
+        'sha256': 'abc123',
+      },
+    };
+    final winInfo = AppUpdateInfo.fromJson(json, desktopPlatformKey: 'windows');
+    expect(winInfo.versionCode, 25);
+    expect(winInfo.versionName, '1.1');
+    expect(winInfo.downloadUrl.endsWith('.zip'), isTrue);
+    expect(winInfo.sha256, 'abc123');
+
+    final macInfo = AppUpdateInfo.fromJson(json, desktopPlatformKey: 'macos');
+    expect(macInfo.versionCode, 0);
+    expect(macInfo.isNewer, isFalse);
+    expect(macInfo.downloadUrl, isEmpty);
+  });
+}

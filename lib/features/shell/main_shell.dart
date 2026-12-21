@@ -15,6 +15,7 @@ import '../../core/theme/asb_tokens.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/utils/orientation_helper.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../core/utils/platform_utils.dart';
 import '../../shared/widgets/asb_confirm_dialog.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
@@ -29,6 +30,7 @@ import '../library/library_service.dart';
 import '../library/library_tab_screen.dart';
 import '../search/search_overlay.dart';
 import 'categories_drawer.dart';
+import 'desktop_nav_rail.dart';
 import 'launch_horse_overlay.dart';
 
 final tabScrollToTopTickProvider =
@@ -453,6 +455,109 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
 
     final inLibrarySubView = widget.location.startsWith('/library') &&
         ref.watch(libraryActiveSubViewProvider);
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isWide = isWideShellWidth(screenWidth);
+    final isExpanded = isExpandedRailWidth(screenWidth);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    if (isWide) {
+      return CallbackShortcuts(
+        bindings: <ShortcutActivator, VoidCallback>{
+          const SingleActivator(LogicalKeyboardKey.keyK, control: true):
+              _toggleSearch,
+          const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
+              _toggleSearch,
+          const SingleActivator(LogicalKeyboardKey.escape): () {
+            if (_searchOpen) setState(() => _searchOpen = false);
+          },
+        },
+        child: Focus(
+          autofocus: false,
+          child: PopScope(
+            canPop: false,
+            onPopInvokedWithResult: (didPop, _) {
+              if (didPop) return;
+              if (_searchOpen) {
+                setState(() => _searchOpen = false);
+                return;
+              }
+              if (inLibrarySubView) {
+                ref.read(libraryResetToHomeTickProvider.notifier).state++;
+                return;
+              }
+              if (widget.location != '/') {
+                context.go('/');
+                return;
+              }
+              unawaited(_confirmExitApp());
+            },
+            child: Scaffold(
+              backgroundColor: palette.body,
+              body: Row(
+                children: [
+                  AsbDesktopNavRail(
+                    expanded: isExpanded,
+                    currentIndex: current,
+                    searchOpen: _searchOpen,
+                    isLoggedIn: auth.isLoggedIn,
+                    isDark: isDark,
+                    onHomeTap: () => _goRoute('/'),
+                    onCategoriesTap: _openCategoriesDrawer,
+                    onSearchTap: centerOnTap,
+                    onLibraryTap: () {
+                      if (!auth.isLoggedIn) {
+                        if (_searchOpen) setState(() => _searchOpen = false);
+                        showAsbAuthModal(
+                          context,
+                          title: 'کتاب‌خانه‌ی شخصی شما',
+                          description:
+                              'برای استفاده از کتاب‌خانه لطفاً وارد شوید یا ثبت‌نام کنید.',
+                        );
+                      } else {
+                        _goRoute('/library');
+                      }
+                    },
+                    onProfileTap: () {
+                      if (!auth.isLoggedIn) {
+                        if (_searchOpen) setState(() => _searchOpen = false);
+                        showAsbAuthModal(context);
+                      } else {
+                        _goRoute('/profile');
+                      }
+                    },
+                    onToggleTheme: () =>
+                        ref.read(themeModeProvider.notifier).toggle(),
+                  ),
+                  Expanded(
+                    child: Stack(
+                      children: [
+                        ColoredBox(
+                          color: palette.body,
+                          child: Align(
+                            alignment: Alignment.topCenter,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                maxWidth: kAsbDesktopContentMaxWidth,
+                              ),
+                              child: widget.child,
+                            ),
+                          ),
+                        ),
+                        AsbSlideDownSearch(
+                          visible: _searchOpen,
+                          topOffset: headerBottom,
+                          onClose: () => setState(() => _searchOpen = false),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return PopScope(
       canPop: false,

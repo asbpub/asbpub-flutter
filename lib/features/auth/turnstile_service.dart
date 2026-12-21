@@ -1,16 +1,55 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:math';
 
-import 'package:flutter/foundation.dart' show debugPrint, immutable;
+import 'package:flutter/foundation.dart'
+    show debugPrint, immutable, visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../core/config/app_config.dart';
+import '../../core/utils/platform_utils.dart';
 
 const Duration kTurnstileSlowWait = Duration(seconds: 10);
 const Duration kTurnstileFailWait = Duration(seconds: 45);
+const Duration kTurnstileDesktopTimeout = Duration(seconds: 90);
 
 const String kTurnstileSlowMsg =
     'بررسی امنیتی به دلیل کندی اینترنت کمی بیش‌تر طول می‌کشد؛ لطفاً صبر کنید.';
 const String kTurnstileFailedMsg =
     'بررسی امنیتی بارگذاری نشد. لطفاً اتصال اینترنت خود را بررسی و دوباره تلاش کنید.';
+
+const String _kDesktopDoneHtml = '''<!DOCTYPE html>
+<html lang="fa-IR" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>تأیید امنیتی | نشر اسب</title>
+  <style>
+    body {
+      margin: 0; min-height: 100vh; display: flex; align-items: center;
+      justify-content: center; background: #fbf8f0; color: #1f1b16;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+      padding: 24px; text-align: center;
+    }
+    .card {
+      max-width: 420px; padding: 28px 24px; border-radius: 16px;
+      background: #ffffff; border: 1px solid rgba(196, 146, 30, 0.35);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.06);
+    }
+    h1 { font-size: 1.2rem; margin: 0 0 10px; }
+    p { font-size: 0.95rem; line-height: 1.8; margin: 0; color: #544b40; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>تأیید امنیتی انجام شد</h1>
+    <p>می‌توانید این برگه را ببندید و به برنامه‌ی نشر اسب برگردید.</p>
+  </div>
+  <script>setTimeout(function () { try { window.close(); } catch (e) {} }, 1200);</script>
+</body>
+</html>''';
 
 @immutable
 class TurnstileState {
@@ -19,19 +58,21 @@ class TurnstileState {
     this.slowReached = false,
     this.gaveUp = false,
     this.interacting = false,
+    this.isDesktopMode = false,
   });
 
   final String token;
   final bool slowReached;
   final bool gaveUp;
   final bool interacting;
+  final bool isDesktopMode;
 
   bool get hasToken => token.isNotEmpty;
 
-  bool get canSubmit => hasToken || gaveUp;
+  bool get canSubmit => hasToken || gaveUp || isDesktopMode;
 
   String? get noticeMessage {
-    if (hasToken || interacting) return null;
+    if (hasToken || interacting || isDesktopMode) return null;
     if (gaveUp) return kTurnstileFailedMsg;
     if (slowReached) return kTurnstileSlowMsg;
     return null;
@@ -44,28 +85,52 @@ class TurnstileState {
     bool? slowReached,
     bool? gaveUp,
     bool? interacting,
+    bool? isDesktopMode,
   }) {
     return TurnstileState(
       token: token ?? this.token,
       slowReached: slowReached ?? this.slowReached,
       gaveUp: gaveUp ?? this.gaveUp,
       interacting: interacting ?? this.interacting,
+      isDesktopMode: isDesktopMode ?? this.isDesktopMode,
     );
   }
 }
 
-/// Manages Cloudflare Turnstile silently in the background, mirroring
-/// `15-unified-auth-navigation-system.js` lines 895-1186 1:1.
+/// Manages Cloudflare Turnstile silently in the background on Android
+/// (`15-unified-auth-navigation-system.js` 1:1) and via a nonce-verified
+/// loopback browser handshake on Windows / macOS / Linux desktops.
 class TurnstileController extends Notifier<TurnstileState> {
   static const MethodChannel _channel =
       MethodChannel('ir.asbpub.app/turnstile');
 
+  @visibleForTesting
+  bool? forceDesktopLoopback;
+
+  @visibleForTesting
+  Future<bool> Function(Uri uri)? desktopLauncher;
+
+  @visibleForTesting
+  Duration desktopTimeout = kTurnstileDesktopTimeout;
+
   Timer? _slowTimer;
   Timer? _failTimer;
+  HttpServer? _desktopServer;
   final List<Completer<String>> _waiters = [];
+
+  bool get _useDesktop => forceDesktopLoopback ?? isDesktopNative;
 
   @override
   TurnstileState build() {
+    if (_useDesktop) {
+      ref.onDispose(() {
+        _cancelTimers();
+        _resolveWaiters('');
+        unawaited(_closeDesktopServer());
+      });
+      return const TurnstileState(isDesktopMode: true);
+    }
+
     _channel.setMethodCallHandler(_handleNativeCall);
     ref.onDispose(() {
       _cancelTimers();
@@ -73,6 +138,24 @@ class TurnstileController extends Notifier<TurnstileState> {
       _channel.setMethodCallHandler(null);
     });
     return const TurnstileState();
+  }
+
+  Future<void> _closeDesktopServer() async {
+    final s = _desktopServer;
+    _desktopServer = null;
+    if (s != null) {
+      try {
+        await s.close(force: true);
+      } catch (_) {}
+    }
+  }
+
+  String _generateNonce([int length = 24]) {
+    const chars =
+        'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-';
+    final rng = Random.secure();
+    return List.generate(length, (_) => chars[rng.nextInt(chars.length)])
+        .join();
   }
 
   void _cancelTimers() {
@@ -83,6 +166,7 @@ class TurnstileController extends Notifier<TurnstileState> {
   }
 
   void _armTimers() {
+    if (_useDesktop) return;
     if (_slowTimer != null || _failTimer != null) return;
     if (state.hasToken || state.gaveUp || state.interacting) return;
     _slowTimer = Timer(kTurnstileSlowWait, () {
@@ -99,6 +183,7 @@ class TurnstileController extends Notifier<TurnstileState> {
   }
 
   void _restartTimers() {
+    if (_useDesktop) return;
     _cancelTimers();
     state = state.copyWith(slowReached: false, gaveUp: false);
     _armTimers();
@@ -174,6 +259,12 @@ class TurnstileController extends Notifier<TurnstileState> {
     bool forceRetryIfGaveUp = false,
     bool allowInteractive = false,
   }) async {
+    if (_useDesktop) {
+      if (!state.isDesktopMode) {
+        state = state.copyWith(isDesktopMode: true);
+      }
+      return;
+    }
     if (state.hasToken) return;
     if (forceRetryIfGaveUp && state.gaveUp) {
       _restartTimers();
@@ -195,6 +286,11 @@ class TurnstileController extends Notifier<TurnstileState> {
     required bool isDark,
     bool allowInteractive = true,
   }) async {
+    if (_useDesktop) {
+      await _closeDesktopServer();
+      state = const TurnstileState(isDesktopMode: true);
+      return;
+    }
     _cancelTimers();
     _resolveWaiters('');
     state = const TurnstileState();
@@ -206,12 +302,130 @@ class TurnstileController extends Notifier<TurnstileState> {
     });
   }
 
+  /// Opens `/app-turnstile` in the system browser on desktop and waits for the
+  /// nonce-verified loopback callback on `http://127.0.0.1:<port>/cb`.
+  Future<String> ensureToken({
+    required bool isDark,
+    Duration? timeout,
+    bool allowInteractive = true,
+  }) async {
+    if (state.hasToken) return state.token;
+    if (!_useDesktop) {
+      return waitForToken(
+        isDark: isDark,
+        timeout: timeout ?? const Duration(seconds: 20),
+        allowInteractive: allowInteractive,
+      );
+    }
+
+    await _closeDesktopServer();
+    HttpServer? server;
+    final completer = Completer<String>();
+    final nonce = _generateNonce();
+    state = state.copyWith(
+      isDesktopMode: true,
+      interacting: true,
+      gaveUp: false,
+      slowReached: false,
+    );
+
+    try {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      _desktopServer = server;
+
+      server.listen((HttpRequest req) async {
+        try {
+          if (req.uri.path != '/cb') {
+            req.response.statusCode = HttpStatus.notFound;
+            await req.response.close();
+            return;
+          }
+          final gotNonce = req.uri.queryParameters['nonce'] ?? '';
+          final gotToken = (req.uri.queryParameters['token'] ?? '').trim();
+          if (gotNonce != nonce) {
+            req.response.statusCode = HttpStatus.forbidden;
+            req.response.headers.contentType = ContentType.text;
+            req.response.write('Invalid verification nonce.');
+            await req.response.close();
+            return;
+          }
+          if (gotToken.isEmpty) {
+            req.response.statusCode = HttpStatus.badRequest;
+            req.response.headers.contentType = ContentType.text;
+            req.response.write('Missing verification token.');
+            await req.response.close();
+            return;
+          }
+          req.response.statusCode = HttpStatus.ok;
+          req.response.headers.contentType =
+              ContentType('text', 'html', charset: 'utf-8');
+          req.response.write(_kDesktopDoneHtml);
+          await req.response.close();
+          if (!completer.isCompleted) {
+            completer.complete(gotToken);
+          }
+        } catch (_) {
+          try {
+            await req.response.close();
+          } catch (_) {}
+        }
+      });
+
+      final challengeUri = Uri.https(
+        Uri.parse(AppConfig.siteBaseUrl).host,
+        '/app-turnstile',
+        <String, String>{
+          'theme': isDark ? 'dark' : 'light',
+          'interactive': '1',
+          'desktop_port': server.port.toString(),
+          'nonce': nonce,
+        },
+      );
+
+      final launcher = desktopLauncher ??
+          (Uri uri) => launchUrl(uri, mode: LaunchMode.externalApplication);
+      final launched = await launcher(challengeUri);
+      if (!launched) {
+        if (!completer.isCompleted) completer.complete('');
+      }
+
+      final token = await completer.future.timeout(
+        timeout ?? desktopTimeout,
+        onTimeout: () => '',
+      );
+      state = TurnstileState(
+        token: token,
+        isDesktopMode: true,
+        interacting: false,
+        gaveUp: token.isEmpty,
+      );
+      return token;
+    } catch (e) {
+      debugPrint('[AsbTurnstile] desktop loopback error: $e');
+      state = const TurnstileState(
+        isDesktopMode: true,
+        interacting: false,
+        gaveUp: true,
+      );
+      return '';
+    } finally {
+      await _closeDesktopServer();
+    }
+  }
+
   Future<String> waitForToken({
     required bool isDark,
     Duration timeout = const Duration(seconds: 20),
     bool allowInteractive = true,
   }) async {
     if (state.hasToken) return state.token;
+    if (_useDesktop) {
+      return ensureToken(
+        isDark: isDark,
+        timeout: timeout,
+        allowInteractive: allowInteractive,
+      );
+    }
     await prepare(
       isDark: isDark,
       forceRetryIfGaveUp: true,
@@ -250,6 +464,10 @@ class TurnstileController extends Notifier<TurnstileState> {
     bool allowInteractive = false,
   }) async {
     _resolveWaiters('');
+    if (_useDesktop) {
+      state = const TurnstileState(isDesktopMode: true);
+      return;
+    }
     state = const TurnstileState();
     _restartTimers();
     await _invokeSafe('reset', {
@@ -261,6 +479,11 @@ class TurnstileController extends Notifier<TurnstileState> {
   Future<void> clearTokenAndHide() async {
     _cancelTimers();
     _resolveWaiters('');
+    if (_useDesktop) {
+      await _closeDesktopServer();
+      state = const TurnstileState(isDesktopMode: true);
+      return;
+    }
     state = const TurnstileState();
     await _invokeSafe('clearTokenAndHide');
   }
@@ -268,6 +491,10 @@ class TurnstileController extends Notifier<TurnstileState> {
   Future<void> hideInteractive() async {
     if (state.interacting) {
       state = state.copyWith(interacting: false);
+    }
+    if (_useDesktop) {
+      await _closeDesktopServer();
+      return;
     }
     await _invokeSafe('hideInteractive');
   }

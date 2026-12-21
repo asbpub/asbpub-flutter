@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../utils/platform_utils.dart';
 import 'asb_tokens.dart';
 
 /// Semantic colors carried across Light, Dark, and Reader Sepia surfaces.
@@ -205,6 +206,7 @@ abstract final class AsbTheme {
   }
 
   static Future<void> syncNativeNightMode(ThemeMode mode) async {
+    if (!isAndroidNative) return;
     final modeStr = switch (mode) {
       ThemeMode.dark => 'dark',
       ThemeMode.light => 'light',

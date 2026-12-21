@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'platform_utils.dart';
+
 /// Controls screen orientation dynamically so phone screens stay locked to
 /// portrait across catalog/profile/library views while tablets and the native
 /// Reader (`ReaderScreen`) can rotate freely.
@@ -20,6 +22,7 @@ class AsbOrientation {
   }
 
   static Future<void> applyAppDefault() async {
+    if (!isAndroidNative) return;
     final isPhone = isPhoneDisplay();
     try {
       await SystemChrome.setPreferredOrientations(
@@ -41,6 +44,7 @@ class AsbOrientation {
   }
 
   static Future<void> allowAll() async {
+    if (!isAndroidNative) return;
     try {
       await SystemChrome.setPreferredOrientations(const [
         DeviceOrientation.portraitUp,
