@@ -10,6 +10,7 @@ import 'package:asbpub_app/core/theme/asb_theme.dart';
 import 'package:asbpub_app/core/utils/platform_utils.dart';
 import 'package:asbpub_app/core/utils/screen_security.dart';
 import 'package:asbpub_app/features/auth/turnstile_service.dart';
+import 'package:asbpub_app/features/reader/reader_overlays.dart';
 import 'package:asbpub_app/features/shell/desktop_top_bar.dart';
 import 'package:asbpub_app/features/shell/main_shell.dart';
 import 'package:asbpub_app/shared/widgets/asb_editorial_widgets.dart';
@@ -31,6 +32,7 @@ class _StaticCatalogNotifier extends CatalogNotifier {
 
 Widget _wrapShell(
   Size size, {
+  String location = '/',
   Widget child = const SizedBox.expand(),
   List<WorkSummary> books = const [],
 }) {
@@ -49,7 +51,7 @@ Widget _wrapShell(
         ),
       ),
       home: AsbPersistentShell(
-        location: '/',
+        location: location,
         child: child,
       ),
     ),
@@ -384,5 +386,49 @@ void main() {
     expect(macInfo.versionCode, 0);
     expect(macInfo.isNewer, isFalse);
     expect(macInfo.downloadUrl, isEmpty);
+  });
+
+  test('ReaderOverlaySvgs.noteIcon matches website folded-page note SVG', () {
+    expect(ReaderOverlaySvgs.noteIcon, contains('M16 3H5'));
+    expect(ReaderOverlaySvgs.noteIcon, isNot(contains('M21 15')));
+  });
+
+  testWidgets('desktop top bar shows discreet بازگشت pill only off home',
+      (tester) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final loc = ValueNotifier<String>('/');
+    addTearDown(loc.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          builder: (context, inner) => Directionality(
+            textDirection: TextDirection.rtl,
+            child: MediaQuery(
+              data: MediaQuery.of(context).copyWith(size: const Size(1440, 900)),
+              child: inner!,
+            ),
+          ),
+          home: ValueListenableBuilder<String>(
+            valueListenable: loc,
+            builder: (_, path, _) => AsbPersistentShell(
+              location: path,
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('بازگشت'), findsNothing);
+
+    loc.value = '/category/flash-fiction';
+    await tester.pump();
+    expect(find.text('بازگشت'), findsOneWidget);
+    await tester.pumpAndSettle();
   });
 }

@@ -287,7 +287,7 @@ void main() {
 
     expect(ReaderOverlaySvgs.offlineDownload, contains('M4 17v2'));
     expect(ReaderOverlaySvgs.offlineSaved, contains('r="9"'));
-    expect(ReaderOverlaySvgs.noteIcon, contains('M21 15a2'));
+    expect(ReaderOverlaySvgs.noteIcon, contains('M16 3H5'));
   });
 
   test('ReaderHtmlParser handles scene breaks, colophons, editorial notes, admonitions, and indent rules',

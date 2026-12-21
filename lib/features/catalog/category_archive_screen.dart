@@ -630,11 +630,13 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        _filter == _AccessFilter.free
-                            ? 'اثر رایگانی در این بخش وجود ندارد.'
-                            : _filter == _AccessFilter.paid
-                                ? 'اثر فروشی در این بخش وجود ندارد.'
-                                : 'اثری با این فیلتر پیدا نشد.',
+                        baseItems.isEmpty
+                            ? 'هنوز اثری در این بخش منتشر نشده‌است.'
+                            : _filter == _AccessFilter.free
+                                ? 'اثر رایگانی در این بخش وجود ندارد.'
+                                : _filter == _AccessFilter.paid
+                                    ? 'اثر فروشی در این بخش وجود ندارد.'
+                                    : 'اثری با این فیلتر پیدا نشد.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontFamily: AsbFonts.ui,

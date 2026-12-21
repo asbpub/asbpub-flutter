@@ -1564,14 +1564,16 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
             onDragEnd: _stopInlineHandleDrag,
           ),
         ),
-      if (_inlineDraggingHandle == null)
+      if (_inlineDraggingHandle == null &&
+          pillLastBottom >= 8.0 &&
+          pillFirstTop <= stackRo.size.height - 8.0)
         Positioned.fill(
           child: CustomSingleChildLayout(
             delegate: FloatingSelectionPillDelegate(
               anchorX: anchorX,
               firstTop: pillFirstTop,
               lastBottom: pillLastBottom,
-              safeTop: topInset,
+              safeTop: math.max(topInset, 8.0),
               screenSize: stackRo.size,
             ),
             child: ReaderSelectionPill(
@@ -2892,19 +2894,17 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                                         detail.series.isNotEmpty &&
                                         detail.seriesSlug.isNotEmpty) ...[
                                       const SizedBox(height: 4),
-                                      GestureDetector(
+                                      _HoverTextLink(
+                                        text: detail.seriesOrder != null
+                                            ? '${detail.series} · شماره‌ی ${PersianUtils.toPersianDigits(detail.seriesOrder!)}'
+                                            : detail.series,
+                                        baseStyle: TextStyle(
+                                          fontFamily: AsbFonts.ui,
+                                          fontSize: 12,
+                                          color: palette.textSecondary,
+                                        ),
                                         onTap: () => context.push(
                                           '/series/${detail.seriesSlug}',
-                                        ),
-                                        child: Text(
-                                          detail.seriesOrder != null
-                                              ? '${detail.series} · شماره‌ی ${PersianUtils.toPersianDigits(detail.seriesOrder!)}'
-                                              : detail.series,
-                                          style: TextStyle(
-                                            fontFamily: AsbFonts.ui,
-                                            fontSize: 12,
-                                            color: palette.textSecondary,
-                                          ),
                                         ),
                                       ),
                                     ],
@@ -3014,20 +3014,18 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                                   detail.series.isNotEmpty &&
                                   detail.seriesSlug.isNotEmpty) ...[
                                 const SizedBox(height: 4),
-                                GestureDetector(
+                                _HoverTextLink(
+                                  text: detail.seriesOrder != null
+                                      ? '${detail.series} · شماره‌ی ${PersianUtils.toPersianDigits(detail.seriesOrder!)}'
+                                      : detail.series,
+                                  textAlign: TextAlign.center,
+                                  baseStyle: TextStyle(
+                                    fontFamily: AsbFonts.ui,
+                                    fontSize: 12,
+                                    color: palette.textSecondary,
+                                  ),
                                   onTap: () => context.push(
                                     '/series/${detail.seriesSlug}',
-                                  ),
-                                  child: Text(
-                                    detail.seriesOrder != null
-                                        ? '${detail.series} · شماره‌ی ${PersianUtils.toPersianDigits(detail.seriesOrder!)}'
-                                        : detail.series,
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      fontFamily: AsbFonts.ui,
-                                      fontSize: 12,
-                                      color: palette.textSecondary,
-                                    ),
                                   ),
                                 ),
                               ],
@@ -4643,6 +4641,78 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
   }
 }
 
+class _HoverTextLink extends StatefulWidget {
+  const _HoverTextLink({
+    required this.text,
+    required this.onTap,
+    this.baseStyle,
+    this.textAlign,
+    this.prefix,
+    this.prefixStyle,
+  });
+
+  final String text;
+  final VoidCallback? onTap;
+  final TextStyle? baseStyle;
+  final TextAlign? textAlign;
+  final String? prefix;
+  final TextStyle? prefixStyle;
+
+  @override
+  State<_HoverTextLink> createState() => _HoverTextLinkState();
+}
+
+class _HoverTextLinkState extends State<_HoverTextLink> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final isClickable = widget.onTap != null;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final hoverColor = isDark ? AsbColors.ochre : AsbColors.ochreHover;
+    final effectiveStyle = (widget.baseStyle ?? const TextStyle()).copyWith(
+      color: (_hovered && isClickable) ? hoverColor : widget.baseStyle?.color,
+      decoration: (_hovered && isClickable) ? TextDecoration.underline : null,
+      decorationColor: hoverColor,
+    );
+
+    final textWidget = widget.prefix != null
+        ? Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: widget.prefix,
+                  style: widget.prefixStyle,
+                ),
+                TextSpan(
+                  text: widget.text,
+                  style: effectiveStyle,
+                ),
+              ],
+            ),
+            textAlign: widget.textAlign,
+          )
+        : Text(
+            widget.text,
+            textAlign: widget.textAlign,
+            style: effectiveStyle,
+          );
+
+    if (!isClickable) return textWidget;
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: textWidget,
+      ),
+    );
+  }
+}
+
 class _CreditLine extends StatelessWidget {
   const _CreditLine({
     required this.label,
@@ -4661,40 +4731,37 @@ class _CreditLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
+    final labelStyle = TextStyle(
+      fontFamily: AsbFonts.ui,
+      fontSize: 12.96,
+      fontWeight: FontWeight.w600,
+      color: palette.textPrimary,
+    );
     final valueStyle = TextStyle(
       fontFamily: AsbFonts.ui,
       fontSize: 12.96,
       color: palette.textSecondary,
     );
     if (multiLinks.length > 1) {
-      final spans = <InlineSpan>[
-        TextSpan(
-          text: '$label ',
-          style: TextStyle(
-            fontFamily: AsbFonts.ui,
-            fontSize: 12.96,
-            fontWeight: FontWeight.w600,
-            color: palette.textPrimary,
-          ),
-        ),
+      final children = <Widget>[
+        Text('$label ', style: labelStyle),
       ];
       for (var i = 0; i < multiLinks.length; i++) {
         final item = multiLinks[i];
         final slug = item.slug;
-        spans.add(
-          TextSpan(
+        children.add(
+          _HoverTextLink(
             text: item.name,
-            style: valueStyle,
-            recognizer: (slug != null && slug.isNotEmpty)
-                ? (TapGestureRecognizer()
-                  ..onTap = () => context.push('/creators/$slug'))
+            baseStyle: valueStyle,
+            onTap: (slug != null && slug.isNotEmpty)
+                ? () => context.push('/creators/$slug')
                 : null,
           ),
         );
         if (i < multiLinks.length - 1) {
-          spans.add(
-            TextSpan(
-              text: i == multiLinks.length - 2 ? ' و ' : '، ',
+          children.add(
+            Text(
+              i == multiLinks.length - 2 ? ' و ' : '، ',
               style: valueStyle,
             ),
           );
@@ -4702,38 +4769,23 @@ class _CreditLine extends StatelessWidget {
       }
       return Padding(
         padding: const EdgeInsets.only(bottom: 5),
-        child: Text.rich(
-          TextSpan(children: spans),
-          textAlign: centered ? TextAlign.center : TextAlign.start,
+        child: Wrap(
+          alignment: centered ? WrapAlignment.center : WrapAlignment.start,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: children,
         ),
       );
     }
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 5),
-      child: InkWell(
+      child: _HoverTextLink(
+        prefix: '$label ',
+        prefixStyle: labelStyle,
+        text: value,
+        baseStyle: valueStyle,
+        textAlign: centered ? TextAlign.center : TextAlign.start,
         onTap: onTap,
-        borderRadius: BorderRadius.circular(6),
-        child: Text.rich(
-          textAlign: centered ? TextAlign.center : TextAlign.start,
-          TextSpan(
-            children: [
-              TextSpan(
-                text: '$label ',
-                style: TextStyle(
-                  fontFamily: AsbFonts.ui,
-                  fontSize: 12.96,
-                  fontWeight: FontWeight.w600,
-                  color: palette.textPrimary,
-                ),
-              ),
-              TextSpan(
-                text: value,
-                style: valueStyle,
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

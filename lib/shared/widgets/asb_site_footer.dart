@@ -227,88 +227,126 @@ class _AsbSiteFooterState extends ConsumerState<AsbSiteFooter> {
                     ),
                   );
 
+                  final supportBox = ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 660),
+                    child: Container(
+                      width: double.infinity,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isDesktop ? 34 : 20,
+                        vertical: isDesktop ? 30 : 22,
+                      ),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Color(0xFF181818),
+                            Color(0xFF101010),
+                          ],
+                        ),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: AsbColors.ochre.withValues(alpha: 0.30),
+                        ),
+                      ),
+                      child: isDesktop
+                          ? Row(
+                              children: [
+                                Expanded(child: textBlock),
+                                const SizedBox(width: 36),
+                                supportBtn,
+                              ],
+                            )
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                textBlock,
+                                const SizedBox(height: 18),
+                                Center(child: supportBtn),
+                              ],
+                            ),
+                    ),
+                  );
+
                   return Padding(
                     padding: EdgeInsets.only(top: skyHeight, bottom: bottomAir),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: Row(
-                        children: [
-                          if (isDesktop)
-                            Expanded(
-                              child: Container(
-                                height: 1,
-                                decoration: const BoxDecoration(
-                                  gradient: LinearGradient(
-                                    colors: [
-                                      Color(0x00D49A00),
-                                      Color(0x8CE2B02A),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          Expanded(
-                            flex: isDesktop ? 4 : 1,
-                            child: Center(
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(maxWidth: 660),
-                                child: Container(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: isDesktop ? 34 : 20,
-                                    vertical: isDesktop ? 30 : 22,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    gradient: const LinearGradient(
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                      colors: [
-                                        Color(0xFF181818),
-                                        Color(0xFF101010),
-                                      ],
-                                    ),
-                                    borderRadius: BorderRadius.circular(16),
-                                    border: Border.all(
-                                      color: AsbColors.ochre
-                                          .withValues(alpha: 0.30),
-                                    ),
-                                  ),
-                                  child: isDesktop
-                                      ? Row(
-                                          children: [
-                                            Expanded(child: textBlock),
-                                            const SizedBox(width: 36),
-                                            supportBtn,
-                                          ],
-                                        )
-                                      : Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.center,
-                                          children: [
-                                            textBlock,
-                                            const SizedBox(height: 18),
-                                            // Always centered on tablet/mobile (never right-aligned)
-                                            Center(child: supportBtn),
-                                          ],
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 1300),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              if (isDesktop) ...[
+                                Positioned(
+                                  left: 0,
+                                  right: 0,
+                                  top: 0,
+                                  bottom: 0,
+                                  child: IgnorePointer(
+                                    child: Center(
+                                      child: Container(
+                                        height: 44,
+                                        decoration: const BoxDecoration(
+                                          gradient: LinearGradient(
+                                            begin: Alignment.topCenter,
+                                            end: Alignment.bottomCenter,
+                                            colors: [
+                                              Color(0x00E2B02A),
+                                              Color(0x16F8D66E),
+                                              Color(0x00E2B02A),
+                                            ],
+                                          ),
                                         ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          if (isDesktop)
-                            Expanded(
-                              child: Container(
-                                height: 1,
-                                decoration: const BoxDecoration(
-                                  gradient: LinearGradient(
-                                    colors: [
-                                      Color(0x8CE2B02A),
-                                      Color(0x00D49A00),
-                                    ],
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ),
-                        ],
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Container(
+                                        height: 1,
+                                        decoration: const BoxDecoration(
+                                          gradient: LinearGradient(
+                                            begin: Alignment.centerRight,
+                                            end: Alignment.centerLeft,
+                                            stops: [0.0, 0.30, 1.0],
+                                            colors: [
+                                              Color(0x00D49A00),
+                                              Color(0x29D49A00),
+                                              Color(0x8CE2B02A),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    supportBox,
+                                    Expanded(
+                                      child: Container(
+                                        height: 1,
+                                        decoration: const BoxDecoration(
+                                          gradient: LinearGradient(
+                                            begin: Alignment.centerRight,
+                                            end: Alignment.centerLeft,
+                                            stops: [0.0, 0.70, 1.0],
+                                            colors: [
+                                              Color(0x8CE2B02A),
+                                              Color(0x29D49A00),
+                                              Color(0x00D49A00),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ] else
+                                Center(child: supportBox),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   );
@@ -533,20 +571,9 @@ class _FooterLinksCol extends StatelessWidget {
     final rightLinks = <Widget>[];
     for (var i = 0; i < _links.length; i++) {
       final (label, route) = _links[i];
-      final item = GestureDetector(
+      final item = _FooterHoverLink(
+        label: label,
         onTap: () => context.push(route),
-        behavior: HitTestBehavior.opaque,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 5),
-          child: Text(
-            label,
-            style: const TextStyle(
-              fontFamily: AsbFonts.primary,
-              fontSize: 15,
-              color: Color(0xFFB0B0B0),
-            ),
-          ),
-        ),
       );
       if (i.isEven) {
         rightLinks.add(item);
@@ -635,7 +662,46 @@ class _FooterSocialCol extends StatelessWidget {
   }
 }
 
-class _SocialCircleButton extends StatelessWidget {
+class _FooterHoverLink extends StatefulWidget {
+  const _FooterHoverLink({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  State<_FooterHoverLink> createState() => _FooterHoverLinkState();
+}
+
+class _FooterHoverLinkState extends State<_FooterHoverLink> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: AnimatedDefaultTextStyle(
+            duration: const Duration(milliseconds: 140),
+            style: TextStyle(
+              fontFamily: AsbFonts.primary,
+              fontSize: 15,
+              color: _hovered ? AsbColors.ochre : const Color(0xFFB0B0B0),
+            ),
+            child: Text(widget.label),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SocialCircleButton extends StatefulWidget {
   const _SocialCircleButton({
     required this.svg,
     this.iconSize = 20,
@@ -647,22 +713,40 @@ class _SocialCircleButton extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_SocialCircleButton> createState() => _SocialCircleButtonState();
+}
+
+class _SocialCircleButtonState extends State<_SocialCircleButton> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(23),
-      child: Container(
-        width: 46,
-        height: 46,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(color: const Color(0xFF333333)),
-        ),
-        child: Center(
-          child: AsbSvgIcon(
-            svg,
-            size: iconSize,
-            color: const Color(0xFFB0B0B0),
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        behavior: HitTestBehavior.opaque,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          width: 46,
+          height: 46,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: _hovered
+                ? AsbColors.ochre.withValues(alpha: 0.12)
+                : Colors.transparent,
+            border: Border.all(
+              color: _hovered ? AsbColors.ochre : const Color(0xFF333333),
+            ),
+          ),
+          child: Center(
+            child: AsbSvgIcon(
+              widget.svg,
+              size: widget.iconSize,
+              color: _hovered ? AsbColors.ochre : const Color(0xFFB0B0B0),
+            ),
           ),
         ),
       ),

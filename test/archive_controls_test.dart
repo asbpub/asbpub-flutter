@@ -214,4 +214,11 @@ void main() {
     expect(find.text('تالار آینه'), findsNothing);
     expect(find.text('رایگان'), findsOneWidget);
   });
+
+  testWidgets('empty category displays exact website wording', (tester) async {
+    await tester.pumpWidget(_wrapArchive('novel', const []));
+    await tester.pump();
+
+    expect(find.text('هنوز اثری در این بخش منتشر نشده‌است.'), findsOneWidget);
+  });
 }

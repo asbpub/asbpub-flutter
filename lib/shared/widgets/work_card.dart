@@ -117,7 +117,7 @@ AsbBookGridMetrics computeAsbBookGridMetrics({
 /// Covers sit completely unobstructed (`aspectRatio: 1529/2048`, `borderRadius: 8`,
 /// 1px border, subtle shadow); title is set in regular `Vazirmatn` so diacritics
 /// stay open, author in muted `Arad`, and `AsbAccessPill` cleanly below.
-class WorkCard extends StatelessWidget {
+class WorkCard extends StatefulWidget {
   const WorkCard({
     super.key,
     required this.work,
@@ -148,18 +148,28 @@ class WorkCard extends StatelessWidget {
   final double coverAspectRatio;
 
   @override
+  State<WorkCard> createState() => _WorkCardState();
+}
+
+class _WorkCardState extends State<WorkCard> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
     final palette = context.asb;
+    final work = widget.work;
+    final compact = widget.compact;
 
     final infoWidgets = <Widget>[
-      if (orderBadge != null || (showCategoryBadge && work.category.isNotEmpty))
+      if (widget.orderBadge != null ||
+          (widget.showCategoryBadge && work.category.isNotEmpty))
         Padding(
           padding: const EdgeInsets.only(bottom: 3),
           child: Text(
             [
-              if (orderBadge != null)
-                'شماره‌ی ${PersianUtils.toPersianDigits(orderBadge!)}',
-              if (showCategoryBadge && work.category.isNotEmpty)
+              if (widget.orderBadge != null)
+                'شماره‌ی ${PersianUtils.toPersianDigits(widget.orderBadge!)}',
+              if (widget.showCategoryBadge && work.category.isNotEmpty)
                 PersianUtils.categoryLabel(work.category),
             ].join(' · '),
             maxLines: 1,
@@ -172,19 +182,22 @@ class WorkCard extends StatelessWidget {
             ),
           ),
         ),
-      Text(
-        work.title,
-        maxLines: titleMaxLines,
-        overflow: TextOverflow.ellipsis,
+      AnimatedDefaultTextStyle(
+        duration: const Duration(milliseconds: 160),
         style: TextStyle(
           fontFamily: AsbFonts.primary,
           fontSize: compact ? 13.5 : 15,
           fontWeight: FontWeight.w400,
-          color: palette.textPrimary,
+          color: _hovered ? AsbColors.ochre : palette.textPrimary,
           height: 1.55,
         ),
+        child: Text(
+          work.title,
+          maxLines: widget.titleMaxLines,
+          overflow: TextOverflow.ellipsis,
+        ),
       ),
-      if (work.author.isNotEmpty || reserveAuthorLine) ...[
+      if (work.author.isNotEmpty || widget.reserveAuthorLine) ...[
         const SizedBox(height: 3),
         Text(
           work.author,
@@ -198,59 +211,81 @@ class WorkCard extends StatelessWidget {
           ),
         ),
       ],
-      if (pinPillToBottom) const Spacer() else const SizedBox(height: 7),
+      if (widget.pinPillToBottom) const Spacer() else const SizedBox(height: 7),
       Align(
         alignment: AlignmentDirectional.centerStart,
         child: AsbAccessPill(
           work: work,
-          isUnlocked: isUnlocked,
-          accessType: accessType,
+          isUnlocked: widget.isUnlocked,
+          accessType: widget.accessType,
           compact: compact,
         ),
       ),
     ];
 
-    final content = InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: pinPillToBottom ? MainAxisSize.max : MainAxisSize.min,
-        children: [
-          Container(
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
-              border: Border.all(color: palette.border),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.08),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
+    final content = MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: widget.pinPillToBottom ? MainAxisSize.max : MainAxisSize.min,
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              transform: Matrix4.translationValues(0, _hovered ? -4.0 : 0.0, 0),
+              decoration: BoxDecoration(
+                color: palette.surface,
+                borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
+                border: Border.all(
+                  color: _hovered
+                      ? AsbColors.ochre.withValues(alpha: 0.45)
+                      : palette.border,
                 ),
-              ],
-            ),
-            child: AspectRatio(
-              aspectRatio: coverAspectRatio,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(AsbSpacing.radiusMd - 1),
-                child: work.fullCoverUrl.isNotEmpty
-                    ? CachedNetworkImage(
-                        cacheManager: AsbImageCacheManager.instance,
-                        imageUrl: work.fullCoverUrl,
-                        fit: BoxFit.cover,
-                        filterQuality: FilterQuality.medium,
-                        placeholder: (_, _) => ColoredBox(
-                          color: palette.surfaceAlt,
-                          child: Center(
-                            child: Icon(
-                              Icons.menu_book_rounded,
-                              color: palette.textMuted.withValues(alpha: 0.35),
-                              size: 28,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: _hovered ? 0.16 : 0.08),
+                    blurRadius: _hovered ? 18 : 8,
+                    offset: Offset(0, _hovered ? 8 : 2),
+                  ),
+                ],
+              ),
+              child: AspectRatio(
+                aspectRatio: widget.coverAspectRatio,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(AsbSpacing.radiusMd - 1),
+                  child: work.fullCoverUrl.isNotEmpty
+                      ? CachedNetworkImage(
+                          cacheManager: AsbImageCacheManager.instance,
+                          imageUrl: work.fullCoverUrl,
+                          fit: BoxFit.cover,
+                          filterQuality: FilterQuality.medium,
+                          placeholder: (_, _) => ColoredBox(
+                            color: palette.surfaceAlt,
+                            child: Center(
+                              child: Icon(
+                                Icons.menu_book_rounded,
+                                color: palette.textMuted.withValues(alpha: 0.35),
+                                size: 28,
+                              ),
                             ),
                           ),
-                        ),
-                        errorWidget: (_, _, _) => ColoredBox(
+                          errorWidget: (_, _, _) => ColoredBox(
+                            color: palette.surfaceAlt,
+                            child: Center(
+                              child: Icon(
+                                Icons.menu_book_rounded,
+                                color: palette.textMuted,
+                                size: 28,
+                              ),
+                            ),
+                          ),
+                        )
+                      : ColoredBox(
                           color: palette.surfaceAlt,
                           child: Center(
                             child: Icon(
@@ -260,36 +295,26 @@ class WorkCard extends StatelessWidget {
                             ),
                           ),
                         ),
-                      )
-                    : ColoredBox(
-                        color: palette.surfaceAlt,
-                        child: Center(
-                          child: Icon(
-                            Icons.menu_book_rounded,
-                            color: palette.textMuted,
-                            size: 28,
-                          ),
-                        ),
-                      ),
+                ),
               ),
             ),
-          ),
-          SizedBox(height: compact ? 8 : 10),
-          if (pinPillToBottom)
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: infoWidgets,
-              ),
-            )
-          else
-            ...infoWidgets,
-        ],
+            SizedBox(height: compact ? 8 : 10),
+            if (widget.pinPillToBottom)
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: infoWidgets,
+                ),
+              )
+            else
+              ...infoWidgets,
+          ],
+        ),
       ),
     );
 
-    if (width != null) {
-      return SizedBox(width: width, child: content);
+    if (widget.width != null) {
+      return SizedBox(width: widget.width, child: content);
     }
     return content;
   }
