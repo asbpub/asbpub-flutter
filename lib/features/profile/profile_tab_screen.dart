@@ -14,6 +14,7 @@ import '../../core/services/push_notification_service.dart';
 import '../../core/services/update_service.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../core/utils/platform_utils.dart';
 import '../../shared/widgets/asb_confirm_dialog.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
@@ -330,7 +331,12 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
         padding: EdgeInsets.zero,
         children: [
           Padding(
-            padding: EdgeInsets.fromLTRB(16, 16, 16, bottomInset),
+            padding: EdgeInsets.fromLTRB(
+              asbCenteredHorizontalPadding(MediaQuery.sizeOf(context).width),
+              16,
+              asbCenteredHorizontalPadding(MediaQuery.sizeOf(context).width),
+              bottomInset,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

@@ -6,6 +6,7 @@ import '../../core/models/work_summary.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../core/utils/platform_utils.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_text_context_menu.dart';
 import '../../shared/widgets/work_card.dart';
@@ -131,17 +132,20 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     )
                   : LayoutBuilder(
                       builder: (context, constraints) {
+                        final hPad = asbCenteredHorizontalPadding(
+                          constraints.maxWidth,
+                        );
                         final metrics = computeAsbBookGridMetrics(
                           maxWidth: constraints.maxWidth,
                           textScale: MediaQuery.textScalerOf(context).scale(1.0),
                           hasExtraBadge: true,
-                          horizontalPadding: 32.0,
+                          horizontalPadding: hPad * 2,
                         );
                         return GridView.builder(
-                          padding: const EdgeInsets.fromLTRB(
+                          padding: EdgeInsets.fromLTRB(
+                            hPad,
                             16,
-                            16,
-                            16,
+                            hPad,
                             AsbSpacing.screenBottomClearance,
                           ),
                           gridDelegate:

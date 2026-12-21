@@ -24,6 +24,18 @@ const double kAsbDesktopContentMaxWidth = 1240.0;
 /// Height of the unified desktop top bar (matches website header).
 const double kAsbDesktopTopBarHeight = 64.0;
 
+/// Symmetric horizontal padding that centers content inside a full-width
+/// scrollable up to [maxWidth], keeping the desktop scrollbar flush against
+/// the physical right window edge.
+double asbCenteredHorizontalPadding(
+  double viewportWidth, {
+  double maxWidth = 1200.0,
+  double minPadding = 16.0,
+}) {
+  final pad = (viewportWidth - maxWidth) / 2;
+  return pad > minPadding ? pad : minPadding;
+}
+
 /// Legacy widths kept only for reference if needed by tests/layout helpers.
 const double kAsbCompactRailWidth = 88.0;
 const double kAsbExpandedRailWidth = 224.0;

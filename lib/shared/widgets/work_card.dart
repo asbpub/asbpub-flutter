@@ -239,6 +239,7 @@ class WorkCard extends StatelessWidget {
                         cacheManager: AsbImageCacheManager.instance,
                         imageUrl: work.fullCoverUrl,
                         fit: BoxFit.cover,
+                        filterQuality: FilterQuality.medium,
                         placeholder: (_, _) => ColoredBox(
                           color: palette.surfaceAlt,
                           child: Center(

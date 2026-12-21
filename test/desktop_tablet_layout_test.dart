@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:asbpub_app/core/services/install_telemetry_service.dart';
 import 'package:asbpub_app/core/services/update_service.dart';
+import 'package:asbpub_app/core/theme/asb_scroll_behavior.dart';
 import 'package:asbpub_app/core/theme/asb_theme.dart';
 import 'package:asbpub_app/core/utils/platform_utils.dart';
 import 'package:asbpub_app/core/utils/screen_security.dart';
@@ -11,6 +12,7 @@ import 'package:asbpub_app/features/shell/desktop_top_bar.dart';
 import 'package:asbpub_app/features/shell/main_shell.dart';
 import 'package:asbpub_app/shared/widgets/asb_editorial_widgets.dart';
 import 'package:asbpub_app/shared/widgets/asb_text_context_menu.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -59,7 +61,7 @@ void main() {
   });
 
   testWidgets(
-      'desktop viewport renders unified top bar, caps content at 1240px, and opens categories dropdown',
+      'desktop viewport renders unified top bar, full-bleed stage, no Ctrl+K badge, and opens categories dropdown',
       (tester) async {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1.0;
@@ -80,12 +82,20 @@ void main() {
     expect(find.text('دسته‌ها'), findsOneWidget);
     expect(find.text('جست‌وجو'), findsOneWidget);
     expect(find.text('کتاب‌خانه'), findsOneWidget);
-
-    final topBarBox = tester.getSize(find.byType(AsbDesktopTopBar));
-    expect(topBarBox.height, kAsbDesktopTopBarHeight + 1);
+    expect(find.text('Ctrl+K'), findsNothing);
+    expect(find.text('⌘K'), findsNothing);
 
     final contentBox = tester.getSize(find.byKey(contentKey));
-    expect(contentBox.width, kAsbDesktopContentMaxWidth);
+    expect(contentBox.width, 1440.0);
+
+    // Triggering the desktop close button requests the Persian exit confirmation dialog.
+    final topBar = tester.widget<AsbDesktopTopBar>(find.byType(AsbDesktopTopBar));
+    expect(topBar.onRequestClose, isNotNull);
+    topBar.onRequestClose!.call();
+    await tester.pumpAndSettle();
+    expect(find.text('آیا می‌خواهید برنامه را ببندید؟'), findsOneWidget);
+    await tester.tap(find.text('خیر'));
+    await tester.pumpAndSettle();
 
     // Clicking «دسته‌ها» opens the anchored dropdown with all 7 categories.
     await tester.tap(find.text('دسته‌ها'));
@@ -98,6 +108,14 @@ void main() {
     expect(find.text('ناداستان'), findsOneWidget);
     expect(find.text('مجله‌ی اسب'), findsOneWidget);
     expect(find.text('حمایت'), findsOneWidget);
+  });
+
+  test('AsbScrollBehavior excludes mouse drag so desktop click-drag selects text',
+      () {
+    const behavior = AsbScrollBehavior();
+    expect(behavior.dragDevices.contains(PointerDeviceKind.mouse), isFalse);
+    expect(behavior.dragDevices.contains(PointerDeviceKind.touch), isTrue);
+    expect(behavior.dragDevices.contains(PointerDeviceKind.trackpad), isTrue);
   });
 
   testWidgets('asbAdaptiveWordmarkHeader hides on desktop and renders on mobile',

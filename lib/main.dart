@@ -18,6 +18,7 @@ import 'core/router/app_router.dart';
 import 'core/services/app_link_handler.dart';
 import 'core/services/install_telemetry_service.dart';
 import 'core/services/push_notification_service.dart';
+import 'core/theme/asb_scroll_behavior.dart';
 import 'core/theme/asb_theme.dart';
 import 'core/theme/asb_tokens.dart';
 import 'core/theme/theme_controller.dart';
@@ -504,6 +505,7 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
       child: MaterialApp.router(
         title: 'نشر اسب',
         debugShowCheckedModeBanner: false,
+        scrollBehavior: const AsbScrollBehavior(),
         scaffoldMessengerKey: _messengerKey,
         locale: const Locale('fa', 'IR'),
         supportedLocales: const [Locale('fa', 'IR')],

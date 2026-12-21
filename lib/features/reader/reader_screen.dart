@@ -511,8 +511,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   }
 
   void _handleMousePointerDown(PointerDownEvent event) {
-    if (event.kind != PointerDeviceKind.mouse ||
-        (event.buttons & kPrimaryMouseButton) == 0) {
+    final isSelectDevice = event.kind == PointerDeviceKind.mouse ||
+        event.kind == PointerDeviceKind.trackpad;
+    if (!isSelectDevice || (event.buttons & kPrimaryMouseButton) == 0) {
       return;
     }
     final hit = _hitTestProseOffset(event.position);
@@ -3002,33 +3003,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  if (footnotesAtEnd || !isPaywallLocked)
-                                    _ReaderEndSection(
-                                      footnotesKey: footnotesAtEnd
-                                          ? _footnotesSectionKey
-                                          : null,
-                                      footnotes: footnotesAtEnd
-                                          ? _doc!.footnotes
-                                          : const [],
-                                      showEndMark: !isPaywallLocked,
-                                      isPremium: isPremiumWork,
-                                      workTitle: title,
-                                      creatorName: translator.isNotEmpty
-                                          ? translator
-                                          : author,
-                                      theme: t,
-                                      onTapBackref: _jumpToFootnote,
-                                      onOpenHref: _handleFootnoteLink,
-                                      onOpenTip: (amount) => _openReaderTip(
-                                        workTitle: title,
-                                        creatorName: translator.isNotEmpty
-                                            ? translator
-                                            : author,
-                                        isTranslator: translator.isNotEmpty,
-                                        initialAmount: amount,
-                                      ),
-                                    ),
-                                  if (isPaywallLocked)
+                                  if (isPaywallLocked) ...[
                                     KeyedSubtree(
                                       key: _paywallSectionKey,
                                       child: _ReaderPaywallSection(
@@ -3101,6 +3076,40 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                         onRefresh: () => unawaited(_load()),
                                       ),
                                     ),
+                                    if (_doc!.footnotes.isNotEmpty)
+                                      _ReaderFootnotesBlock(
+                                        key: _footnotesSectionKey,
+                                        footnotes: _doc!.footnotes,
+                                        theme: t,
+                                        onTapBackref: _jumpToFootnote,
+                                        onOpenHref: _handleFootnoteLink,
+                                      ),
+                                  ] else
+                                    _ReaderEndSection(
+                                      footnotesKey: footnotesAtEnd
+                                          ? _footnotesSectionKey
+                                          : null,
+                                      footnotes: footnotesAtEnd
+                                          ? _doc!.footnotes
+                                          : const [],
+                                      showEndMark: true,
+                                      isPremium: isPremiumWork,
+                                      workTitle: title,
+                                      creatorName: translator.isNotEmpty
+                                          ? translator
+                                          : author,
+                                      theme: t,
+                                      onTapBackref: _jumpToFootnote,
+                                      onOpenHref: _handleFootnoteLink,
+                                      onOpenTip: (amount) => _openReaderTip(
+                                        workTitle: title,
+                                        creatorName: translator.isNotEmpty
+                                            ? translator
+                                            : author,
+                                        isTranslator: translator.isNotEmpty,
+                                        initialAmount: amount,
+                                      ),
+                                    ),
                                 ],
                               ),
                             );
@@ -3121,6 +3130,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                             ),
                           );
                           if (_doc!.sourcesStartBlockIndex == blockIdx &&
+                              !isPaywallLocked &&
                               _doc!.footnotes.isNotEmpty) {
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,

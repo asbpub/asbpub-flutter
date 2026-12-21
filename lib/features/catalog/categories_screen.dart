@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../core/utils/platform_utils.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../../shared/widgets/asb_support_animations.dart';
@@ -17,6 +18,7 @@ class CategoriesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final catalog = ref.watch(catalogProvider);
     final palette = context.asb;
+    final hPad = asbCenteredHorizontalPadding(MediaQuery.sizeOf(context).width);
 
     return AsbPullToRefresh(
       onRefresh: () => ref.read(catalogProvider.notifier).refresh(),
@@ -25,10 +27,10 @@ class CategoriesScreen extends ConsumerWidget {
         padding: EdgeInsets.zero,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(
+          padding: EdgeInsets.fromLTRB(
+            hPad,
             16,
-            16,
-            16,
+            hPad,
             AsbSpacing.screenBottomClearance,
           ),
           child: Column(

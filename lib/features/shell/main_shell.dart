@@ -13,6 +13,7 @@ import '../../core/services/update_service.dart';
 import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/theme/theme_controller.dart';
+import '../../core/utils/desktop_window_controls.dart';
 import '../../core/utils/orientation_helper.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/utils/platform_utils.dart';
@@ -222,7 +223,11 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
         tone: AsbConfirmTone.safeCancel,
       );
       if (confirm == true) {
-        await SystemNavigator.pop();
+        if (isDesktopNative) {
+          await DesktopWindowControls.close();
+        } else {
+          await SystemNavigator.pop();
+        }
       }
     } finally {
       _exitDialogOpen = false;
@@ -466,6 +471,8 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
               _toggleSearch,
           const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
               _toggleSearch,
+          const SingleActivator(LogicalKeyboardKey.f4, alt: true): () =>
+              unawaited(_confirmExitApp()),
           const SingleActivator(LogicalKeyboardKey.escape): () {
             if (_searchOpen) setState(() => _searchOpen = false);
           },
@@ -549,21 +556,14 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
                     },
                     onToggleTheme: () =>
                         ref.read(themeModeProvider.notifier).toggle(),
+                    onRequestClose: () => unawaited(_confirmExitApp()),
                   ),
                   Expanded(
                     child: Stack(
                       children: [
                         ColoredBox(
                           color: palette.body,
-                          child: Align(
-                            alignment: Alignment.topCenter,
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(
-                                maxWidth: kAsbDesktopContentMaxWidth,
-                              ),
-                              child: widget.child,
-                            ),
-                          ),
+                          child: widget.child,
                         ),
                         AsbSlideDownSearch(
                           visible: _searchOpen,

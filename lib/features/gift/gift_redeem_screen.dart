@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
+import '../../core/utils/platform_utils.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_text_context_menu.dart';
 import '../commerce/payment_service.dart';
@@ -137,10 +138,18 @@ class _GiftRedeemScreenState extends ConsumerState<GiftRedeemScreen> {
         padding: EdgeInsets.zero,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: EdgeInsets.fromLTRB(
+              asbCenteredHorizontalPadding(
+                MediaQuery.sizeOf(context).width,
+                maxWidth: 720,
+                minPadding: 20,
+              ),
               20,
-              20,
-              20,
+              asbCenteredHorizontalPadding(
+                MediaQuery.sizeOf(context).width,
+                maxWidth: 720,
+                minPadding: 20,
+              ),
               AsbSpacing.screenBottomClearance,
             ),
             child: Column(

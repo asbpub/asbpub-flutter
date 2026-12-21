@@ -29,6 +29,7 @@ import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/asb_gallery_saver.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../core/utils/platform_utils.dart';
 import '../../core/utils/screen_security.dart';
 import '../../shared/widgets/asb_confirm_dialog.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
@@ -944,8 +945,9 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
   }
 
   void _handleInlineMouseDown(PointerDownEvent event) {
-    if (event.kind != PointerDeviceKind.mouse ||
-        (event.buttons & kPrimaryMouseButton) == 0) {
+    final isSelectDevice = event.kind == PointerDeviceKind.mouse ||
+        event.kind == PointerDeviceKind.trackpad;
+    if (!isSelectDevice || (event.buttons & kPrimaryMouseButton) == 0) {
       return;
     }
     final hit = _hitTestInlineProseOffset(event.position);
@@ -2351,8 +2353,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
         : null;
     final canAnnotateInline = !effectiveReaderEnabled &&
         parsedInlineDoc != null &&
-        parsedInlineDoc.blocks.isNotEmpty &&
-        (!isPremium || _ownership.owned);
+        parsedInlineDoc.blocks.isNotEmpty;
     _activeInlineDoc = parsedInlineDoc;
     _activeInlineIsPremium = isPremium;
     _activeInlineCanAnnotate = canAnnotateInline;
@@ -2566,10 +2567,16 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
             child: SingleChildScrollView(
               controller: _scrollController,
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(
+              padding: EdgeInsets.fromLTRB(
+                asbCenteredHorizontalPadding(
+                  MediaQuery.sizeOf(context).width,
+                  maxWidth: 920,
+                ),
                 16,
-                16,
-                16,
+                asbCenteredHorizontalPadding(
+                  MediaQuery.sizeOf(context).width,
+                  maxWidth: 920,
+                ),
                 AsbSpacing.screenBottomClearance,
               ),
               child: Column(
@@ -3572,7 +3579,25 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
             if (parsedInlineDoc != null && parsedInlineDoc.blocks.isNotEmpty)
               if (isMagazine)
                 Center(
-                  child: ConstrainedBox(
+                  child: Builder(
+                    builder: (context) {
+                      final inlinePaywallCard = (isPremium &&
+                              !_ownership.owned &&
+                              !isUpcoming)
+                          ? Padding(
+                              padding: const EdgeInsets.only(top: 24),
+                              child: _buildInlinePaywallCard(
+                                palette: palette,
+                                isMagazine: isMagazine,
+                                detail: detail,
+                                price: price,
+                                specialPrice: specialPrice,
+                                title: title,
+                                auth: auth,
+                              ),
+                            )
+                          : null;
+                      return ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 620),
                     child: Padding(
                       padding: const EdgeInsets.only(top: 12),
@@ -3582,6 +3607,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                           _InlineWorkProseBody(
                             doc: parsedInlineDoc,
                             isMagazine: true,
+                            widgetBeforeFootnotes: inlinePaywallCard,
                             popoverController: _footnotePopover,
                             readerTheme: inlineReaderTheme,
                             canAnnotate: canAnnotateInline,
@@ -3639,6 +3665,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                         ],
                       ),
                     ),
+                  );
+                    },
                   ),
                 )
               else
@@ -3654,6 +3682,22 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                     children: [
                       _InlineWorkProseBody(
                         doc: parsedInlineDoc,
+                        widgetBeforeFootnotes: (isPremium &&
+                                !_ownership.owned &&
+                                !isUpcoming)
+                            ? Padding(
+                                padding: const EdgeInsets.only(top: 24),
+                                child: _buildInlinePaywallCard(
+                                  palette: palette,
+                                  isMagazine: isMagazine,
+                                  detail: detail,
+                                  price: price,
+                                  specialPrice: specialPrice,
+                                  title: title,
+                                  auth: auth,
+                                ),
+                              )
+                            : null,
                         popoverController: _footnotePopover,
                         readerTheme: inlineReaderTheme,
                         canAnnotate: canAnnotateInline,
@@ -3722,198 +3766,19 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                 )
             else if (detail == null)
               _InlineLoadingPlaceholder(palette: palette),
-            if (isPremium && !_ownership.owned && !isUpcoming) ...[
+            if (parsedInlineDoc == null &&
+                isPremium &&
+                !_ownership.owned &&
+                !isUpcoming) ...[
               const SizedBox(height: 24),
-              Container(
-                padding: const EdgeInsets.all(22),
-                decoration: BoxDecoration(
-                  color: palette.surface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: AsbColors.ochre.withValues(alpha: 0.45),
-                  ),
-                ),
-                child: Column(
-                  children: [
-                    const AsbSvgIcon(
-                      AsbIcons.lock,
-                      size: 38,
-                      color: AsbColors.ochre,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'پایان بخش رایگان',
-                      style: TextStyle(
-                        fontFamily: AsbFonts.display,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        color: palette.textPrimary,
-                      ),
-                    ),
-                    if (!isMagazine) ...[
-                      const SizedBox(height: 10),
-                      Text(
-                        'برای خواندن ادامه‌ی این مطلب نسخه‌ی کامل را تهیه کنید.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontFamily: AsbFonts.primary,
-                          fontSize: 14,
-                          color: palette.textSecondary,
-                          height: 1.85,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 14),
-                    if (isMagazine && detail?.isOnSale == true) ...[
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        alignment: WrapAlignment.center,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(
-                            PersianUtils.formatToman(detail!.price),
-                            style: TextStyle(
-                              fontFamily: AsbFonts.ui,
-                              fontSize: 13,
-                              decoration: TextDecoration.lineThrough,
-                              color: palette.textSecondary,
-                            ),
-                          ),
-                          Text(
-                            PersianUtils.formatToman(price),
-                            style: const TextStyle(
-                              fontFamily: AsbFonts.ui,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: AsbColors.ochre,
-                            ),
-                          ),
-                          if (detail.salePercent > 0)
-                            Text(
-                              '${PersianUtils.toPersianDigits(detail.salePercent)}٪ تخفیف${detail.formattedSaleUntil.isNotEmpty ? ' تا ${detail.formattedSaleUntil}' : ''}',
-                              style: TextStyle(
-                                fontFamily: AsbFonts.ui,
-                                fontSize: 12.5,
-                                color: palette.textSecondary,
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                    ] else if (isMagazine &&
-                        (specialPrice > price ||
-                            ((detail?.paypal ?? false) &&
-                                (detail?.paypalPrice ?? 0) > 0))) ...[
-                      AsbPaywallTierPicker(
-                        price: price,
-                        specialPrice: specialPrice,
-                        hasPaypal: detail?.paypal ?? false,
-                        paypalPrice: detail?.paypalPrice,
-                        specialPaypalPrice: detail?.specialPaypalPrice,
-                        selectedSpecial: _paywallSpecialTier,
-                        selectedEuro: _paywallEuroLane,
-                        onChanged: ({required special, required euro}) {
-                          setState(() {
-                            _paywallSpecialTier = special;
-                            _paywallEuroLane = euro;
-                          });
-                        },
-                      ),
-                      const SizedBox(height: 14),
-                    ] else if (isMagazine && price > 0) ...[
-                      Text(
-                        PersianUtils.formatToman(price),
-                        style: TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: palette.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                    ],
-                    if (!auth.isLoggedIn)
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton(
-                          onPressed: () async {
-                            final ok = await showAsbAuthModal(context);
-                            if (ok && mounted) {
-                              await _loadAll();
-                            }
-                          },
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AsbColors.ochre,
-                            foregroundColor: Colors.white,
-                            minimumSize: const Size(double.infinity, 48),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 12,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                          ),
-                          child: const Text(
-                            'برای پرداخت و مطالعه‌ی متن کامل اثر وارد شوید یا ثبت‌نام کنید.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontFamily: AsbFonts.ui,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              height: 1.5,
-                            ),
-                          ),
-                        ),
-                      )
-                    else
-                      SizedBox(
-                        width: double.infinity,
-                        height: 48,
-                        child: FilledButton.icon(
-                          onPressed: () => _openCheckout(
-                            title: title,
-                            price: price,
-                            specialPrice: specialPrice,
-                            hasPaypal: detail?.paypal ?? false,
-                            paypalPrice: detail?.paypalPrice,
-                            specialPaypalPrice: detail?.specialPaypalPrice,
-                            preselectedSpecialTier:
-                                (isMagazine && specialPrice > price)
-                                    ? _paywallSpecialTier
-                                    : null,
-                            preselectedEuroLane:
-                                (isMagazine && (detail?.paypal ?? false))
-                                    ? _paywallEuroLane
-                                    : null,
-                          ),
-                          icon: const AsbSvgIcon(
-                            AsbIcons.unlock,
-                            size: 18,
-                            color: Colors.white,
-                          ),
-                          label: Text(
-                            isMagazine
-                                ? 'پرداخت'
-                                : 'خرید نسخه‌ی کامل (${PersianUtils.formatToman(price)})',
-                            style: const TextStyle(
-                              fontFamily: AsbFonts.ui,
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AsbColors.ochre,
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+              _buildInlinePaywallCard(
+                palette: palette,
+                isMagazine: isMagazine,
+                detail: detail,
+                price: price,
+                specialPrice: specialPrice,
+                title: title,
+                auth: auth,
               ),
             ],
           ],
@@ -4498,6 +4363,208 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInlinePaywallCard({
+    required AsbPalette palette,
+    required bool isMagazine,
+    required WorkDetail? detail,
+    required int price,
+    required int specialPrice,
+    required String title,
+    required AsbAuthState auth,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: AsbColors.ochre.withValues(alpha: 0.45),
+        ),
+      ),
+      child: Column(
+        children: [
+          const AsbSvgIcon(
+            AsbIcons.lock,
+            size: 38,
+            color: AsbColors.ochre,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'پایان بخش رایگان',
+            style: TextStyle(
+              fontFamily: AsbFonts.display,
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              color: palette.textPrimary,
+            ),
+          ),
+          if (!isMagazine) ...[
+            const SizedBox(height: 10),
+            Text(
+              'برای خواندن ادامه‌ی این مطلب نسخه‌ی کامل را تهیه کنید.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: AsbFonts.primary,
+                fontSize: 14,
+                color: palette.textSecondary,
+                height: 1.85,
+              ),
+            ),
+          ],
+          const SizedBox(height: 14),
+          if (isMagazine && detail?.isOnSale == true) ...[
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  PersianUtils.formatToman(detail!.price),
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 13,
+                    decoration: TextDecoration.lineThrough,
+                    color: palette.textSecondary,
+                  ),
+                ),
+                Text(
+                  PersianUtils.formatToman(price),
+                  style: const TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: AsbColors.ochre,
+                  ),
+                ),
+                if (detail.salePercent > 0)
+                  Text(
+                    '${PersianUtils.toPersianDigits(detail.salePercent)}٪ تخفیف${detail.formattedSaleUntil.isNotEmpty ? ' تا ${detail.formattedSaleUntil}' : ''}',
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 12.5,
+                      color: palette.textSecondary,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 14),
+          ] else if (isMagazine &&
+              (specialPrice > price ||
+                  ((detail?.paypal ?? false) &&
+                      (detail?.paypalPrice ?? 0) > 0))) ...[
+            AsbPaywallTierPicker(
+              price: price,
+              specialPrice: specialPrice,
+              hasPaypal: detail?.paypal ?? false,
+              paypalPrice: detail?.paypalPrice,
+              specialPaypalPrice: detail?.specialPaypalPrice,
+              selectedSpecial: _paywallSpecialTier,
+              selectedEuro: _paywallEuroLane,
+              onChanged: ({required special, required euro}) {
+                setState(() {
+                  _paywallSpecialTier = special;
+                  _paywallEuroLane = euro;
+                });
+              },
+            ),
+            const SizedBox(height: 14),
+          ] else if (isMagazine && price > 0) ...[
+            Text(
+              PersianUtils.formatToman(price),
+              style: TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: palette.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
+          if (!auth.isLoggedIn)
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () async {
+                  final ok = await showAsbAuthModal(context);
+                  if (ok && mounted) {
+                    await _loadAll();
+                  }
+                },
+                style: FilledButton.styleFrom(
+                  backgroundColor: AsbColors.ochre,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(double.infinity, 48),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                child: const Text(
+                  'برای پرداخت و مطالعه‌ی متن کامل اثر وارد شوید یا ثبت‌نام کنید.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    height: 1.5,
+                  ),
+                ),
+              ),
+            )
+          else
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: FilledButton.icon(
+                onPressed: () => _openCheckout(
+                  title: title,
+                  price: price,
+                  specialPrice: specialPrice,
+                  hasPaypal: detail?.paypal ?? false,
+                  paypalPrice: detail?.paypalPrice,
+                  specialPaypalPrice: detail?.specialPaypalPrice,
+                  preselectedSpecialTier:
+                      (isMagazine && specialPrice > price)
+                          ? _paywallSpecialTier
+                          : null,
+                  preselectedEuroLane:
+                      (isMagazine && (detail?.paypal ?? false))
+                          ? _paywallEuroLane
+                          : null,
+                ),
+                icon: const AsbSvgIcon(
+                  AsbIcons.unlock,
+                  size: 18,
+                  color: Colors.white,
+                ),
+                label: Text(
+                  isMagazine
+                      ? 'پرداخت'
+                      : 'خرید نسخه‌ی کامل (${PersianUtils.formatToman(price)})',
+                  style: const TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AsbColors.ochre,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -6099,6 +6166,7 @@ class _InlineWorkProseBody extends StatefulWidget {
   const _InlineWorkProseBody({
     required this.doc,
     this.isMagazine = false,
+    this.widgetBeforeFootnotes,
     this.popoverController,
     this.readerTheme,
     this.canAnnotate = false,
@@ -6119,6 +6187,7 @@ class _InlineWorkProseBody extends StatefulWidget {
 
   final ParsedReaderDocument doc;
   final bool isMagazine;
+  final Widget? widgetBeforeFootnotes;
   final AsbFootnotePopoverController? popoverController;
   final ReaderThemeKind? readerTheme;
   final bool canAnnotate;
@@ -6820,6 +6889,7 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
     for (var i = 0; i < widget.doc.blocks.length; i++) {
       final block = widget.doc.blocks[i];
       if (!footnotesInserted &&
+          widget.widgetBeforeFootnotes == null &&
           widget.doc.footnotes.isNotEmpty &&
           block.isHeading &&
           sourcesWords.any((w) => block.plainText.contains(w))) {
@@ -7160,6 +7230,9 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
       }
     }
 
+    if (widget.widgetBeforeFootnotes != null) {
+      widgets.add(widget.widgetBeforeFootnotes!);
+    }
     if (!footnotesInserted && widget.doc.footnotes.isNotEmpty) {
       widgets.add(_buildFootnotesSection(palette));
     }

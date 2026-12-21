@@ -395,6 +395,58 @@ abstract final class AsbTheme {
         ),
         elevation: 6,
       ),
+      scrollbarTheme: ScrollbarThemeData(
+        thickness: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.hovered) ||
+              states.contains(WidgetState.dragged)) {
+            return 8.5;
+          }
+          return 6.0;
+        }),
+        radius: const Radius.circular(999),
+        crossAxisMargin: 2.5,
+        mainAxisMargin: 4.0,
+        trackVisibility: const WidgetStatePropertyAll<bool>(false),
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.dragged)) {
+            return AsbColors.ochre.withValues(alpha: 0.90);
+          }
+          if (states.contains(WidgetState.hovered)) {
+            return AsbColors.ochre.withValues(alpha: 0.72);
+          }
+          return isDark
+              ? const Color(0xFFB88A1E).withValues(alpha: 0.42)
+              : AsbColors.ochreHover.withValues(alpha: 0.36);
+        }),
+      ),
+      tooltipTheme: TooltipThemeData(
+        waitDuration: const Duration(milliseconds: 650),
+        showDuration: const Duration(seconds: 3),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        verticalOffset: 10,
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF26231F) : const Color(0xFF1F1C18),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: isDark
+                ? const Color(0xFF3E382E)
+                : const Color(0xFF3A342B),
+          ),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x38000000),
+              blurRadius: 10,
+              offset: Offset(0, 4),
+            ),
+          ],
+        ),
+        textStyle: const TextStyle(
+          fontFamily: AsbFonts.ui,
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+          color: Color(0xFFF3EFE3),
+        ),
+      ),
       extensions: [palette],
     );
   }

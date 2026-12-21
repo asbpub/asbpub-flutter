@@ -8,6 +8,7 @@ import '../../core/models/work_summary.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../core/utils/platform_utils.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
@@ -485,6 +486,7 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
       });
     }
 
+    final hPad = asbCenteredHorizontalPadding(MediaQuery.sizeOf(context).width);
     return Scaffold(
       appBar: asbAdaptiveWordmarkHeader(context, showBack: true),
       body: AsbPullToRefresh(
@@ -494,7 +496,7 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
           slivers: [
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 18, 16, 10),
+              padding: EdgeInsets.fromLTRB(hPad, 18, hPad, 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -608,10 +610,10 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
           if (items.isEmpty)
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(
+                padding: EdgeInsets.fromLTRB(
+                  hPad,
                   16,
-                  16,
-                  16,
+                  hPad,
                   AsbSpacing.screenBottomClearance,
                 ),
                 child: Container(
@@ -689,13 +691,13 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
                   maxWidth: constraints.crossAxisExtent,
                   textScale: MediaQuery.textScalerOf(context).scale(1.0),
                   isMagazine: isMagazine,
-                  horizontalPadding: 32.0,
+                  horizontalPadding: hPad * 2,
                 );
                 return SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(
-                    16,
+                  padding: EdgeInsets.fromLTRB(
+                    hPad,
                     6,
-                    16,
+                    hPad,
                     AsbSpacing.screenBottomClearance,
                   ),
                   sliver: SliverGrid(

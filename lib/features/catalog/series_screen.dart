@@ -9,6 +9,7 @@ import '../../core/network/asb_image_cache.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../core/utils/platform_utils.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
@@ -64,35 +65,40 @@ class SeriesScreen extends ConsumerWidget {
                   ),
                 ],
               )
-            : Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 820),
-                  child: ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: EdgeInsets.fromLTRB(
-                      isMobile ? 16 : 24,
-                      isMobile ? 18 : 24,
-                      isMobile ? 16 : 24,
-                      AsbSpacing.screenBottomClearance,
-                    ),
-                    children: [
-                      _SeriesHeader(
-                        series: series,
-                        isMobile: isMobile,
+            : ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(
+                  asbCenteredHorizontalPadding(
+                    MediaQuery.sizeOf(context).width,
+                    maxWidth: 820,
+                    minPadding: isMobile ? 16 : 24,
+                  ),
+                  isMobile ? 18 : 24,
+                  asbCenteredHorizontalPadding(
+                    MediaQuery.sizeOf(context).width,
+                    maxWidth: 820,
+                    minPadding: isMobile ? 16 : 24,
+                  ),
+                  AsbSpacing.screenBottomClearance,
+                ),
+                children: [
+                  _SeriesHeader(
+                    series: series,
+                    isMobile: isMobile,
+                  ),
+                  SizedBox(height: isMobile ? 20 : 28),
+                  if (series.works.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 40),
+                      child: Text(
+                        'هنوز اثری در این مجموعه منتشر نشده‌است.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 15,
+                          color: palette.textSecondary,
+                        ),
                       ),
-                      SizedBox(height: isMobile ? 20 : 28),
-                      if (series.works.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 40),
-                          child: Text(
-                            'هنوز اثری در این مجموعه منتشر نشده‌است.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontFamily: AsbFonts.ui,
-                              fontSize: 15,
-                              color: palette.textSecondary,
-                            ),
-                          ),
                         )
                       else
                         for (var i = 0; i < series.works.length; i++) ...[
@@ -117,8 +123,6 @@ class SeriesScreen extends ConsumerWidget {
                         ],
                     ],
                   ),
-                ),
-              ),
       ),
     );
   }

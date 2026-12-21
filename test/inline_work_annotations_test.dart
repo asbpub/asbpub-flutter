@@ -177,4 +177,66 @@ void main() {
 
     expect(find.byType(ReaderSelectionPill), findsOneWidget);
   });
+
+  testWidgets(
+      'Locked paid magazine puts free-sample footnotes below paywall box and allows selecting free preview',
+      (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final paidMag = WorkDetail.fromJson(const {
+      'slug': 'test-paid-mag',
+      'title': 'یادداشت پولی با پانویس',
+      'author': 'نویسنده‌ی آزمایشی',
+      'category': 'magazine',
+      'url': '/main/magazine/test/test-paid-mag/',
+      'is_reader_enabled': false,
+      'is_premium': true,
+      'price': 50000,
+      'teaser_html': '''
+<p id="p-paid0001">بخش رایگان این جستار برای آزمایش انتخاب متن با ترک‌پد و ماوس و جایگاه پانویس است.<sup id="fnref-1"><a class="footnote-ref" href="#fn-1">۱</a></sup></p>
+<div class="footnote"><h3>پانویس</h3><ol><li id="fn-1"><p>توضیح پانویس نمونه‌ی رایگان.</p></li></ol></div>
+''',
+    });
+
+    await tester.pumpWidget(
+      _wrapWorkDetail(paidMag, size: const Size(1280, 900)),
+    );
+    await tester.pumpAndSettle();
+
+    final paywallFinder = find.text('پایان بخش رایگان');
+    final footnoteFinder =
+        find.textContaining('توضیح پانویس نمونه‌ی رایگان', findRichText: true);
+    expect(paywallFinder, findsOneWidget);
+    expect(footnoteFinder, findsOneWidget);
+
+    final paywallRect = tester.getRect(paywallFinder);
+    final footnoteRect = tester.getRect(footnoteFinder);
+    expect(paywallRect.top, lessThan(footnoteRect.top));
+
+    // Primary-button mouse drag (including laptop trackpad click-drag) selects
+    // the free sample of the paid work.
+    final proseFinder =
+        find.textContaining('بخش رایگان این جستار', findRichText: true);
+    await tester.ensureVisible(proseFinder);
+    await tester.pumpAndSettle();
+
+    final box = tester.getRect(proseFinder);
+    final gesture = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+      buttons: kPrimaryMouseButton,
+    );
+    await gesture.down(Offset(box.right - 24, box.top + 14));
+    await tester.pump();
+    await gesture.moveTo(Offset(box.left + 90, box.top + 14));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ReaderSelectionPill), findsOneWidget);
+    await tester.tap(find.byTooltip('اشتراک‌گذاری نقل‌قول'));
+    await tester.pumpAndSettle();
+    expect(find.byType(QuoteCardSheet), findsOneWidget);
+  });
 }

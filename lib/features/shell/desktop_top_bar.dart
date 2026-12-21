@@ -32,6 +32,7 @@ class AsbDesktopTopBar extends StatefulWidget {
     required this.onLibraryTap,
     required this.onProfileTap,
     required this.onToggleTheme,
+    this.onRequestClose,
   });
 
   final String location;
@@ -46,6 +47,7 @@ class AsbDesktopTopBar extends StatefulWidget {
   final VoidCallback onLibraryTap;
   final VoidCallback onProfileTap;
   final VoidCallback onToggleTheme;
+  final VoidCallback? onRequestClose;
 
   @override
   State<AsbDesktopTopBar> createState() => _AsbDesktopTopBarState();
@@ -80,18 +82,222 @@ class _AsbDesktopTopBarState extends State<AsbDesktopTopBar> {
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    final width = MediaQuery.sizeOf(context).width;
     final showWindowsControls = !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.windows ||
             defaultTargetPlatform == TargetPlatform.linux);
     final reserveMacTrafficLights =
         !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
-    final showShortcutBadge = width >= 1060;
-    final shortcutLabel =
-        defaultTargetPlatform == TargetPlatform.macOS ? '⌘K' : 'Ctrl+K';
     final canGoBack = widget.location != '/' && widget.location.isNotEmpty;
     final brandColor =
         widget.isDark ? AsbColors.brandCream : palette.textPrimary;
+    final closeAction =
+        widget.onRequestClose ?? () => unawaited(DesktopWindowControls.close());
+
+    final navRow = Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: kAsbDesktopContentMaxWidth),
+        child: Padding(
+          padding: EdgeInsetsDirectional.only(
+            start: 20,
+            end: reserveMacTrafficLights ? 76 : 20,
+          ),
+          child: Row(
+            children: [
+              // Far right (RTL start): optional Back arrow + monochrome brand mark
+              if (canGoBack) ...[
+                _TopBarIconButton(
+                  tooltip: 'بازگشت',
+                  onTap: widget.onBackTap,
+                  child: AsbSvgIcon(
+                    AsbIcons.backArrow,
+                    size: 20,
+                    color: palette.textPrimary,
+                  ),
+                ),
+                const SizedBox(width: 4),
+              ],
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: widget.onHomeTap,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 8,
+                    ),
+                    child: Semantics(
+                      label: 'نشر اسب',
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SvgPicture.asset(
+                            'assets/images/favicon.svg',
+                            width: 24,
+                            height: 24,
+                            colorFilter: ColorFilter.mode(
+                              brandColor,
+                              BlendMode.srcIn,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          SvgPicture.asset(
+                            'assets/images/typo_part1.svg',
+                            width: 68,
+                            height: 19,
+                            colorFilter: ColorFilter.mode(
+                              brandColor,
+                              BlendMode.srcIn,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+              // Center navigation links
+              Expanded(
+                child: Center(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _TopBarNavLink(
+                          label: 'خانه',
+                          selected:
+                              !widget.searchOpen && widget.currentIndex == 0,
+                          onTap: widget.onHomeTap,
+                        ),
+                        const SizedBox(width: 8),
+                        _CategoriesDropdownButton(
+                          controller: _categoriesMenuController,
+                          selected:
+                              !widget.searchOpen && widget.currentIndex == 1,
+                          onCategorySelected: widget.onCategorySelected,
+                        ),
+                        const SizedBox(width: 8),
+                        _TopBarNavLink(
+                          label: 'جست‌وجو',
+                          selected:
+                              widget.searchOpen || widget.currentIndex == 2,
+                          onTap: widget.onSearchTap,
+                        ),
+                        const SizedBox(width: 8),
+                        _TopBarNavLink(
+                          label: 'کتاب‌خانه',
+                          selected:
+                              !widget.searchOpen && widget.currentIndex == 3,
+                          onTap: widget.onLibraryTap,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+
+              // Far left (RTL end): Account + Theme toggle
+              _AccountPillButton(
+                isLoggedIn: widget.isLoggedIn,
+                selected: !widget.searchOpen && widget.currentIndex == 4,
+                onTap: widget.onProfileTap,
+              ),
+              const SizedBox(width: 8),
+              _TopBarIconButton(
+                tooltip: widget.isDark ? 'حالت روشن' : 'حالت تاریک',
+                onTap: widget.onToggleTheme,
+                child: AsbSvgIcon(
+                  widget.isDark ? AsbIcons.sun : AsbIcons.moon,
+                  size: 20,
+                  color: palette.textPrimary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (showWindowsControls) {
+      return Container(
+        decoration: BoxDecoration(
+          color: palette.body,
+          border: Border(
+            bottom: BorderSide(color: palette.border, width: 1),
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Seamless 32px native-style caption strip with controls pinned
+            // strictly to the physical top-right corner.
+            SizedBox(
+              height: 32,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Positioned.fill(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onPanStart: (_) =>
+                          unawaited(DesktopWindowControls.startDrag()),
+                      onDoubleTap: () => unawaited(_handleToggleMaximize()),
+                    ),
+                  ),
+                  Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _WindowControlButton(
+                          isDark: widget.isDark,
+                          onTap: () =>
+                              unawaited(DesktopWindowControls.minimize()),
+                          icon: _WindowControlIcon.minimize,
+                        ),
+                        _WindowControlButton(
+                          isDark: widget.isDark,
+                          onTap: () => unawaited(_handleToggleMaximize()),
+                          icon: _isMaximized
+                              ? _WindowControlIcon.restore
+                              : _WindowControlIcon.maximize,
+                        ),
+                        _WindowControlButton(
+                          isDark: widget.isDark,
+                          isClose: true,
+                          onTap: closeAction,
+                          icon: _WindowControlIcon.close,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(
+              height: 60,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Positioned.fill(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onPanStart: (_) =>
+                          unawaited(DesktopWindowControls.startDrag()),
+                      onDoubleTap: () => unawaited(_handleToggleMaximize()),
+                    ),
+                  ),
+                  navRow,
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
     return Container(
       height: kAsbDesktopTopBarHeight + 1,
@@ -104,8 +310,6 @@ class _AsbDesktopTopBarState extends State<AsbDesktopTopBar> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // Drag & double-click-to-maximize only on empty titlebar space,
-          // never competing with interactive nav buttons or MenuAnchor.
           Positioned.fill(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -113,159 +317,7 @@ class _AsbDesktopTopBarState extends State<AsbDesktopTopBar> {
               onDoubleTap: () => unawaited(_handleToggleMaximize()),
             ),
           ),
-          Padding(
-            padding: EdgeInsetsDirectional.only(
-              start: 18,
-              end: showWindowsControls
-                  ? 8
-                  : (reserveMacTrafficLights ? 76 : 16),
-            ),
-            child: Row(
-              children: [
-                // Far right (RTL start): optional Back arrow + monochrome brand mark
-                if (canGoBack) ...[
-                  _TopBarIconButton(
-                    tooltip: 'بازگشت',
-                    onTap: widget.onBackTap,
-                    child: AsbSvgIcon(
-                      AsbIcons.backArrow,
-                      size: 20,
-                      color: palette.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                ],
-                Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(10),
-                    onTap: widget.onHomeTap,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 8,
-                      ),
-                      child: Semantics(
-                        label: 'نشر اسب',
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SvgPicture.asset(
-                              'assets/images/favicon.svg',
-                              width: 24,
-                              height: 24,
-                              colorFilter: ColorFilter.mode(
-                                brandColor,
-                                BlendMode.srcIn,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            SvgPicture.asset(
-                              'assets/images/typo_part1.svg',
-                              width: 68,
-                              height: 19,
-                              colorFilter: ColorFilter.mode(
-                                brandColor,
-                                BlendMode.srcIn,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-
-                // Center navigation links
-                Expanded(
-                  child: Center(
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _TopBarNavLink(
-                            label: 'خانه',
-                            selected: !widget.searchOpen &&
-                                widget.currentIndex == 0,
-                            onTap: widget.onHomeTap,
-                          ),
-                          const SizedBox(width: 6),
-                          _CategoriesDropdownButton(
-                            controller: _categoriesMenuController,
-                            selected: !widget.searchOpen &&
-                                widget.currentIndex == 1,
-                            onCategorySelected: widget.onCategorySelected,
-                          ),
-                          const SizedBox(width: 6),
-                          _TopBarNavLink(
-                            label: 'جست‌وجو',
-                            selected:
-                                widget.searchOpen || widget.currentIndex == 2,
-                            trailingBadge:
-                                showShortcutBadge ? shortcutLabel : null,
-                            onTap: widget.onSearchTap,
-                          ),
-                          const SizedBox(width: 6),
-                          _TopBarNavLink(
-                            label: 'کتاب‌خانه',
-                            selected: !widget.searchOpen &&
-                                widget.currentIndex == 3,
-                            onTap: widget.onLibraryTap,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-
-                // Far left (RTL end): Account + Theme toggle + Custom window buttons
-                _AccountPillButton(
-                  isLoggedIn: widget.isLoggedIn,
-                  selected: !widget.searchOpen && widget.currentIndex == 4,
-                  onTap: widget.onProfileTap,
-                ),
-                const SizedBox(width: 6),
-                _TopBarIconButton(
-                  tooltip: widget.isDark ? 'حالت روشن' : 'حالت تاریک',
-                  onTap: widget.onToggleTheme,
-                  child: AsbSvgIcon(
-                    widget.isDark ? AsbIcons.sun : AsbIcons.moon,
-                    size: 20,
-                    color: palette.textPrimary,
-                  ),
-                ),
-                if (showWindowsControls) ...[
-                  Container(
-                    width: 1,
-                    height: 20,
-                    margin: const EdgeInsets.symmetric(horizontal: 8),
-                    color: palette.border,
-                  ),
-                  _WindowControlButton(
-                    tooltip: 'کوچک کردن',
-                    onTap: () => unawaited(DesktopWindowControls.minimize()),
-                    icon: _WindowControlIcon.minimize,
-                  ),
-                  const SizedBox(width: 2),
-                  _WindowControlButton(
-                    tooltip: _isMaximized ? 'بازیابی اندازه' : 'بزرگ‌نمایی',
-                    onTap: () => unawaited(_handleToggleMaximize()),
-                    icon: _isMaximized
-                        ? _WindowControlIcon.restore
-                        : _WindowControlIcon.maximize,
-                  ),
-                  const SizedBox(width: 2),
-                  _WindowControlButton(
-                    tooltip: 'بستن',
-                    isClose: true,
-                    onTap: () => unawaited(DesktopWindowControls.close()),
-                    icon: _WindowControlIcon.close,
-                  ),
-                ],
-              ],
-            ),
-          ),
+          navRow,
         ],
       ),
     );
@@ -277,13 +329,11 @@ class _TopBarNavLink extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
-    this.trailingBadge,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
-  final String? trailingBadge;
 
   @override
   Widget build(BuildContext context) {
@@ -308,41 +358,14 @@ class _TopBarNavLink extends StatelessWidget {
               ),
             ),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                label,
-                style: TextStyle(
-                  fontFamily: AsbFonts.ui,
-                  fontSize: 13.5,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                  color: fg,
-                ),
-              ),
-              if (trailingBadge != null) ...[
-                const SizedBox(width: 7),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 5.5, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: palette.surfaceAlt,
-                    borderRadius: BorderRadius.circular(5),
-                    border: Border.all(color: palette.border),
-                  ),
-                  child: Text(
-                    trailingBadge!,
-                    style: TextStyle(
-                      fontFamily: AsbFonts.ui,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      color: palette.textSecondary,
-                      height: 1.1,
-                    ),
-                  ),
-                ),
-              ],
-            ],
+          child: Text(
+            label,
+            style: TextStyle(
+              fontFamily: AsbFonts.ui,
+              fontSize: 13.5,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+              color: fg,
+            ),
           ),
         ),
       ),
@@ -579,15 +602,15 @@ enum _WindowControlIcon { minimize, maximize, restore, close }
 
 class _WindowControlButton extends StatefulWidget {
   const _WindowControlButton({
-    required this.tooltip,
     required this.onTap,
     required this.icon,
+    required this.isDark,
     this.isClose = false,
   });
 
-  final String tooltip;
   final VoidCallback onTap;
   final _WindowControlIcon icon;
+  final bool isDark;
   final bool isClose;
 
   @override
@@ -602,34 +625,30 @@ class _WindowControlButtonState extends State<_WindowControlButton> {
     final palette = context.asb;
     final bg = _hovered
         ? (widget.isClose
-            ? const Color(0xFFC93B3B)
-            : palette.surfaceHover)
+            ? const Color(0xFFC42B1C)
+            : (widget.isDark
+                ? Colors.white.withValues(alpha: 0.08)
+                : Colors.black.withValues(alpha: 0.06)))
         : Colors.transparent;
     final fg = _hovered && widget.isClose ? Colors.white : palette.textPrimary;
 
-    return Tooltip(
-      message: widget.tooltip,
-      child: MouseRegion(
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 110),
-            width: 36,
-            height: 34,
-            decoration: BoxDecoration(
-              color: bg,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Center(
-              child: CustomPaint(
-                size: const Size(11, 11),
-                painter: _WindowControlGlyphPainter(
-                  icon: widget.icon,
-                  color: fg,
-                ),
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 90),
+          width: 46,
+          height: 32,
+          color: bg,
+          child: Center(
+            child: CustomPaint(
+              size: const Size(10, 10),
+              painter: _WindowControlGlyphPainter(
+                icon: widget.icon,
+                color: fg,
               ),
             ),
           ),
@@ -652,50 +671,44 @@ class _WindowControlGlyphPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
       ..color = color
-      ..strokeWidth = 1.25
+      ..strokeWidth = 1.05
       ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
+      ..strokeCap = StrokeCap.square
+      ..strokeJoin = StrokeJoin.miter;
 
     switch (icon) {
       case _WindowControlIcon.minimize:
         canvas.drawLine(
-          Offset(0.5, size.height * 0.55),
-          Offset(size.width - 0.5, size.height * 0.55),
+          Offset(0, size.height * 0.5),
+          Offset(size.width, size.height * 0.5),
           paint,
         );
       case _WindowControlIcon.maximize:
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromLTWH(0.8, 0.8, size.width - 1.6, size.height - 1.6),
-            const Radius.circular(1.5),
-          ),
+        canvas.drawRect(
+          Rect.fromLTWH(0.5, 0.5, size.width - 1.0, size.height - 1.0),
           paint,
         );
       case _WindowControlIcon.restore:
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromLTWH(0.6, 2.8, size.width - 3.4, size.height - 3.4),
-            const Radius.circular(1.2),
-          ),
+        canvas.drawRect(
+          Rect.fromLTWH(0.5, 2.5, size.width - 3.0, size.height - 3.0),
           paint,
         );
         final backPath = Path()
-          ..moveTo(2.8, 2.8)
-          ..lineTo(2.8, 0.8)
-          ..lineTo(size.width - 0.8, 0.8)
-          ..lineTo(size.width - 0.8, size.height - 2.8)
-          ..lineTo(size.width - 2.8, size.height - 2.8);
+          ..moveTo(2.5, 2.5)
+          ..lineTo(2.5, 0.5)
+          ..lineTo(size.width - 0.5, 0.5)
+          ..lineTo(size.width - 0.5, size.height - 2.5)
+          ..lineTo(size.width - 2.5, size.height - 2.5);
         canvas.drawPath(backPath, paint);
       case _WindowControlIcon.close:
         canvas.drawLine(
-          const Offset(1, 1),
-          Offset(size.width - 1, size.height - 1),
+          const Offset(0.5, 0.5),
+          Offset(size.width - 0.5, size.height - 0.5),
           paint,
         );
         canvas.drawLine(
-          Offset(size.width - 1, 1),
-          Offset(1, size.height - 1),
+          Offset(size.width - 0.5, 0.5),
+          Offset(0.5, size.height - 0.5),
           paint,
         );
     }

@@ -13,6 +13,7 @@ import '../../core/network/asb_image_cache.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../core/utils/platform_utils.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
@@ -292,10 +293,14 @@ class _CreatorsDirectoryScreenState
               )
             : ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(
-                  16,
+                padding: EdgeInsets.fromLTRB(
+                  asbCenteredHorizontalPadding(
+                    MediaQuery.sizeOf(context).width,
+                  ),
                   18,
-                  16,
+                  asbCenteredHorizontalPadding(
+                    MediaQuery.sizeOf(context).width,
+                  ),
                   AsbSpacing.screenBottomClearance,
                 ),
               children: [
