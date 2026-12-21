@@ -30,6 +30,7 @@ import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/asb_gallery_saver.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/utils/screen_security.dart';
+import '../../shared/widgets/asb_confirm_dialog.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_footnote_popover.dart';
 import '../../shared/widgets/asb_icons.dart';
@@ -52,8 +53,11 @@ import '../commerce/tip_sheet.dart';
 import '../gift/gift_checkout_sheet.dart';
 import '../home/widgets/free_week_widgets.dart';
 import '../library/library_service.dart';
+import '../reader/quote_card_sheet.dart';
 import '../reader/reader_html_parser.dart';
 import '../reader/reader_models.dart';
+import '../reader/reader_overlays.dart';
+import '../reader/reader_selectable_paragraph.dart';
 import '../reader/reader_sync_service.dart';
 import '../reader/reader_touch_selection.dart';
 import 'excerpt_deck.dart';
@@ -127,6 +131,36 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
   final TextEditingController _commentTextCtrl = TextEditingController();
   final AsbFootnotePopoverController _footnotePopover =
       AsbFootnotePopoverController();
+
+  // Inline reading annotations, touch/mouse selection, and quote-card state
+  // mirroring website `inlineMode` (`14-e-reader-engine.js:49-61`).
+  final GlobalKey _inlineStackKey = GlobalKey();
+  final Map<int, GlobalKey> _inlineProseKeys = {};
+  List<ReaderHighlightItem> _inlineHighlights = const [];
+  List<ReaderNoteItem> _inlineNotes = const [];
+  List<ReaderBookmarkItem> _inlineBookmarks = const [];
+  final Set<String> _leavingInlineBookmarkIds = {};
+  ReaderSelectionRange? _inlineSelection;
+  String? _inlineDraggingHandle;
+  Offset _inlineHandleDragOffset = const Offset(0, -14);
+  Offset? _inlineLastDragGlobalPos;
+  Timer? _inlineAutoScrollTimer;
+  double _inlineAutoScrollVelocity = 0.0;
+  bool _inlineSelectionClearCooldown = false;
+  Timer? _inlineSelectionCooldownTimer;
+  ReaderNoteItem? _activeInlineNote;
+  String? _activeInlineFootnoteId;
+  int? _mouseDragPointer;
+  Offset? _mouseDownGlobal;
+  bool _mouseDragActive = false;
+  int? _mouseAnchorBlock;
+  int? _mouseAnchorOffset;
+  DateTime? _suppressInlineTapUntil;
+  DateTime? _lastMouseDownAt;
+  Offset? _lastMouseDownPos;
+  ParsedReaderDocument? _activeInlineDoc;
+  bool _activeInlineIsPremium = false;
+  bool _activeInlineCanAnnotate = false;
 
   Future<Uint8List?> _ensureShareCardPrepared({
     required String title,
@@ -238,8 +272,18 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
     if (auth.displayName.isNotEmpty) {
       _commentNameCtrl.text = auth.displayName;
     }
+    _scrollController.addListener(_onInlineScrollChanged);
     if (widget.initialDetailOverride == null) {
       Future.microtask(_loadAll);
+    } else {
+      Future.microtask(_loadInlineAnnotations);
+    }
+  }
+
+  void _onInlineScrollChanged() {
+    if (!mounted) return;
+    if (_inlineSelection != null && _inlineDraggingHandle == null) {
+      setState(() {});
     }
   }
 
@@ -252,6 +296,11 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
       _inlineReadableActive = false;
       _inlineKeepAwake.pause();
       _footnotePopover.dismiss();
+      _inlineAutoScrollTimer?.cancel();
+      _inlineAutoScrollTimer = null;
+      _inlineSelectionCooldownTimer?.cancel();
+      _inlineSelectionClearCooldown = false;
+      _inlineProseKeys.clear();
       setState(() {
         _detail = widget.initialDetailOverride ??
             AsbWorkDetailCache.getSync(widget.slug);
@@ -266,9 +315,18 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
         _showAllComments = false;
         _shareCardCacheKey = null;
         _shareCardBytesFuture = null;
+        _inlineHighlights = const [];
+        _inlineNotes = const [];
+        _inlineBookmarks = const [];
+        _inlineSelection = null;
+        _inlineDraggingHandle = null;
+        _activeInlineNote = null;
+        _activeInlineFootnoteId = null;
       });
       if (widget.initialDetailOverride == null) {
         Future.microtask(_loadAll);
+      } else {
+        Future.microtask(_loadInlineAnnotations);
       }
     }
   }
@@ -291,6 +349,9 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
     _inlineTimeTracker = null;
     _inlineKeepAwake.dispose();
     _footnotePopover.dismiss();
+    _inlineAutoScrollTimer?.cancel();
+    _inlineSelectionCooldownTimer?.cancel();
+    _scrollController.removeListener(_onInlineScrollChanged);
     _scrollController.dispose();
     _commentNameCtrl.dispose();
     _commentTextCtrl.dispose();
@@ -581,10 +642,957 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
     } catch (_) {}
 
     await _reloadComments(workKey);
+    await _loadInlineAnnotations();
     if (mounted) _syncScreenSecurity();
     if (mounted) _syncInlineTimeTracker();
     _maybeAutoSaveFreeInlineOffline();
     _maybeScrollToComments();
+  }
+
+  Future<void> _loadInlineAnnotations() async {
+    final targetSlug = widget.slug;
+    try {
+      final sync = ref.read(readerSyncServiceProvider);
+      final local = await sync.loadLocalAnnotations(targetSlug);
+      if (mounted && widget.slug == targetSlug) {
+        setState(() {
+          _inlineHighlights = local.highlights;
+          _inlineNotes = local.notes;
+          _inlineBookmarks = local.bookmarks;
+        });
+      }
+      unawaited(() async {
+        try {
+          final merged = await sync.pullRemoteAnnotations(targetSlug);
+          if (merged != null && mounted && widget.slug == targetSlug) {
+            setState(() {
+              _inlineHighlights = merged.highlights;
+              _inlineNotes = merged.notes;
+              _inlineBookmarks = merged.bookmarks;
+            });
+          }
+        } catch (_) {
+          // Non-blocking cloud sync for inline pages.
+        }
+      }());
+    } catch (_) {
+      // Safe fallback when SQLite/Supabase is unavailable (e.g., isolated tests).
+    }
+  }
+
+  GlobalKey _inlineRichTextKeyFor(int blockIdx) =>
+      _inlineProseKeys.putIfAbsent(blockIdx, () => GlobalKey());
+
+  ReaderThemeKind get _inlineReaderTheme =>
+      Theme.of(context).brightness == Brightness.dark
+          ? ReaderThemeKind.dark
+          : ReaderThemeKind.light;
+
+  void _clearInlineSelection({bool cooldown = true}) {
+    _inlineAutoScrollTimer?.cancel();
+    _inlineAutoScrollTimer = null;
+    _inlineAutoScrollVelocity = 0.0;
+    _inlineLastDragGlobalPos = null;
+    _inlineSelectionCooldownTimer?.cancel();
+    if (cooldown) {
+      _inlineSelectionClearCooldown = true;
+      _inlineSelectionCooldownTimer = Timer(
+        const Duration(milliseconds: 280),
+        () => _inlineSelectionClearCooldown = false,
+      );
+    } else {
+      _inlineSelectionClearCooldown = false;
+    }
+    if (mounted) {
+      setState(() {
+        _inlineSelection = null;
+        _inlineDraggingHandle = null;
+      });
+    }
+  }
+
+  void _handleInlineProseTap() {
+    final suppressUntil = _suppressInlineTapUntil;
+    if (suppressUntil != null && DateTime.now().isBefore(suppressUntil)) {
+      return;
+    }
+    if (_inlineSelection != null) {
+      _clearInlineSelection();
+      return;
+    }
+    if (_inlineSelectionClearCooldown) return;
+    if (_footnotePopover.isOpen) {
+      _footnotePopover.dismiss();
+      setState(() => _activeInlineFootnoteId = null);
+      return;
+    }
+    if (_activeInlineNote != null) {
+      setState(() => _activeInlineNote = null);
+    }
+  }
+
+  void _beginInlineSelectionAt(int blockIdx, Offset globalPosition) {
+    final doc = _activeInlineDoc;
+    if (!_activeInlineCanAnnotate ||
+        doc == null ||
+        blockIdx < 0 ||
+        blockIdx >= doc.blocks.length) {
+      return;
+    }
+    final rp = _inlineProseKeys[blockIdx]?.currentContext?.findRenderObject();
+    if (rp is! RenderParagraph || !rp.hasSize) return;
+    final block = doc.blocks[blockIdx];
+    final local = rp.globalToLocal(globalPosition);
+    final pos = rp.getPositionForOffset(local);
+    final plainPos = spanOffsetToPlainOffset(block, pos.offset);
+    final word = findPersianWordRange(block.plainText, plainPos);
+    if (word == null) return;
+
+    HapticFeedback.selectionClick();
+    _footnotePopover.dismiss();
+    setState(() {
+      _inlineSelection = ReaderSelectionRange(
+        startBlockIndex: blockIdx,
+        startOffset: word.start,
+        endBlockIndex: blockIdx,
+        endOffset: word.end,
+      );
+      _inlineDraggingHandle = null;
+      _activeInlineNote = null;
+      _activeInlineFootnoteId = null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  void _stopInlineHandleDrag() {
+    _inlineAutoScrollTimer?.cancel();
+    _inlineAutoScrollTimer = null;
+    _inlineAutoScrollVelocity = 0.0;
+    _inlineLastDragGlobalPos = null;
+    if (mounted) {
+      setState(() => _inlineDraggingHandle = null);
+    }
+  }
+
+  void _beginInlineHandleDrag(
+    String handle,
+    Offset pointerGlobal,
+    Offset anchorGlobal,
+  ) {
+    final dyDiff = (anchorGlobal.dy - pointerGlobal.dy).clamp(-30.0, 6.0);
+    final dxDiff = (anchorGlobal.dx - pointerGlobal.dx).clamp(-16.0, 16.0);
+    _inlineHandleDragOffset = Offset(dxDiff, dyDiff);
+    _inlineLastDragGlobalPos = pointerGlobal;
+    setState(() => _inlineDraggingHandle = handle);
+  }
+
+  void _updateInlineSelectionAutoScroll(Offset pointerGlobal) {
+    _inlineLastDragGlobalPos = pointerGlobal;
+    final stackRo = _inlineStackKey.currentContext?.findRenderObject();
+    if (stackRo is! RenderBox || !stackRo.attached || !stackRo.hasSize) {
+      _inlineAutoScrollVelocity = 0.0;
+      return;
+    }
+    final localY = stackRo.globalToLocal(pointerGlobal).dy;
+    final h = stackRo.size.height;
+    const zone = 64.0;
+    var velocity = 0.0;
+    if (localY < zone) {
+      velocity = -((zone - localY) / zone).clamp(0.15, 1.0) * 10.0;
+    } else if (localY > h - zone) {
+      velocity = ((localY - (h - zone)) / zone).clamp(0.15, 1.0) * 10.0;
+    }
+    _inlineAutoScrollVelocity = velocity;
+    if (velocity == 0.0) {
+      _inlineAutoScrollTimer?.cancel();
+      _inlineAutoScrollTimer = null;
+      return;
+    }
+    _inlineAutoScrollTimer ??= Timer.periodic(
+      const Duration(milliseconds: 16),
+      (_) {
+        if (!mounted ||
+            _inlineDraggingHandle == null ||
+            _inlineAutoScrollVelocity == 0.0 ||
+            !_scrollController.hasClients) {
+          _inlineAutoScrollTimer?.cancel();
+          _inlineAutoScrollTimer = null;
+          return;
+        }
+        final pos = _scrollController.position;
+        final next = (_scrollController.offset + _inlineAutoScrollVelocity)
+            .clamp(0.0, pos.maxScrollExtent);
+        if ((next - _scrollController.offset).abs() < 0.2) return;
+        _scrollController.jumpTo(next);
+        final last = _inlineLastDragGlobalPos;
+        if (last != null) {
+          _updateInlineSelectionHandle(last, fromAutoScroll: true);
+        }
+      },
+    );
+  }
+
+  void _updateInlineSelectionHandle(
+    Offset globalPosition, {
+    bool fromAutoScroll = false,
+  }) {
+    final doc = _activeInlineDoc;
+    final sel = _inlineSelection;
+    final activeHandle = _inlineDraggingHandle;
+    if (doc == null || sel == null || activeHandle == null) return;
+
+    if (!fromAutoScroll) {
+      _updateInlineSelectionAutoScroll(globalPosition);
+    }
+
+    final target = globalPosition + _inlineHandleDragOffset;
+    int? hitIdx;
+    RenderParagraph? hitRp;
+    var bestDist = double.infinity;
+
+    for (final entry in _inlineProseKeys.entries) {
+      final ro = entry.value.currentContext?.findRenderObject();
+      if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) continue;
+      final topLeft = ro.localToGlobal(Offset.zero);
+      final bottom = topLeft.dy + ro.size.height;
+      final dist = target.dy < topLeft.dy
+          ? topLeft.dy - target.dy
+          : (target.dy > bottom ? target.dy - bottom : 0.0);
+      if (dist < bestDist) {
+        bestDist = dist;
+        hitIdx = entry.key;
+        hitRp = ro;
+        if (dist == 0.0) break;
+      }
+    }
+
+    if (hitIdx == null || hitRp == null || hitIdx >= doc.blocks.length) return;
+    final block = doc.blocks[hitIdx];
+    final local = hitRp.globalToLocal(target);
+    final pos = hitRp.getPositionForOffset(local);
+    final plainOff = spanOffsetToPlainOffset(block, pos.offset);
+
+    var sBlock = sel.startBlockIndex;
+    var sOff = sel.startOffset;
+    var eBlock = sel.endBlockIndex;
+    var eOff = sel.endOffset;
+    var nextDragging = activeHandle;
+
+    if (activeHandle == 'start') {
+      if (hitIdx > eBlock || (hitIdx == eBlock && plainOff > eOff)) {
+        sBlock = eBlock;
+        sOff = eOff;
+        eBlock = hitIdx;
+        eOff = plainOff;
+        nextDragging = 'end';
+      } else {
+        sBlock = hitIdx;
+        sOff = plainOff;
+      }
+    } else {
+      if (hitIdx < sBlock || (hitIdx == sBlock && plainOff < sOff)) {
+        eBlock = sBlock;
+        eOff = sOff;
+        sBlock = hitIdx;
+        sOff = plainOff;
+        nextDragging = 'start';
+      } else {
+        eBlock = hitIdx;
+        eOff = plainOff;
+      }
+    }
+
+    if (sBlock == eBlock && sOff == eOff) return;
+    setState(() {
+      _inlineSelection = ReaderSelectionRange(
+        startBlockIndex: sBlock,
+        startOffset: sOff,
+        endBlockIndex: eBlock,
+        endOffset: eOff,
+      );
+      _inlineDraggingHandle = nextDragging;
+    });
+  }
+
+  ({int blockIdx, int plainOffset})? _hitTestInlineProseOffset(
+    Offset globalPos,
+  ) {
+    final doc = _activeInlineDoc;
+    if (!_activeInlineCanAnnotate || doc == null) return null;
+    for (final entry in _inlineProseKeys.entries) {
+      final ro = entry.value.currentContext?.findRenderObject();
+      if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) continue;
+      final topLeft = ro.localToGlobal(Offset.zero);
+      final rect = Rect.fromLTWH(
+        topLeft.dx,
+        topLeft.dy,
+        ro.size.width,
+        ro.size.height,
+      );
+      if (!rect.contains(globalPos)) continue;
+      final blockIdx = entry.key;
+      if (blockIdx < 0 || blockIdx >= doc.blocks.length) continue;
+      final block = doc.blocks[blockIdx];
+      final local = ro.globalToLocal(globalPos);
+      final pos = ro.getPositionForOffset(local);
+      final plainOff = spanOffsetToPlainOffset(block, pos.offset);
+      return (blockIdx: blockIdx, plainOffset: plainOff);
+    }
+    return null;
+  }
+
+  void _handleInlineMouseDown(PointerDownEvent event) {
+    if (event.kind != PointerDeviceKind.mouse ||
+        (event.buttons & kPrimaryMouseButton) == 0) {
+      return;
+    }
+    final hit = _hitTestInlineProseOffset(event.position);
+    if (hit == null) return;
+    final now = DateTime.now();
+    if (_lastMouseDownAt != null &&
+        _lastMouseDownPos != null &&
+        now.difference(_lastMouseDownAt!) < const Duration(milliseconds: 360) &&
+        (event.position - _lastMouseDownPos!).distance < 10.0) {
+      _lastMouseDownAt = null;
+      _lastMouseDownPos = null;
+      _mouseDragPointer = null;
+      _mouseDownGlobal = null;
+      _mouseDragActive = false;
+      _suppressInlineTapUntil = now.add(const Duration(milliseconds: 220));
+      _beginInlineSelectionAt(hit.blockIdx, event.position);
+      return;
+    }
+    _lastMouseDownAt = now;
+    _lastMouseDownPos = event.position;
+    _mouseDragPointer = event.pointer;
+    _mouseDownGlobal = event.position;
+    _mouseAnchorBlock = hit.blockIdx;
+    _mouseAnchorOffset = hit.plainOffset;
+    _mouseDragActive = false;
+  }
+
+  void _handleInlineMouseMove(PointerMoveEvent event) {
+    if (_mouseDragPointer != event.pointer || _mouseDownGlobal == null) return;
+    if (!_mouseDragActive) {
+      if ((event.position - _mouseDownGlobal!).distance < 6.0) return;
+      final anchorBlock = _mouseAnchorBlock;
+      final anchorOff = _mouseAnchorOffset;
+      if (anchorBlock == null || anchorOff == null) return;
+      _mouseDragActive = true;
+      _inlineHandleDragOffset = Offset.zero;
+      _footnotePopover.dismiss();
+      setState(() {
+        _inlineSelection = ReaderSelectionRange(
+          startBlockIndex: anchorBlock,
+          startOffset: anchorOff,
+          endBlockIndex: anchorBlock,
+          endOffset: anchorOff,
+        );
+        _inlineDraggingHandle = 'end';
+        _activeInlineNote = null;
+      });
+    }
+    _updateInlineSelectionHandle(event.position);
+  }
+
+  void _handleInlineMouseEnd(PointerEvent event) {
+    if (_mouseDragPointer != event.pointer) return;
+    _mouseDragPointer = null;
+    _mouseDownGlobal = null;
+    _mouseAnchorBlock = null;
+    _mouseAnchorOffset = null;
+    if (!_mouseDragActive) return;
+    _mouseDragActive = false;
+    _suppressInlineTapUntil = DateTime.now().add(const Duration(milliseconds: 180));
+    _stopInlineHandleDrag();
+    final sel = _inlineSelection;
+    if (sel != null && sel.isEmpty) {
+      setState(() => _inlineSelection = null);
+    }
+  }
+
+  String _extractInlineSelectionText(
+    ReaderSelectionRange sel,
+    ParsedReaderDocument doc,
+  ) {
+    final parts = <String>[];
+    for (var i = sel.startBlockIndex; i <= sel.endBlockIndex; i++) {
+      if (i < 0 || i >= doc.blocks.length) continue;
+      final block = doc.blocks[i];
+      if (!isSelectableReaderBlock(block)) continue;
+      final slice = sel.sliceForBlock(i, block.plainText.length);
+      if (slice == null) continue;
+      final chunk = block.plainText.substring(slice.start, slice.end).trim();
+      if (chunk.isNotEmpty) parts.add(chunk);
+    }
+    return parts.join('\n').trim();
+  }
+
+  bool _hasInlineAnnotationOverlap(
+    String paragraphId,
+    int start,
+    int end, {
+    String? excludeNoteId,
+  }) {
+    final hitsHighlight = _inlineHighlights.any(
+      (h) =>
+          h.paragraphId == paragraphId &&
+          start < h.endOffset &&
+          end > h.startOffset,
+    );
+    if (hitsHighlight) return true;
+    return _inlineNotes.any(
+      (n) =>
+          n.id != excludeNoteId &&
+          n.paragraphId == paragraphId &&
+          n.startOffset != null &&
+          n.endOffset != null &&
+          start < n.endOffset! &&
+          end > n.startOffset!,
+    );
+  }
+
+  String _inlineOverlapErrorMessage(
+    String paragraphId,
+    int start,
+    int end, {
+    required bool forNote,
+  }) {
+    final hitsNote = _inlineNotes.any(
+      (n) =>
+          n.paragraphId == paragraphId &&
+          n.startOffset != null &&
+          n.endOffset != null &&
+          start < n.endOffset! &&
+          end > n.startOffset!,
+    );
+    if (hitsNote) {
+      return 'این بخش دارای یادداشت است؛ برای تغییر، روی آن بزنید.';
+    }
+    return forNote
+        ? 'این بخش برجسته شده‌است و نمی‌توان هم‌زمان روی آن یادداشت گذاشت.'
+        : 'این بخش قبلاً برجسته شده‌است.';
+  }
+
+  Future<void> _highlightInlineSelection(String color) async {
+    final doc = _activeInlineDoc;
+    final sel = _inlineSelection;
+    if (doc == null || sel == null || sel.isEmpty) return;
+    final slices = <({ReaderBlock block, int start, int end, String text})>[];
+    for (var i = sel.startBlockIndex; i <= sel.endBlockIndex; i++) {
+      if (i < 0 || i >= doc.blocks.length) continue;
+      final block = doc.blocks[i];
+      if (!isSelectableReaderBlock(block)) continue;
+      final slice = sel.sliceForBlock(i, block.plainText.length);
+      if (slice == null) continue;
+      final picked = block.plainText.substring(slice.start, slice.end).trim();
+      if (picked.isNotEmpty) {
+        slices.add((block: block, start: slice.start, end: slice.end, text: picked));
+      }
+    }
+    _clearInlineSelection(cooldown: false);
+    if (slices.isEmpty) return;
+    final overlappingSlice = slices
+        .where((s) => _hasInlineAnnotationOverlap(s.block.id, s.start, s.end))
+        .firstOrNull;
+    if (overlappingSlice != null) {
+      showAsbToast(
+        context,
+        _inlineOverlapErrorMessage(
+          overlappingSlice.block.id,
+          overlappingSlice.start,
+          overlappingSlice.end,
+          forNote: false,
+        ),
+        duration: const Duration(milliseconds: 2200),
+      );
+      return;
+    }
+    final created = <ReaderHighlightItem>[];
+    for (final s in slices) {
+      final uuid = ReaderSyncService.generateUuid();
+      created.add(
+        ReaderHighlightItem(
+          id: uuid,
+          remoteId: uuid,
+          contentSlug: widget.slug,
+          paragraphId: s.block.id,
+          startOffset: s.start,
+          endOffset: s.end,
+          selectedText: s.text,
+          color: color,
+          updatedAt: DateTime.now(),
+        ),
+      );
+    }
+    setState(() => _inlineHighlights = [..._inlineHighlights, ...created]);
+    showAsbToast(context, 'متن برجسته شد.', duration: const Duration(milliseconds: 1500));
+    for (final item in created) {
+      unawaited(
+        ref.read(readerSyncServiceProvider).saveHighlight(item).then((_) {
+          ref.invalidate(librarySnapshotProvider);
+        }).catchError((_) {}),
+      );
+    }
+  }
+
+  Future<void> _removeInlineHighlight(ReaderHighlightItem item) async {
+    setState(() {
+      _inlineHighlights =
+          _inlineHighlights.where((h) => h.id != item.id).toList();
+      _activeInlineNote = null;
+    });
+    showAsbToast(context, 'برجسته‌سازی برداشته شد.', duration: const Duration(milliseconds: 1500));
+    unawaited(
+      ref.read(readerSyncServiceProvider).deleteHighlight(item).then((_) {
+        ref.invalidate(librarySnapshotProvider);
+      }).catchError((_) {}),
+    );
+  }
+
+  Future<void> _noteInlineSelection() async {
+    final doc = _activeInlineDoc;
+    final sel = _inlineSelection;
+    if (doc == null || sel == null || sel.isEmpty) return;
+    if (sel.startBlockIndex < 0 || sel.startBlockIndex >= doc.blocks.length) {
+      _clearInlineSelection();
+      return;
+    }
+    final firstBlock = doc.blocks[sel.startBlockIndex];
+    final firstSlice = sel.sliceForBlock(
+      sel.startBlockIndex,
+      firstBlock.plainText.length,
+    );
+    final selectedText = _extractInlineSelectionText(sel, doc);
+    String? overlapMessage;
+    for (var i = sel.startBlockIndex; i <= sel.endBlockIndex; i++) {
+      if (i < 0 || i >= doc.blocks.length) continue;
+      final blk = doc.blocks[i];
+      final sl = sel.sliceForBlock(i, blk.plainText.length);
+      if (sl != null && _hasInlineAnnotationOverlap(blk.id, sl.start, sl.end)) {
+        overlapMessage = _inlineOverlapErrorMessage(
+          blk.id,
+          sl.start,
+          sl.end,
+          forNote: true,
+        );
+        break;
+      }
+    }
+    _clearInlineSelection(cooldown: false);
+    if (firstSlice == null || selectedText.isEmpty) return;
+    if (overlapMessage != null) {
+      showAsbToast(context, overlapMessage, duration: const Duration(milliseconds: 2200));
+      return;
+    }
+    await _openInlineNoteEditor(
+      paragraphId: firstBlock.id,
+      startOffset: firstSlice.start,
+      endOffset: firstSlice.end,
+      selectedText: selectedText,
+    );
+  }
+
+  Future<void> _openInlineNoteEditor({
+    ReaderNoteItem? existing,
+    String? paragraphId,
+    int? startOffset,
+    int? endOffset,
+    String selectedText = '',
+  }) async {
+    final pId = existing?.paragraphId ?? paragraphId;
+    if (pId == null) return;
+    if (_activeInlineNote != null) {
+      setState(() => _activeInlineNote = null);
+    }
+    _inlineSelectionCooldownTimer?.cancel();
+    _inlineSelectionClearCooldown = false;
+    final theme = _inlineReaderTheme;
+    final savedText = await showDialog<String>(
+      context: context,
+      useRootNavigator: true,
+      builder: (_) => ReaderNoteEditorDialog(
+        theme: theme,
+        isEditing: existing != null,
+        initialText: existing?.noteText ?? '',
+        selectedText: existing != null ? existing.selectedText : selectedText,
+      ),
+    );
+    if (!mounted || savedText == null || savedText.isEmpty) return;
+
+    final uuid = ReaderSyncService.generateUuid();
+    final note = ReaderNoteItem(
+      id: existing?.id ?? uuid,
+      remoteId: existing?.remoteId ??
+          (ReaderSyncService.isValidUuid(existing?.id) ? existing!.id : uuid),
+      contentSlug: widget.slug,
+      paragraphId: pId,
+      startOffset: existing?.startOffset ?? startOffset,
+      endOffset: existing?.endOffset ?? endOffset,
+      selectedText: existing != null ? existing.selectedText : selectedText,
+      noteText: savedText,
+      updatedAt: DateTime.now(),
+    );
+
+    setState(() {
+      _inlineNotes = [..._inlineNotes.where((n) => n.id != note.id), note];
+      _activeInlineNote = null;
+    });
+    showAsbToast(
+      context,
+      existing != null ? 'یادداشت به‌روز شد.' : 'یادداشتتان روی متن نشست.',
+      duration: const Duration(milliseconds: 2000),
+    );
+    unawaited(
+      ref.read(readerSyncServiceProvider).saveNote(note).then((_) {
+        ref.invalidate(librarySnapshotProvider);
+      }).catchError((_) {}),
+    );
+  }
+
+  Future<void> _confirmAndDeleteInlineNote(ReaderNoteItem note) async {
+    final t = _inlineReaderTheme;
+    final confirmed = await showAsbConfirmDialog(
+      context,
+      message: 'آیا از حذف این یادداشت اطمینان دارید؟',
+      surfaceColor: t.cardSurface,
+      borderColor: t.sheetBorder,
+      textColor: t.textPrimary,
+      secondaryTextColor: t.textSecondary,
+      cancelBgColor: t.border,
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      _inlineNotes = _inlineNotes.where((n) => n.id != note.id).toList();
+      if (_activeInlineNote?.id == note.id) _activeInlineNote = null;
+    });
+    showAsbToast(context, 'یادداشت حذف شد.', duration: const Duration(milliseconds: 1500));
+    unawaited(
+      ref.read(readerSyncServiceProvider).deleteNote(note).then((_) {
+        ref.invalidate(librarySnapshotProvider);
+      }).catchError((_) {}),
+    );
+  }
+
+  Future<void> _removeInlineBookmark(String paragraphId) async {
+    ReaderBookmarkItem? existing;
+    for (final b in _inlineBookmarks) {
+      if (b.paragraphId == paragraphId) {
+        existing = b;
+        break;
+      }
+    }
+    if (existing == null || _leavingInlineBookmarkIds.contains(paragraphId)) {
+      return;
+    }
+    showAsbToast(context, 'نشان برداشته شد.', duration: const Duration(milliseconds: 1500));
+    unawaited(
+      ref
+          .read(readerSyncServiceProvider)
+          .toggleBookmark(
+            contentSlug: widget.slug,
+            paragraphId: paragraphId,
+            snippet: existing.snippet,
+            existing: existing,
+          )
+          .then((_) {
+        ref.invalidate(librarySnapshotProvider);
+      }).catchError((_) {}),
+    );
+    setState(() => _leavingInlineBookmarkIds.add(paragraphId));
+    await Future<void>.delayed(const Duration(milliseconds: 260));
+    if (!mounted) return;
+    setState(() {
+      _leavingInlineBookmarkIds.remove(paragraphId);
+      _inlineBookmarks =
+          _inlineBookmarks.where((b) => b.paragraphId != paragraphId).toList();
+    });
+  }
+
+  Future<void> _bookmarkInlineSelection() async {
+    final doc = _activeInlineDoc;
+    final sel = _inlineSelection;
+    if (doc == null || sel == null || sel.isEmpty) return;
+    if (sel.startBlockIndex < 0 || sel.startBlockIndex >= doc.blocks.length) {
+      _clearInlineSelection();
+      return;
+    }
+    final firstBlock = doc.blocks[sel.startBlockIndex];
+    final snippet = _extractInlineSelectionText(sel, doc);
+    _clearInlineSelection(cooldown: false);
+    if (!isSelectableReaderBlock(firstBlock)) return;
+
+    ReaderBookmarkItem? existing;
+    for (final b in _inlineBookmarks) {
+      if (b.paragraphId == firstBlock.id) {
+        existing = b;
+        break;
+      }
+    }
+    if (existing != null) {
+      await _removeInlineBookmark(firstBlock.id);
+      return;
+    }
+    setState(() {
+      _inlineBookmarks = [
+        ..._inlineBookmarks,
+        ReaderBookmarkItem(
+          id: 'bm_${widget.slug}_${firstBlock.id}',
+          contentSlug: widget.slug,
+          paragraphId: firstBlock.id,
+          snippet: snippet,
+          updatedAt: DateTime.now(),
+        ),
+      ];
+    });
+    showAsbToast(context, 'نشان‌دار شد.', duration: const Duration(milliseconds: 1500));
+    unawaited(
+      ref
+          .read(readerSyncServiceProvider)
+          .toggleBookmark(
+            contentSlug: widget.slug,
+            paragraphId: firstBlock.id,
+            snippet: snippet,
+            existing: null,
+          )
+          .then((_) {
+        ref.invalidate(librarySnapshotProvider);
+      }).catchError((_) {}),
+    );
+  }
+
+  void _shareInlineSelection({
+    required String title,
+    required String author,
+    required String translator,
+    required String editor,
+    required String canonicalUrl,
+    required bool isPremium,
+    required bool isUpcoming,
+    required int readingTimeMinutes,
+    required String readingTimeText,
+  }) {
+    final doc = _activeInlineDoc;
+    final sel = _inlineSelection;
+    if (doc == null || sel == null || sel.isEmpty) return;
+    final quote = _extractInlineSelectionText(sel, doc);
+    final styledParagraphs = extractQuoteStyledParagraphs(sel, doc);
+    _clearInlineSelection(cooldown: false);
+    if (quote.isEmpty) return;
+    if (quote.length > 900) {
+      showAsbToast(context, 'لطفاً متن کوتاه‌تری انتخاب کنید.', duration: const Duration(milliseconds: 3000));
+      return;
+    }
+    final theme = _inlineReaderTheme;
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (_) => QuoteCardSheet(
+        quote: quote,
+        styledParagraphs: styledParagraphs,
+        bookTitle: title,
+        author: author,
+        translator: translator,
+        editor: editor,
+        canonicalUrl: canonicalUrl,
+        isPremium: isPremium,
+        isUpcoming: isUpcoming,
+        readingTimeMinutes: readingTimeMinutes,
+        readingTimeText: readingTimeText,
+        fontFamily: AsbFonts.primary,
+        initialThemeId: theme.name,
+      ),
+    );
+  }
+
+  ({
+    Offset topLeft,
+    Offset globalAnchor,
+    double lineHeight,
+  })? _inlineCaretAnchorInStack(
+    RenderBox stackRo,
+    ReaderBlock block,
+    int blockIdx,
+    int plainOffset, {
+    required bool isEnd,
+  }) {
+    final ro = _inlineProseKeys[blockIdx]?.currentContext?.findRenderObject();
+    if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) return null;
+    final spanOff = plainOffsetToSpanOffset(block, plainOffset);
+    final totalSpanLen = ro.text.toPlainText().length;
+    final clampedSpanOff = spanOff.clamp(0, totalSpanLen);
+    final caretPos = TextPosition(offset: clampedSpanOff);
+    var caret = ro.getOffsetForCaret(caretPos, Rect.zero);
+    var lineH = ro.getFullHeightForCaret(caretPos);
+    if (caret == Offset.zero && clampedSpanOff > 0) {
+      final boxes = ro.getBoxesForSelection(
+        TextSelection(
+          baseOffset: (clampedSpanOff - 1).clamp(0, totalSpanLen),
+          extentOffset: clampedSpanOff,
+        ),
+      );
+      if (boxes.isNotEmpty) {
+        final b = boxes.last;
+        final x = isEnd
+            ? (b.direction == TextDirection.rtl ? b.left : b.right)
+            : (b.direction == TextDirection.rtl ? b.right : b.left);
+        caret = Offset(x, b.top);
+        lineH = (b.bottom - b.top).abs();
+      }
+    }
+    final safeH = lineH.clamp(16.0, 52.0);
+    final globalTop = ro.localToGlobal(caret);
+    final localTop = stackRo.globalToLocal(globalTop);
+    return (
+      topLeft: localTop,
+      globalAnchor: globalTop + Offset(0, safeH * 0.5),
+      lineHeight: safeH,
+    );
+  }
+
+  List<Widget> _buildInlineSelectionOverlay({
+    required double topInset,
+    required String title,
+    required String author,
+    required String translator,
+    required String editor,
+    required String canonicalUrl,
+    required bool isPremium,
+    required bool isUpcoming,
+    required int readingTimeMinutes,
+    required String readingTimeText,
+  }) {
+    final doc = _activeInlineDoc;
+    final sel = _inlineSelection;
+    if (!_activeInlineCanAnnotate || doc == null || sel == null || sel.isEmpty) {
+      return const [];
+    }
+    final stackRo = _inlineStackKey.currentContext?.findRenderObject();
+    if (stackRo is! RenderBox || !stackRo.attached || !stackRo.hasSize) {
+      return const [];
+    }
+    if (sel.startBlockIndex < 0 ||
+        sel.startBlockIndex >= doc.blocks.length ||
+        sel.endBlockIndex < 0 ||
+        sel.endBlockIndex >= doc.blocks.length) {
+      return const [];
+    }
+    final startBlock = doc.blocks[sel.startBlockIndex];
+    final endBlock = doc.blocks[sel.endBlockIndex];
+    final startSlice = sel.sliceForBlock(
+      sel.startBlockIndex,
+      startBlock.plainText.length,
+    );
+    final endSlice = sel.sliceForBlock(
+      sel.endBlockIndex,
+      endBlock.plainText.length,
+    );
+    if (startSlice == null || endSlice == null) return const [];
+
+    final startAnchor = _inlineCaretAnchorInStack(
+      stackRo,
+      startBlock,
+      sel.startBlockIndex,
+      startSlice.start,
+      isEnd: false,
+    );
+    final endAnchor = _inlineCaretAnchorInStack(
+      stackRo,
+      endBlock,
+      sel.endBlockIndex,
+      endSlice.end,
+      isEnd: true,
+    );
+    if (startAnchor == null && endAnchor == null) return const [];
+
+    final stackW = stackRo.size.width;
+    final clampedStartX = startAnchor != null
+        ? startAnchor.topLeft.dx.clamp(10.0, stackW - 10.0)
+        : 0.0;
+    final clampedEndX = endAnchor != null
+        ? endAnchor.topLeft.dx.clamp(10.0, stackW - 10.0)
+        : 0.0;
+    final sameLine = startAnchor != null &&
+        endAnchor != null &&
+        sel.startBlockIndex == sel.endBlockIndex &&
+        (startAnchor.topLeft.dy - endAnchor.topLeft.dy).abs() < 4.0;
+    final tooClose = sameLine && (clampedStartX - clampedEndX).abs() < 34.0;
+    final startBookmarked =
+        _inlineBookmarks.any((b) => b.paragraphId == startBlock.id);
+    final primaryAnchor = startAnchor ?? endAnchor!;
+    final secondaryAnchor = endAnchor ?? startAnchor!;
+    final anchorX = (startAnchor != null && endAnchor != null)
+        ? (sameLine ? (clampedStartX + clampedEndX) / 2 : clampedStartX)
+        : primaryAnchor.topLeft.dx.clamp(10.0, stackW - 10.0);
+    final pillFirstTop = startAnchor?.topLeft.dy ?? primaryAnchor.topLeft.dy;
+    final pillLastBottom =
+        secondaryAnchor.topLeft.dy + secondaryAnchor.lineHeight;
+
+    return [
+      if (startAnchor != null)
+        Positioned(
+          key: const ValueKey('inline-sel-handle-start'),
+          left: clampedStartX - AsbSelectionHandle.touchWidth / 2,
+          top: startAnchor.topLeft.dy - 6.0,
+          child: AsbSelectionHandle(
+            lineHeight: startAnchor.lineHeight,
+            liftBead: tooClose,
+            onDragStart: (gp) =>
+                _beginInlineHandleDrag('start', gp, startAnchor.globalAnchor),
+            onDragUpdate: (gp) => _updateInlineSelectionHandle(gp),
+            onDragEnd: _stopInlineHandleDrag,
+          ),
+        ),
+      if (endAnchor != null)
+        Positioned(
+          key: const ValueKey('inline-sel-handle-end'),
+          left: clampedEndX - AsbSelectionHandle.touchWidth / 2,
+          top: endAnchor.topLeft.dy - 6.0,
+          child: AsbSelectionHandle(
+            lineHeight: endAnchor.lineHeight,
+            liftBead: false,
+            onDragStart: (gp) =>
+                _beginInlineHandleDrag('end', gp, endAnchor.globalAnchor),
+            onDragUpdate: (gp) => _updateInlineSelectionHandle(gp),
+            onDragEnd: _stopInlineHandleDrag,
+          ),
+        ),
+      if (_inlineDraggingHandle == null)
+        Positioned.fill(
+          child: CustomSingleChildLayout(
+            delegate: FloatingSelectionPillDelegate(
+              anchorX: anchorX,
+              firstTop: pillFirstTop,
+              lastBottom: pillLastBottom,
+              safeTop: topInset,
+              screenSize: stackRo.size,
+            ),
+            child: ReaderSelectionPill(
+              theme: _inlineReaderTheme,
+              isBookmarked: startBookmarked,
+              onHighlight: _highlightInlineSelection,
+              onAddNote: _noteInlineSelection,
+              onToggleBookmark: _bookmarkInlineSelection,
+              onShareQuote: () => _shareInlineSelection(
+                title: title,
+                author: author,
+                translator: translator,
+                editor: editor,
+                canonicalUrl: canonicalUrl,
+                isPremium: isPremium,
+                isUpcoming: isUpcoming,
+                readingTimeMinutes: readingTimeMinutes,
+                readingTimeText: readingTimeText,
+              ),
+            ),
+          ),
+        ),
+    ];
   }
 
   void _maybeAutoSaveFreeInlineOffline() {
@@ -1341,6 +2349,18 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
             stopAtSoftPaywall: isSoftPaywalled,
           )
         : null;
+    final canAnnotateInline = !effectiveReaderEnabled &&
+        parsedInlineDoc != null &&
+        parsedInlineDoc.blocks.isNotEmpty &&
+        (!isPremium || _ownership.owned);
+    _activeInlineDoc = parsedInlineDoc;
+    _activeInlineIsPremium = isPremium;
+    _activeInlineCanAnnotate = canAnnotateInline;
+    final inlineReaderTheme = Theme.of(context).brightness == Brightness.dark
+        ? ReaderThemeKind.dark
+        : ReaderThemeKind.light;
+    final inlineTopInset = MediaQuery.paddingOf(context).top;
+    final inlineBottomInset = MediaQuery.paddingOf(context).bottom;
 
     if (summary == null && detail == null) {
       return Scaffold(
@@ -1478,7 +2498,50 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
 
     return Scaffold(
       appBar: asbAdaptiveWordmarkHeader(context, showBack: true),
-      body: AsbPullToRefresh(
+      body: CallbackShortcuts(
+        bindings: <ShortcutActivator, VoidCallback>{
+          const SingleActivator(LogicalKeyboardKey.escape): () {
+            if (_inlineSelection != null) {
+              _clearInlineSelection();
+            } else if (_activeInlineNote != null) {
+              setState(() => _activeInlineNote = null);
+            }
+          },
+          const SingleActivator(LogicalKeyboardKey.keyC, control: true): () {
+            final doc = _activeInlineDoc;
+            final sel = _inlineSelection;
+            if (doc != null &&
+                sel != null &&
+                !sel.isEmpty &&
+                !_activeInlineIsPremium) {
+              final text = _extractInlineSelectionText(sel, doc);
+              if (text.isNotEmpty) {
+                Clipboard.setData(ClipboardData(text: text));
+                showAsbToast(context, 'متن کپی شد.', duration: const Duration(milliseconds: 1400));
+              }
+            }
+          },
+          const SingleActivator(LogicalKeyboardKey.keyC, meta: true): () {
+            final doc = _activeInlineDoc;
+            final sel = _inlineSelection;
+            if (doc != null &&
+                sel != null &&
+                !sel.isEmpty &&
+                !_activeInlineIsPremium) {
+              final text = _extractInlineSelectionText(sel, doc);
+              if (text.isNotEmpty) {
+                Clipboard.setData(ClipboardData(text: text));
+                showAsbToast(context, 'متن کپی شد.', duration: const Duration(milliseconds: 1400));
+              }
+            }
+          },
+        },
+        child: Focus(
+          autofocus: false,
+          child: Stack(
+            key: _inlineStackKey,
+            children: [
+              AsbPullToRefresh(
         onRefresh: () async {
           ref.invalidate(ownedAccessTypesProvider);
           ref.invalidate(ownedSlugsProvider);
@@ -1486,9 +2549,13 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
         },
         child: Listener(
           behavior: HitTestBehavior.translucent,
-          onPointerDown: (_) {
+          onPointerDown: (event) {
             if (_inlineReadableActive) _inlineKeepAwake.touch();
+            _handleInlineMouseDown(event);
           },
+          onPointerMove: _handleInlineMouseMove,
+          onPointerUp: _handleInlineMouseEnd,
+          onPointerCancel: _handleInlineMouseEnd,
           child: NotificationListener<ScrollStartNotification>(
             onNotification: (_) {
               if (_footnotePopover.isOpen) _footnotePopover.dismiss();
@@ -2512,32 +3579,41 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (!isPremium)
-                            SelectionArea(
-                              contextMenuBuilder:
-                                  buildAsbSelectableRegionContextMenu,
-                              child: _InlineWorkProseBody(
-                                doc: parsedInlineDoc,
-                                isMagazine: true,
-                                popoverController: _footnotePopover,
-                                onImageTap: (url, alt) => _showCoverLightbox(
-                                  context,
-                                  url,
-                                  alt.isNotEmpty ? alt : title,
-                                ),
-                              ),
-                            )
-                          else
-                            _InlineWorkProseBody(
-                              doc: parsedInlineDoc,
-                              isMagazine: true,
-                              popoverController: _footnotePopover,
-                              onImageTap: (url, alt) => _showCoverLightbox(
-                                context,
-                                url,
-                                alt.isNotEmpty ? alt : title,
-                              ),
+                          _InlineWorkProseBody(
+                            doc: parsedInlineDoc,
+                            isMagazine: true,
+                            popoverController: _footnotePopover,
+                            readerTheme: inlineReaderTheme,
+                            canAnnotate: canAnnotateInline,
+                            highlights: _inlineHighlights,
+                            notes: _inlineNotes,
+                            bookmarks: _inlineBookmarks,
+                            leavingBookmarkIds: _leavingInlineBookmarkIds,
+                            selection: _inlineSelection,
+                            activeFootnoteId: _activeInlineFootnoteId,
+                            richTextKeyFor: _inlineRichTextKeyFor,
+                            onTapProse: _handleInlineProseTap,
+                            onLongPressAt: _beginInlineSelectionAt,
+                            onTapHighlight: (h) {
+                              if (_inlineSelectionClearCooldown) return;
+                              unawaited(_removeInlineHighlight(h));
+                            },
+                            onTapNote: (note) {
+                              if (_inlineSelectionClearCooldown) return;
+                              _footnotePopover.dismiss();
+                              setState(() {
+                                _activeInlineFootnoteId = null;
+                                _activeInlineNote = note;
+                              });
+                            },
+                            onTapBookmarkRibbon: (pid) =>
+                                unawaited(_removeInlineBookmark(pid)),
+                            onImageTap: (url, alt) => _showCoverLightbox(
+                              context,
+                              url,
+                              alt.isNotEmpty ? alt : title,
                             ),
+                          ),
                           if (isSoftPaywalled) ...[
                             _buildSoftPaywallBox(palette),
                           ] else ...[
@@ -2576,30 +3652,40 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (!isPremium)
-                        SelectionArea(
-                          contextMenuBuilder:
-                              buildAsbSelectableRegionContextMenu,
-                          child: _InlineWorkProseBody(
-                            doc: parsedInlineDoc,
-                            popoverController: _footnotePopover,
-                            onImageTap: (url, alt) => _showCoverLightbox(
-                              context,
-                              url,
-                              alt.isNotEmpty ? alt : title,
-                            ),
-                          ),
-                        )
-                      else
-                        _InlineWorkProseBody(
-                          doc: parsedInlineDoc,
-                          popoverController: _footnotePopover,
-                          onImageTap: (url, alt) => _showCoverLightbox(
-                            context,
-                            url,
-                            alt.isNotEmpty ? alt : title,
-                          ),
+                      _InlineWorkProseBody(
+                        doc: parsedInlineDoc,
+                        popoverController: _footnotePopover,
+                        readerTheme: inlineReaderTheme,
+                        canAnnotate: canAnnotateInline,
+                        highlights: _inlineHighlights,
+                        notes: _inlineNotes,
+                        bookmarks: _inlineBookmarks,
+                        leavingBookmarkIds: _leavingInlineBookmarkIds,
+                        selection: _inlineSelection,
+                        activeFootnoteId: _activeInlineFootnoteId,
+                        richTextKeyFor: _inlineRichTextKeyFor,
+                        onTapProse: _handleInlineProseTap,
+                        onLongPressAt: _beginInlineSelectionAt,
+                        onTapHighlight: (h) {
+                          if (_inlineSelectionClearCooldown) return;
+                          unawaited(_removeInlineHighlight(h));
+                        },
+                        onTapNote: (note) {
+                          if (_inlineSelectionClearCooldown) return;
+                          _footnotePopover.dismiss();
+                          setState(() {
+                            _activeInlineFootnoteId = null;
+                            _activeInlineNote = note;
+                          });
+                        },
+                        onTapBookmarkRibbon: (pid) =>
+                            unawaited(_removeInlineBookmark(pid)),
+                        onImageTap: (url, alt) => _showCoverLightbox(
+                          context,
+                          url,
+                          alt.isNotEmpty ? alt : title,
                         ),
+                      ),
                       if (isSoftPaywalled) ...[
                         _buildSoftPaywallBox(palette),
                       ] else ...[
@@ -3297,6 +4383,40 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
         ),
         ),
         ),
+        ),
+      ),
+              ..._buildInlineSelectionOverlay(
+                topInset: inlineTopInset,
+                title: title,
+                author: author,
+                translator: translator,
+                editor: detail?.editor ?? '',
+                canonicalUrl: shareUrl,
+                isPremium: isPremium,
+                isUpcoming: detail?.isUpcoming ?? false,
+                readingTimeMinutes: detail?.readingTime ?? 0,
+                readingTimeText: detail?.readingTimeText ?? '',
+              ),
+              if (_activeInlineNote != null)
+                Positioned(
+                  left: 16,
+                  right: 16,
+                  bottom: inlineBottomInset + 20,
+                  child: Center(
+                    child: ReaderNoteFloatingCard(
+                      note: _activeInlineNote!,
+                      theme: inlineReaderTheme,
+                      onEdit: () => unawaited(
+                        _openInlineNoteEditor(existing: _activeInlineNote!),
+                      ),
+                      onDelete: () => unawaited(
+                        _confirmAndDeleteInlineNote(_activeInlineNote!),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -4980,12 +6100,40 @@ class _InlineWorkProseBody extends StatefulWidget {
     required this.doc,
     this.isMagazine = false,
     this.popoverController,
+    this.readerTheme,
+    this.canAnnotate = false,
+    this.highlights = const [],
+    this.notes = const [],
+    this.bookmarks = const [],
+    this.leavingBookmarkIds = const {},
+    this.selection,
+    this.activeFootnoteId,
+    this.richTextKeyFor,
+    this.onTapProse,
+    this.onLongPressAt,
+    this.onTapHighlight,
+    this.onTapNote,
+    this.onTapBookmarkRibbon,
     this.onImageTap,
   });
 
   final ParsedReaderDocument doc;
   final bool isMagazine;
   final AsbFootnotePopoverController? popoverController;
+  final ReaderThemeKind? readerTheme;
+  final bool canAnnotate;
+  final List<ReaderHighlightItem> highlights;
+  final List<ReaderNoteItem> notes;
+  final List<ReaderBookmarkItem> bookmarks;
+  final Set<String> leavingBookmarkIds;
+  final ReaderSelectionRange? selection;
+  final String? activeFootnoteId;
+  final GlobalKey Function(int blockIdx)? richTextKeyFor;
+  final VoidCallback? onTapProse;
+  final void Function(int blockIdx, Offset globalPos)? onLongPressAt;
+  final ValueChanged<ReaderHighlightItem>? onTapHighlight;
+  final ValueChanged<ReaderNoteItem>? onTapNote;
+  final ValueChanged<String>? onTapBookmarkRibbon;
   final void Function(String url, String alt)? onImageTap;
 
   @override
@@ -5585,6 +6733,80 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
     _recognizers.clear();
 
     final palette = context.asb;
+    final resolvedTheme = widget.readerTheme ??
+        (Theme.of(context).brightness == Brightness.dark
+            ? ReaderThemeKind.dark
+            : ReaderThemeKind.light);
+
+    Widget buildSelectableBlock(
+      int blockIdx,
+      ReaderBlock block, {
+      required TextStyle style,
+      TextAlign? textAlignOverride,
+      EdgeInsetsGeometry? marginOverride,
+      double gutterWidth = 16.0,
+      bool allowDropCap = false,
+    }) {
+      final blockHighlights = widget.highlights
+          .where((h) => h.paragraphId == block.id)
+          .toList(growable: false);
+      final blockNotes = widget.notes
+          .where((n) => n.paragraphId == block.id)
+          .toList(growable: false);
+      final hasBookmark = widget.bookmarks.any((b) => b.paragraphId == block.id);
+      final isLeavingBookmark = widget.leavingBookmarkIds.contains(block.id);
+      final richKey = widget.richTextKeyFor?.call(blockIdx) ??
+          _blockKeyForIndex(blockIdx);
+
+      return ReaderSelectableParagraph(
+        block: block,
+        richTextKey: richKey,
+        selectionSlice:
+            widget.selection?.sliceForBlock(blockIdx, block.plainText.length),
+        hasActiveSelection: widget.selection != null,
+        gutterWidth: gutterWidth,
+        indentWidth: 24.0,
+        baseStyle: style,
+        theme: resolvedTheme,
+        highlights: blockHighlights,
+        notes: blockNotes,
+        hasBookmark: hasBookmark,
+        isLeavingBookmark: isLeavingBookmark,
+        activeFootnoteId: widget.activeFootnoteId,
+        enableSelection: widget.canAnnotate,
+        allowDropCap: allowDropCap,
+        textAlignOverride: textAlignOverride,
+        marginOverride: marginOverride,
+        blockquoteBackgroundColor: palette.body.withValues(alpha: 0.65),
+        blockquoteBorderRadius: BorderRadius.circular(8),
+        onTapProse: widget.onTapProse ?? () {},
+        onLongPressAt: (gp) => widget.onLongPressAt?.call(blockIdx, gp),
+        onTapHighlight: (h) => widget.onTapHighlight?.call(h),
+        onTapNote: (n) => widget.onTapNote?.call(n),
+        onTapBookmarkRibbon: () => widget.onTapBookmarkRibbon?.call(block.id),
+        onTapFootnoteRef: (anchorRect, refItem) {
+          ReaderFootnote? fn;
+          for (final item in widget.doc.footnotes) {
+            if (item.id == refItem.id || item.number == refItem.number) {
+              fn = item;
+              break;
+            }
+          }
+          if (fn == null) return;
+          _registerFootnoteBlockKey(refItem, richKey);
+          _popover.toggle(
+            context: context,
+            anchorRect: anchorRect,
+            note: fn,
+            totalCount: widget.doc.footnotes.length,
+            readerTheme: resolvedTheme,
+            onOpenIndex: _scrollToFootnotes,
+            onOpenHref: _openHref,
+          );
+        },
+      );
+    }
+
     final widgets = <Widget>[];
     const sourcesWords = [
       'سرچشمه‌ها',
@@ -5652,35 +6874,18 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
           );
         case ReaderBlockType.editorialNote:
           widgets.add(
-            Padding(
-              padding: const EdgeInsets.only(top: 18, bottom: 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 46,
-                    height: 1,
-                    margin: const EdgeInsets.only(bottom: 10),
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [Color(0xBFFFD700), Color(0x00D49A00)],
-                      ),
-                    ),
-                  ),
-                  _buildInlineRichText(
-                    context,
-                    blockIndex: i,
-                    block: block,
-                    style: TextStyle(
-                      fontFamily: AsbFonts.ui,
-                      fontSize: 13.5,
-                      height: 1.9,
-                      fontStyle: FontStyle.italic,
-                      color: palette.textSecondary,
-                    ),
-                  ),
-                ],
+            buildSelectableBlock(
+              i,
+              block,
+              style: TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontSize: 13.5,
+                height: 1.9,
+                fontStyle: FontStyle.italic,
+                color: palette.textSecondary,
               ),
+              textAlignOverride: TextAlign.start,
+              marginOverride: const EdgeInsets.only(top: 18, bottom: 10),
             ),
           );
         case ReaderBlockType.admonition:
@@ -5811,21 +7016,18 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
               child: Column(
                 children: [
                   _goldHairline(),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 18),
-                    child: _buildInlineRichText(
-                      context,
-                      blockIndex: i,
-                      block: block,
-                      style: TextStyle(
-                        fontFamily: AsbFonts.display,
-                        fontSize: 18.4,
-                        fontWeight: FontWeight.w700,
-                        height: 1.8,
-                        color: palette.textPrimary,
-                      ),
-                      textAlign: TextAlign.center,
+                  buildSelectableBlock(
+                    i,
+                    block,
+                    style: TextStyle(
+                      fontFamily: AsbFonts.display,
+                      fontSize: 18.4,
+                      fontWeight: FontWeight.w700,
+                      height: 1.8,
+                      color: palette.textPrimary,
                     ),
+                    textAlignOverride: TextAlign.center,
+                    marginOverride: const EdgeInsets.symmetric(vertical: 18),
                   ),
                   _goldHairline(),
                 ],
@@ -5836,15 +7038,14 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
           widgets.add(
             Container(
               margin: const EdgeInsets.symmetric(vertical: 22),
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 18),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: palette.border),
               ),
-              child: _buildInlineRichText(
-                context,
-                blockIndex: i,
-                block: block,
+              child: buildSelectableBlock(
+                i,
+                block,
                 style: TextStyle(
                   fontFamily: AsbFonts.primary,
                   fontSize: 17.0,
@@ -5853,7 +7054,8 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
                   height: 2.2,
                   color: palette.textPrimary,
                 ),
-                textAlign: TextAlign.center,
+                textAlignOverride: TextAlign.center,
+                marginOverride: EdgeInsets.zero,
               ),
             ),
           );
@@ -5877,16 +7079,17 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: _buildInlineRichText(
-                        context,
-                        blockIndex: i,
-                        block: block,
+                      child: buildSelectableBlock(
+                        i,
+                        block,
                         style: TextStyle(
                           fontFamily: AsbFonts.primary,
                           fontSize: block.isLtr ? 13.8 : 15.5,
                           height: 1.85,
                           color: palette.textPrimary,
                         ),
+                        gutterWidth: 0,
+                        marginOverride: EdgeInsets.zero,
                       ),
                     ),
                   ],
@@ -5911,23 +7114,12 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
             color: blockColor,
           );
           widgets.add(
-            Container(
-              margin: const EdgeInsets.symmetric(vertical: 12),
-              padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
-              decoration: BoxDecoration(
-                color: palette.body.withValues(alpha: 0.65),
-                border: const Border(
-                  right: BorderSide(color: AsbColors.ochre, width: 3),
-                ),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: _buildInlineRichText(
-                context,
-                blockIndex: i,
-                block: block,
-                style: style,
-                textAlign: TextAlign.justify,
-              ),
+            buildSelectableBlock(
+              i,
+              block,
+              style: style,
+              textAlignOverride: TextAlign.justify,
+              marginOverride: EdgeInsets.zero,
             ),
           );
         case ReaderBlockType.paragraph:
@@ -5953,18 +7145,15 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
               ? (block.tightTop ? 2.0 : 20.0)
               : (block.afterColophon ? 22.0 : 0.0);
           widgets.add(
-            Padding(
-              padding: EdgeInsets.only(
+            buildSelectableBlock(
+              i,
+              block,
+              style: style,
+              allowDropCap: true,
+              textAlignOverride: block.textAlign ?? TextAlign.justify,
+              marginOverride: EdgeInsets.only(
                 top: topPad,
                 bottom: block.isColophon ? 2 : 14,
-              ),
-              child: _buildInlineRichText(
-                context,
-                blockIndex: i,
-                block: block,
-                style: style,
-                allowDropCap: true,
-                textAlign: block.textAlign ?? TextAlign.justify,
               ),
             ),
           );

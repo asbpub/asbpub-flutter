@@ -568,12 +568,14 @@ class ReaderNoteFloatingCard extends StatelessWidget {
     required this.note,
     required this.theme,
     required this.onEdit,
+    this.onDelete,
     this.onClose,
   });
 
   final ReaderNoteItem note;
   final ReaderThemeKind theme;
   final VoidCallback onEdit;
+  final VoidCallback? onDelete;
   final VoidCallback? onClose;
 
   @override
@@ -654,6 +656,31 @@ class ReaderNoteFloatingCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (onDelete != null) ...[
+                    const SizedBox(width: 6),
+                    Tooltip(
+                      message: 'حذف یادداشت',
+                      child: InkWell(
+                        onTap: onDelete,
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            border: Border.all(color: theme.sheetBorder),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Center(
+                            child: Icon(
+                              Icons.delete_outline_rounded,
+                              size: 18,
+                              color: theme.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

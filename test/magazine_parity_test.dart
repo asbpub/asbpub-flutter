@@ -342,11 +342,14 @@ void main() {
     // Reader CTA must never appear on magazine pages
     expect(find.text('مطالعه‌ی رایگان'), findsNothing);
     // Inline prose & magazine components render cleanly
-    expect(find.text('نوشتن یعنی زیردستی‌م رو می‌زنم زیر بغل.'), findsOneWidget);
+    expect(
+      find.text('نوشتن یعنی زیردستی‌م رو می‌زنم زیر بغل.', findRichText: true),
+      findsOneWidget,
+    );
     expect(find.text('سرچشمه‌ها'), findsOneWidget);
 
     await tester.scrollUntilVisible(
-      find.text('نوشتن یعنی زیردستی‌م رو می‌زنم زیر بغل.'),
+      find.text('نوشتن یعنی زیردستی‌م رو می‌زنم زیر بغل.', findRichText: true),
       200,
       scrollable: find.byType(Scrollable).first,
     );

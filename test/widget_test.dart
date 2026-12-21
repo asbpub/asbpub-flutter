@@ -298,7 +298,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('متن کامل داستان برق‌آسا در صفحه.'), findsOneWidget);
+    expect(
+      find.text('متن کامل داستان برق‌آسا در صفحه.', findRichText: true),
+      findsOneWidget,
+    );
     expect(find.text('پایان'), findsOneWidget);
     expect(find.text('مطالعه‌ی رایگان'), findsNothing);
     expect(find.text('مطالعه'), findsNothing);

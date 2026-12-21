@@ -130,7 +130,8 @@ final RegExp _kWordCharRe = RegExp(r'[\p{L}\p{M}\p{N}\u200C]', unicode: true);
 /// and inline footnote `WidgetSpan`s).
 int plainOffsetToSpanOffset(ReaderBlock block, int plainOffset) {
   final clamped = plainOffset.clamp(0, block.plainText.length);
-  var extra = block.indentFirstLine ? 1 : 0;
+  var extra =
+      (block.indentFirstLine && block.type == ReaderBlockType.paragraph) ? 1 : 0;
   for (final fn in block.footnoteRefs) {
     if (fn.offset <= clamped) {
       extra += footnoteSpanText(fn.number).length;
@@ -146,7 +147,8 @@ int plainOffsetToSpanOffset(ReaderBlock block, int plainOffset) {
   ReaderFootnoteRef target,
 ) {
   final baseOffset = target.offset.clamp(0, block.plainText.length);
-  var cursor = block.indentFirstLine ? 1 : 0;
+  var cursor =
+      (block.indentFirstLine && block.type == ReaderBlockType.paragraph) ? 1 : 0;
   final sorted = block.footnoteRefs.toList()
     ..sort((a, b) => a.offset.compareTo(b.offset));
   var prevOffset = 0;
@@ -168,7 +170,8 @@ int plainOffsetToSpanOffset(ReaderBlock block, int plainOffset) {
 /// Converts a `TextPosition.offset` reported by `RenderParagraph` back to a
 /// plain-text UTF-16 offset inside `block.plainText`.
 int spanOffsetToPlainOffset(ReaderBlock block, int spanOffset) {
-  final indentShift = block.indentFirstLine ? 1 : 0;
+  final indentShift =
+      (block.indentFirstLine && block.type == ReaderBlockType.paragraph) ? 1 : 0;
   if (spanOffset <= indentShift) return 0;
 
   final footnotes = block.footnoteRefs.toList()
