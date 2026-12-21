@@ -111,13 +111,10 @@ jobs:
       - name: Build macOS release
         run: flutter build macos --release
 
-      - name: Package dmg & sha256
+      - name: Package branded Retina dmg & sha256
         run: |
-          mkdir -p dist
-          hdiutil create -volname "AsbPub" \
-            -srcfolder "build/macos/Build/Products/Release/asbpub_app.app" \
-            -ov -format UDZO "dist/asbpub-macos.dmg"
-          shasum -a 256 "dist/asbpub-macos.dmg" > "dist/asbpub-macos.dmg.sha256"
+          python3 -m pip install --break-system-packages dmgbuild || python3 -m pip install dmgbuild
+          bash macos/installer/build_dmg.sh
 
       - name: Upload macOS artifact
         uses: actions/upload-artifact@v4
