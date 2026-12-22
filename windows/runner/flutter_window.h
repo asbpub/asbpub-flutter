@@ -13,6 +13,13 @@
 
 struct ITaskbarList3;
 
+inline constexpr wchar_t kAsbSingleInstanceMutexName[] =
+    L"Local\\AsbPubAppSingleInstanceMutex_B9F2E4D1";
+inline constexpr wchar_t kAsbInstanceWindowPropName[] =
+    L"AsbPubAppMainWindowProp_B9F2E4D1";
+inline constexpr wchar_t kAsbActivateInstanceMsgName[] =
+    L"AsbPubAppActivateExistingInstance_B9F2E4D1";
+
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
  public:
@@ -45,6 +52,7 @@ class FlutterWindow : public Win32Window {
   bool force_quit_ = false;
   int badge_count_ = 0;
   UINT taskbar_created_msg_ = 0;
+  UINT activate_instance_msg_ = 0;
   ITaskbarList3* taskbar_list_ = nullptr;
   HICON badge_overlay_icon_ = nullptr;
   std::string pending_notification_link_;

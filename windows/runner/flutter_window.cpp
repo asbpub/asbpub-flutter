@@ -61,6 +61,11 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
 
+  ::SetPropW(GetHandle(), kAsbInstanceWindowPropName,
+             reinterpret_cast<HANDLE>(1));
+  activate_instance_msg_ =
+      ::RegisterWindowMessageW(kAsbActivateInstanceMsgName);
+
   RECT frame = GetClientArea();
 
   // The size here must match the window dimensions to avoid unnecessary surface
@@ -439,6 +444,7 @@ void FlutterWindow::RestoreFromTray() {
   if (::IsIconic(hwnd)) {
     ::ShowWindow(hwnd, SW_RESTORE);
   }
+  ::BringWindowToTop(hwnd);
   ::SetForegroundWindow(hwnd);
   SetBadgeCount(0);
   if (push_channel_) {
@@ -623,6 +629,9 @@ void FlutterWindow::OnDestroy() {
     flutter_controller_ = nullptr;
   }
 
+  if (HWND hwnd = GetHandle()) {
+    ::RemovePropW(hwnd, kAsbInstanceWindowPropName);
+  }
   Win32Window::OnDestroy();
 }
 
@@ -643,6 +652,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   if (taskbar_created_msg_ != 0 && message == taskbar_created_msg_) {
     InitTaskbarList();
     ApplyTaskbarBadge();
+    return 0;
+  }
+  if (activate_instance_msg_ != 0 && message == activate_instance_msg_) {
+    RestoreFromTray();
     return 0;
   }
 
@@ -687,6 +700,14 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
         }
       }
       break;
+    case WM_QUERYENDSESSION:
+      return TRUE;
+    case WM_ENDSESSION:
+      if (wparam != 0) {
+        force_quit_ = true;
+        RemoveTrayIcon();
+      }
+      return 0;
     case WM_CLOSE:
       if (!force_quit_) {
         HideToTray();

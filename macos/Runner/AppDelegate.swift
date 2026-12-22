@@ -9,6 +9,7 @@ class AppDelegate: FlutterAppDelegate {
 
   override func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
     if !flag {
+      mainFlutterWindow?.deminiaturize(nil)
       mainFlutterWindow?.makeKeyAndOrderFront(nil)
       NSApp.activate(ignoringOtherApps: true)
     }
