@@ -82,23 +82,30 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ValueNotifier<int>(_kHeroVirtualBase);
   Timer? _heroTimer;
   int _heroCount = 0;
+  int _heroDirection = 1;
+  bool _heroPaused = false;
   _TopRankTab _topTab = _TopRankTab.views;
   String? _promptedFreeWeekKey;
   final Set<String> _precachedHeroUrls = <String>{};
+  final Set<String> _prefetchedHeroSnippets = <String>{};
 
   void _precacheHeroCovers(List<WorkSummary> heroWorks, bool isWide) {
     final maxW = isWide ? 480 : 300;
-    final pending = <String>[];
+    final pendingUrls = <String>[];
+    final pendingSlugs = <String>[];
     for (final w in heroWorks) {
       final url = w.fullCoverUrl;
       if (url.isNotEmpty && _precachedHeroUrls.add(url)) {
-        pending.add(url);
+        pendingUrls.add(url);
+      }
+      if (w.slug.isNotEmpty && _prefetchedHeroSnippets.add(w.slug)) {
+        pendingSlugs.add(w.slug);
       }
     }
-    if (pending.isEmpty) return;
+    if (pendingUrls.isEmpty && pendingSlugs.isEmpty) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      for (final url in pending) {
+      for (final url in pendingUrls) {
         precacheImage(
           CachedNetworkImageProvider(
             url,
@@ -107,6 +114,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
           context,
         );
+        precacheImage(
+          CachedNetworkImageProvider(
+            url,
+            cacheManager: AsbImageCacheManager.instance,
+            maxWidth: 24,
+          ),
+          context,
+        );
+      }
+      for (final slug in pendingSlugs) {
+        ref.read(workSnippetProvider(slug));
       }
     });
   }
@@ -124,28 +142,35 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         _heroCount;
   }
 
-  void _startHeroTimer() {
-    _heroTimer?.cancel();
-    _heroTimer = Timer.periodic(const Duration(seconds: 7), (_) {
-      if (!mounted || !_heroController.hasClients || _heroCount <= 1) return;
-      _heroController.nextPage(
+  void _goHeroBy(int delta) {
+    if (_heroCount <= 1 || delta == 0) return;
+    _heroDirection = delta >= 0 ? 1 : -1;
+    if (_heroController.hasClients) {
+      _heroController.animateToPage(
+        _heroPageNotifier.value + delta,
         duration: const Duration(milliseconds: 360),
         curve: Curves.easeOutCubic,
       );
+    } else {
+      _heroPageNotifier.value = _heroPageNotifier.value + delta;
+    }
+  }
+
+  void _startHeroTimer() {
+    _heroTimer?.cancel();
+    _heroTimer = Timer.periodic(const Duration(seconds: 7), (_) {
+      if (!mounted || _heroCount <= 1 || _heroPaused) return;
+      _goHeroBy(1);
     });
   }
 
   void _jumpHeroToDot(int targetDot) {
-    if (!_heroController.hasClients || _heroCount <= 1) return;
+    if (_heroCount <= 1) return;
     final currentPage = _heroPageNotifier.value;
     final currentDot = _heroLogicalIndex(currentPage);
     final diff = targetDot - currentDot;
     if (diff == 0) return;
-    _heroController.animateToPage(
-      currentPage + diff,
-      duration: const Duration(milliseconds: 360),
-      curve: Curves.easeOutCubic,
-    );
+    _goHeroBy(diff);
     _startHeroTimer();
   }
 
@@ -565,11 +590,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       child: Stack(
                         children: [
                           Positioned.fill(
-                            child: RepaintBoundary(
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  ValueListenableBuilder<int>(
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                RepaintBoundary(
+                                  child: ValueListenableBuilder<int>(
                                     valueListenable: _heroPageNotifier,
                                     builder: (_, page, _) {
                                       final activeLogical =
@@ -583,114 +608,215 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                             if (heroWorks[i]
                                                 .fullCoverUrl
                                                 .isNotEmpty)
-                                              AnimatedOpacity(
-                                                duration: const Duration(
-                                                  milliseconds: 360,
-                                                ),
-                                                curve: Curves.easeOutCubic,
-                                                opacity: i == activeLogical
-                                                    ? 1.0
-                                                    : 0.0,
-                                                child: CachedNetworkImage(
-                                                  cacheManager:
-                                                      AsbImageCacheManager
-                                                          .instance,
-                                                  imageUrl: heroWorks[i]
-                                                      .fullCoverUrl,
-                                                  memCacheWidth: 16,
-                                                  fit: BoxFit.cover,
-                                                  filterQuality:
-                                                      FilterQuality.medium,
-                                                  color: AsbColors.charcoalDark
-                                                      .withValues(alpha: 0.76),
-                                                  colorBlendMode:
-                                                      BlendMode.darken,
+                                              RepaintBoundary(
+                                                child: AnimatedOpacity(
+                                                  duration: const Duration(
+                                                    milliseconds: 420,
+                                                  ),
+                                                  curve: Curves.easeOutCubic,
+                                                  opacity: i == activeLogical
+                                                      ? 0.28
+                                                      : 0.0,
+                                                  child: CachedNetworkImage(
+                                                    cacheManager:
+                                                        AsbImageCacheManager
+                                                            .instance,
+                                                    imageUrl: heroWorks[i]
+                                                        .fullCoverUrl,
+                                                    memCacheWidth: 24,
+                                                    fit: BoxFit.cover,
+                                                    filterQuality:
+                                                        FilterQuality.low,
+                                                  ),
                                                 ),
                                               ),
                                         ],
                                       );
                                     },
                                   ),
-                                    DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        gradient: RadialGradient(
-                                          center: const Alignment(-0.44, -0.06),
-                                          radius: 1.18,
-                                          stops: const [
-                                            0.0,
-                                            0.14,
-                                            0.28,
-                                            0.42,
-                                            0.56,
-                                            0.70,
-                                            0.82,
-                                            0.92,
-                                            1.0,
-                                          ],
-                                          colors: [
-                                            AsbColors.charcoalDark
-                                                .withValues(alpha: 0.16),
-                                            AsbColors.charcoalDark
-                                                .withValues(alpha: 0.22),
-                                            AsbColors.charcoalDark
-                                                .withValues(alpha: 0.34),
-                                            AsbColors.charcoalDark
-                                                .withValues(alpha: 0.48),
-                                            AsbColors.charcoalDark
-                                                .withValues(alpha: 0.62),
-                                            AsbColors.charcoalDark
-                                                .withValues(alpha: 0.76),
-                                            AsbColors.charcoalDark
-                                                .withValues(alpha: 0.88),
-                                            AsbColors.charcoalDark
-                                                .withValues(alpha: 0.95),
-                                            AsbColors.charcoalDark,
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                    DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        gradient: LinearGradient(
-                                          begin: Alignment.topCenter,
-                                          end: Alignment.bottomCenter,
-                                          stops: const [0.0, 0.16, 0.76, 1.0],
-                                          colors: [
-                                            AsbColors.charcoalDark
-                                                .withValues(alpha: 0.34),
-                                            AsbColors.charcoalDark
-                                                .withValues(alpha: 0.0),
-                                            AsbColors.charcoalDark
-                                                .withValues(alpha: 0.0),
-                                            AsbColors.charcoalDark
-                                                .withValues(alpha: 0.72),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                    const DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        image: DecorationImage(
-                                          image: AssetImage(
-                                            'assets/images/hero_grain.png',
-                                          ),
-                                          repeat: ImageRepeat.repeat,
-                                          filterQuality: FilterQuality.none,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
                                 ),
-                              ),
+                                RepaintBoundary(
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          gradient: RadialGradient(
+                                            center: const Alignment(-0.44, -0.06),
+                                            radius: 1.18,
+                                            stops: const [
+                                              0.0,
+                                              0.14,
+                                              0.28,
+                                              0.42,
+                                              0.56,
+                                              0.70,
+                                              0.82,
+                                              0.92,
+                                              1.0,
+                                            ],
+                                            colors: [
+                                              AsbColors.charcoalDark
+                                                  .withValues(alpha: 0.16),
+                                              AsbColors.charcoalDark
+                                                  .withValues(alpha: 0.22),
+                                              AsbColors.charcoalDark
+                                                  .withValues(alpha: 0.34),
+                                              AsbColors.charcoalDark
+                                                  .withValues(alpha: 0.48),
+                                              AsbColors.charcoalDark
+                                                  .withValues(alpha: 0.62),
+                                              AsbColors.charcoalDark
+                                                  .withValues(alpha: 0.76),
+                                              AsbColors.charcoalDark
+                                                  .withValues(alpha: 0.88),
+                                              AsbColors.charcoalDark
+                                                  .withValues(alpha: 0.95),
+                                              AsbColors.charcoalDark,
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                            begin: Alignment.topCenter,
+                                            end: Alignment.bottomCenter,
+                                            stops: const [0.0, 0.16, 0.76, 1.0],
+                                            colors: [
+                                              AsbColors.charcoalDark
+                                                  .withValues(alpha: 0.34),
+                                              AsbColors.charcoalDark
+                                                  .withValues(alpha: 0.0),
+                                              AsbColors.charcoalDark
+                                                  .withValues(alpha: 0.0),
+                                              AsbColors.charcoalDark
+                                                  .withValues(alpha: 0.72),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      const DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          image: DecorationImage(
+                                            image: AssetImage(
+                                              'assets/images/hero_grain.png',
+                                            ),
+                                            repeat: ImageRepeat.repeat,
+                                            filterQuality: FilterQuality.none,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
-                            Padding(
-                              padding: const EdgeInsets.only(top: 16, bottom: 16),
-                              child: Column(
-                                children: [
-                                  SizedBox(
-                                    height: heroHeight,
-                                    child: Stack(
-                                      children: [
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 16, bottom: 16),
+                            child: Column(
+                              children: [
+                                SizedBox(
+                                  height: heroHeight,
+                                  child: Stack(
+                                    children: [
+                                      if (isWide)
+                                        MouseRegion(
+                                          onEnter: (_) => _heroPaused = true,
+                                          onExit: (_) => _heroPaused = false,
+                                          child: GestureDetector(
+                                            behavior:
+                                                HitTestBehavior.translucent,
+                                            onHorizontalDragEnd: (details) {
+                                              if (heroWorks.length <= 1) return;
+                                              final v =
+                                                  details.primaryVelocity ?? 0;
+                                              if (v.abs() < 160) return;
+                                              // RTL: swipe right (v > 0) advances next; left goes prev.
+                                              _goHeroBy(v > 0 ? 1 : -1);
+                                              _startHeroTimer();
+                                            },
+                                            child: ValueListenableBuilder<int>(
+                                              valueListenable:
+                                                  _heroPageNotifier,
+                                              builder: (_, page, _) {
+                                                final logicalIdx =
+                                                    _heroLogicalIndex(page);
+                                                final work =
+                                                    heroWorks[logicalIdx];
+                                                final dir = _heroDirection;
+                                                return AnimatedSwitcher(
+                                                  duration: const Duration(
+                                                    milliseconds: 400,
+                                                  ),
+                                                  reverseDuration:
+                                                      const Duration(
+                                                    milliseconds: 320,
+                                                  ),
+                                                  switchInCurve:
+                                                      Curves.easeOutCubic,
+                                                  switchOutCurve:
+                                                      Curves.easeInCubic,
+                                                  layoutBuilder: (current, prev) =>
+                                                      Stack(
+                                                    fit: StackFit.expand,
+                                                    alignment: Alignment.center,
+                                                    children: [
+                                                      ...prev,
+                                                      if (current != null)
+                                                        current,
+                                                    ],
+                                                  ),
+                                                  transitionBuilder:
+                                                      (child, animation) {
+                                                    final isIncoming =
+                                                        child.key ==
+                                                            ValueKey(
+                                                              'hero-desktop-${work.slug}',
+                                                            );
+                                                    final beginX = isIncoming
+                                                        ? 0.025 * dir
+                                                        : -0.025 * dir;
+                                                    return FadeTransition(
+                                                      opacity: animation,
+                                                      child: SlideTransition(
+                                                        position: Tween<Offset>(
+                                                          begin: Offset(
+                                                            beginX,
+                                                            0,
+                                                          ),
+                                                          end: Offset.zero,
+                                                        ).animate(animation),
+                                                        child: child,
+                                                      ),
+                                                    );
+                                                  },
+                                                  child: RepaintBoundary(
+                                                    key: ValueKey(
+                                                      'hero-desktop-${work.slug}',
+                                                    ),
+                                                    child: _HeroObsidianSlide(
+                                                      work: work,
+                                                      isWide: true,
+                                                      isActive: true,
+                                                      coverWidth: heroCoverW,
+                                                      coverHeight: heroCoverH,
+                                                      compactPhone:
+                                                          compactPhone,
+                                                      onReadTap: () =>
+                                                          context.push(
+                                                        '/work/${work.slug}',
+                                                        extra: work,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                          ),
+                                        )
+                                      else
                                         PageView.builder(
                                           controller: _heroController,
                                           itemCount:
@@ -703,75 +829,63 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                             final logicalIdx =
                                                 _heroLogicalIndex(index);
                                             final work = heroWorks[logicalIdx];
-                                            return ValueListenableBuilder<int>(
-                                              valueListenable:
-                                                  _heroPageNotifier,
-                                              builder: (_, page, _) =>
-                                                  RepaintBoundary(
-                                                child: _HeroObsidianSlide(
-                                                  work: work,
-                                                  isWide: isWide,
-                                                  isActive: logicalIdx ==
-                                                      _heroLogicalIndex(page),
-                                                  coverWidth: heroCoverW,
-                                                  coverHeight: heroCoverH,
-                                                  compactPhone: compactPhone,
-                                                  onReadTap: () => context.push(
-                                                    '/work/${work.slug}',
-                                                    extra: work,
-                                                  ),
+                                            return RepaintBoundary(
+                                              child: _HeroObsidianSlide(
+                                                work: work,
+                                                isWide: false,
+                                                heroPageNotifier:
+                                                    _heroPageNotifier,
+                                                logicalIndex: logicalIdx,
+                                                logicalIndexResolver:
+                                                    _heroLogicalIndex,
+                                                coverWidth: heroCoverW,
+                                                coverHeight: heroCoverH,
+                                                compactPhone: compactPhone,
+                                                onReadTap: () => context.push(
+                                                  '/work/${work.slug}',
+                                                  extra: work,
                                                 ),
                                               ),
                                             );
                                           },
                                         ),
-                                        if (isWide && heroWorks.length > 1) ...[
-                                          Positioned(
-                                            right: 20,
-                                            top: 0,
-                                            bottom: 0,
-                                            child: Center(
-                                              child: _HeroArrowButton(
-                                                isNext: false,
-                                                onDarkSurface: true,
-                                                tooltip: 'اثر قبلی',
-                                                onTap: () {
-                                                  _heroController.previousPage(
-                                                    duration: const Duration(
-                                                      milliseconds: 360,
-                                                    ),
-                                                    curve: Curves.easeOutCubic,
-                                                  );
-                                                  _startHeroTimer();
-                                                },
-                                              ),
+                                      if (isWide && heroWorks.length > 1) ...[
+                                        Positioned(
+                                          right: 20,
+                                          top: 0,
+                                          bottom: 0,
+                                          child: Center(
+                                            child: _HeroArrowButton(
+                                              isNext: false,
+                                              onDarkSurface: true,
+                                              tooltip: 'اثر قبلی',
+                                              onTap: () {
+                                                _goHeroBy(-1);
+                                                _startHeroTimer();
+                                              },
                                             ),
                                           ),
-                                          Positioned(
-                                            left: 20,
-                                            top: 0,
-                                            bottom: 0,
-                                            child: Center(
-                                              child: _HeroArrowButton(
-                                                isNext: true,
-                                                onDarkSurface: true,
-                                                tooltip: 'اثر بعدی',
-                                                onTap: () {
-                                                  _heroController.nextPage(
-                                                    duration: const Duration(
-                                                      milliseconds: 360,
-                                                    ),
-                                                    curve: Curves.easeOutCubic,
-                                                  );
-                                                  _startHeroTimer();
-                                                },
-                                              ),
+                                        ),
+                                        Positioned(
+                                          left: 20,
+                                          top: 0,
+                                          bottom: 0,
+                                          child: Center(
+                                            child: _HeroArrowButton(
+                                              isNext: true,
+                                              onDarkSurface: true,
+                                              tooltip: 'اثر بعدی',
+                                              onTap: () {
+                                                _goHeroBy(1);
+                                                _startHeroTimer();
+                                              },
                                             ),
                                           ),
-                                        ],
+                                        ),
                                       ],
-                                    ),
+                                    ],
                                   ),
+                                ),
                                   const SizedBox(height: 8),
                                   Padding(
                                     padding: const EdgeInsets.symmetric(
@@ -1725,6 +1839,9 @@ class _HeroObsidianSlide extends ConsumerWidget {
     required this.onReadTap,
     this.isWide = false,
     this.isActive = false,
+    this.heroPageNotifier,
+    this.logicalIndex,
+    this.logicalIndexResolver,
     this.coverWidth = 114,
     this.coverHeight = 152,
     this.compactPhone = false,
@@ -1734,6 +1851,9 @@ class _HeroObsidianSlide extends ConsumerWidget {
   final VoidCallback onReadTap;
   final bool isWide;
   final bool isActive;
+  final ValueNotifier<int>? heroPageNotifier;
+  final int? logicalIndex;
+  final int Function(int virtualPage)? logicalIndexResolver;
   final double coverWidth;
   final double coverHeight;
   final bool compactPhone;
@@ -1751,38 +1871,41 @@ class _HeroObsidianSlide extends ConsumerWidget {
     final priceLabel = work.isPremium && work.price > 0
         ? PersianUtils.formatTomanCompact(work.price)
         : 'رایگان';
-    final coverWidget = MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: onReadTap,
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(isWide ? 8 : 10),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x8C000000),
-                blurRadius: 40,
-                offset: Offset(0, 22),
-              ),
-            ],
-          ),
-          child: AsbRoundedFrame(
-            width: coverWidth,
-            height: coverHeight,
-            radius: isWide ? 8 : 10,
-            backgroundColor: const Color(0xFF202020),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.14),
+    final coverWidget = RepaintBoundary(
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: onReadTap,
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(isWide ? 8 : 10),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x80000000),
+                  blurRadius: 28,
+                  spreadRadius: -4,
+                  offset: Offset(0, 18),
+                ),
+              ],
             ),
-            child: work.fullCoverUrl.isNotEmpty
-                ? CachedNetworkImage(
-                    cacheManager: AsbImageCacheManager.instance,
-                    imageUrl: work.fullCoverUrl,
-                    memCacheWidth: isWide ? 480 : 300,
-                    fit: BoxFit.cover,
-                    filterQuality: FilterQuality.medium,
-                  )
-                : const ColoredBox(color: Color(0xFF262626)),
+            child: AsbRoundedFrame(
+              width: coverWidth,
+              height: coverHeight,
+              radius: isWide ? 8 : 10,
+              backgroundColor: const Color(0xFF202020),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.14),
+              ),
+              child: work.fullCoverUrl.isNotEmpty
+                  ? CachedNetworkImage(
+                      cacheManager: AsbImageCacheManager.instance,
+                      imageUrl: work.fullCoverUrl,
+                      memCacheWidth: isWide ? 480 : 300,
+                      fit: BoxFit.cover,
+                      filterQuality: FilterQuality.medium,
+                    )
+                  : const ColoredBox(color: Color(0xFF262626)),
+            ),
           ),
         ),
       ),
@@ -2013,17 +2136,35 @@ class _HeroObsidianSlide extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 3),
-                _HeroMarqueeTitle(
-                  title: work.title,
-                  active: isActive,
-                  style: TextStyle(
-                    fontFamily: AsbFonts.display,
-                    fontWeight: FontWeight.w700,
-                    fontSize: compactPhone ? 17.5 : 19.0,
-                    color: Colors.white,
-                    height: 1.35,
+                if (heroPageNotifier != null &&
+                    logicalIndex != null &&
+                    logicalIndexResolver != null)
+                  ValueListenableBuilder<int>(
+                    valueListenable: heroPageNotifier!,
+                    builder: (_, page, _) => _HeroMarqueeTitle(
+                      title: work.title,
+                      active: logicalIndex == logicalIndexResolver!(page),
+                      style: TextStyle(
+                        fontFamily: AsbFonts.display,
+                        fontWeight: FontWeight.w700,
+                        fontSize: compactPhone ? 17.5 : 19.0,
+                        color: Colors.white,
+                        height: 1.35,
+                      ),
+                    ),
+                  )
+                else
+                  _HeroMarqueeTitle(
+                    title: work.title,
+                    active: isActive,
+                    style: TextStyle(
+                      fontFamily: AsbFonts.display,
+                      fontWeight: FontWeight.w700,
+                      fontSize: compactPhone ? 17.5 : 19.0,
+                      color: Colors.white,
+                      height: 1.35,
+                    ),
                   ),
-                ),
                 if ((work.authorsPlain.isNotEmpty
                         ? work.authorsPlain
                         : work.author)

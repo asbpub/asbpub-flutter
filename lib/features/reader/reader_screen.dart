@@ -331,10 +331,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     unawaited(AsbOrientation.applyAppDefault());
     unawaited(AsbScreenSecurity.setProtected(_screenSecurityToken, false));
     if (isDesktopNative && _isDesktopFullscreen) {
-      unawaited(DesktopWindowControls.isFullscreen().then((fs) {
-        if (fs) return DesktopWindowControls.toggleFullscreen();
-        return false;
-      }));
+      unawaited(
+        DesktopWindowControls.isFullscreen().then((fs) {
+          if (fs) unawaited(DesktopWindowControls.toggleFullscreen());
+        }),
+      );
     }
     super.dispose();
   }
@@ -2308,10 +2309,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     _keepAwake.pause();
     if (isDesktopNative && _isDesktopFullscreen) {
       _isDesktopFullscreen = false;
-      unawaited(DesktopWindowControls.isFullscreen().then((fs) {
-        if (fs) return DesktopWindowControls.toggleFullscreen();
-        return false;
-      }));
+      unawaited(
+        DesktopWindowControls.isFullscreen().then((fs) {
+          if (fs) unawaited(DesktopWindowControls.toggleFullscreen());
+        }),
+      );
     }
     unawaited(AsbTheme.setImmersive(false));
     unawaited(AsbOrientation.applyAppDefault());

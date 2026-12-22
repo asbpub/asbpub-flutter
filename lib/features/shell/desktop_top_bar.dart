@@ -771,6 +771,7 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
                                   isDark: widget.isDark,
                                   textColor: hp.textMuted,
                                   isClose: true,
+                                  tooltip: 'بستن',
                                   onTap: closeAction,
                                   icon: _WindowControlIcon.close,
                                 ),
@@ -782,6 +783,8 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
                                 _WindowControlButton(
                                   isDark: widget.isDark,
                                   textColor: hp.textMuted,
+                                  tooltip:
+                                      _isMaximized ? 'بازگردانی' : 'بزرگ‌نمایی',
                                   onTap: () =>
                                       unawaited(_handleToggleMaximize()),
                                   icon: _isMaximized
@@ -796,6 +799,7 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
                                 _WindowControlButton(
                                   isDark: widget.isDark,
                                   textColor: hp.textMuted,
+                                  tooltip: 'کوچک‌نمایی',
                                   onTap: () => unawaited(
                                     DesktopWindowControls.minimize(),
                                   ),
