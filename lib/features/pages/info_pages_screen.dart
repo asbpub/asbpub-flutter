@@ -53,6 +53,7 @@ class _NarrowInfoScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.asb;
     final compact = MediaQuery.sizeOf(context).width <= 600;
     const double bottomPad = AsbSpacing.screenBottomClearance;
     return Scaffold(
