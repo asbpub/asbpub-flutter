@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:asbpub_app/core/models/work_summary.dart';
+import 'package:asbpub_app/core/network/api_client.dart';
 import 'package:asbpub_app/core/providers/catalog_providers.dart';
 import 'package:asbpub_app/core/services/install_telemetry_service.dart';
 import 'package:asbpub_app/core/services/update_service.dart';
@@ -13,8 +14,10 @@ import 'package:asbpub_app/features/auth/turnstile_service.dart';
 import 'package:asbpub_app/features/reader/reader_overlays.dart';
 import 'package:asbpub_app/features/shell/desktop_top_bar.dart';
 import 'package:asbpub_app/features/shell/main_shell.dart';
+import 'package:asbpub_app/shared/widgets/asb_desktop_update_card.dart';
 import 'package:asbpub_app/shared/widgets/asb_editorial_widgets.dart';
 import 'package:asbpub_app/shared/widgets/asb_text_context_menu.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -430,5 +433,189 @@ void main() {
     await tester.pump();
     expect(find.text('بازگشت'), findsOneWidget);
     await tester.pumpAndSettle();
+  });
+
+  test('AppUpdateInfo parses fallbackUrl on desktop and fallbackUrls on Android',
+      () {
+    final json = <String, dynamic>{
+      'versionCode': 30,
+      'versionName': '1.2',
+      'url': '/download/asbpub.apk',
+      'fallbackUrl': 'https://mirror.example.com/asbpub.apk',
+      'urls': {'arm64-v8a': '/download/asbpub-arm64-v8a.apk'},
+      'fallbackUrls': {'arm64-v8a': 'https://mirror.example.com/asbpub-arm64-v8a.apk'},
+      'windows': {
+        'versionCode': 30,
+        'versionName': '1.2',
+        'url': '/download/AsbPub-Setup-1.0.exe',
+        'fallbackUrl': 'https://mirror.example.com/AsbPub-Setup-1.0.exe',
+        'sha256': 'deadbeef',
+      },
+    };
+
+    final win = AppUpdateInfo.fromJson(json, desktopPlatformKey: 'windows');
+    expect(win.fallbackUrl, 'https://mirror.example.com/AsbPub-Setup-1.0.exe');
+    expect(win.sha256, 'deadbeef');
+
+    final android = AppUpdateInfo.fromJson(json, supportedAbis: ['arm64-v8a']);
+    expect(android.downloadUrl, contains('/download/asbpub-arm64-v8a.apk'));
+    expect(
+      android.fallbackUrl,
+      'https://mirror.example.com/asbpub-arm64-v8a.apk',
+    );
+  });
+
+  test('UpdateService desktop update falls back on 503, verifies SHA-256, and launches',
+      () async {
+    final prevOverrides = HttpOverrides.current;
+    HttpOverrides.global = null;
+    addTearDown(() => HttpOverrides.global = prevOverrides);
+
+    final payload = Uint8List.fromList('AsbPub-Desktop-Payload-123'.codeUnits);
+    final tmpDir = await Directory.systemTemp.createTemp('asb_upd_test_');
+    addTearDown(() async {
+      if (await tmpDir.exists()) await tmpDir.delete(recursive: true);
+    });
+    final payloadFile = File('${tmpDir.path}/src.exe');
+    await payloadFile.writeAsBytes(payload);
+    final validSha = await UpdateService.computeFileSha256(payloadFile.path);
+
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    var primaryHits = 0;
+    var fallbackHits = 0;
+    server.listen((req) async {
+      if (req.uri.path == '/primary/AsbPub-Setup-1.0.exe') {
+        primaryHits += 1;
+        req.response.statusCode = HttpStatus.serviceUnavailable;
+        await req.response.close();
+        return;
+      }
+      if (req.uri.path == '/fallback/AsbPub-Setup-1.0.exe') {
+        fallbackHits += 1;
+        req.response.statusCode = HttpStatus.ok;
+        req.response.contentLength = payload.length;
+        req.response.add(payload);
+        await req.response.close();
+        return;
+      }
+      req.response.statusCode = HttpStatus.notFound;
+      await req.response.close();
+    });
+
+    final api = AsbApiClient(dio: Dio());
+    final service = UpdateService(api)
+      ..forceDesktopMode = true
+      ..tempDirProvider = () async => tmpDir;
+    String? launchedPath;
+    service.desktopInstallerLauncher = (path) async {
+      launchedPath = path;
+    };
+
+    final okResult = await service.installUpdate(
+      AppUpdateInfo(
+        versionCode: 99,
+        versionName: '2.0',
+        downloadUrl: 'http://127.0.0.1:${server.port}/primary/AsbPub-Setup-1.0.exe',
+        fallbackUrl: 'http://127.0.0.1:${server.port}/fallback/AsbPub-Setup-1.0.exe',
+        sha256: validSha,
+      ),
+    );
+    expect(primaryHits, 1);
+    expect(fallbackHits, 1);
+    expect(okResult.cancelled, isFalse);
+    expect(okResult.error, isNull);
+    expect(launchedPath, isNotNull);
+    expect(await File(launchedPath!).readAsBytes(), payload);
+
+    // Mismatched SHA-256 must fail and delete the downloaded file without launching.
+    launchedPath = null;
+    final badResult = await service.installUpdate(
+      AppUpdateInfo(
+        versionCode: 99,
+        versionName: '2.0',
+        downloadUrl: 'http://127.0.0.1:${server.port}/fallback/AsbPub-Setup-1.0.exe',
+        sha256: '0' * 64,
+      ),
+    );
+    expect(badResult.cancelled, isFalse);
+    expect(badResult.error, isNotNull);
+    expect(launchedPath, isNull);
+    final savedFile = File('${tmpDir.path}/asbpub_updates/AsbPub-Setup-1.0.exe');
+    expect(await savedFile.exists(), isFalse);
+  });
+
+  testWidgets('AsbDesktopUpdateCardContent renders downloading and error states',
+      (tester) async {
+    const downloadingState = AsbUpdateDownloadState(
+      phase: AsbUpdatePhase.downloading,
+      progress: 0.64,
+      receivedBytes: 18 * 1024 * 1024,
+      totalBytes: 28 * 1024 * 1024,
+      speedBytesPerSec: 2 * 1024 * 1024,
+      usingFallback: true,
+      versionName: '1.2',
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AsbTheme.dark(),
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: Center(
+              child: AsbDesktopUpdateCardContent(
+                state: downloadingState,
+                onCancel: () {},
+                onRetry: () {},
+                onOpenBrowser: () {},
+                onReopen: null,
+                onDismiss: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('به‌روزرسانی نشر اسب'), findsOneWidget);
+    expect(find.text('نسخه‌ی ۱.۲'), findsOneWidget);
+    expect(find.text('مسیر پشتیبان'), findsOneWidget);
+    expect(find.text('۶۴٪'), findsOneWidget);
+    expect(find.textContaining('مگابایت/ثانیه'), findsOneWidget);
+    expect(find.text('لغو دریافت'), findsOneWidget);
+
+    const errorState = AsbUpdateDownloadState(
+      phase: AsbUpdatePhase.error,
+      versionName: '1.2',
+      errorMessage: 'اتصال قطع شد.',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AsbTheme.dark(),
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: Center(
+              child: AsbDesktopUpdateCardContent(
+                state: errorState,
+                onCancel: () {},
+                onRetry: () {},
+                onOpenBrowser: () {},
+                onReopen: null,
+                onDismiss: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('اتصال قطع شد.'), findsOneWidget);
+    expect(find.text('تلاش دوباره'), findsOneWidget);
+    expect(find.text('دریافت از مرورگر'), findsOneWidget);
+    expect(find.text('بستن'), findsOneWidget);
   });
 }

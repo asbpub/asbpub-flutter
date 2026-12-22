@@ -1,9 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:pointycastle/digests/sha256.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../config/app_config.dart';
@@ -29,6 +34,9 @@ class AsbUpdateDownloadState {
     this.progress,
     this.receivedBytes = 0,
     this.totalBytes = -1,
+    this.speedBytesPerSec = 0,
+    this.usingFallback = false,
+    this.downloadedFilePath,
     this.versionName = '',
     this.info,
     this.errorMessage,
@@ -38,6 +46,9 @@ class AsbUpdateDownloadState {
   final double? progress;
   final int receivedBytes;
   final int totalBytes;
+  final int speedBytesPerSec;
+  final bool usingFallback;
+  final String? downloadedFilePath;
   final String versionName;
   final AppUpdateInfo? info;
   final String? errorMessage;
@@ -54,6 +65,10 @@ class AsbUpdateDownloadState {
     bool clearProgress = false,
     int? receivedBytes,
     int? totalBytes,
+    int? speedBytesPerSec,
+    bool? usingFallback,
+    String? downloadedFilePath,
+    bool clearDownloadedFilePath = false,
     String? versionName,
     AppUpdateInfo? info,
     bool clearInfo = false,
@@ -65,6 +80,11 @@ class AsbUpdateDownloadState {
       progress: clearProgress ? null : (progress ?? this.progress),
       receivedBytes: receivedBytes ?? this.receivedBytes,
       totalBytes: totalBytes ?? this.totalBytes,
+      speedBytesPerSec: speedBytesPerSec ?? this.speedBytesPerSec,
+      usingFallback: usingFallback ?? this.usingFallback,
+      downloadedFilePath: clearDownloadedFilePath
+          ? null
+          : (downloadedFilePath ?? this.downloadedFilePath),
       versionName: versionName ?? this.versionName,
       info: clearInfo ? null : (info ?? this.info),
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
@@ -77,6 +97,7 @@ class AppUpdateInfo {
     required this.versionCode,
     required this.versionName,
     required this.downloadUrl,
+    this.fallbackUrl,
     this.notes = '',
     this.sha256,
   });
@@ -84,6 +105,7 @@ class AppUpdateInfo {
   final int versionCode;
   final String versionName;
   final String downloadUrl;
+  final String? fallbackUrl;
   final String notes;
   final String? sha256;
 
@@ -113,6 +135,7 @@ class AppUpdateInfo {
           downloadUrl: '',
         );
       }
+      final rawFallback = (block['fallbackUrl'] ?? '').toString().trim();
       final sha = (block['sha256'] ?? '').toString().trim();
       return AppUpdateInfo(
         versionCode: block['versionCode'] is num
@@ -120,6 +143,9 @@ class AppUpdateInfo {
             : (int.tryParse((block['code'] ?? '0').toString()) ?? 0),
         versionName: (block['versionName'] ?? block['version'] ?? '').toString(),
         downloadUrl: AppConfig.resolveSiteUrl(url),
+        fallbackUrl: rawFallback.isEmpty
+            ? null
+            : AppConfig.resolveSiteUrl(rawFallback),
         notes: (block['notes'] ?? json['notes'] ?? '').toString(),
         sha256: sha.isEmpty ? null : sha,
       );
@@ -143,6 +169,20 @@ class AppUpdateInfo {
         }
       }
     }
+    String? fallbackUrl;
+    final rawFallbackMap = json['fallbackUrls'];
+    if (rawFallbackMap is Map && preferredArch.isNotEmpty) {
+      final f = rawFallbackMap[preferredArch]?.toString().trim();
+      if (f != null && f.isNotEmpty) {
+        fallbackUrl = AppConfig.resolveSiteUrl(f);
+      }
+    }
+    if (fallbackUrl == null) {
+      final f = (json['fallbackUrl'] ?? '').toString().trim();
+      if (f.isNotEmpty) {
+        fallbackUrl = AppConfig.resolveSiteUrl(f);
+      }
+    }
     String? sha256;
     final rawShaMap = json['sha256s'];
     if (rawShaMap is Map && preferredArch.isNotEmpty) {
@@ -157,6 +197,7 @@ class AppUpdateInfo {
           : (int.tryParse((json['code'] ?? '0').toString()) ?? 0),
       versionName: (json['versionName'] ?? json['version'] ?? '').toString(),
       downloadUrl: AppConfig.resolveSiteUrl(rawUrl),
+      fallbackUrl: fallbackUrl,
       notes: (json['notes'] ?? '').toString(),
       sha256: sha256,
     );
@@ -171,7 +212,25 @@ class UpdateService {
   static const EventChannel _progressChannel =
       EventChannel('ir.asbpub.app/updater_progress');
 
+  final StreamController<Map<String, dynamic>> _desktopProgress =
+      StreamController<Map<String, dynamic>>.broadcast();
+  CancelToken? _desktopCancelToken;
+
+  @visibleForTesting
+  bool? forceDesktopMode;
+
+  @visibleForTesting
+  Future<Directory> Function()? tempDirProvider;
+
+  @visibleForTesting
+  Future<void> Function(String filePath)? desktopInstallerLauncher;
+
+  bool get _isDesktop => forceDesktopMode ?? isDesktopNative;
+
   Stream<Map<String, dynamic>> watchDownloadProgress() {
+    if (_isDesktop) {
+      return _desktopProgress.stream;
+    }
     return _progressChannel.receiveBroadcastStream().map((event) {
       if (event is Map) {
         return Map<String, dynamic>.from(event);
@@ -219,26 +278,227 @@ class UpdateService {
   }
 
   Future<void> cancelUpdate() async {
+    if (_isDesktop) {
+      _desktopCancelToken?.cancel('user_cancelled');
+      if (!_desktopProgress.isClosed) {
+        _desktopProgress.add(const {'stage': 'cancelled'});
+      }
+      return;
+    }
     try {
       await _channel.invokeMethod<bool>('cancelUpdate');
     } catch (_) {}
   }
 
-  /// Downloads and invokes Android's local package installer in-app, falling
-  /// back to `https://dl.asbpub.ir/...` only if the native channel is absent.
+  static Future<String> computeFileSha256(String filePath) async {
+    final digest = SHA256Digest();
+    final stream = File(filePath).openRead();
+    await for (final chunk in stream) {
+      final bytes = chunk is Uint8List ? chunk : Uint8List.fromList(chunk);
+      digest.update(bytes, 0, bytes.length);
+    }
+    final out = Uint8List(digest.digestSize);
+    digest.doFinal(out, 0);
+    final sb = StringBuffer();
+    for (final b in out) {
+      sb.write(b.toRadixString(16).padLeft(2, '0'));
+    }
+    return sb.toString();
+  }
+
+  Future<void> _defaultDesktopLaunch(String filePath) async {
+    if (!kIsWeb && Platform.isWindows) {
+      await Process.start(filePath, const [], mode: ProcessStartMode.detached);
+      return;
+    }
+    if (!kIsWeb && Platform.isMacOS) {
+      await Process.start('open', [filePath], mode: ProcessStartMode.detached);
+      return;
+    }
+    await launchUrl(Uri.file(filePath), mode: LaunchMode.externalApplication);
+  }
+
+  Future<void> openDownloadedFile(String? filePath) async {
+    if (filePath == null || filePath.trim().isEmpty) return;
+    if (!await File(filePath).exists()) return;
+    await (desktopInstallerLauncher ?? _defaultDesktopLaunch)(filePath);
+  }
+
+  String _safeInstallerFilename(String url) {
+    final parsed = Uri.tryParse(url);
+    final raw = (parsed != null && parsed.pathSegments.isNotEmpty)
+        ? parsed.pathSegments.last.trim()
+        : '';
+    final cleaned = raw.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    if (cleaned.isNotEmpty &&
+        (cleaned.endsWith('.exe') ||
+            cleaned.endsWith('.dmg') ||
+            cleaned.endsWith('.zip') ||
+            cleaned.endsWith('.apk') ||
+            cleaned.endsWith('.bin'))) {
+      return cleaned;
+    }
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.macOS) {
+      return 'asbpub-macos.dmg';
+    }
+    return 'AsbPub-Setup.exe';
+  }
+
+  Future<({bool cancelled, String? error})> _installUpdateDesktop(
+    AppUpdateInfo info,
+  ) async {
+    final candidates = <String>[
+      if (info.downloadUrl.trim().isNotEmpty) info.downloadUrl.trim(),
+      if (info.fallbackUrl != null &&
+          info.fallbackUrl!.trim().isNotEmpty &&
+          info.fallbackUrl!.trim() != info.downloadUrl.trim())
+        info.fallbackUrl!.trim(),
+    ];
+    if (candidates.isEmpty) {
+      return (
+        cancelled: false,
+        error: 'نشانی دریافت نسخه معتبر نیست.',
+      );
+    }
+
+    final baseDir = await (tempDirProvider ?? getTemporaryDirectory)();
+    final updatesDir = Directory(p.join(baseDir.path, 'asbpub_updates'));
+    if (!await updatesDir.exists()) {
+      await updatesDir.create(recursive: true);
+    }
+    final savePath = p.join(
+      updatesDir.path,
+      _safeInstallerFilename(candidates.first),
+    );
+
+    var downloaded = false;
+    var usingFallback = false;
+    var lastReceived = 0;
+    var lastTotal = -1;
+
+    for (var idx = 0; idx < candidates.length; idx++) {
+      final url = candidates[idx];
+      usingFallback = idx > 0;
+      final token = CancelToken();
+      _desktopCancelToken = token;
+      final sw = Stopwatch()..start();
+      var lastEmitMs = -1000;
+      lastReceived = 0;
+      lastTotal = -1;
+
+      try {
+        await api.dio.download(
+          url,
+          savePath,
+          cancelToken: token,
+          deleteOnError: true,
+          options: Options(
+            receiveTimeout: const Duration(minutes: 10),
+            sendTimeout: const Duration(seconds: 20),
+          ),
+          onReceiveProgress: (received, total) {
+            lastReceived = received;
+            lastTotal = total;
+            final nowMs = sw.elapsedMilliseconds;
+            final isDone = total > 0 && received >= total;
+            if (!isDone && nowMs - lastEmitMs < 100) return;
+            lastEmitMs = nowMs;
+            final secs = nowMs / 1000.0;
+            final speed = secs > 0.15 ? (received / secs).round() : 0;
+            if (!_desktopProgress.isClosed) {
+              _desktopProgress.add({
+                'stage': 'downloading',
+                'receivedBytes': received,
+                'totalBytes': total,
+                'progress': total > 0 ? (received / total).clamp(0.0, 1.0) : -1.0,
+                'speedBytesPerSec': speed,
+                'usingFallback': usingFallback,
+              });
+            }
+          },
+        );
+        downloaded = true;
+        break;
+      } on DioException catch (e) {
+        if (e.type == DioExceptionType.cancel) {
+          if (!_desktopProgress.isClosed) {
+            _desktopProgress.add(const {'stage': 'cancelled'});
+          }
+          return (cancelled: true, error: null);
+        }
+        debugPrint('[AsbUpdater] Desktop download failed ($url): ${e.message}');
+      } catch (e) {
+        debugPrint('[AsbUpdater] Desktop download error ($url): $e');
+      } finally {
+        if (identical(_desktopCancelToken, token)) {
+          _desktopCancelToken = null;
+        }
+      }
+    }
+
+    if (!downloaded) {
+      return (
+        cancelled: false,
+        error: 'خطا در دریافت فایل به‌روزرسانی. لطفاً اتصال اینترنت را بررسی کنید.',
+      );
+    }
+
+    if (!_desktopProgress.isClosed) {
+      _desktopProgress.add({
+        'stage': 'verifying',
+        'receivedBytes': lastReceived,
+        'totalBytes': lastTotal,
+        'progress': 1.0,
+        'usingFallback': usingFallback,
+      });
+    }
+
+    final expectedSha = info.sha256?.trim().toLowerCase();
+    if (expectedSha != null && expectedSha.isNotEmpty) {
+      final actualSha = await computeFileSha256(savePath);
+      if (actualSha != expectedSha) {
+        try {
+          await File(savePath).delete();
+        } catch (_) {}
+        return (
+          cancelled: false,
+          error: 'بررسی اصالت فایل به‌روزرسانی ناموفق بود. لطفاً دوباره تلاش کنید.',
+        );
+      }
+    }
+
+    if (!_desktopProgress.isClosed) {
+      _desktopProgress.add({
+        'stage': 'installing',
+        'receivedBytes': lastReceived,
+        'totalBytes': lastTotal,
+        'progress': 1.0,
+        'filePath': savePath,
+        'usingFallback': usingFallback,
+      });
+    }
+
+    try {
+      await (desktopInstallerLauncher ?? _defaultDesktopLaunch)(savePath);
+    } catch (e) {
+      debugPrint('[AsbUpdater] Desktop launch error: $e');
+      return (
+        cancelled: false,
+        error: 'فایل دریافت شد اما اجرای نصب‌کننده ناموفق بود.',
+      );
+    }
+
+    return (cancelled: false, error: null);
+  }
+
+  /// Downloads and invokes the platform installer in-app. On desktop, downloads
+  /// directly with SHA-256 verification and automatic mirror fallback; on
+  /// Android, delegates to the native package installer with fallback retry.
   Future<({bool cancelled, String? error})> installUpdate(
     AppUpdateInfo info,
   ) async {
-    if (isDesktopNative) {
-      final parsed = Uri.tryParse(info.downloadUrl);
-      if (parsed == null) {
-        return (
-          cancelled: false,
-          error: 'نشانی دریافت نسخه معتبر نیست.',
-        );
-      }
-      await launchUrl(parsed, mode: LaunchMode.externalApplication);
-      return (cancelled: false, error: null);
+    if (_isDesktop) {
+      return _installUpdateDesktop(info);
     }
     try {
       final ok = await _channel.invokeMethod<bool>('installUpdate', {
@@ -250,6 +510,28 @@ class UpdateService {
       }
       return (cancelled: false, error: null);
     } on PlatformException catch (e) {
+      final fallback = info.fallbackUrl?.trim();
+      if (fallback != null &&
+          fallback.isNotEmpty &&
+          fallback != info.downloadUrl.trim()) {
+        debugPrint('[AsbUpdater] Primary Android URL failed; trying fallback.');
+        try {
+          final ok2 = await _channel.invokeMethod<bool>('installUpdate', {
+            'url': fallback,
+            if (info.sha256 != null) 'sha256': info.sha256,
+          });
+          if (ok2 == false) {
+            return (cancelled: true, error: null);
+          }
+          return (cancelled: false, error: null);
+        } on PlatformException catch (e2) {
+          debugPrint('[AsbUpdater] Fallback PlatformException ${e2.code}: ${e2.message}');
+          return (
+            cancelled: false,
+            error: e2.message ?? 'خطا در دریافت فایل به‌روزرسانی.',
+          );
+        }
+      }
       debugPrint('[AsbUpdater] PlatformException ${e.code}: ${e.message}');
       return (
         cancelled: false,
@@ -292,6 +574,9 @@ class AsbUpdateDownloadController
       progress: null,
       receivedBytes: 0,
       totalBytes: -1,
+      speedBytesPerSec: 0,
+      usingFallback: false,
+      downloadedFilePath: null,
       versionName: info.versionName,
       info: info,
     );
@@ -318,6 +603,7 @@ class AsbUpdateDownloadController
     if (result.error != null) {
       state = state.copyWith(
         phase: AsbUpdatePhase.error,
+        speedBytesPerSec: 0,
         errorMessage: result.error,
       );
       return;
@@ -326,9 +612,13 @@ class AsbUpdateDownloadController
     state = state.copyWith(
       phase: AsbUpdatePhase.installing,
       progress: 1.0,
+      speedBytesPerSec: 0,
     );
     _hideTimer?.cancel();
-    _hideTimer = Timer(const Duration(milliseconds: 1200), () {
+    final linger = _service._isDesktop
+        ? const Duration(seconds: 8)
+        : const Duration(milliseconds: 1200);
+    _hideTimer = Timer(linger, () {
       if (mounted && state.phase == AsbUpdatePhase.installing) {
         state = const AsbUpdateDownloadState();
       }
@@ -341,6 +631,9 @@ class AsbUpdateDownloadController
     final received = (event['receivedBytes'] as num?)?.toInt() ?? 0;
     final total = (event['totalBytes'] as num?)?.toInt() ?? -1;
     final rawProgress = (event['progress'] as num?)?.toDouble() ?? -1.0;
+    final speed = (event['speedBytesPerSec'] as num?)?.toInt() ?? 0;
+    final fallback = event['usingFallback'] == true;
+    final filePath = event['filePath']?.toString();
 
     switch (stage) {
       case 'downloading':
@@ -348,6 +641,8 @@ class AsbUpdateDownloadController
           phase: AsbUpdatePhase.downloading,
           receivedBytes: received,
           totalBytes: total,
+          speedBytesPerSec: speed,
+          usingFallback: fallback,
           progress: rawProgress >= 0 ? rawProgress.clamp(0.0, 1.0) : null,
           clearProgress: rawProgress < 0,
         );
@@ -356,6 +651,8 @@ class AsbUpdateDownloadController
           phase: AsbUpdatePhase.verifying,
           receivedBytes: received > 0 ? received : state.receivedBytes,
           totalBytes: total > 0 ? total : state.totalBytes,
+          speedBytesPerSec: 0,
+          usingFallback: fallback || state.usingFallback,
           progress: 1.0,
         );
       case 'installing':
@@ -363,9 +660,27 @@ class AsbUpdateDownloadController
         state = state.copyWith(
           phase: AsbUpdatePhase.installing,
           progress: 1.0,
+          speedBytesPerSec: 0,
+          usingFallback: fallback || state.usingFallback,
+          downloadedFilePath:
+              (filePath != null && filePath.isNotEmpty) ? filePath : null,
         );
       case 'cancelled':
         state = const AsbUpdateDownloadState();
+    }
+  }
+
+  Future<void> reopenDownloadedInstaller() async {
+    await _service.openDownloadedFile(state.downloadedFilePath);
+  }
+
+  Future<void> openInBrowser() async {
+    final url = state.info?.downloadUrl.trim();
+    dismiss();
+    if (url == null || url.isEmpty) return;
+    final parsed = Uri.tryParse(url);
+    if (parsed != null) {
+      await launchUrl(parsed, mode: LaunchMode.externalApplication);
     }
   }
 

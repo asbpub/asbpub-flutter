@@ -1,0 +1,932 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/services/update_service.dart';
+import '../../core/theme/asb_tokens.dart';
+import '../../core/utils/persian_utils.dart';
+import 'asb_icons.dart';
+
+/// Shows a desktop-native obsidian-and-gold update prompt with optional
+/// release notes and clear auto-update CTA.
+Future<bool?> showAsbDesktopUpdateDialog(
+  BuildContext context,
+  AppUpdateInfo info,
+) {
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  final palette = context.asb;
+  final surface = isDark ? const Color(0xFF1A1815) : const Color(0xFFFBF9F4);
+  final notes = info.notes.trim();
+  final ver = info.versionName.trim();
+
+  return showDialog<bool>(
+    context: context,
+    barrierDismissible: true,
+    builder: (ctx) {
+      return Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        insetPadding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: surface,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: AsbColors.ochre.withValues(alpha: isDark ? 0.42 : 0.35),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.52 : 0.18),
+                  blurRadius: 32,
+                  offset: const Offset(0, 14),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1F1C17),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: AsbColors.ochre.withValues(alpha: 0.72),
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: const AsbSvgIcon(
+                        AsbIcons.brandHorse,
+                        size: 22,
+                        color: Color(0xFFF3EFE3),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'نسخه‌ی جدید نشر اسب آماده است',
+                            style: TextStyle(
+                              fontFamily: AsbFonts.display,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                              color: palette.textPrimary,
+                            ),
+                          ),
+                          if (ver.isNotEmpty) ...[
+                            const SizedBox(height: 5),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AsbColors.ochre.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: AsbColors.ochre.withValues(alpha: 0.4),
+                                ),
+                              ),
+                              child: Text(
+                                'نسخه‌ی ${PersianUtils.toPersianDigits(ver)}',
+                                style: const TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  fontSize: 11.4,
+                                  fontWeight: FontWeight.w700,
+                                  color: AsbColors.ochre,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'به‌روزرسانی به‌صورت خودکار در همین پنجره دریافت، اعتبارسنجی (SHA-256) و آماده به نصب می‌شود.',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 13.4,
+                    height: 1.72,
+                    color: palette.textSecondary,
+                  ),
+                ),
+                if (notes.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 150),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF221F1B)
+                            : const Color(0xFFF3EFE6),
+                        borderRadius: BorderRadius.circular(10),
+                        border: const Border(
+                          right: BorderSide(color: AsbColors.ochre, width: 3),
+                        ),
+                      ),
+                      child: SingleChildScrollView(
+                        child: Text(
+                          notes,
+                          style: TextStyle(
+                            fontFamily: AsbFonts.primary,
+                            fontSize: 13.0,
+                            height: 1.7,
+                            color: palette.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 22),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.of(ctx).pop(false),
+                      style: TextButton.styleFrom(
+                        foregroundColor: palette.textSecondary,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 11,
+                        ),
+                      ),
+                      child: const Text(
+                        'بعداً',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 13.4,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    FilledButton(
+                      onPressed: () => Navigator.of(ctx).pop(true),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AsbColors.ochre,
+                        foregroundColor: const Color(0xFF1A1408),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 11,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      child: const Text(
+                        'به‌روزرسانی خودکار',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 13.4,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// Bespoke obsidian-and-gold desktop floating updater card (396px wide).
+class AsbDesktopUpdateCard extends ConsumerWidget {
+  const AsbDesktopUpdateCard({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(asbUpdateDownloadProvider);
+    final notifier = ref.read(asbUpdateDownloadProvider.notifier);
+
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 260),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      transitionBuilder: (child, anim) => SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, 0.22),
+          end: Offset.zero,
+        ).animate(anim),
+        child: FadeTransition(opacity: anim, child: child),
+      ),
+      child: !state.isVisible
+          ? const SizedBox.shrink(key: ValueKey('desktop-update-hidden'))
+          : AsbDesktopUpdateCardContent(
+              key: const ValueKey('desktop-update-visible'),
+              state: state,
+              onCancel: notifier.cancelUpdate,
+              onRetry: state.info == null
+                  ? null
+                  : () => notifier.startUpdate(state.info!),
+              onOpenBrowser: notifier.openInBrowser,
+              onReopen: state.downloadedFilePath == null
+                  ? null
+                  : notifier.reopenDownloadedInstaller,
+              onDismiss: notifier.dismiss,
+            ),
+    );
+  }
+}
+
+class AsbDesktopUpdateCardContent extends StatefulWidget {
+  const AsbDesktopUpdateCardContent({
+    super.key,
+    required this.state,
+    required this.onCancel,
+    required this.onRetry,
+    required this.onOpenBrowser,
+    required this.onReopen,
+    required this.onDismiss,
+  });
+
+  final AsbUpdateDownloadState state;
+  final VoidCallback onCancel;
+  final VoidCallback? onRetry;
+  final VoidCallback onOpenBrowser;
+  final VoidCallback? onReopen;
+  final VoidCallback onDismiss;
+
+  static String formatMegabytes(int bytes) {
+    final mb = bytes / (1024 * 1024);
+    final fixed = mb >= 10 ? mb.toStringAsFixed(0) : mb.toStringAsFixed(1);
+    return PersianUtils.toPersianDigits(fixed.replaceAll('.', '٫'));
+  }
+
+  @override
+  State<AsbDesktopUpdateCardContent> createState() =>
+      _AsbDesktopUpdateCardContentState();
+}
+
+class _AsbDesktopUpdateCardContentState
+    extends State<AsbDesktopUpdateCardContent>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _shimmerController;
+
+  @override
+  void initState() {
+    super.initState();
+    _shimmerController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1650),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _shimmerController.dispose();
+    super.dispose();
+  }
+
+  int _activeStepIndex(AsbUpdatePhase phase) {
+    switch (phase) {
+      case AsbUpdatePhase.downloading:
+        return 0;
+      case AsbUpdatePhase.verifying:
+        return 1;
+      case AsbUpdatePhase.installing:
+        return 2;
+      case AsbUpdatePhase.idle:
+      case AsbUpdatePhase.error:
+        return -1;
+    }
+  }
+
+  String _telemetryText(AsbUpdateDownloadState s) {
+    if (s.phase == AsbUpdatePhase.verifying) {
+      return 'در حال بررسی یکپارچگی فایل…';
+    }
+    if (s.phase == AsbUpdatePhase.installing) {
+      return 'بسته تأیید شد و آماده‌ی نصب است';
+    }
+    final parts = <String>[];
+    if (s.totalBytes > 0) {
+      parts.add(
+        '${AsbDesktopUpdateCardContent.formatMegabytes(s.receivedBytes)} از ${AsbDesktopUpdateCardContent.formatMegabytes(s.totalBytes)} مگابایت',
+      );
+    } else if (s.receivedBytes > 0) {
+      parts.add(
+        '${AsbDesktopUpdateCardContent.formatMegabytes(s.receivedBytes)} مگابایت دریافت شد',
+      );
+    } else {
+      parts.add('در حال اتصال به سرور…');
+    }
+    if (s.speedBytesPerSec > 0) {
+      final spd = AsbDesktopUpdateCardContent.formatMegabytes(
+        s.speedBytesPerSec,
+      );
+      parts.add('$spd مگابایت/ثانیه');
+    }
+    return parts.join(' · ');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.state;
+    final palette = context.asb;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isError = s.phase == AsbUpdatePhase.error;
+    final isBusyBar = s.phase == AsbUpdatePhase.downloading ||
+        s.phase == AsbUpdatePhase.verifying;
+    final accent = isError ? AsbColors.highlightRed : AsbColors.ochre;
+    final surface = isDark ? const Color(0xFF1A1815) : const Color(0xFFFBF9F4);
+    final pct = s.progress != null
+        ? (s.progress! * 100).round().clamp(0, 100)
+        : null;
+    final activeStep = _activeStepIndex(s.phase);
+
+    return Material(
+      color: Colors.transparent,
+      child: Container(
+        width: 412,
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: accent.withValues(alpha: 0.42)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.50 : 0.16),
+              blurRadius: 28,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Header
+            Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: isError
+                        ? AsbColors.highlightRed.withValues(alpha: 0.14)
+                        : const Color(0xFF1F1C17),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: isError
+                          ? AsbColors.highlightRed.withValues(alpha: 0.55)
+                          : AsbColors.ochre.withValues(alpha: 0.72),
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: isError
+                      ? const Icon(
+                          Icons.error_outline_rounded,
+                          size: 18,
+                          color: AsbColors.highlightRed,
+                        )
+                      : const AsbSvgIcon(
+                          AsbIcons.brandHorse,
+                          size: 18,
+                          color: Color(0xFFF3EFE3),
+                        ),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Wrap(
+                    spacing: 7,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        'به‌روزرسانی نشر اسب',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.display,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                      if (s.versionName.trim().isNotEmpty)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 1.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AsbColors.ochre.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: AsbColors.ochre.withValues(alpha: 0.36),
+                            ),
+                          ),
+                          child: Text(
+                            'نسخه‌ی ${PersianUtils.toPersianDigits(s.versionName.trim())}',
+                            style: const TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 10.6,
+                              fontWeight: FontWeight.w700,
+                              color: AsbColors.ochre,
+                            ),
+                          ),
+                        ),
+                      if (s.usingFallback && !isError)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 1.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: palette.surfaceAlt,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: palette.border),
+                          ),
+                          child: Text(
+                            'مسیر پشتیبان',
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 10.4,
+                              color: palette.textSecondary,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  onPressed: s.phase == AsbUpdatePhase.downloading
+                      ? widget.onCancel
+                      : widget.onDismiss,
+                  padding: const EdgeInsets.all(4),
+                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                  icon: Icon(
+                    Icons.close_rounded,
+                    size: 16,
+                    color: palette.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+
+            if (!isError) ...[
+              const SizedBox(height: 14),
+              // 3-step horizontal stage indicator
+              Row(
+                children: [
+                  _StageChip(
+                    label: '۱. دریافت',
+                    done: activeStep > 0,
+                    active: activeStep == 0,
+                  ),
+                  _StageConnector(filled: activeStep > 0),
+                  _StageChip(
+                    label: '۲. بررسی',
+                    done: activeStep > 1,
+                    active: activeStep == 1,
+                  ),
+                  _StageConnector(filled: activeStep > 1),
+                  _StageChip(
+                    label: '۳. نصب',
+                    done: activeStep == 2,
+                    active: activeStep == 2,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              // Liquid-gold progress bar (8px tall) with smooth shimmer
+              ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: SizedBox(
+                  height: 8,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      ColoredBox(
+                        color: AsbColors.ochre.withValues(alpha: 0.14),
+                      ),
+                      if (s.progress == null)
+                        AnimatedBuilder(
+                          animation: _shimmerController,
+                          builder: (context, _) {
+                            final t = _shimmerController.value;
+                            return FractionallySizedBox(
+                              alignment: AlignmentDirectional(
+                                -1.4 + t * 2.8,
+                                0,
+                              ),
+                              widthFactor: 0.36,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(999),
+                                  gradient: const LinearGradient(
+                                    colors: [
+                                      Color(0xFFC48B00),
+                                      Color(0xFFF2C94C),
+                                      Color(0xFFC48B00),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        )
+                      else
+                        TweenAnimationBuilder<double>(
+                          tween: Tween<double>(end: s.progress!.clamp(0.0, 1.0)),
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          builder: (context, val, _) {
+                            return FractionallySizedBox(
+                              alignment: AlignmentDirectional.centerStart,
+                              widthFactor: val,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  Container(
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(999),
+                                      gradient: const LinearGradient(
+                                        colors: [
+                                          Color(0xFFC48B00),
+                                          Color(0xFFF2C94C),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  if (isBusyBar && val > 0.08)
+                                    AnimatedBuilder(
+                                      animation: _shimmerController,
+                                      builder: (context, _) {
+                                        final t = _shimmerController.value;
+                                        return FractionallySizedBox(
+                                          alignment: Alignment(
+                                            -1.5 + t * 3.0,
+                                            0,
+                                          ),
+                                          widthFactor: 0.28,
+                                          child: DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              gradient: LinearGradient(
+                                                colors: [
+                                                  Colors.white
+                                                      .withValues(alpha: 0.0),
+                                                  Colors.white
+                                                      .withValues(alpha: 0.36),
+                                                  Colors.white
+                                                      .withValues(alpha: 0.0),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 9),
+              // Telemetry row
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _telemetryText(s),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 11.4,
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  if (s.phase == AsbUpdatePhase.downloading && pct != null)
+                    Text(
+                      '${PersianUtils.toPersianDigits(pct)}٪',
+                      style: const TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 12.8,
+                        fontWeight: FontWeight.w700,
+                        color: AsbColors.ochre,
+                      ),
+                    )
+                  else if (s.phase == AsbUpdatePhase.verifying)
+                    const Text(
+                      'اعتبارسنجی…',
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 11.6,
+                        fontWeight: FontWeight.w600,
+                        color: AsbColors.ochre,
+                      ),
+                    )
+                  else if (s.phase == AsbUpdatePhase.installing)
+                    const Text(
+                      '۱۰۰٪',
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 12.8,
+                        fontWeight: FontWeight.w700,
+                        color: AsbColors.ochre,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              // Footer row
+              if (s.phase == AsbUpdatePhase.downloading)
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: OutlinedButton(
+                    onPressed: widget.onCancel,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: palette.textSecondary,
+                      side: BorderSide(color: palette.border),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    child: const Text(
+                      'لغو دریافت',
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                )
+              else if (s.phase == AsbUpdatePhase.verifying)
+                Text(
+                  'در حال تطبیق امضای SHA-256…',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 11.6,
+                    color: palette.textMuted,
+                  ),
+                )
+              else if (s.phase == AsbUpdatePhase.installing)
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.check_circle_outline_rounded,
+                      size: 16,
+                      color: AsbColors.ochre,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'نصب‌کننده باز شد',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 12.2,
+                          fontWeight: FontWeight.w600,
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                    ),
+                    if (widget.onReopen != null)
+                      TextButton(
+                        onPressed: widget.onReopen,
+                        style: TextButton.styleFrom(
+                          foregroundColor: AsbColors.ochre,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: const Text(
+                          'باز کردن مجدد',
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 11.8,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    TextButton(
+                      onPressed: widget.onDismiss,
+                      style: TextButton.styleFrom(
+                        foregroundColor: palette.textSecondary,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: const Text(
+                        'بستن',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 11.8,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+            ] else ...[
+              const SizedBox(height: 12),
+              Text(
+                (s.errorMessage != null && s.errorMessage!.isNotEmpty)
+                    ? s.errorMessage!
+                    : 'خطا در دریافت فایل به‌روزرسانی.',
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 12.6,
+                  height: 1.65,
+                  color: palette.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  TextButton(
+                    onPressed: widget.onDismiss,
+                    style: TextButton.styleFrom(
+                      foregroundColor: palette.textSecondary,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 7,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Text(
+                      'بستن',
+                      style: TextStyle(fontFamily: AsbFonts.ui, fontSize: 12),
+                    ),
+                  ),
+                  OutlinedButton(
+                    onPressed: widget.onOpenBrowser,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: palette.textPrimary,
+                      side: BorderSide(color: palette.border),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 7,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    child: const Text(
+                      'دریافت از مرورگر',
+                      style: TextStyle(fontFamily: AsbFonts.ui, fontSize: 12),
+                    ),
+                  ),
+                  if (widget.onRetry != null)
+                    FilledButton(
+                      onPressed: widget.onRetry,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AsbColors.ochre,
+                        foregroundColor: const Color(0xFF1A1408),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 7,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      child: const Text(
+                        'تلاش دوباره',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StageChip extends StatelessWidget {
+  const _StageChip({
+    required this.label,
+    required this.done,
+    required this.active,
+  });
+
+  final String label;
+  final bool done;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    final fg = (active || done) ? AsbColors.ochre : palette.textMuted;
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 14,
+          height: 14,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: done
+                ? AsbColors.ochre
+                : (active
+                    ? AsbColors.ochre.withValues(alpha: 0.18)
+                    : Colors.transparent),
+            border: Border.all(
+              color: (done || active) ? AsbColors.ochre : palette.border,
+              width: active ? 2 : 1.2,
+            ),
+            boxShadow: active
+                ? [
+                    BoxShadow(
+                      color: AsbColors.ochre.withValues(alpha: 0.42),
+                      blurRadius: 6,
+                    ),
+                  ]
+                : null,
+          ),
+          alignment: Alignment.center,
+          child: done
+              ? const Icon(
+                  Icons.check_rounded,
+                  size: 9.5,
+                  color: Color(0xFF1A1408),
+                )
+              : null,
+        ),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: TextStyle(
+            fontFamily: AsbFonts.ui,
+            fontSize: 11.0,
+            fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+            color: fg,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _StageConnector extends StatelessWidget {
+  const _StageConnector({required this.filled});
+
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return Expanded(
+      child: Container(
+        height: 1.5,
+        margin: const EdgeInsets.symmetric(horizontal: 6),
+        color: filled
+            ? AsbColors.ochre.withValues(alpha: 0.72)
+            : palette.border.withValues(alpha: 0.75),
+      ),
+    );
+  }
+}

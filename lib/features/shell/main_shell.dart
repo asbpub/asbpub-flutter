@@ -18,6 +18,7 @@ import '../../core/utils/orientation_helper.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../shared/widgets/asb_confirm_dialog.dart';
+import '../../shared/widgets/asb_desktop_update_card.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_toast.dart';
@@ -242,12 +243,16 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
     if (!mounted || info == null || _updatePromptedThisSession) return;
     _updatePromptedThisSession = true;
 
-    final accepted = await showAsbConfirmDialog(
-      context,
-      message:
-          'نسخه‌ی جدید برنامه‌ی نشر اسب در دسترس است. مایلید به‌روز کنید؟ 💛',
-      tone: AsbConfirmTone.positive,
-    );
+    final isDesktopUi =
+        isDesktopNative || isWideShellWidth(MediaQuery.sizeOf(context).width);
+    final accepted = isDesktopUi
+        ? await showAsbDesktopUpdateDialog(context, info)
+        : await showAsbConfirmDialog(
+            context,
+            message:
+                'نسخه‌ی جدید برنامه‌ی نشر اسب در دسترس است. مایلید به‌روز کنید؟ 💛',
+            tone: AsbConfirmTone.positive,
+          );
     if (accepted == true && mounted) {
       unawaited(ref.read(asbUpdateDownloadProvider.notifier).startUpdate(info));
     }
@@ -583,9 +588,20 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
                     onRequestClose: () => unawaited(_confirmExitApp()),
                   ),
                   Expanded(
-                    child: ColoredBox(
-                      color: palette.body,
-                      child: widget.child,
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: ColoredBox(
+                            color: palette.body,
+                            child: widget.child,
+                          ),
+                        ),
+                        const Positioned(
+                          left: 24,
+                          bottom: 24,
+                          child: AsbDesktopUpdateCard(),
+                        ),
+                      ],
                     ),
                   ),
                 ],
