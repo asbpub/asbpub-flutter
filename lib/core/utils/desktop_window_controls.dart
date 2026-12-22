@@ -86,6 +86,28 @@ abstract final class DesktopWindowControls {
     }
   }
 
+  static Future<void> hideToTray() async {
+    if (!isDesktopNative) return;
+    try {
+      await _channel.invokeMethod<void>('windowHideToTray');
+    } on MissingPluginException {
+      // Ignored in widget tests.
+    } on PlatformException {
+      // Ignored cleanly.
+    }
+  }
+
+  static Future<void> quitApp() async {
+    if (!isDesktopNative) return;
+    try {
+      await _channel.invokeMethod<void>('windowQuit');
+    } on MissingPluginException {
+      // Ignored in widget tests.
+    } on PlatformException {
+      // Ignored cleanly.
+    }
+  }
+
   static Future<bool> copyImageToClipboard({
     required Uint8List pngBytes,
     required Uint8List rgbaBytes,

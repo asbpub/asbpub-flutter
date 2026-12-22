@@ -326,17 +326,141 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
     if (_exitDialogOpen || !mounted) return;
     _exitDialogOpen = true;
     try {
+      if (isDesktopNative) {
+        final palette = context.asb;
+        final choice = await showDialog<String>(
+          context: context,
+          barrierDismissible: true,
+          builder: (ctx) => Dialog(
+            backgroundColor: palette.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: palette.border),
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'بستن نشر اسب',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.display,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w700,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'می‌خواهید نشر اسب در سینی سیستم بماند تا اعلان آثار تازه و دیدگاه‌ها را دریافت کنید؟',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.primary,
+                        fontSize: 14.5,
+                        height: 1.85,
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: MouseRegion(
+                            cursor: SystemMouseCursors.click,
+                            child: FilledButton(
+                              onPressed: () => Navigator.of(ctx).pop('tray'),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AsbColors.ochre,
+                                foregroundColor: Colors.white,
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              child: const Text(
+                                'در سینی سیستم بماند',
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: OutlinedButton(
+                            onPressed: () => Navigator.of(ctx).pop('quit'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: palette.textPrimary,
+                              side: BorderSide(color: palette.border),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 12,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            child: const Text(
+                              'خروج کامل',
+                              style: TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.center,
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: TextButton(
+                          onPressed: () => Navigator.of(ctx).pop('cancel'),
+                          child: Text(
+                            'انصراف',
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 13,
+                              color: palette.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        if (choice == 'tray') {
+          await DesktopWindowControls.hideToTray();
+        } else if (choice == 'quit') {
+          await DesktopWindowControls.quitApp();
+        }
+        return;
+      }
+
       final confirm = await showAsbConfirmDialog(
         context,
         message: 'آیا می‌خواهید برنامه را ببندید؟',
         tone: AsbConfirmTone.safeCancel,
       );
       if (confirm == true) {
-        if (isDesktopNative) {
-          await DesktopWindowControls.close();
-        } else {
-          await SystemNavigator.pop();
-        }
+        await SystemNavigator.pop();
       }
     } finally {
       _exitDialogOpen = false;

@@ -158,8 +158,11 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _pushService?.setForegroundState(true);
       unawaited(_verifyPendingPaymentOnResume());
       unawaited(_pushService?.checkDesktopNotificationsNow());
+    } else {
+      _pushService?.setForegroundState(false);
     }
   }
 

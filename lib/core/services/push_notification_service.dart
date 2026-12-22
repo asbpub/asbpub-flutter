@@ -49,6 +49,7 @@ class PushNotificationService {
   static const String _desktopSeenWorkKey = 'asb_desktop_seen_work_slug';
   static const String _desktopSeenPreorderKey = 'asb_desktop_seen_preorder_slug';
   static const String _desktopSeenReplyCountKey = 'asb_desktop_seen_reply_count';
+  static const String _desktopUnreadBadgeKey = 'asb_desktop_unread_badge';
 
   final ValueNotifier<NotificationPrefs?> _prefsNotifier =
       ValueNotifier<NotificationPrefs?>(null);
@@ -64,8 +65,33 @@ class PushNotificationService {
 
   void Function(String url)? _onNotificationLink;
   bool _started = false;
+  bool _isAppForeground = true;
+  int _unreadBadgeCount = 0;
   Timer? _desktopPollTimer;
   Timer? _desktopInitTimer;
+
+  void setForegroundState(bool isForeground) {
+    _isAppForeground = isForeground;
+    if (isForeground) {
+      unawaited(clearAppBadge());
+    }
+  }
+
+  Future<void> setAppBadge(int count) async {
+    final clamped = count.clamp(0, 99);
+    _unreadBadgeCount = clamped;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_desktopUnreadBadgeKey, clamped);
+    } catch (_) {}
+    try {
+      await _channel.invokeMethod<void>('setBadgeCount', {'count': clamped});
+    } on MissingPluginException {
+      // Non-native test runner.
+    } catch (_) {}
+  }
+
+  Future<void> clearAppBadge() => setAppBadge(0);
 
   void start({required void Function(String url) onNotificationLink}) {
     _onNotificationLink = onNotificationLink;
@@ -76,10 +102,14 @@ class PushNotificationService {
     _channel.setMethodCallHandler((call) async {
       switch (call.method) {
         case 'onNotificationTap':
+          unawaited(clearAppBadge());
           final url = call.arguments?.toString().trim() ?? '';
           if (url.isNotEmpty) {
             _onNotificationLink?.call(url);
           }
+          break;
+        case 'onWindowFocused':
+          unawaited(clearAppBadge());
           break;
         case 'onTokenRefresh':
           final nextToken = call.arguments?.toString().trim() ?? '';
@@ -89,6 +119,8 @@ class PushNotificationService {
           break;
       }
     });
+
+    unawaited(clearAppBadge());
 
     if (isDesktopNative) {
       unawaited(_initDesktopNotifications());
@@ -184,6 +216,7 @@ class PushNotificationService {
     if (!await _isDesktopNotificationsEnabled()) return;
     final prefs = await SharedPreferences.getInstance();
     final channelPrefs = await loadCachedPrefs();
+    var newEvents = 0;
 
     if (channelPrefs.newWorks) {
       try {
@@ -217,6 +250,7 @@ class PushNotificationService {
             final title = (latest['title'] ?? '').toString().trim();
             final author = (latest['author'] ?? '').toString().trim();
             final body = author.isNotEmpty ? '$title — $author' : title;
+            newEvents++;
             await _showDesktopNotification(
               title: 'اثر تازه‌ای در نشر اسب منتشر شد',
               body: body,
@@ -251,6 +285,7 @@ class PushNotificationService {
               await prefs.setString(_desktopSeenPreorderKey, slug);
             } else if (seen != slug) {
               await prefs.setString(_desktopSeenPreorderKey, slug);
+              newEvents++;
               await _showDesktopNotification(
                 title: 'پیش‌خرید تازه‌ای در نشر اسب آغاز شد',
                 body: title.isNotEmpty ? title : 'برای مشاهده کلیک کنید.',
@@ -287,6 +322,7 @@ class PushNotificationService {
           await prefs.setInt(_desktopSeenReplyCountKey, replyCount);
         } else if (replyCount > seenCount) {
           await prefs.setInt(_desktopSeenReplyCountKey, replyCount);
+          newEvents++;
           await _showDesktopNotification(
             title: 'پاسخ تازه‌ای به دیدگاه شما',
             body: 'پاسخ جدیدی برای دیدگاه شما در نشر اسب ثبت شده است.',
@@ -296,6 +332,11 @@ class PushNotificationService {
           await prefs.setInt(_desktopSeenReplyCountKey, replyCount);
         }
       } catch (_) {}
+    }
+
+    if (newEvents > 0 && !_isAppForeground) {
+      final current = prefs.getInt(_desktopUnreadBadgeKey) ?? _unreadBadgeCount;
+      await setAppBadge(current + newEvents);
     }
   }
 
@@ -563,6 +604,7 @@ class PushNotificationService {
     final base = current ?? await loadCachedPrefs();
     if (isDesktopNative) {
       _stopDesktopPoller();
+      await clearAppBadge();
       try {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setBool(_desktopEnabledKey, false);

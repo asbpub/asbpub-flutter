@@ -9,6 +9,7 @@ class MainFlutterWindow: NSWindow {
   private var turnstileController: AsbMacTurnstileController?
   private var pushChannel: FlutterMethodChannel?
   private var notificationBridge: AsbMacNotificationBridge?
+  private var trayController: AsbMacTrayController?
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
@@ -53,8 +54,11 @@ class MainFlutterWindow: NSWindow {
         result(!isFs)
       case "windowIsFullscreen":
         result(self?.styleMask.contains(.fullScreen) ?? false)
-      case "windowClose":
-        self?.performClose(nil)
+      case "windowHideToTray":
+        self?.orderOut(nil)
+        result(nil)
+      case "windowQuit", "windowClose":
+        NSApp.terminate(nil)
         result(nil)
       case "copyImageToClipboard":
         guard let args = call.arguments as? [String: Any],
@@ -114,7 +118,9 @@ class MainFlutterWindow: NSWindow {
     )
     let notifBridge = AsbMacNotificationBridge(channel: notifChannel)
     self.notificationBridge = notifBridge
-    notifChannel.setMethodCallHandler { [weak notifBridge] call, result in
+    let tray = AsbMacTrayController(window: self, channel: notifChannel)
+    self.trayController = tray
+    notifChannel.setMethodCallHandler { [weak notifBridge, weak tray] call, result in
       switch call.method {
       case "hasPermission":
         notifBridge?.hasPermission { allowed in
@@ -125,6 +131,13 @@ class MainFlutterWindow: NSWindow {
           DispatchQueue.main.async { result(allowed) }
         } ?? result(false)
       case "consumeInitialLink":
+        result(nil)
+      case "setBadgeCount":
+        let args = call.arguments as? [String: Any]
+        let count = args?["count"] as? Int ?? 0
+        DispatchQueue.main.async {
+          tray?.updateBadgeCount(count)
+        }
         result(nil)
       case "showLocalNotification":
         let args = call.arguments as? [String: Any]
@@ -426,5 +439,89 @@ private final class AsbMacNotificationBridge: NSObject, UNUserNotificationCenter
       }
       completionHandler()
     }
+  }
+}
+
+private final class AsbMacTrayController: NSObject {
+  private weak var window: NSWindow?
+  private weak var channel: FlutterMethodChannel?
+  private var statusItem: NSStatusItem?
+  private var keyObserver: NSObjectProtocol?
+
+  init(window: NSWindow, channel: FlutterMethodChannel) {
+    self.window = window
+    self.channel = channel
+    super.init()
+
+    let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    if let button = item.button {
+      if let appIcon = NSApp.applicationIconImage.copy() as? NSImage {
+        appIcon.size = NSSize(width: 18, height: 18)
+        appIcon.isTemplate = false
+        button.image = appIcon
+        button.imagePosition = .imageLeading
+      } else {
+        button.title = "اسب"
+      }
+      button.toolTip = "نشر اسب"
+    }
+
+    let menu = NSMenu()
+    let openItem = NSMenuItem(
+      title: "گشودن نشر اسب",
+      action: #selector(openApp),
+      keyEquivalent: ""
+    )
+    openItem.target = self
+    menu.addItem(openItem)
+    menu.addItem(NSMenuItem.separator())
+    let quitItem = NSMenuItem(
+      title: "خروج کامل",
+      action: #selector(quitApp),
+      keyEquivalent: "q"
+    )
+    quitItem.target = self
+    menu.addItem(quitItem)
+    item.menu = menu
+    self.statusItem = item
+
+    self.keyObserver = NotificationCenter.default.addObserver(
+      forName: NSWindow.didBecomeKeyNotification,
+      object: window,
+      queue: .main
+    ) { [weak self] _ in
+      self?.updateBadgeCount(0)
+      self?.channel?.invokeMethod("onWindowFocused", arguments: nil)
+    }
+  }
+
+  deinit {
+    if let observer = keyObserver {
+      NotificationCenter.default.removeObserver(observer)
+    }
+    if let item = statusItem {
+      NSStatusBar.system.removeStatusItem(item)
+    }
+  }
+
+  func updateBadgeCount(_ count: Int) {
+    let clamped = max(0, min(count, 99))
+    NSApp.dockTile.badgeLabel = clamped > 0 ? "\(clamped)" : nil
+    NSApp.dockTile.display()
+    if let button = statusItem?.button {
+      button.title = clamped > 0 ? " \(clamped > 9 ? "9+" : "\(clamped)")" : ""
+      button.toolTip = clamped > 0 ? "نشر اسب — \(clamped) اعلان تازه" : "نشر اسب"
+    }
+  }
+
+  @objc private func openApp() {
+    window?.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
+    updateBadgeCount(0)
+    channel?.invokeMethod("onWindowFocused", arguments: nil)
+  }
+
+  @objc private func quitApp() {
+    NSApp.terminate(nil)
   }
 }

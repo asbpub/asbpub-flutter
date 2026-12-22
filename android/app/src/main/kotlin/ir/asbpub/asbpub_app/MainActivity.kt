@@ -424,6 +424,14 @@ class MainActivity : FlutterActivity() {
                         pendingPushLink = null
                         result.success(link)
                     }
+                    "setBadgeCount" -> {
+                        val count = (call.argument<Number>("count")?.toInt() ?: 0).coerceAtLeast(0)
+                        AsbFirebaseMessagingService.setUnreadCount(this, count)
+                        if (count == 0) {
+                            androidx.core.app.NotificationManagerCompat.from(this).cancelAll()
+                        }
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -1185,6 +1193,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
+        AsbFirebaseMessagingService.setUnreadCount(this, 0)
         applyOrientationPolicy()
         if (!isImmersiveMode) {
             ensureSystemBarsVisibleNow()

@@ -18,6 +18,8 @@ class AsbFirebaseMessagingService : FirebaseMessagingService() {
     companion object {
         const val CHANNEL_ID = "asb_notifications"
         const val EXTRA_PUSH_LINK = "asb_push_link"
+        private const val PREFS_NAME = "asb_push_badge_prefs"
+        private const val KEY_UNREAD_COUNT = "unread_count"
 
         fun ensureChannel(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -29,8 +31,21 @@ class AsbFirebaseMessagingService : FirebaseMessagingService() {
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
                 description = "اطلاع‌رسانی آثار تازه، پاسخ دیدگاه‌ها و خبرهای نشر اسب"
+                setShowBadge(true)
             }
             manager.createNotificationChannel(channel)
+        }
+
+        fun incrementUnreadCount(context: Context): Int {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val next = (prefs.getInt(KEY_UNREAD_COUNT, 0) + 1).coerceAtMost(99)
+            prefs.edit().putInt(KEY_UNREAD_COUNT, next).apply()
+            return next
+        }
+
+        fun setUnreadCount(context: Context, count: Int) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().putInt(KEY_UNREAD_COUNT, count.coerceIn(0, 99)).apply()
         }
     }
 
@@ -68,11 +83,13 @@ class AsbFirebaseMessagingService : FirebaseMessagingService() {
         val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         val pendingIntent = PendingIntent.getActivity(this, reqCode, tapIntent, pendingFlags)
 
+        val unread = incrementUnreadCount(this)
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_asb)
             .setColor(ContextCompat.getColor(this, R.color.notification_accent))
             .setContentTitle(title)
             .setContentText(body)
+            .setNumber(unread)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pendingIntent)

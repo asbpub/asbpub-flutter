@@ -7,8 +7,11 @@
 #include <flutter/method_channel.h>
 
 #include <memory>
+#include <string>
 
 #include "win32_window.h"
+
+struct ITaskbarList3;
 
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
@@ -39,12 +42,26 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       push_channel_;
   bool tray_icon_active_ = false;
+  bool force_quit_ = false;
+  int badge_count_ = 0;
+  UINT taskbar_created_msg_ = 0;
+  ITaskbarList3* taskbar_list_ = nullptr;
+  HICON badge_overlay_icon_ = nullptr;
   std::string pending_notification_link_;
 
   void ShowWindowsToastNotification(const std::wstring& title,
                                     const std::wstring& body,
                                     const std::string& link);
+  void EnsureTrayIcon();
+  void UpdateTrayTooltip();
+  void ShowTrayContextMenu();
+  void HideToTray();
+  void RestoreFromTray();
   void RemoveTrayIcon();
+  void InitTaskbarList();
+  void SetBadgeCount(int count);
+  void ApplyTaskbarBadge();
+  HICON CreateBadgeIcon(int count);
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

@@ -1,9 +1,13 @@
 #include "flutter_window.h"
 
 #include <flutter/standard_method_codec.h>
+#include <objbase.h>
 #include <shellapi.h>
+#include <shobjidl.h>
+#include <wingdi.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <cwchar>
@@ -22,6 +26,8 @@ namespace {
 
 constexpr UINT kAsbTrayCallbackMsg = WM_APP + 42;
 constexpr UINT kAsbTrayIconId = 1001;
+constexpr UINT kAsbTrayMenuOpen = 2001;
+constexpr UINT kAsbTrayMenuQuit = 2002;
 
 std::wstring Utf8ToWide(const std::string& input) {
   if (input.empty()) return L"";
@@ -119,7 +125,14 @@ bool FlutterWindow::OnCreate() {
           result->Success(flutter::EncodableValue(IsFullscreen()));
           return;
         }
-        if (call.method_name() == "windowClose") {
+        if (call.method_name() == "windowHideToTray") {
+          HideToTray();
+          result->Success();
+          return;
+        }
+        if (call.method_name() == "windowQuit" ||
+            call.method_name() == "windowClose") {
+          force_quit_ = true;
           ::PostMessage(GetHandle(), WM_CLOSE, 0, 0);
           result->Success();
           return;
@@ -299,8 +312,29 @@ bool FlutterWindow::OnCreate() {
           result->Success(flutter::EncodableValue(true));
           return;
         }
+        if (call.method_name() == "setBadgeCount") {
+          int count = 0;
+          if (const auto* args =
+                  std::get_if<flutter::EncodableMap>(call.arguments())) {
+            auto c_it = args->find(flutter::EncodableValue("count"));
+            if (c_it != args->end()) {
+              if (const auto* v = std::get_if<int32_t>(&c_it->second)) {
+                count = *v;
+              } else if (const auto* v64 = std::get_if<int64_t>(&c_it->second)) {
+                count = static_cast<int>(*v64);
+              }
+            }
+          }
+          SetBadgeCount(count);
+          result->Success();
+          return;
+        }
         result->Success();
       });
+
+  taskbar_created_msg_ = ::RegisterWindowMessageW(L"TaskbarButtonCreated");
+  InitTaskbarList();
+  EnsureTrayIcon();
 
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
@@ -316,11 +350,225 @@ bool FlutterWindow::OnCreate() {
   return true;
 }
 
+void FlutterWindow::InitTaskbarList() {
+  if (taskbar_list_) {
+    taskbar_list_->Release();
+    taskbar_list_ = nullptr;
+  }
+  ITaskbarList3* tbl = nullptr;
+  if (SUCCEEDED(::CoCreateInstance(CLSID_TaskbarList, nullptr,
+                                   CLSCTX_INPROC_SERVER, IID_ITaskbarList3,
+                                   reinterpret_cast<void**>(&tbl))) &&
+      tbl) {
+    if (SUCCEEDED(tbl->HrInit())) {
+      taskbar_list_ = tbl;
+    } else {
+      tbl->Release();
+    }
+  }
+}
+
+void FlutterWindow::EnsureTrayIcon() {
+  HWND hwnd = GetHandle();
+  if (!hwnd || tray_icon_active_) return;
+  NOTIFYICONDATAW nid{};
+  nid.cbSize = sizeof(nid);
+  nid.hWnd = hwnd;
+  nid.uID = kAsbTrayIconId;
+  nid.uFlags = NIF_ICON | NIF_TIP | NIF_MESSAGE;
+  nid.uCallbackMessage = kAsbTrayCallbackMsg;
+  nid.hIcon = ::LoadIconW(::GetModuleHandleW(nullptr),
+                          MAKEINTRESOURCEW(IDI_APP_ICON));
+  const std::wstring tip =
+      badge_count_ > 0
+          ? (L"نشر اسب — " + std::to_wstring(badge_count_) + L" اعلان تازه")
+          : L"نشر اسب";
+  CopyTruncatedWide(nid.szTip, sizeof(nid.szTip) / sizeof(wchar_t), tip);
+  if (::Shell_NotifyIconW(NIM_ADD, &nid)) {
+    tray_icon_active_ = true;
+  }
+}
+
+void FlutterWindow::UpdateTrayTooltip() {
+  HWND hwnd = GetHandle();
+  if (!hwnd || !tray_icon_active_) return;
+  NOTIFYICONDATAW nid{};
+  nid.cbSize = sizeof(nid);
+  nid.hWnd = hwnd;
+  nid.uID = kAsbTrayIconId;
+  nid.uFlags = NIF_TIP;
+  const std::wstring tip =
+      badge_count_ > 0
+          ? (L"نشر اسب — " + std::to_wstring(badge_count_) + L" اعلان تازه")
+          : L"نشر اسب";
+  CopyTruncatedWide(nid.szTip, sizeof(nid.szTip) / sizeof(wchar_t), tip);
+  ::Shell_NotifyIconW(NIM_MODIFY, &nid);
+}
+
+void FlutterWindow::ShowTrayContextMenu() {
+  HWND hwnd = GetHandle();
+  if (!hwnd) return;
+  HMENU menu = ::CreatePopupMenu();
+  if (!menu) return;
+  ::AppendMenuW(menu, MF_STRING, kAsbTrayMenuOpen, L"گشودن نشر اسب");
+  ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+  ::AppendMenuW(menu, MF_STRING, kAsbTrayMenuQuit, L"خروج کامل");
+  ::SetMenuDefaultItem(menu, kAsbTrayMenuOpen, FALSE);
+
+  POINT pt{};
+  ::GetCursorPos(&pt);
+  ::SetForegroundWindow(hwnd);
+  ::TrackPopupMenuEx(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, pt.x, pt.y, hwnd,
+                     nullptr);
+  ::PostMessageW(hwnd, WM_NULL, 0, 0);
+  ::DestroyMenu(menu);
+}
+
+void FlutterWindow::HideToTray() {
+  EnsureTrayIcon();
+  HWND hwnd = GetHandle();
+  if (hwnd) {
+    ::ShowWindow(hwnd, SW_HIDE);
+  }
+}
+
+void FlutterWindow::RestoreFromTray() {
+  HWND hwnd = GetHandle();
+  if (!hwnd) return;
+  ::ShowWindow(hwnd, SW_SHOW);
+  if (::IsIconic(hwnd)) {
+    ::ShowWindow(hwnd, SW_RESTORE);
+  }
+  ::SetForegroundWindow(hwnd);
+  SetBadgeCount(0);
+  if (push_channel_) {
+    push_channel_->InvokeMethod("onWindowFocused", nullptr);
+  }
+}
+
+HICON FlutterWindow::CreateBadgeIcon(int count) {
+  constexpr int kSize = 32;
+  BITMAPINFO bi{};
+  bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+  bi.bmiHeader.biWidth = kSize;
+  bi.bmiHeader.biHeight = -kSize;  // top-down
+  bi.bmiHeader.biPlanes = 1;
+  bi.bmiHeader.biBitCount = 32;
+  bi.bmiHeader.biCompression = BI_RGB;
+
+  void* bits = nullptr;
+  HDC screen_dc = ::GetDC(nullptr);
+  HDC mem_dc = ::CreateCompatibleDC(screen_dc);
+  HBITMAP color_bmp = ::CreateDIBSection(screen_dc, &bi, DIB_RGB_COLORS, &bits,
+                                         nullptr, 0);
+  ::ReleaseDC(nullptr, screen_dc);
+  if (!mem_dc || !color_bmp || !bits) {
+    if (color_bmp) ::DeleteObject(color_bmp);
+    if (mem_dc) ::DeleteDC(mem_dc);
+    return nullptr;
+  }
+
+  HGDIOBJ old_bmp = ::SelectObject(mem_dc, color_bmp);
+  auto* pixels = static_cast<uint32_t*>(bits);
+
+  // Fill background circle (brand ochre #D49A00 with crisp dark rim #1A1A1A).
+  for (int y = 0; y < kSize; ++y) {
+    for (int x = 0; x < kSize; ++x) {
+      const double dx = static_cast<double>(x) - 15.5;
+      const double dy = static_cast<double>(y) - 15.5;
+      const double d = std::sqrt(dx * dx + dy * dy);
+      if (d <= 13.8) {
+        pixels[y * kSize + x] = 0xFFD49A00u;
+      } else if (d <= 15.2) {
+        pixels[y * kSize + x] = 0xFF1A1A1Au;
+      } else {
+        pixels[y * kSize + x] = 0x00000000u;
+      }
+    }
+  }
+
+  const std::wstring label =
+      count > 9 ? L"9+" : std::to_wstring(count);
+  const int font_height = count > 9 ? -15 : -19;
+  HFONT font = ::CreateFontW(font_height, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
+                             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                             CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
+                             DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
+  HGDIOBJ old_font = font ? ::SelectObject(mem_dc, font) : nullptr;
+  ::SetBkMode(mem_dc, TRANSPARENT);
+  ::SetTextColor(mem_dc, RGB(255, 255, 255));
+  RECT rc{0, 0, kSize, kSize};
+  ::DrawTextW(mem_dc, label.c_str(), static_cast<int>(label.size()), &rc,
+              DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+  if (old_font) ::SelectObject(mem_dc, old_font);
+  if (font) ::DeleteObject(font);
+  ::GdiFlush();
+
+  // Fix alpha channel after GDI DrawTextW (which clears alpha to 0 on text pixels).
+  for (int y = 0; y < kSize; ++y) {
+    for (int x = 0; x < kSize; ++x) {
+      const double dx = static_cast<double>(x) - 15.5;
+      const double dy = static_cast<double>(y) - 15.5;
+      const double d = std::sqrt(dx * dx + dy * dy);
+      uint32_t& px = pixels[y * kSize + x];
+      if (d <= 14.5) {
+        px = (px & 0x00FFFFFFu) | 0xFF000000u;
+      } else if (d <= 15.5) {
+        const uint32_t a = static_cast<uint32_t>(
+            std::clamp((15.5 - d) * 255.0, 0.0, 255.0));
+        px = (px & 0x00FFFFFFu) | (a << 24);
+      } else {
+        px = 0x00000000u;
+      }
+    }
+  }
+
+  ::SelectObject(mem_dc, old_bmp);
+  ::DeleteDC(mem_dc);
+
+  HBITMAP mask_bmp = ::CreateBitmap(kSize, kSize, 1, 1, nullptr);
+  ICONINFO ii{};
+  ii.fIcon = TRUE;
+  ii.hbmMask = mask_bmp;
+  ii.hbmColor = color_bmp;
+  HICON icon = ::CreateIconIndirect(&ii);
+  if (mask_bmp) ::DeleteObject(mask_bmp);
+  ::DeleteObject(color_bmp);
+  return icon;
+}
+
+void FlutterWindow::ApplyTaskbarBadge() {
+  HWND hwnd = GetHandle();
+  if (!hwnd || !taskbar_list_) return;
+  if (badge_count_ > 0 && badge_overlay_icon_) {
+    const std::wstring desc =
+        std::to_wstring(badge_count_) + L" اعلان تازه";
+    taskbar_list_->SetOverlayIcon(hwnd, badge_overlay_icon_, desc.c_str());
+  } else {
+    taskbar_list_->SetOverlayIcon(hwnd, nullptr, L"");
+  }
+}
+
+void FlutterWindow::SetBadgeCount(int count) {
+  const int clamped = std::clamp(count, 0, 99);
+  badge_count_ = clamped;
+  if (badge_overlay_icon_) {
+    ::DestroyIcon(badge_overlay_icon_);
+    badge_overlay_icon_ = nullptr;
+  }
+  if (clamped > 0) {
+    badge_overlay_icon_ = CreateBadgeIcon(clamped);
+  }
+  ApplyTaskbarBadge();
+  UpdateTrayTooltip();
+}
+
 void FlutterWindow::ShowWindowsToastNotification(const std::wstring& title,
                                                  const std::wstring& body,
                                                  const std::string& link) {
   HWND hwnd = GetHandle();
   if (!hwnd) return;
+  EnsureTrayIcon();
   NOTIFYICONDATAW nid{};
   nid.cbSize = sizeof(nid);
   nid.hWnd = hwnd;
@@ -332,8 +580,11 @@ void FlutterWindow::ShowWindowsToastNotification(const std::wstring& title,
                              MAKEINTRESOURCEW(IDI_APP_ICON));
   nid.hIcon = app_icon;
   nid.hBalloonIcon = app_icon;
-  CopyTruncatedWide(nid.szTip, sizeof(nid.szTip) / sizeof(wchar_t),
-                    L"نشر اسب");
+  const std::wstring tip =
+      badge_count_ > 0
+          ? (L"نشر اسب — " + std::to_wstring(badge_count_) + L" اعلان تازه")
+          : L"نشر اسب";
+  CopyTruncatedWide(nid.szTip, sizeof(nid.szTip) / sizeof(wchar_t), tip);
   CopyTruncatedWide(nid.szInfoTitle,
                     sizeof(nid.szInfoTitle) / sizeof(wchar_t),
                     title.empty() ? L"نشر اسب" : title);
@@ -357,6 +608,14 @@ void FlutterWindow::RemoveTrayIcon() {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (badge_overlay_icon_) {
+    ::DestroyIcon(badge_overlay_icon_);
+    badge_overlay_icon_ = nullptr;
+  }
+  if (taskbar_list_) {
+    taskbar_list_->Release();
+    taskbar_list_ = nullptr;
+  }
   RemoveTrayIcon();
   push_channel_ = nullptr;
   system_bars_channel_ = nullptr;
@@ -381,13 +640,16 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     }
   }
 
+  if (taskbar_created_msg_ != 0 && message == taskbar_created_msg_) {
+    InitTaskbarList();
+    ApplyTaskbarBadge();
+    return 0;
+  }
+
   switch (message) {
     case kAsbTrayCallbackMsg:
       if (lparam == NIN_BALLOONUSERCLICK) {
-        if (::IsIconic(hwnd)) {
-          ::ShowWindow(hwnd, SW_RESTORE);
-        }
-        ::SetForegroundWindow(hwnd);
+        RestoreFromTray();
         if (push_channel_ && !pending_notification_link_.empty()) {
           push_channel_->InvokeMethod(
               "onNotificationTap",
@@ -395,11 +657,39 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                   pending_notification_link_));
           pending_notification_link_.clear();
         }
-        RemoveTrayIcon();
         return 0;
       }
-      if (lparam == NIN_BALLOONTIMEOUT || lparam == NIN_BALLOONHIDE) {
-        RemoveTrayIcon();
+      if (lparam == WM_LBUTTONUP || lparam == WM_LBUTTONDBLCLK) {
+        RestoreFromTray();
+        return 0;
+      }
+      if (lparam == WM_RBUTTONUP || lparam == WM_CONTEXTMENU) {
+        ShowTrayContextMenu();
+        return 0;
+      }
+      break;
+    case WM_COMMAND:
+      if (LOWORD(wparam) == kAsbTrayMenuOpen) {
+        RestoreFromTray();
+        return 0;
+      }
+      if (LOWORD(wparam) == kAsbTrayMenuQuit) {
+        force_quit_ = true;
+        ::PostMessage(hwnd, WM_CLOSE, 0, 0);
+        return 0;
+      }
+      break;
+    case WM_ACTIVATE:
+      if (LOWORD(wparam) != WA_INACTIVE && badge_count_ > 0) {
+        SetBadgeCount(0);
+        if (push_channel_) {
+          push_channel_->InvokeMethod("onWindowFocused", nullptr);
+        }
+      }
+      break;
+    case WM_CLOSE:
+      if (!force_quit_) {
+        HideToTray();
         return 0;
       }
       break;
