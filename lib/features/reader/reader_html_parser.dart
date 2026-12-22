@@ -578,7 +578,9 @@ abstract final class ReaderHtmlParser {
         }
         prevWasParagraph = false;
         prevWasSceneOrHeading = true;
-      } else if (type == ReaderBlockType.paragraph && !isColophon) {
+      } else if ((type == ReaderBlockType.paragraph ||
+              type == ReaderBlockType.pullquote) &&
+          !isColophon) {
         prevWasParagraph = true;
         prevWasSceneOrHeading = false;
       } else {

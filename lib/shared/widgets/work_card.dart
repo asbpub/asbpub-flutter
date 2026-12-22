@@ -197,10 +197,12 @@ class _WorkCardState extends State<WorkCard> {
           overflow: TextOverflow.ellipsis,
         ),
       ),
-      if (work.author.isNotEmpty || widget.reserveAuthorLine) ...[
+      if ((work.authorsPlain.isNotEmpty ? work.authorsPlain : work.author)
+              .isNotEmpty ||
+          widget.reserveAuthorLine) ...[
         const SizedBox(height: 3),
         Text(
-          work.author,
+          work.authorsPlain.isNotEmpty ? work.authorsPlain : work.author,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(

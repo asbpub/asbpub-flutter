@@ -82,7 +82,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ValueNotifier<int>(_kHeroVirtualBase);
   Timer? _heroTimer;
   int _heroCount = 0;
-  int _magActiveIndex = 0;
   _TopRankTab _topTab = _TopRankTab.views;
   String? _promptedFreeWeekKey;
   final Set<String> _precachedHeroUrls = <String>{};
@@ -1190,18 +1189,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       const SizedBox(height: 18),
                       _MagazineDarkFeatureBox(
                         items: magazineWorks,
-                        activeIndex:
-                            _magActiveIndex.clamp(0, magazineWorks.length - 1),
-                        onSelectOrOpen: (i) {
-                          if (i != _magActiveIndex) {
-                            setState(() => _magActiveIndex = i);
-                          } else {
-                            context.push(
-                              '/work/${magazineWorks[i].slug}',
-                              extra: magazineWorks[i],
-                            );
-                          }
-                        },
                         onOpenWork: (w) =>
                             context.push('/work/${w.slug}', extra: w),
                       ),
@@ -1847,7 +1834,10 @@ class _HeroObsidianSlide extends ConsumerWidget {
                             ),
                           ),
                         ),
-                        if (work.author.isNotEmpty ||
+                        if ((work.authorsPlain.isNotEmpty
+                                ? work.authorsPlain
+                                : work.author)
+                            .isNotEmpty ||
                             work.translator.isNotEmpty) ...[
                           const SizedBox(height: 12),
                           Text.rich(
@@ -1858,14 +1848,22 @@ class _HeroObsidianSlide extends ConsumerWidget {
                                 color: Colors.white.withValues(alpha: 0.94),
                               ),
                               children: [
-                                if (work.author.isNotEmpty)
+                                if ((work.authorsPlain.isNotEmpty
+                                        ? work.authorsPlain
+                                        : work.author)
+                                    .isNotEmpty)
                                   TextSpan(
-                                    text: work.author,
+                                    text: work.authorsPlain.isNotEmpty
+                                        ? work.authorsPlain
+                                        : work.author,
                                     style: const TextStyle(
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
-                                if (work.author.isNotEmpty &&
+                                if ((work.authorsPlain.isNotEmpty
+                                            ? work.authorsPlain
+                                            : work.author)
+                                        .isNotEmpty &&
                                     work.translator.isNotEmpty)
                                   const TextSpan(text: '، '),
                                 if (work.translator.isNotEmpty)
@@ -2026,7 +2024,11 @@ class _HeroObsidianSlide extends ConsumerWidget {
                     height: 1.35,
                   ),
                 ),
-                if (work.author.isNotEmpty || work.translator.isNotEmpty) ...[
+                if ((work.authorsPlain.isNotEmpty
+                        ? work.authorsPlain
+                        : work.author)
+                    .isNotEmpty ||
+                    work.translator.isNotEmpty) ...[
                   const SizedBox(height: 3),
                   Text.rich(
                     TextSpan(
@@ -2036,12 +2038,21 @@ class _HeroObsidianSlide extends ConsumerWidget {
                         color: Colors.white.withValues(alpha: 0.90),
                       ),
                       children: [
-                        if (work.author.isNotEmpty)
+                        if ((work.authorsPlain.isNotEmpty
+                                ? work.authorsPlain
+                                : work.author)
+                            .isNotEmpty)
                           TextSpan(
-                            text: work.author,
+                            text: work.authorsPlain.isNotEmpty
+                                ? work.authorsPlain
+                                : work.author,
                             style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
-                        if (work.author.isNotEmpty && work.translator.isNotEmpty)
+                        if ((work.authorsPlain.isNotEmpty
+                                    ? work.authorsPlain
+                                    : work.author)
+                                .isNotEmpty &&
+                            work.translator.isNotEmpty)
                           const TextSpan(text: '، '),
                         if (work.translator.isNotEmpty)
                           TextSpan(
@@ -2478,8 +2489,19 @@ class _ContinueReadingCardState extends State<_ContinueReadingCard> {
             color: palette.surface,
             borderRadius: BorderRadius.circular(AsbSpacing.radiusLg),
             border: Border.all(
-              color: _hovered ? AsbColors.ochre : palette.border,
+              color: _hovered
+                  ? AsbColors.ochre.withValues(alpha: 0.65)
+                  : palette.border,
             ),
+            boxShadow: _hovered
+                ? [
+                    BoxShadow(
+                      color: AsbColors.ochre.withValues(alpha: 0.12),
+                      blurRadius: 18,
+                      offset: const Offset(0, 6),
+                    ),
+                  ]
+                : null,
           ),
           child: Row(
             children: [
@@ -2514,10 +2536,16 @@ class _ContinueReadingCardState extends State<_ContinueReadingCard> {
                         color: palette.textPrimary,
                       ),
                     ),
-                    if (work != null && work.author.isNotEmpty) ...[
+                    if (work != null &&
+                        (work.authorsPlain.isNotEmpty
+                                ? work.authorsPlain
+                                : work.author)
+                            .isNotEmpty) ...[
                       const SizedBox(height: 2),
                       Text(
-                        work.author,
+                        work.authorsPlain.isNotEmpty
+                            ? work.authorsPlain
+                            : work.author,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -2627,23 +2655,36 @@ class _LatestStoryRowState extends ConsumerState<_LatestStoryRow> {
                 ),
               ),
               const SizedBox(height: 5),
-              Text(
-                work.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+              AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 160),
                 style: TextStyle(
                   fontFamily: AsbFonts.display,
                   fontSize: 19,
                   fontWeight: FontWeight.w600,
-                  color: palette.textPrimary,
+                  color: _hovered ? AsbColors.ochre : palette.textPrimary,
                   height: 1.35,
                 ),
+                child: Text(
+                  work.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-              if (work.author.isNotEmpty || work.translator.isNotEmpty) ...[
+              if ((work.authorsPlain.isNotEmpty
+                          ? work.authorsPlain
+                          : work.author)
+                      .isNotEmpty ||
+                  work.translator.isNotEmpty) ...[
                 const SizedBox(height: 4),
                 Text(
                   [
-                    if (work.author.isNotEmpty) work.author,
+                    if ((work.authorsPlain.isNotEmpty
+                            ? work.authorsPlain
+                            : work.author)
+                        .isNotEmpty)
+                      (work.authorsPlain.isNotEmpty
+                          ? work.authorsPlain
+                          : work.author),
                     if (work.translator.isNotEmpty)
                       'ترجمه‌ی ${work.translator}',
                   ].join('، '),
@@ -2859,81 +2900,12 @@ class _RankedListCard extends StatelessWidget {
         children: [
           _buildTitleHeader(palette),
           for (var i = 0; i < items.length; i++) ...[
-            InkWell(
-              mouseCursor: SystemMouseCursors.click,
+            _HoverRankedRow(
+              rank: i + 1,
+              item: items[i],
+              isFirst: i == 0,
+              isLast: i == items.length - 1,
               onTap: () => onTap(items[i]),
-              child: Padding(
-                padding: EdgeInsets.only(
-                  top: i == 0 ? 4 : 12,
-                  bottom: i == items.length - 1 ? 0 : 12,
-                ),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 28,
-                      child: Text(
-                        PersianUtils.toPersianDigits(
-                          (i + 1).toString().padLeft(2, '0'),
-                        ),
-                        style: const TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 16.5,
-                          fontWeight: FontWeight.w600,
-                          color: AsbColors.ochre,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(3),
-                      child: SizedBox(
-                        width: 38,
-                        height: 50.6,
-                        child: items[i].fullCoverUrl.isNotEmpty
-                            ? CachedNetworkImage(
-                                cacheManager: AsbImageCacheManager.instance,
-                                imageUrl: items[i].fullCoverUrl,
-                                fit: BoxFit.cover,
-                              )
-                            : ColoredBox(color: palette.body),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            items[i].title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: AsbFonts.primary,
-                              fontSize: 14.4,
-                              fontWeight: FontWeight.w700,
-                              color: palette.textPrimary,
-                              height: 1.45,
-                            ),
-                          ),
-                          if (items[i].author.isNotEmpty) ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              items[i].author,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontFamily: AsbFonts.primary,
-                                fontSize: 12.5,
-                                color: palette.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ),
             if (i < items.length - 1) Divider(height: 1, color: palette.border),
           ],
@@ -2943,34 +2915,205 @@ class _RankedListCard extends StatelessWidget {
   }
 }
 
-class _MagazineDarkFeatureBox extends ConsumerWidget {
+class _HoverRankedRow extends StatefulWidget {
+  const _HoverRankedRow({
+    required this.rank,
+    required this.item,
+    required this.isFirst,
+    required this.isLast,
+    required this.onTap,
+  });
+
+  final int rank;
+  final TopRankedWork item;
+  final bool isFirst;
+  final bool isLast;
+  final VoidCallback onTap;
+
+  @override
+  State<_HoverRankedRow> createState() => _HoverRankedRowState();
+}
+
+class _HoverRankedRowState extends State<_HoverRankedRow> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    final item = widget.item;
+    final displayAuthor =
+        item.authorsPlain.isNotEmpty ? item.authorsPlain : item.author;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: EdgeInsets.only(
+            top: widget.isFirst ? 4 : 12,
+            bottom: widget.isLast ? 0 : 12,
+          ),
+          color: _hovered
+              ? AsbColors.ochre.withValues(alpha: 0.04)
+              : Colors.transparent,
+          child: Row(
+            children: [
+              SizedBox(
+                width: 28,
+                child: Text(
+                  PersianUtils.toPersianDigits(
+                    widget.rank.toString().padLeft(2, '0'),
+                  ),
+                  style: const TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w600,
+                    color: AsbColors.ochre,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(3),
+                child: SizedBox(
+                  width: 38,
+                  height: 50.6,
+                  child: item.fullCoverUrl.isNotEmpty
+                      ? CachedNetworkImage(
+                          cacheManager: AsbImageCacheManager.instance,
+                          imageUrl: item.fullCoverUrl,
+                          fit: BoxFit.cover,
+                        )
+                      : ColoredBox(color: palette.body),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    AnimatedDefaultTextStyle(
+                      duration: const Duration(milliseconds: 160),
+                      style: TextStyle(
+                        fontFamily: AsbFonts.primary,
+                        fontSize: 14.4,
+                        fontWeight: FontWeight.w700,
+                        color:
+                            _hovered ? AsbColors.ochre : palette.textPrimary,
+                        height: 1.45,
+                      ),
+                      child: Text(
+                        item.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (displayAuthor.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        displayAuthor,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.primary,
+                          fontSize: 12.5,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MagazineDarkFeatureBox extends ConsumerStatefulWidget {
   const _MagazineDarkFeatureBox({
     required this.items,
-    required this.activeIndex,
-    required this.onSelectOrOpen,
     required this.onOpenWork,
   });
 
   final List<WorkSummary> items;
-  final int activeIndex;
-  final ValueChanged<int> onSelectOrOpen;
   final ValueChanged<WorkSummary> onOpenWork;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final activeWork = items[activeIndex];
-    final activeSnippet =
-        ref.watch(workSnippetProvider(activeWork.slug)).valueOrNull;
-    final featureImg = (activeSnippet?.fullImageUrl.isNotEmpty == true)
-        ? activeSnippet!.fullImageUrl
-        : activeWork.fullCoverUrl;
+  ConsumerState<_MagazineDarkFeatureBox> createState() =>
+      _MagazineDarkFeatureBoxState();
+}
+
+class _MagazineDarkFeatureBoxState
+    extends ConsumerState<_MagazineDarkFeatureBox> {
+  int _activeIndex = 0;
+  bool _isPointerInside = false;
+  Timer? _autoTimer;
+  int _trackedCount = 0;
+
+  @override
+  void dispose() {
+    _autoTimer?.cancel();
+    super.dispose();
+  }
+
+  void _syncTimer(int count) {
+    if (_trackedCount == count) return;
+    _trackedCount = count;
+    _autoTimer?.cancel();
+    if (_activeIndex >= count && count > 0) {
+      _activeIndex = 0;
+    }
+    if (count > 1) {
+      _autoTimer = Timer.periodic(
+        const Duration(milliseconds: 4500),
+        (_) {
+          if (!mounted ||
+              _isPointerInside ||
+              _trackedCount <= 1 ||
+              MediaQuery.disableAnimationsOf(context)) {
+            return;
+          }
+          setState(() {
+            _activeIndex = (_activeIndex + 1) % _trackedCount;
+          });
+        },
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = widget.items.take(3).toList(growable: false);
+    if (shown.isEmpty) return const SizedBox.shrink();
+    _syncTimer(shown.length);
+    final activeIdx = _activeIndex.clamp(0, shown.length - 1);
+    final activeWork = shown[activeIdx];
     final isWide = isWideShellWidth(MediaQuery.sizeOf(context).width);
 
-    final imageWidget = featureImg.isNotEmpty
+    final snippets = [
+      for (final item in shown)
+        ref.watch(workSnippetProvider(item.slug)).valueOrNull,
+    ];
+    String imageFor(int idx) {
+      final s = snippets[idx];
+      if (s != null && s.fullImageUrl.isNotEmpty) return s.fullImageUrl;
+      return shown[idx].fullCoverUrl;
+    }
+
+    final hasAnyImage = List.generate(shown.length, imageFor)
+        .any((url) => url.isNotEmpty);
+
+    final imageStage = hasAnyImage
         ? MouseRegion(
             cursor: SystemMouseCursors.click,
             child: GestureDetector(
-              onTap: () => onOpenWork(activeWork),
+              onTap: () => widget.onOpenWork(activeWork),
               child: ConstrainedBox(
                 constraints: BoxConstraints(
                   maxHeight: isWide ? 380 : double.infinity,
@@ -2978,13 +3121,27 @@ class _MagazineDarkFeatureBox extends ConsumerWidget {
                 child: AspectRatio(
                   aspectRatio: 4 / 3,
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
+                    borderRadius: BorderRadius.circular(10),
                     child: Container(
                       color: Colors.white.withValues(alpha: 0.05),
-                      child: CachedNetworkImage(
-                        cacheManager: AsbImageCacheManager.instance,
-                        imageUrl: featureImg,
-                        fit: BoxFit.cover,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          for (var i = 0; i < shown.length; i++)
+                            AnimatedOpacity(
+                              opacity: i == activeIdx ? 1.0 : 0.0,
+                              duration: const Duration(milliseconds: 450),
+                              curve: Curves.easeOutCubic,
+                              child: imageFor(i).isNotEmpty
+                                  ? CachedNetworkImage(
+                                      cacheManager:
+                                          AsbImageCacheManager.instance,
+                                      imageUrl: imageFor(i),
+                                      fit: BoxFit.cover,
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
+                        ],
                       ),
                     ),
                   ),
@@ -2997,73 +3154,85 @@ class _MagazineDarkFeatureBox extends ConsumerWidget {
     final listWidget = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (var i = 0; i < items.length; i++) ...[
+        for (var i = 0; i < shown.length; i++) ...[
           Builder(
             builder: (context) {
-              final item = items[i];
-              final snippet =
-                  ref.watch(workSnippetProvider(item.slug)).valueOrNull;
+              final item = shown[i];
+              final snippet = snippets[i];
               final kicker = (snippet?.section.isNotEmpty == true)
                   ? snippet!.section
                   : (snippet != null && snippet.tags.isNotEmpty
                       ? snippet.tags.first
                       : 'یادداشت');
-              final isActive = i == activeIndex;
-              return Opacity(
-                opacity: isActive ? 1.0 : 0.55,
-                child: InkWell(
-                  mouseCursor: SystemMouseCursors.click,
-                  onTap: () => onSelectOrOpen(i),
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      top: i == 0 ? 4 : 16,
-                      bottom: i == items.length - 1 ? 4 : 16,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          kicker,
-                          style: const TextStyle(
-                            fontFamily: AsbFonts.ui,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AsbColors.ochre,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          item.title,
-                          style: const TextStyle(
-                            fontFamily: AsbFonts.display,
-                            fontSize: 19,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                            height: 1.45,
-                          ),
-                        ),
-                        if (item.author.isNotEmpty ||
-                            item.translator.isNotEmpty) ...[
-                          const SizedBox(height: 5),
+              final displayAuthor = item.authorsPlain.isNotEmpty
+                  ? item.authorsPlain
+                  : item.author;
+              final isActive = i == activeIdx;
+              return MouseRegion(
+                cursor: SystemMouseCursors.click,
+                onEnter: (_) {
+                  if (_activeIndex != i) {
+                    setState(() => _activeIndex = i);
+                  }
+                },
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => widget.onOpenWork(item),
+                  child: AnimatedOpacity(
+                    opacity: isActive ? 1.0 : 0.48,
+                    duration: const Duration(milliseconds: 260),
+                    curve: Curves.easeOut,
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        top: i == 0 ? 4 : 16,
+                        bottom: i == shown.length - 1 ? 4 : 16,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
                           Text(
-                            item.author.isNotEmpty
-                                ? item.author
-                                : 'ترجمه‌ی ${item.translator}',
+                            kicker,
                             style: const TextStyle(
-                              fontFamily: AsbFonts.primary,
-                              fontSize: 13,
-                              color: Color(0xFFB0B0B0),
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AsbColors.ochre,
                             ),
                           ),
+                          const SizedBox(height: 6),
+                          Text(
+                            item.title,
+                            style: const TextStyle(
+                              fontFamily: AsbFonts.display,
+                              fontSize: 19,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                              height: 1.45,
+                            ),
+                          ),
+                          if (displayAuthor.isNotEmpty ||
+                              item.translator.isNotEmpty) ...[
+                            const SizedBox(height: 5),
+                            Text(
+                              displayAuthor.isNotEmpty
+                                  ? displayAuthor
+                                  : 'ترجمه‌ی ${item.translator}',
+                              style: const TextStyle(
+                                fontFamily: AsbFonts.primary,
+                                fontSize: 13,
+                                color: Color(0xFFB0B0B0),
+                              ),
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),
               );
             },
           ),
-          if (i < items.length - 1)
+          if (i < shown.length - 1)
             Divider(
               height: 1,
               color: Colors.white.withValues(alpha: 0.12),
@@ -3072,34 +3241,38 @@ class _MagazineDarkFeatureBox extends ConsumerWidget {
       ],
     );
 
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 20),
-      padding: EdgeInsets.all(isWide ? 28 : 22),
-      decoration: BoxDecoration(
-        color: AsbColors.charcoalMain,
-        borderRadius: BorderRadius.circular(AsbSpacing.radiusLg),
+    return MouseRegion(
+      onEnter: (_) => _isPointerInside = true,
+      onExit: (_) => _isPointerInside = false,
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 20),
+        padding: EdgeInsets.all(isWide ? 40 : 24),
+        decoration: BoxDecoration(
+          color: AsbColors.charcoalMain,
+          borderRadius: BorderRadius.circular(AsbSpacing.radiusLg),
+        ),
+        child: isWide
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  if (imageStage != null) ...[
+                    Expanded(flex: 100, child: imageStage),
+                    const SizedBox(width: 48),
+                  ],
+                  Expanded(flex: 105, child: listWidget),
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (imageStage != null) ...[
+                    imageStage,
+                    const SizedBox(height: 20),
+                  ],
+                  listWidget,
+                ],
+              ),
       ),
-      child: isWide
-          ? Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(flex: 5, child: listWidget),
-                if (imageWidget != null) ...[
-                  const SizedBox(width: 28),
-                  Expanded(flex: 6, child: imageWidget),
-                ],
-              ],
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (imageWidget != null) ...[
-                  imageWidget,
-                  const SizedBox(height: 20),
-                ],
-                listWidget,
-              ],
-            ),
     );
   }
 }

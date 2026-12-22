@@ -347,6 +347,7 @@ class TopRankedWork {
   const TopRankedWork({
     required this.title,
     required this.author,
+    this.authorsPlain = '',
     required this.cover,
     required this.url,
     required this.slug,
@@ -354,6 +355,7 @@ class TopRankedWork {
 
   final String title;
   final String author;
+  final String authorsPlain;
   final String cover;
   final String url;
   final String slug;
@@ -363,6 +365,7 @@ class TopRankedWork {
   Map<String, dynamic> toJson() => {
         'title': title,
         'author': author,
+        if (authorsPlain.isNotEmpty) 'authors_plain': authorsPlain,
         'cover': cover,
         'url': url,
         'slug': slug,
@@ -409,6 +412,10 @@ final homeTopStatsProvider = FutureProvider<HomeTopStats>((ref) async {
           author: (book?.author.isNotEmpty == true)
               ? book!.author
               : (entry['author'] ?? '').toString(),
+          authorsPlain: (book?.authorsPlain.isNotEmpty == true)
+              ? book!.authorsPlain
+              : (entry['authors_plain'] ?? book?.author ?? entry['author'] ?? '')
+                  .toString(),
           cover: (book?.cover.isNotEmpty == true)
               ? book!.cover
               : (entry['cover'] ?? '').toString(),

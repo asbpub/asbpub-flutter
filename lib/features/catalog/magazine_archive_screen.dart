@@ -46,6 +46,7 @@ class MagazineArchiveScreen extends ConsumerStatefulWidget {
 class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
   int _activeFeatureIdx = 0;
   int _featuredCount = 0;
+  bool _isPointerInside = false;
   Timer? _featureTimer;
 
   @override
@@ -65,7 +66,12 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
       _featureTimer = Timer.periodic(
         const Duration(milliseconds: 4500),
         (_) {
-          if (!mounted || _featuredCount <= 1) return;
+          if (!mounted ||
+              _isPointerInside ||
+              _featuredCount <= 1 ||
+              MediaQuery.disableAnimationsOf(context)) {
+            return;
+          }
           setState(() {
             _activeFeatureIdx = (_activeFeatureIdx + 1) % _featuredCount;
           });
@@ -130,31 +136,34 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
 
     Widget buildFeatureStage() {
       final activePost = featured[_activeFeatureIdx];
-      return GestureDetector(
-        onTap: () => context.push('/work/${activePost.slug}', extra: activePost),
-        child: AspectRatio(
-          aspectRatio: 4 / 3,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
-            child: Container(
-              color: palette.surface,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  for (var i = 0; i < featured.length; i++)
-                    AnimatedOpacity(
-                      opacity: i == _activeFeatureIdx ? 1.0 : 0.0,
-                      duration: const Duration(milliseconds: 450),
-                      curve: Curves.ease,
-                      child: imageFor(featured[i]).isNotEmpty
-                          ? CachedNetworkImage(
-                              cacheManager: AsbImageCacheManager.instance,
-                              imageUrl: imageFor(featured[i]),
-                              fit: BoxFit.cover,
-                            )
-                          : const SizedBox.shrink(),
-                    ),
-                ],
+      return MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: () => context.push('/work/${activePost.slug}', extra: activePost),
+          child: AspectRatio(
+            aspectRatio: 4 / 3,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
+              child: Container(
+                color: palette.surface,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    for (var i = 0; i < featured.length; i++)
+                      AnimatedOpacity(
+                        opacity: i == _activeFeatureIdx ? 1.0 : 0.0,
+                        duration: const Duration(milliseconds: 450),
+                        curve: Curves.ease,
+                        child: imageFor(featured[i]).isNotEmpty
+                            ? CachedNetworkImage(
+                                cacheManager: AsbImageCacheManager.instance,
+                                imageUrl: imageFor(featured[i]),
+                                fit: BoxFit.cover,
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -167,56 +176,71 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (var i = 0; i < featured.length; i++) ...[
-            AnimatedOpacity(
-              opacity: i == _activeFeatureIdx ? 1.0 : 0.5,
-              duration: const Duration(milliseconds: 400),
-              child: InkWell(
-                mouseCursor: SystemMouseCursors.click,
-                onTap: () => context.push(
-                  '/work/${featured[i].slug}',
-                  extra: featured[i],
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        kickerFor(featured[i]),
-                        style: const TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 11.84,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 0.4,
-                          color: AsbColors.ochre,
+            Builder(
+              builder: (context) {
+                final featAuthor = featured[i].authorsPlain.isNotEmpty
+                    ? featured[i].authorsPlain
+                    : featured[i].author;
+                return MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  onEnter: (_) {
+                    if (_activeFeatureIdx != i) {
+                      setState(() => _activeFeatureIdx = i);
+                    }
+                  },
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => context.push(
+                      '/work/${featured[i].slug}',
+                      extra: featured[i],
+                    ),
+                    child: AnimatedOpacity(
+                      opacity: i == _activeFeatureIdx ? 1.0 : 0.5,
+                      duration: const Duration(milliseconds: 400),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              kickerFor(featured[i]),
+                              style: const TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                fontSize: 11.84,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.4,
+                                color: AsbColors.ochre,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              featured[i].title,
+                              style: TextStyle(
+                                fontFamily: AsbFonts.display,
+                                fontSize: isTwoColFeature ? 23.2 : 19.2,
+                                fontWeight: FontWeight.w700,
+                                height: 1.45,
+                                color: palette.textPrimary,
+                              ),
+                            ),
+                            if (featAuthor.isNotEmpty) ...[
+                              const SizedBox(height: 5),
+                              Text(
+                                featAuthor,
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  fontSize: 13.76,
+                                  color: palette.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        featured[i].title,
-                        style: TextStyle(
-                          fontFamily: AsbFonts.display,
-                          fontSize: isTwoColFeature ? 23.2 : 19.2,
-                          fontWeight: FontWeight.w700,
-                          height: 1.45,
-                          color: palette.textPrimary,
-                        ),
-                      ),
-                      if (featured[i].author.isNotEmpty) ...[
-                        const SizedBox(height: 5),
-                        Text(
-                          featured[i].author,
-                          style: TextStyle(
-                            fontFamily: AsbFonts.ui,
-                            fontSize: 13.76,
-                            color: palette.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ],
+                    ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
             if (i < featured.length - 1)
               Divider(height: 1, color: palette.border),
@@ -249,113 +273,28 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
               builder: (context) {
                 final post = magazinePosts[i];
                 final snippet = snippets[post.slug];
+                final displayAuthor = post.authorsPlain.isNotEmpty
+                    ? post.authorsPlain
+                    : post.author;
                 final bylineParts = [
-                  if (post.author.isNotEmpty) post.author,
+                  if (displayAuthor.isNotEmpty) displayAuthor,
                   if (post.translator.isNotEmpty) 'ترجمه‌ی ${post.translator}',
                 ];
                 final byline = bylineParts.join('، ');
                 final excerpt = _cleanSummaryText(snippet?.summary ?? '');
                 final thumbUrl = imageFor(post);
 
-                return InkWell(
-                  mouseCursor: SystemMouseCursors.click,
+                return _HoverMagazineArticleRow(
+                  post: post,
+                  kicker: kickerFor(post),
+                  byline: byline,
+                  excerpt: excerpt,
+                  thumbUrl: thumbUrl,
+                  isFirst: i == 0,
+                  isCompactRow: isCompactRow,
+                  isUnlocked: ownedSlugs.contains(post.slug),
+                  accessType: ownedAccessTypes[post.slug],
                   onTap: () => context.push('/work/${post.slug}', extra: post),
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      top: i == 0 ? 18 : (isCompactRow ? 14 : 32),
-                      bottom: isCompactRow ? 14 : 32,
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                kickerFor(post),
-                                style: const TextStyle(
-                                  fontFamily: AsbFonts.ui,
-                                  fontSize: 11.84,
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: 0.4,
-                                  color: AsbColors.ochre,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                post.title,
-                                style: TextStyle(
-                                  fontFamily: AsbFonts.display,
-                                  fontSize: isCompactRow ? 16.32 : 24.0,
-                                  fontWeight: FontWeight.w700,
-                                  height: 1.45,
-                                  color: palette.textPrimary,
-                                ),
-                              ),
-                              if (byline.isNotEmpty) ...[
-                                const SizedBox(height: 5),
-                                Text(
-                                  byline,
-                                  style: TextStyle(
-                                    fontFamily: AsbFonts.ui,
-                                    fontSize: 13.76,
-                                    color: palette.textSecondary,
-                                  ),
-                                ),
-                              ],
-                              if (excerpt.isNotEmpty) ...[
-                                const SizedBox(height: 7),
-                                AsbFadingText(
-                                  excerpt,
-                                  maxLines: 2,
-                                  style: TextStyle(
-                                    fontFamily: AsbFonts.primary,
-                                    fontSize: 13.44,
-                                    height: 1.65,
-                                    color: palette.textSecondary,
-                                  ),
-                                ),
-                              ],
-                              if (post.isPremium && !post.isUpcoming) ...[
-                                const SizedBox(height: 10),
-                                Align(
-                                  alignment: AlignmentDirectional.centerStart,
-                                  child: AsbAccessPill(
-                                    work: post,
-                                    isUnlocked: ownedSlugs.contains(post.slug),
-                                    accessType: ownedAccessTypes[post.slug],
-                                    compact: true,
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        if (thumbUrl.isNotEmpty) ...[
-                          SizedBox(width: isCompactRow ? 18 : 32),
-                          SizedBox(
-                            width: isCompactRow ? 92 : 150,
-                            child: AspectRatio(
-                              aspectRatio: 4 / 3,
-                              child: ClipRRect(
-                                borderRadius:
-                                    BorderRadius.circular(AsbSpacing.radiusMd),
-                                child: Container(
-                                  color: palette.surface,
-                                  child: CachedNetworkImage(
-                                    cacheManager: AsbImageCacheManager.instance,
-                                    imageUrl: thumbUrl,
-                                    fit: BoxFit.cover,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
                 );
               },
             ),
@@ -391,32 +330,13 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
             runSpacing: 8,
             children: [
               for (final topic in topics)
-                InkWell(
-                  mouseCursor: SystemMouseCursors.click,
+                _HoverTopicPill(
+                  label: topic,
                   onTap: () => showAsbTagWorksSheet(
                     context,
                     ref,
                     tag: topic,
                     allBooks: catalog.books,
-                  ),
-                  borderRadius: BorderRadius.circular(999),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 13.6,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: palette.border),
-                    ),
-                    child: Text(
-                      topic,
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        fontSize: 13.12,
-                        color: palette.textSecondary,
-                      ),
-                    ),
                   ),
                 ),
             ],
@@ -515,31 +435,35 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
 
                             // Featured Stage (`.mag-feature`)
                             if (featured.isNotEmpty) ...[
-                              isTwoColFeature
-                                  ? Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.center,
-                                      children: [
-                                        Expanded(
-                                          flex: 100,
-                                          child: buildFeatureStage(),
-                                        ),
-                                        const SizedBox(width: 48),
-                                        Expanded(
-                                          flex: 105,
-                                          child: buildFeatureList(),
-                                        ),
-                                      ],
-                                    )
-                                  : Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        buildFeatureStage(),
-                                        const SizedBox(height: 24),
-                                        buildFeatureList(),
-                                      ],
-                                    ),
+                              MouseRegion(
+                                onEnter: (_) => _isPointerInside = true,
+                                onExit: (_) => _isPointerInside = false,
+                                child: isTwoColFeature
+                                    ? Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.center,
+                                        children: [
+                                          Expanded(
+                                            flex: 100,
+                                            child: buildFeatureStage(),
+                                          ),
+                                          const SizedBox(width: 48),
+                                          Expanded(
+                                            flex: 105,
+                                            child: buildFeatureList(),
+                                          ),
+                                        ],
+                                      )
+                                    : Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          buildFeatureStage(),
+                                          const SizedBox(height: 24),
+                                          buildFeatureList(),
+                                        ],
+                                      ),
+                              ),
                               // Gold gradient rule (`.mag-feature::after`)
                               Container(
                                 margin:
@@ -589,6 +513,204 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
                       ),
                     ),
                   ),
+      ),
+    );
+  }
+}
+
+class _HoverMagazineArticleRow extends StatefulWidget {
+  const _HoverMagazineArticleRow({
+    required this.post,
+    required this.kicker,
+    required this.byline,
+    required this.excerpt,
+    required this.thumbUrl,
+    required this.isFirst,
+    required this.isCompactRow,
+    required this.isUnlocked,
+    this.accessType,
+    required this.onTap,
+  });
+
+  final WorkSummary post;
+  final String kicker;
+  final String byline;
+  final String excerpt;
+  final String thumbUrl;
+  final bool isFirst;
+  final bool isCompactRow;
+  final bool isUnlocked;
+  final String? accessType;
+  final VoidCallback onTap;
+
+  @override
+  State<_HoverMagazineArticleRow> createState() =>
+      _HoverMagazineArticleRowState();
+}
+
+class _HoverMagazineArticleRowState extends State<_HoverMagazineArticleRow> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    final post = widget.post;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: Padding(
+          padding: EdgeInsets.only(
+            top: widget.isFirst ? 18 : (widget.isCompactRow ? 14 : 32),
+            bottom: widget.isCompactRow ? 14 : 32,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      widget.kicker,
+                      style: const TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 11.84,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0.4,
+                        color: AsbColors.ochre,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    AnimatedDefaultTextStyle(
+                      duration: const Duration(milliseconds: 160),
+                      style: TextStyle(
+                        fontFamily: AsbFonts.display,
+                        fontSize: widget.isCompactRow ? 16.32 : 24.0,
+                        fontWeight: FontWeight.w700,
+                        height: 1.45,
+                        color:
+                            _hovered ? AsbColors.ochre : palette.textPrimary,
+                      ),
+                      child: Text(post.title),
+                    ),
+                    if (widget.byline.isNotEmpty) ...[
+                      const SizedBox(height: 5),
+                      Text(
+                        widget.byline,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 13.76,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ],
+                    if (widget.excerpt.isNotEmpty) ...[
+                      const SizedBox(height: 7),
+                      AsbFadingText(
+                        widget.excerpt,
+                        maxLines: 2,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.primary,
+                          fontSize: 13.44,
+                          height: 1.65,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ],
+                    if (post.isPremium && !post.isUpcoming) ...[
+                      const SizedBox(height: 10),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: AsbAccessPill(
+                          work: post,
+                          isUnlocked: widget.isUnlocked,
+                          accessType: widget.accessType,
+                          compact: true,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (widget.thumbUrl.isNotEmpty) ...[
+                SizedBox(width: widget.isCompactRow ? 18 : 32),
+                SizedBox(
+                  width: widget.isCompactRow ? 92 : 150,
+                  child: AspectRatio(
+                    aspectRatio: 4 / 3,
+                    child: ClipRRect(
+                      borderRadius:
+                          BorderRadius.circular(AsbSpacing.radiusMd),
+                      child: Container(
+                        color: palette.surface,
+                        child: CachedNetworkImage(
+                          cacheManager: AsbImageCacheManager.instance,
+                          imageUrl: widget.thumbUrl,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HoverTopicPill extends StatefulWidget {
+  const _HoverTopicPill({
+    required this.label,
+    required this.onTap,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  State<_HoverTopicPill> createState() => _HoverTopicPillState();
+}
+
+class _HoverTopicPillState extends State<_HoverTopicPill> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 13.6, vertical: 6),
+          decoration: BoxDecoration(
+            color: palette.body,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: _hovered ? AsbColors.ochre : palette.border,
+            ),
+          ),
+          child: AnimatedDefaultTextStyle(
+            duration: const Duration(milliseconds: 180),
+            style: TextStyle(
+              fontFamily: AsbFonts.ui,
+              fontSize: 13.12,
+              color: _hovered ? AsbColors.ochre : palette.textSecondary,
+            ),
+            child: Text(widget.label),
+          ),
+        ),
       ),
     );
   }

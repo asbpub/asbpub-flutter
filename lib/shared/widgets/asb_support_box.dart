@@ -58,6 +58,8 @@ class _AsbSupportBoxState extends State<AsbSupportBox>
   final FocusNode _focusNode = FocusNode();
   int? _activePreset;
   bool _settled = false;
+  bool _boxHovered = false;
+  bool _submitHovered = false;
   int _inviteCycles = 0;
   static const int _maxInviteCycles = 2;
   String? _errorText;
@@ -179,26 +181,47 @@ class _AsbSupportBoxState extends State<AsbSupportBox>
     final textMuted = widget.textMuted ?? palette.textMuted;
 
     final stackQuickButtons = MediaQuery.sizeOf(context).width <= 600;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return CustomPaint(
-      painter: _DashedRoundedBorderPainter(
-        color: border,
-        radius: 16,
-      ),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 28),
-        decoration: BoxDecoration(
-          color: surface,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x05000000),
-              blurRadius: 20,
-              offset: Offset(0, 4),
-            ),
-          ],
+    return MouseRegion(
+      onEnter: (_) => setState(() => _boxHovered = true),
+      onExit: (_) => setState(() => _boxHovered = false),
+      child: TweenAnimationBuilder<Color?>(
+        tween: ColorTween(end: _boxHovered ? AsbColors.ochre : border),
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+        builder: (context, animatedBorderColor, child) => CustomPaint(
+          painter: _DashedRoundedBorderPainter(
+            color: animatedBorderColor ?? border,
+            radius: 16,
+          ),
+          child: child,
         ),
-        child: Column(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 28),
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: _boxHovered
+                ? [
+                    BoxShadow(
+                      color:
+                          AsbColors.ochre.withValues(alpha: isDark ? 0.14 : 0.10),
+                      blurRadius: 25,
+                      offset: const Offset(0, 8),
+                    ),
+                  ]
+                : const [
+                    BoxShadow(
+                      color: Color(0x05000000),
+                      blurRadius: 20,
+                      offset: Offset(0, 4),
+                    ),
+                  ],
+          ),
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             ConstrainedBox(
@@ -332,6 +355,7 @@ class _AsbSupportBoxState extends State<AsbSupportBox>
           ],
         ),
       ),
+    ),
     );
   }
 
@@ -433,28 +457,37 @@ class _AsbSupportBoxState extends State<AsbSupportBox>
   }
 
   Widget _buildSubmitButton() {
-    return SizedBox(
-      height: 46,
-      child: FilledButton.icon(
-        onPressed: _handleSubmit,
-        icon: const AsbSupportHeartIcon(
-          size: 18,
-          color: Colors.white,
-        ),
-        label: const Text(
-          'حمایت از پدیدآورنده',
-          style: TextStyle(
-            fontFamily: AsbFonts.ui,
-            fontSize: 14.2,
-            fontWeight: FontWeight.w600,
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _submitHovered = true),
+      onExit: (_) => setState(() => _submitHovered = false),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+        height: 46,
+        transform: Matrix4.translationValues(0, _submitHovered ? -1.0 : 0.0, 0),
+        child: FilledButton.icon(
+          onPressed: _handleSubmit,
+          icon: const AsbSupportHeartIcon(
+            size: 18,
+            color: Colors.white,
           ),
-        ),
-        style: FilledButton.styleFrom(
-          backgroundColor: AsbColors.ochre,
-          foregroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
+          label: const Text(
+            'حمایت از پدیدآورنده',
+            style: TextStyle(
+              fontFamily: AsbFonts.ui,
+              fontSize: 14.2,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          style: FilledButton.styleFrom(
+            backgroundColor:
+                _submitHovered ? AsbColors.ochreHover : AsbColors.ochre,
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
           ),
         ),
       ),
@@ -488,7 +521,7 @@ class _PersianThousandsInputFormatter extends TextInputFormatter {
   }
 }
 
-class _QuickAmountButton extends StatelessWidget {
+class _QuickAmountButton extends StatefulWidget {
   const _QuickAmountButton({
     required this.label,
     required this.isSuggested,
@@ -506,38 +539,51 @@ class _QuickAmountButton extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_QuickAmountButton> createState() => _QuickAmountButtonState();
+}
+
+class _QuickAmountButtonState extends State<_QuickAmountButton> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
-    final highlighted = isActive || isSuggested;
-    return Material(
-      color: isActive
-          ? AsbColors.ochre.withValues(alpha: 0.12)
-          : Colors.transparent,
-      borderRadius: BorderRadius.circular(8),
-      child: InkWell(
-        mouseCursor: SystemMouseCursors.click,
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
+    final highlighted = widget.isActive || widget.isSuggested || _hovered;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10.5),
           decoration: BoxDecoration(
+            color: widget.isActive
+                ? AsbColors.ochre.withValues(alpha: 0.12)
+                : (_hovered
+                    ? AsbColors.ochre.withValues(alpha: 0.06)
+                    : Colors.transparent),
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
-              color: isActive
+              color: (widget.isActive || _hovered)
                   ? AsbColors.ochre
-                  : (isSuggested
+                  : (widget.isSuggested
                       ? AsbColors.ochre.withValues(alpha: 0.55)
-                      : borderColor),
+                      : widget.borderColor),
             ),
           ),
           alignment: Alignment.center,
-          child: Text(
-            label,
+          child: AnimatedDefaultTextStyle(
+            duration: const Duration(milliseconds: 180),
             style: TextStyle(
               fontFamily: AsbFonts.ui,
               fontSize: 13.6,
               fontWeight: FontWeight.w600,
-              color: highlighted ? AsbColors.ochre : textSecondary,
+              color: highlighted ? AsbColors.ochre : widget.textSecondary,
             ),
+            child: Text(widget.label),
           ),
         ),
       ),

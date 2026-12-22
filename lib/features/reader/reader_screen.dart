@@ -3694,28 +3694,48 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     }
 
     if (block.type == ReaderBlockType.pullquote) {
+      final isCompactPull = MediaQuery.sizeOf(context).width <= 600;
       final pullStyle = TextStyle(
         fontFamily: AsbFonts.display,
-        fontSize: effectiveSize + 2,
+        fontSize: isCompactPull ? (effectiveSize + 1.0) : (effectiveSize + 4.5),
         fontWeight: FontWeight.w700,
         color: t.textPrimary,
         height: 1.8,
       );
-      return withGutter(
-        Container(
-          width: double.infinity,
-          margin: const EdgeInsets.symmetric(vertical: 20),
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          decoration: BoxDecoration(
-            border: Border.symmetric(
-              horizontal: BorderSide(
-                color: AsbColors.ochre.withValues(alpha: 0.45),
+      Widget pullHairline() => Container(
+            height: 1,
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  Color(0x00D49A00),
+                  Color(0x8CE2B02A),
+                  Color(0x00D49A00),
+                ],
               ),
             ),
-          ),
-          child: Text.rich(
-            buildRichBlockSpan(pullStyle),
-            textAlign: TextAlign.center,
+          );
+      return withGutter(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 24),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: isCompactPull ? 270 : 340,
+              ),
+              child: Column(
+                children: [
+                  pullHairline(),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 20),
+                    child: Text.rich(
+                      buildRichBlockSpan(pullStyle),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  pullHairline(),
+                ],
+              ),
+            ),
           ),
         ),
       );

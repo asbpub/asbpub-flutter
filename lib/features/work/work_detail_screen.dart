@@ -3593,191 +3593,231 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
             // Inline reading view for `flash-fiction/single` & `magazine` (`build.py:225`)
             if (parsedInlineDoc != null && parsedInlineDoc.blocks.isNotEmpty)
               if (isMagazine)
-                Center(
-                  child: Builder(
-                    builder: (context) {
-                      final inlinePaywallCard = (isPremium &&
-                              !_ownership.owned &&
-                              !isUpcoming)
-                          ? Padding(
-                              padding: const EdgeInsets.only(top: 24),
-                              child: _buildInlinePaywallCard(
-                                palette: palette,
-                                isMagazine: isMagazine,
-                                detail: detail,
-                                price: price,
-                                specialPrice: specialPrice,
-                                title: title,
-                                auth: auth,
-                              ),
+                Builder(
+                  builder: (context) {
+                    final isCompactInline =
+                        MediaQuery.sizeOf(context).width <= 600;
+                    final inlinePaywallCard = (isPremium &&
+                            !_ownership.owned &&
+                            !isUpcoming)
+                        ? Padding(
+                            padding: const EdgeInsets.only(top: 24),
+                            child: _buildInlinePaywallCard(
+                              palette: palette,
+                              isMagazine: isMagazine,
+                              detail: detail,
+                              price: price,
+                              specialPrice: specialPrice,
+                              title: title,
+                              auth: auth,
+                            ),
+                          )
+                        : null;
+                    return Container(
+                      width: double.infinity,
+                      padding: isCompactInline
+                          ? const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 20,
                             )
-                          : null;
-                      return ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 620),
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 12),
+                          : const EdgeInsets.symmetric(
+                              horizontal: 28,
+                              vertical: 26,
+                            ),
+                      decoration: BoxDecoration(
+                        color: palette.surface,
+                        borderRadius:
+                            BorderRadius.circular(AsbSpacing.radiusLg),
+                        border: Border.all(color: palette.border),
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _InlineWorkProseBody(
-                            doc: parsedInlineDoc,
-                            isMagazine: true,
-                            widgetBeforeFootnotes: inlinePaywallCard,
-                            popoverController: _footnotePopover,
-                            readerTheme: inlineReaderTheme,
-                            canAnnotate: canAnnotateInline,
-                            highlights: _inlineHighlights,
-                            notes: _inlineNotes,
-                            bookmarks: _inlineBookmarks,
-                            leavingBookmarkIds: _leavingInlineBookmarkIds,
-                            selection: _inlineSelection,
-                            activeFootnoteId: _activeInlineFootnoteId,
-                            richTextKeyFor: _inlineRichTextKeyFor,
-                            onTapProse: _handleInlineProseTap,
-                            onLongPressAt: _beginInlineSelectionAt,
-                            onTapHighlight: (h) {
-                              if (_inlineSelectionClearCooldown) return;
-                              unawaited(_removeInlineHighlight(h));
-                            },
-                            onTapNote: (note) {
-                              if (_inlineSelectionClearCooldown) return;
-                              _footnotePopover.dismiss();
-                              setState(() {
-                                _activeInlineFootnoteId = null;
-                                _activeInlineNote = note;
-                              });
-                            },
-                            onTapBookmarkRibbon: (pid) =>
-                                unawaited(_removeInlineBookmark(pid)),
-                            onImageTap: (url, alt) => _showCoverLightbox(
-                              context,
-                              url,
-                              alt.isNotEmpty ? alt : title,
+                          Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 620),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _InlineWorkProseBody(
+                                    doc: parsedInlineDoc,
+                                    isMagazine: true,
+                                    widgetBeforeFootnotes: inlinePaywallCard,
+                                    popoverController: _footnotePopover,
+                                    readerTheme: inlineReaderTheme,
+                                    canAnnotate: canAnnotateInline,
+                                    highlights: _inlineHighlights,
+                                    notes: _inlineNotes,
+                                    bookmarks: _inlineBookmarks,
+                                    leavingBookmarkIds:
+                                        _leavingInlineBookmarkIds,
+                                    selection: _inlineSelection,
+                                    activeFootnoteId: _activeInlineFootnoteId,
+                                    richTextKeyFor: _inlineRichTextKeyFor,
+                                    onTapProse: _handleInlineProseTap,
+                                    onLongPressAt: _beginInlineSelectionAt,
+                                    onTapHighlight: (h) {
+                                      if (_inlineSelectionClearCooldown) return;
+                                      unawaited(_removeInlineHighlight(h));
+                                    },
+                                    onTapNote: (note) {
+                                      if (_inlineSelectionClearCooldown) return;
+                                      _footnotePopover.dismiss();
+                                      setState(() {
+                                        _activeInlineFootnoteId = null;
+                                        _activeInlineNote = note;
+                                      });
+                                    },
+                                    onTapBookmarkRibbon: (pid) =>
+                                        unawaited(_removeInlineBookmark(pid)),
+                                    onImageTap: (url, alt) =>
+                                        _showCoverLightbox(
+                                      context,
+                                      url,
+                                      alt.isNotEmpty ? alt : title,
+                                    ),
+                                  ),
+                                  if (isSoftPaywalled) ...[
+                                    _buildSoftPaywallBox(palette),
+                                  ] else if (!isPremium || _ownership.owned) ...[
+                                    const SizedBox(height: 18),
+                                    const _StoryEndMark(),
+                                  ],
+                                ],
+                              ),
                             ),
                           ),
-                          if (isSoftPaywalled) ...[
-                            _buildSoftPaywallBox(palette),
-                          ] else ...[
-                            if (!isPremium || _ownership.owned) ...[
-                              const SizedBox(height: 18),
-                              const _StoryEndMark(),
-                            ],
-                            if (!isPremium) ...[
-                              const SizedBox(height: 22),
-                              AsbSupportBox(
-                                title: title,
-                                creatorName:
-                                    translator.isNotEmpty ? translator : author,
-                                onOpenTip: (amount) => _openTip(
+                          if (!isSoftPaywalled && !isPremium) ...[
+                            const SizedBox(height: 22),
+                            AsbSupportBox(
+                              title: title,
+                              creatorName:
                                   translator.isNotEmpty ? translator : author,
-                                  workTitle: title,
-                                  isTranslator: translator.isNotEmpty,
-                                  initialAmount: amount,
-                                ),
+                              onOpenTip: (amount) => _openTip(
+                                translator.isNotEmpty ? translator : author,
+                                workTitle: title,
+                                isTranslator: translator.isNotEmpty,
+                                initialAmount: amount,
                               ),
-                            ],
+                            ),
                           ],
                         ],
                       ),
-                    ),
-                  );
-                    },
-                  ),
+                    );
+                  },
                 )
               else
-                Container(
-                  padding: const EdgeInsets.fromLTRB(18, 22, 18, 22),
-                  decoration: BoxDecoration(
-                    color: palette.surface,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: palette.border),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _InlineWorkProseBody(
-                        doc: parsedInlineDoc,
-                        widgetBeforeFootnotes: (isPremium &&
-                                !_ownership.owned &&
-                                !isUpcoming)
-                            ? Padding(
-                                padding: const EdgeInsets.only(top: 24),
-                                child: _buildInlinePaywallCard(
-                                  palette: palette,
-                                  isMagazine: isMagazine,
-                                  detail: detail,
-                                  price: price,
-                                  specialPrice: specialPrice,
-                                  title: title,
-                                  auth: auth,
-                                ),
-                              )
-                            : null,
-                        popoverController: _footnotePopover,
-                        readerTheme: inlineReaderTheme,
-                        canAnnotate: canAnnotateInline,
-                        highlights: _inlineHighlights,
-                        notes: _inlineNotes,
-                        bookmarks: _inlineBookmarks,
-                        leavingBookmarkIds: _leavingInlineBookmarkIds,
-                        selection: _inlineSelection,
-                        activeFootnoteId: _activeInlineFootnoteId,
-                        richTextKeyFor: _inlineRichTextKeyFor,
-                        onTapProse: _handleInlineProseTap,
-                        onLongPressAt: _beginInlineSelectionAt,
-                        onTapHighlight: (h) {
-                          if (_inlineSelectionClearCooldown) return;
-                          unawaited(_removeInlineHighlight(h));
-                        },
-                        onTapNote: (note) {
-                          if (_inlineSelectionClearCooldown) return;
-                          _footnotePopover.dismiss();
-                          setState(() {
-                            _activeInlineFootnoteId = null;
-                            _activeInlineNote = note;
-                          });
-                        },
-                        onTapBookmarkRibbon: (pid) =>
-                            unawaited(_removeInlineBookmark(pid)),
-                        onImageTap: (url, alt) => _showCoverLightbox(
-                          context,
-                          url,
-                          alt.isNotEmpty ? alt : title,
-                        ),
+                Builder(
+                  builder: (context) {
+                    final isCompactInline =
+                        MediaQuery.sizeOf(context).width <= 600;
+                    return Container(
+                      width: double.infinity,
+                      padding: isCompactInline
+                          ? const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 20,
+                            )
+                          : const EdgeInsets.symmetric(
+                              horizontal: 28,
+                              vertical: 26,
+                            ),
+                      decoration: BoxDecoration(
+                        color: palette.surface,
+                        borderRadius:
+                            BorderRadius.circular(AsbSpacing.radiusLg),
+                        border: Border.all(color: palette.border),
                       ),
-                      if (isSoftPaywalled) ...[
-                        _buildSoftPaywallBox(palette),
-                      ] else ...[
-                        if (!isPremium || _ownership.owned) ...[
-                          const SizedBox(height: 22),
-                          const Text(
-                            'پایان',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontFamily: AsbFonts.display,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700,
-                              color: AsbColors.ochre,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 680),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _InlineWorkProseBody(
+                                    doc: parsedInlineDoc,
+                                    widgetBeforeFootnotes: (isPremium &&
+                                            !_ownership.owned &&
+                                            !isUpcoming)
+                                        ? Padding(
+                                            padding:
+                                                const EdgeInsets.only(top: 24),
+                                            child: _buildInlinePaywallCard(
+                                              palette: palette,
+                                              isMagazine: isMagazine,
+                                              detail: detail,
+                                              price: price,
+                                              specialPrice: specialPrice,
+                                              title: title,
+                                              auth: auth,
+                                            ),
+                                          )
+                                        : null,
+                                    popoverController: _footnotePopover,
+                                    readerTheme: inlineReaderTheme,
+                                    canAnnotate: canAnnotateInline,
+                                    highlights: _inlineHighlights,
+                                    notes: _inlineNotes,
+                                    bookmarks: _inlineBookmarks,
+                                    leavingBookmarkIds:
+                                        _leavingInlineBookmarkIds,
+                                    selection: _inlineSelection,
+                                    activeFootnoteId: _activeInlineFootnoteId,
+                                    richTextKeyFor: _inlineRichTextKeyFor,
+                                    onTapProse: _handleInlineProseTap,
+                                    onLongPressAt: _beginInlineSelectionAt,
+                                    onTapHighlight: (h) {
+                                      if (_inlineSelectionClearCooldown) return;
+                                      unawaited(_removeInlineHighlight(h));
+                                    },
+                                    onTapNote: (note) {
+                                      if (_inlineSelectionClearCooldown) return;
+                                      _footnotePopover.dismiss();
+                                      setState(() {
+                                        _activeInlineFootnoteId = null;
+                                        _activeInlineNote = note;
+                                      });
+                                    },
+                                    onTapBookmarkRibbon: (pid) =>
+                                        unawaited(_removeInlineBookmark(pid)),
+                                    onImageTap: (url, alt) =>
+                                        _showCoverLightbox(
+                                      context,
+                                      url,
+                                      alt.isNotEmpty ? alt : title,
+                                    ),
+                                  ),
+                                  if (isSoftPaywalled) ...[
+                                    _buildSoftPaywallBox(palette),
+                                  ] else if (!isPremium || _ownership.owned) ...[
+                                    const SizedBox(height: 18),
+                                    const _StoryEndMark(),
+                                  ],
+                                ],
+                              ),
                             ),
                           ),
-                        ],
-                        if (!isPremium) ...[
-                          const SizedBox(height: 22),
-                          AsbSupportBox(
-                            title: title,
-                            creatorName:
+                          if (!isSoftPaywalled && !isPremium) ...[
+                            const SizedBox(height: 22),
+                            AsbSupportBox(
+                              title: title,
+                              creatorName:
+                                  translator.isNotEmpty ? translator : author,
+                              onOpenTip: (amount) => _openTip(
                                 translator.isNotEmpty ? translator : author,
-                            onOpenTip: (amount) => _openTip(
-                              translator.isNotEmpty ? translator : author,
-                              workTitle: title,
-                              isTranslator: translator.isNotEmpty,
-                              initialAmount: amount,
+                                workTitle: title,
+                                isTranslator: translator.isNotEmpty,
+                                initialAmount: amount,
+                              ),
                             ),
-                          ),
+                          ],
                         ],
-                      ],
-                    ],
-                  ),
+                      ),
+                    );
+                  },
                 )
             else if (detail == null)
               _InlineLoadingPlaceholder(palette: palette),
@@ -6927,6 +6967,8 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
       EdgeInsetsGeometry? marginOverride,
       double gutterWidth = 16.0,
       bool allowDropCap = false,
+      Color? blockquoteBackgroundColor,
+      BorderRadius? blockquoteBorderRadius,
     }) {
       final blockHighlights = widget.highlights
           .where((h) => h.paragraphId == block.id)
@@ -6958,8 +7000,10 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
         allowDropCap: allowDropCap,
         textAlignOverride: textAlignOverride,
         marginOverride: marginOverride,
-        blockquoteBackgroundColor: palette.body.withValues(alpha: 0.65),
-        blockquoteBorderRadius: BorderRadius.circular(8),
+        blockquoteBackgroundColor:
+            blockquoteBackgroundColor ?? palette.body.withValues(alpha: 0.65),
+        blockquoteBorderRadius:
+            blockquoteBorderRadius ?? BorderRadius.circular(8),
         onTapProse: widget.onTapProse ?? () {},
         onLongPressAt: (gp) => widget.onLongPressAt?.call(blockIdx, gp),
         onTapHighlight: (h) => widget.onTapHighlight?.call(h),
@@ -7026,9 +7070,7 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
                   fontFamily: AsbFonts.display,
                   fontSize: size,
                   fontWeight: FontWeight.w700,
-                  color: widget.isMagazine
-                      ? AsbColors.ochre
-                      : palette.textPrimary,
+                  color: AsbColors.ochre,
                   height: 1.5,
                 ),
               ),
@@ -7036,14 +7078,10 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
           );
         case ReaderBlockType.divider:
           widgets.add(
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 18),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 18),
               child: Center(
-                child: Container(
-                  width: 90,
-                  height: 1,
-                  color: AsbColors.ochre.withValues(alpha: 0.45),
-                ),
+                child: AsbThreeDotRule(width: 90),
               ),
             ),
           );
@@ -7067,7 +7105,7 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
                 color: palette.textSecondary,
               ),
               textAlignOverride: TextAlign.start,
-              marginOverride: const EdgeInsets.only(top: 18, bottom: 10),
+              marginOverride: const EdgeInsets.only(top: 0, bottom: 10),
             ),
           );
         case ReaderBlockType.admonition:
@@ -7192,27 +7230,37 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
             ),
           );
         case ReaderBlockType.pullquote:
+          final isCompactPull = MediaQuery.sizeOf(context).width <= 600;
           widgets.add(
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 28),
-              child: Column(
-                children: [
-                  _goldHairline(),
-                  buildSelectableBlock(
-                    i,
-                    block,
-                    style: TextStyle(
-                      fontFamily: AsbFonts.display,
-                      fontSize: 18.4,
-                      fontWeight: FontWeight.w700,
-                      height: 1.8,
-                      color: palette.textPrimary,
-                    ),
-                    textAlignOverride: TextAlign.center,
-                    marginOverride: const EdgeInsets.symmetric(vertical: 18),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: isCompactPull ? 270 : 340,
                   ),
-                  _goldHairline(),
-                ],
+                  child: Column(
+                    children: [
+                      _goldHairline(),
+                      buildSelectableBlock(
+                        i,
+                        block,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.display,
+                          fontSize: isCompactPull ? 18.4 : 23.2,
+                          fontWeight: FontWeight.w700,
+                          height: 1.8,
+                          color: palette.textPrimary,
+                        ),
+                        textAlignOverride: TextAlign.center,
+                        gutterWidth: 0,
+                        marginOverride:
+                            const EdgeInsets.symmetric(vertical: 20),
+                      ),
+                      _goldHairline(),
+                    ],
+                  ),
+                ),
               ),
             ),
           );
@@ -7295,6 +7343,7 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
             fontStyle: FontStyle.italic,
             color: blockColor,
           );
+          final isDarkBlock = Theme.of(context).brightness == Brightness.dark;
           widgets.add(
             buildSelectableBlock(
               i,
@@ -7302,6 +7351,12 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
               style: style,
               textAlignOverride: TextAlign.justify,
               marginOverride: EdgeInsets.zero,
+              blockquoteBackgroundColor:
+                  AsbColors.ochre.withValues(alpha: isDarkBlock ? 0.08 : 0.06),
+              blockquoteBorderRadius: const BorderRadiusDirectional.only(
+                topEnd: Radius.circular(8),
+                bottomEnd: Radius.circular(8),
+              ).resolve(Directionality.of(context)),
             ),
           );
         case ReaderBlockType.paragraph:

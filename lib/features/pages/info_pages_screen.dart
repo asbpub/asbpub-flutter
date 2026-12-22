@@ -66,12 +66,30 @@ class _NarrowInfoScaffold extends StatelessWidget {
         ),
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
+            constraints: const BoxConstraints(maxWidth: 760),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _AsbPageHeader(iconSvg: iconSvg, title: title),
-                ...children,
+                Container(
+                  padding: compact
+                      ? const EdgeInsets.symmetric(horizontal: 18, vertical: 22)
+                      : const EdgeInsets.symmetric(
+                          horizontal: 34,
+                          vertical: 32,
+                        ),
+                  decoration: BoxDecoration(
+                    color: palette.surface,
+                    borderRadius: BorderRadius.circular(
+                      compact ? 14 : AsbSpacing.radiusLg,
+                    ),
+                    border: Border.all(color: palette.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: children,
+                  ),
+                ),
               ],
             ),
           ),
@@ -283,7 +301,7 @@ class _CollabPage extends StatelessWidget {
           margin: const EdgeInsets.only(top: 56),
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
           decoration: BoxDecoration(
-            color: palette.surface,
+            color: palette.body,
             border: Border.all(color: palette.border),
             borderRadius: BorderRadius.circular(12),
           ),
@@ -731,6 +749,7 @@ class _SupportInfoPageState extends State<_SupportInfoPage> {
   bool _copyBusy = false;
   bool _copied = false;
   bool _copyFailed = false;
+  bool _darametHovered = false;
   Timer? _copyResetTimer;
 
   @override
@@ -779,23 +798,36 @@ class _SupportInfoPageState extends State<_SupportInfoPage> {
         ? 'برداشته شد'
         : (_copyFailed ? 'برداشته نشد' : 'برداشتن نشانی');
 
-    final darametCard = Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
-      child: InkWell(
-        mouseCursor: SystemMouseCursors.click,
-        borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
+    final darametCard = MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _darametHovered = true),
+      onExit: (_) => setState(() => _darametHovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: () => launchUrl(
           Uri.parse(_darametUrl),
           mode: LaunchMode.externalApplication,
         ),
-        child: Container(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
             border: Border.all(
-              color: AsbColors.ochre.withValues(alpha: 0.45),
+              color: _darametHovered
+                  ? AsbColors.ochre
+                  : AsbColors.ochre.withValues(alpha: 0.45),
             ),
+            boxShadow: _darametHovered
+                ? [
+                    BoxShadow(
+                      color: AsbColors.ochre.withValues(alpha: 0.16),
+                      blurRadius: 26,
+                      offset: const Offset(0, 10),
+                    ),
+                  ]
+                : null,
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
@@ -834,13 +866,16 @@ class _SupportInfoPageState extends State<_SupportInfoPage> {
                 ),
               ),
               const SizedBox(height: 16),
-              Container(
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 26,
                   vertical: 11,
                 ),
                 decoration: BoxDecoration(
-                  color: AsbColors.ochre,
+                  color: _darametHovered
+                      ? AsbColors.ochreHover
+                      : AsbColors.ochre,
                   borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
                 ),
                 child: const Text(
@@ -862,7 +897,8 @@ class _SupportInfoPageState extends State<_SupportInfoPage> {
     final usdtCard = Container(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
       decoration: BoxDecoration(
-        color: palette.surface,
+        color: palette.body,
+        border: Border.all(color: palette.border),
         borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
       ),
       child: Column(
@@ -1083,6 +1119,7 @@ class _ContactPageScreenState extends ConsumerState<ContactPageScreen> {
   final _messageFocus = FocusNode();
 
   bool _busy = false;
+  bool _telegramHovered = false;
 
   @override
   void initState() {
@@ -1204,7 +1241,7 @@ class _ContactPageScreenState extends ConsumerState<ContactPageScreen> {
       ),
       counterText: '',
       filled: true,
-      fillColor: focused ? palette.surface : palette.body,
+      fillColor: palette.body,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
@@ -1276,20 +1313,24 @@ class _ContactPageScreenState extends ConsumerState<ContactPageScreen> {
               ),
             ),
             const SizedBox(height: 24),
-            Material(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
-              child: InkWell(
-                mouseCursor: SystemMouseCursors.click,
-                borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
+            MouseRegion(
+              cursor: SystemMouseCursors.click,
+              onEnter: (_) => setState(() => _telegramHovered = true),
+              onExit: (_) => setState(() => _telegramHovered = false),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
                 onTap: () => launchUrl(
                   Uri.parse(_telegramContactUrl),
                   mode: LaunchMode.externalApplication,
                 ),
-                child: Container(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(vertical: 13.6),
                   decoration: BoxDecoration(
+                    color: _telegramHovered
+                        ? AsbColors.ochre.withValues(alpha: 0.10)
+                        : Colors.transparent,
                     border: Border.all(color: AsbColors.ochre),
                     borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
                   ),
