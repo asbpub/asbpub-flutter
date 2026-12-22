@@ -16,8 +16,8 @@ import '../network/api_client.dart';
 import '../providers/core_providers.dart';
 import '../utils/platform_utils.dart';
 
-/// Current native app build number & version (`pubspec.yaml` `1.0.0+20`).
-const int kCurrentAppVersionCode = 24;
+/// Current native app build number & version (`pubspec.yaml` `1.0.0+25`).
+const int kCurrentAppVersionCode = 25;
 const String kCurrentAppVersionLabel = '۱.۰';
 
 enum AsbUpdatePhase {
