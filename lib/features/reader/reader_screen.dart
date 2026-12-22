@@ -25,6 +25,7 @@ import '../../core/services/spotlight_service.dart';
 import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/theme/theme_controller.dart';
+import '../../core/utils/desktop_window_controls.dart';
 import '../../core/utils/orientation_helper.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/utils/platform_utils.dart';
@@ -160,6 +161,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   List<ReaderBookmarkItem> _bookmarks = const [];
 
   ReaderNoteItem? _activeNote;
+  bool _isDesktopFullscreen = false;
 
   @override
   void initState() {
@@ -169,6 +171,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     _keepAwake.touch();
     _scrollController.addListener(_onScroll);
     unawaited(AsbOrientation.allowAll());
+    if (isDesktopNative) {
+      unawaited(DesktopWindowControls.isFullscreen().then((fs) {
+        if (mounted && fs != _isDesktopFullscreen) {
+          setState(() => _isDesktopFullscreen = fs);
+        }
+      }));
+    }
     if (widget.initialHtmlOverride == null) {
       final memDetail = AsbWorkDetailCache.getSync(widget.slug);
       String? hydratedHtml;
@@ -321,6 +330,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     unawaited(AsbTheme.setImmersive(false));
     unawaited(AsbOrientation.applyAppDefault());
     unawaited(AsbScreenSecurity.setProtected(_screenSecurityToken, false));
+    if (isDesktopNative && _isDesktopFullscreen) {
+      unawaited(DesktopWindowControls.isFullscreen().then((fs) {
+        if (fs) return DesktopWindowControls.toggleFullscreen();
+        return false;
+      }));
+    }
     super.dispose();
   }
 
@@ -624,8 +639,17 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       }
     }
 
+    if (isDesktopNative &&
+        key == LogicalKeyboardKey.f11 &&
+        event is KeyDownEvent) {
+      unawaited(_toggleDesktopFullscreen());
+      return KeyEventResult.handled;
+    }
+
     if (key == LogicalKeyboardKey.escape) {
-      if (_selection != null) {
+      if (isDesktopNative && _isDesktopFullscreen) {
+        unawaited(_exitDesktopFullscreenIfActive());
+      } else if (_selection != null) {
         _clearSelection();
       } else if (mounted) {
         setState(() => _chromeVisible = !_chromeVisible);
@@ -2256,8 +2280,39 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     return null;
   }
 
+  Future<void> _toggleDesktopFullscreen() async {
+    if (!isDesktopNative) return;
+    final next = await DesktopWindowControls.toggleFullscreen();
+    if (!mounted) return;
+    setState(() => _isDesktopFullscreen = next);
+    _showToast(
+      next
+          ? 'نمای تمام‌صفحه فعال شد؛ برای خروج کلید \u2066Esc\u2069 یا \u2066F11\u2069 را بزنید.'
+          : 'از نمای تمام‌صفحه خارج شدید.',
+      durationMs: 2200,
+    );
+  }
+
+  Future<void> _exitDesktopFullscreenIfActive() async {
+    if (!isDesktopNative || !_isDesktopFullscreen) return;
+    final isFs = await DesktopWindowControls.isFullscreen();
+    if (!isFs) {
+      if (mounted) setState(() => _isDesktopFullscreen = false);
+      return;
+    }
+    final next = await DesktopWindowControls.toggleFullscreen();
+    if (mounted) setState(() => _isDesktopFullscreen = next);
+  }
+
   void _exitReader() {
     _keepAwake.pause();
+    if (isDesktopNative && _isDesktopFullscreen) {
+      _isDesktopFullscreen = false;
+      unawaited(DesktopWindowControls.isFullscreen().then((fs) {
+        if (fs) return DesktopWindowControls.toggleFullscreen();
+        return false;
+      }));
+    }
     unawaited(AsbTheme.setImmersive(false));
     unawaited(AsbOrientation.applyAppDefault());
     final router = GoRouter.maybeOf(context);
@@ -3411,6 +3466,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                         onSearch: () => _openSearchSheet(settings),
                         onNotebook: () => _openNotebookSheet(settings),
                         onToggleOffline: _toggleOffline,
+                        isFullscreen: _isDesktopFullscreen,
+                        onToggleFullscreen: isDesktopNative
+                            ? () => unawaited(_toggleDesktopFullscreen())
+                            : null,
                       ),
                     ),
                   ),

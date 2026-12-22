@@ -859,7 +859,7 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell>
                       final showWinBar = !kIsWeb &&
                           (defaultTargetPlatform == TargetPlatform.windows ||
                               defaultTargetPlatform == TargetPlatform.linux);
-                      final topHeaderHeight = showWinBar ? 188.0 : 152.0;
+                      final topHeaderHeight = showWinBar ? 200.0 : 152.0;
                       return Stack(
                         children: [
                           Positioned.fill(
@@ -890,9 +890,6 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell>
                                   isLoggedIn: auth.isLoggedIn,
                                   isDark: isDark,
                                   hideHeaderBands: hidden,
-                                  isFullscreen: _desktopFullscreen,
-                                  onToggleFullscreen: () =>
-                                      unawaited(_toggleDesktopFullscreen()),
                                   searchFocusNode: _desktopSearchFocusNode,
                                   onBackTap: () {
                                     if (_desktopSearchFocusNode.hasFocus) {

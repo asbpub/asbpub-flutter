@@ -72,8 +72,6 @@ class AsbDesktopTopBar extends ConsumerStatefulWidget {
     this.searchFocusNode,
     this.onRequestClose,
     this.hideHeaderBands = false,
-    this.isFullscreen = false,
-    this.onToggleFullscreen,
   });
 
   final String location;
@@ -89,8 +87,6 @@ class AsbDesktopTopBar extends ConsumerStatefulWidget {
   final FocusNode? searchFocusNode;
   final VoidCallback? onRequestClose;
   final bool hideHeaderBands;
-  final bool isFullscreen;
-  final VoidCallback? onToggleFullscreen;
 
   @override
   ConsumerState<AsbDesktopTopBar> createState() => _AsbDesktopTopBarState();
@@ -142,7 +138,6 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
   OverlayEntry? _searchOverlay;
   String _query = '';
   bool _isMaximized = false;
-  bool _isFullscreen = false;
   bool _searchFocused = false;
 
   FocusNode get _focusNode => widget.searchFocusNode ?? _ownedFocusNode!;
@@ -180,9 +175,6 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
       _removeSearchOverlay();
     } else if (oldWidget.isDark != widget.isDark) {
       _searchOverlay?.markNeedsBuild();
-    }
-    if (oldWidget.isFullscreen != widget.isFullscreen) {
-      _isFullscreen = widget.isFullscreen;
     }
   }
 
@@ -341,17 +333,6 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
     final next = await DesktopWindowControls.toggleMaximize();
     if (mounted) {
       setState(() => _isMaximized = next);
-    }
-  }
-
-  Future<void> _handleToggleFullscreen() async {
-    if (widget.onToggleFullscreen != null) {
-      widget.onToggleFullscreen!();
-      return;
-    }
-    final next = await DesktopWindowControls.toggleFullscreen();
-    if (mounted) {
-      setState(() => _isFullscreen = next);
     }
   }
 
@@ -745,7 +726,7 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
         children: [
           if (showWindowsControls)
             SizedBox(
-              height: 36,
+              height: 48,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
@@ -760,7 +741,7 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
                   Directionality(
                     textDirection: TextDirection.ltr,
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
                       child: Row(
                         children: [
                           Container(
@@ -792,23 +773,6 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
                                   isClose: true,
                                   onTap: closeAction,
                                   icon: _WindowControlIcon.close,
-                                ),
-                                Container(
-                                  width: 1,
-                                  height: 12,
-                                  color: hp.border.withValues(alpha: 0.7),
-                                ),
-                                _WindowControlButton(
-                                  isDark: widget.isDark,
-                                  textColor: hp.textMuted,
-                                  tooltip: 'نمای تمام‌صفحه (\u2066F11\u2069)',
-                                  onTap: () =>
-                                      unawaited(_handleToggleFullscreen()),
-                                  icon: (widget.onToggleFullscreen != null
-                                          ? widget.isFullscreen
-                                          : _isFullscreen)
-                                      ? _WindowControlIcon.exitFullscreen
-                                      : _WindowControlIcon.fullscreen,
                                 ),
                                 Container(
                                   width: 1,
@@ -1221,8 +1185,6 @@ enum _WindowControlIcon {
   minimize,
   maximize,
   restore,
-  fullscreen,
-  exitFullscreen,
   close,
 }
 
@@ -1343,46 +1305,6 @@ class _WindowControlGlyphPainter extends CustomPainter {
           ..lineTo(size.width - 1.0, size.height - 3.0)
           ..lineTo(size.width - 2.8, size.height - 3.0);
         canvas.drawPath(backPath, paint);
-      case _WindowControlIcon.fullscreen:
-        final w = size.width;
-        final h = size.height;
-        const c = 3.2;
-        canvas.drawPath(
-          Path()
-            ..moveTo(1.0, 1.0 + c)
-            ..lineTo(1.0, 1.0)
-            ..lineTo(1.0 + c, 1.0)
-            ..moveTo(w - 1.0 - c, 1.0)
-            ..lineTo(w - 1.0, 1.0)
-            ..lineTo(w - 1.0, 1.0 + c)
-            ..moveTo(1.0, h - 1.0 - c)
-            ..lineTo(1.0, h - 1.0)
-            ..lineTo(1.0 + c, h - 1.0)
-            ..moveTo(w - 1.0 - c, h - 1.0)
-            ..lineTo(w - 1.0, h - 1.0)
-            ..lineTo(w - 1.0, h - 1.0 - c),
-          paint,
-        );
-      case _WindowControlIcon.exitFullscreen:
-        final w = size.width;
-        final h = size.height;
-        const d = 4.2;
-        canvas.drawPath(
-          Path()
-            ..moveTo(1.0, d)
-            ..lineTo(d, d)
-            ..lineTo(d, 1.0)
-            ..moveTo(w - d, 1.0)
-            ..lineTo(w - d, d)
-            ..lineTo(w - 1.0, d)
-            ..moveTo(1.0, h - d)
-            ..lineTo(d, h - d)
-            ..lineTo(d, h - 1.0)
-            ..moveTo(w - d, h - 1.0)
-            ..lineTo(w - d, h - d)
-            ..lineTo(w - 1.0, h - d),
-          paint,
-        );
       case _WindowControlIcon.close:
         canvas.drawLine(
           const Offset(1.5, 1.5),

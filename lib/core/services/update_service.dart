@@ -20,7 +20,7 @@ import '../utils/platform_utils.dart';
 /// release build time via `--dart-define=ASB_VERSION_CODE=<N>`.
 const int kCurrentAppVersionCode = int.fromEnvironment(
   'ASB_VERSION_CODE',
-  defaultValue: 32,
+  defaultValue: 33,
 );
 const String kCurrentAppVersionLabel = '۱.۰';
 
