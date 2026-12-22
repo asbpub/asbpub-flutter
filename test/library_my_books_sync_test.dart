@@ -1,11 +1,20 @@
+import 'dart:io';
+
 import 'package:asbpub_app/core/database/app_database.dart';
 import 'package:asbpub_app/core/services/update_service.dart';
 import 'package:asbpub_app/features/library/library_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('kCurrentAppVersionCode matches build 25', () {
-    expect(kCurrentAppVersionCode, 25);
+  test('kCurrentAppVersionCode matches pubspec.yaml build number', () {
+    final pubspec = File('pubspec.yaml').readAsStringSync();
+    final match = RegExp(
+      r'^version:\s*[^\s+]+\+(\d+)',
+      multiLine: true,
+    ).firstMatch(pubspec);
+    expect(match, isNotNull);
+    final buildNumber = int.parse(match!.group(1)!);
+    expect(kCurrentAppVersionCode, buildNumber);
     expect(kCurrentAppVersionLabel, '۱.۰');
   });
 

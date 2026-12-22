@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:asbpub_app/core/models/work_summary.dart';
 import 'package:asbpub_app/core/services/app_link_handler.dart';
 import 'package:asbpub_app/core/services/update_service.dart';
@@ -17,8 +19,15 @@ class _TestAuthNotifier extends AuthNotifier {
 }
 
 void main() {
-  test('kCurrentAppVersionCode matches build 25', () {
-    expect(kCurrentAppVersionCode, 25);
+  test('kCurrentAppVersionCode matches pubspec.yaml build number', () {
+    final pubspec = File('pubspec.yaml').readAsStringSync();
+    final match = RegExp(
+      r'^version:\s*[^\s+]+\+(\d+)',
+      multiLine: true,
+    ).firstMatch(pubspec);
+    expect(match, isNotNull);
+    final buildNumber = int.parse(match!.group(1)!);
+    expect(kCurrentAppVersionCode, buildNumber);
   });
 
   test('AsbAppLinkHandler rejects /app, /download/*, and dl.asbpub.ir for external browser', () {
