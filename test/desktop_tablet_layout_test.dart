@@ -15,6 +15,7 @@ import 'package:asbpub_app/features/reader/reader_overlays.dart';
 import 'package:asbpub_app/features/shell/desktop_horizon_preloader.dart';
 import 'package:asbpub_app/features/shell/desktop_top_bar.dart';
 import 'package:asbpub_app/features/shell/main_shell.dart';
+import 'package:asbpub_app/shared/widgets/asb_desktop_share_helper.dart';
 import 'package:asbpub_app/shared/widgets/asb_desktop_update_card.dart';
 import 'package:asbpub_app/shared/widgets/asb_editorial_widgets.dart';
 import 'package:asbpub_app/shared/widgets/asb_text_context_menu.dart';
@@ -791,5 +792,42 @@ void main() {
         SystemMouseCursors.click,
       );
     }
+  });
+
+  test('stripDuplicateUrlFromShareText removes repeated link cleanly', () {
+    const url = 'https://www.asbpub.org/short-story/fredric-brown/letter-to-a-phoenix';
+    const raw = '«متن نمونه»\n\nگزیده‌ای از «نامه به ققنوس»\n$url\nزمان مطالعه: ۱۷ دقیقه';
+    final deduped = stripDuplicateUrlFromShareText(raw, url);
+    expect(deduped.contains(url), isFalse);
+    expect(deduped.contains('زمان مطالعه: ۱۷ دقیقه'), isTrue);
+    expect(deduped.contains('\n\n\n'), isFalse);
+  });
+
+  testWidgets('AsbDesktopHeaderInset exposes topInset and defaults to 0',
+      (tester) async {
+    double outsideInset = -1;
+    double insideInset = -1;
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.rtl,
+        child: Column(
+          children: [
+            Builder(builder: (ctx) {
+              outsideInset = asbDesktopHeaderTopInset(ctx);
+              return const SizedBox.shrink();
+            }),
+            AsbDesktopHeaderInset(
+              topInset: 188,
+              child: Builder(builder: (ctx) {
+                insideInset = asbDesktopHeaderTopInset(ctx);
+                return const SizedBox.shrink();
+              }),
+            ),
+          ],
+        ),
+      ),
+    );
+    expect(outsideInset, 0.0);
+    expect(insideInset, 188.0);
   });
 }

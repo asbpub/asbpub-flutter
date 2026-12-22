@@ -39,27 +39,34 @@ Future<bool> showAsbAuthModal(
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () {},
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-              child: SafeArea(
-                top: true,
-                bottom: false,
-                child: Center(
-                  child: SingleChildScrollView(
-                    physics: const ClampingScrollPhysics(),
-                    padding: EdgeInsets.fromLTRB(
-                      16,
-                      12,
-                      16,
-                      MediaQuery.viewInsetsOf(ctx).bottom + 16,
-                    ),
-                    child: AsbAuthModalBox(
-                      title: title,
-                      description: description,
+            child: Builder(
+              builder: (_) {
+                final inner = SafeArea(
+                  top: true,
+                  bottom: false,
+                  child: Center(
+                    child: SingleChildScrollView(
+                      physics: const ClampingScrollPhysics(),
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        12,
+                        16,
+                        MediaQuery.viewInsetsOf(ctx).bottom + 16,
+                      ),
+                      child: AsbAuthModalBox(
+                        title: title,
+                        description: description,
+                      ),
                     ),
                   ),
-                ),
-              ),
+                );
+                return isDesktopNative
+                    ? inner
+                    : BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+                        child: inner,
+                      );
+              },
             ),
           ),
         );
@@ -663,7 +670,7 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
                         onCompleted: _submitOtp,
                       ),
                       const SizedBox(height: 16),
-                      const AsbWindowsTurnstileBox(),
+                      if (_waitingToken) const AsbWindowsTurnstileBox(),
                       SizedBox(
                         height: 48,
                         child: FilledButton(

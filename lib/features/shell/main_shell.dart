@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -185,7 +187,7 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
   Future<void> _toggleDesktopFullscreen() async {
     final next = await DesktopWindowControls.toggleFullscreen();
     if (!mounted) return;
-    _desktopFullscreen = next;
+    setState(() => _desktopFullscreen = next);
     showAsbToast(
       context,
       next ? 'حالت تمام‌صفحه فعال شد (خروج با F11 یا Esc).' : 'خروج از حالت تمام‌صفحه.',
@@ -196,11 +198,11 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
     if (!_desktopFullscreen) return;
     final isFs = await DesktopWindowControls.isFullscreen();
     if (!isFs) {
-      _desktopFullscreen = false;
+      if (mounted) setState(() => _desktopFullscreen = false);
       return;
     }
     final next = await DesktopWindowControls.toggleFullscreen();
-    if (mounted) _desktopFullscreen = next;
+    if (mounted) setState(() => _desktopFullscreen = next);
   }
 
   Future<void> _refreshDesktopView() async {
@@ -646,90 +648,19 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
               children: [
                 Scaffold(
                   backgroundColor: palette.body,
-                  body: Column(
-                    children: [
-                      ValueListenableBuilder<bool>(
-                        valueListenable: _desktopHeaderHidden,
-                        builder: (context, hidden, _) => AsbDesktopTopBar(
-                          location: widget.location,
-                          isLoggedIn: auth.isLoggedIn,
-                          isDark: isDark,
-                          hideHeaderBands: hidden,
-                          searchFocusNode: _desktopSearchFocusNode,
-                          onBackTap: () {
-                            if (_desktopSearchFocusNode.hasFocus) {
-                              _desktopSearchFocusNode.unfocus();
-                            }
-                            if (_searchOpen) {
-                              setState(() => _searchOpen = false);
-                              return;
-                            }
-                            if (inLibrarySubView) {
-                              ref
-                                  .read(libraryResetToHomeTickProvider.notifier)
-                                  .state++;
-                              return;
-                            }
-                            final nav = Navigator.of(context);
-                            if (nav.canPop()) {
-                              nav.pop();
-                            } else if (context.canPop()) {
-                              context.pop();
-                            } else {
-                              context.go('/');
-                            }
-                          },
-                          onHomeTap: () => _goRoute('/'),
-                          onNavigateRoute: (route) {
-                            if (_desktopSearchFocusNode.hasFocus) {
-                              _desktopSearchFocusNode.unfocus();
-                            }
-                            if (widget.location != route) {
-                              GoRouter.of(context).push(route);
-                            }
-                          },
-                          onLibraryTap: () {
-                            if (!auth.isLoggedIn) {
-                              if (_desktopSearchFocusNode.hasFocus) {
-                                _desktopSearchFocusNode.unfocus();
-                              }
-                              showAsbAuthModal(
-                                context,
-                                title: 'کتاب‌خانه‌ی شخصی شما',
-                                description:
-                                    'برای استفاده از کتاب‌خانه لطفاً وارد شوید یا ثبت‌نام کنید.',
-                              );
-                            } else {
-                              _goRoute('/library');
-                            }
-                          },
-                          onProfileTap: () {
-                            if (!auth.isLoggedIn) {
-                              if (_desktopSearchFocusNode.hasFocus) {
-                                _desktopSearchFocusNode.unfocus();
-                              }
-                              showAsbAuthModal(context);
-                            } else {
-                              _goRoute('/profile');
-                            }
-                          },
-                          onToggleTheme: () =>
-                              ref.read(themeModeProvider.notifier).toggle(),
-                          onOpenWork: (work) {
-                            if (_desktopSearchFocusNode.hasFocus) {
-                              _desktopSearchFocusNode.unfocus();
-                            }
-                            context.push('/work/${work.slug}', extra: work);
-                          },
-                          onRequestClose: () => unawaited(_confirmExitApp()),
-                        ),
-                      ),
-                      Expanded(
-                        child: Stack(
-                          children: [
-                            Positioned.fill(
-                              child:
-                                  NotificationListener<ScrollUpdateNotification>(
+                  body: Builder(
+                    builder: (context) {
+                      final showWinBar = !kIsWeb &&
+                          (defaultTargetPlatform == TargetPlatform.windows ||
+                              defaultTargetPlatform == TargetPlatform.linux);
+                      final topHeaderHeight = showWinBar ? 188.0 : 152.0;
+                      return Stack(
+                        children: [
+                          Positioned.fill(
+                            child: AsbDesktopHeaderInset(
+                              topInset: topHeaderHeight,
+                              child: NotificationListener<
+                                  ScrollUpdateNotification>(
                                 onNotification: _onDesktopScrollUpdate,
                                 child: ColoredBox(
                                   color: palette.body,
@@ -739,15 +670,108 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
                                 ),
                               ),
                             ),
-                            const Positioned(
-                              left: 24,
-                              bottom: 24,
-                              child: AsbDesktopUpdateCard(),
+                          ),
+                          Positioned(
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            child: RepaintBoundary(
+                              child: ValueListenableBuilder<bool>(
+                                valueListenable: _desktopHeaderHidden,
+                                builder: (context, hidden, _) =>
+                                    AsbDesktopTopBar(
+                                  location: widget.location,
+                                  isLoggedIn: auth.isLoggedIn,
+                                  isDark: isDark,
+                                  hideHeaderBands: hidden,
+                                  isFullscreen: _desktopFullscreen,
+                                  onToggleFullscreen: () =>
+                                      unawaited(_toggleDesktopFullscreen()),
+                                  searchFocusNode: _desktopSearchFocusNode,
+                                  onBackTap: () {
+                                    if (_desktopSearchFocusNode.hasFocus) {
+                                      _desktopSearchFocusNode.unfocus();
+                                    }
+                                    if (_searchOpen) {
+                                      setState(() => _searchOpen = false);
+                                      return;
+                                    }
+                                    if (inLibrarySubView) {
+                                      ref
+                                          .read(libraryResetToHomeTickProvider
+                                              .notifier)
+                                          .state++;
+                                      return;
+                                    }
+                                    final nav = Navigator.of(context);
+                                    if (nav.canPop()) {
+                                      nav.pop();
+                                    } else if (context.canPop()) {
+                                      context.pop();
+                                    } else {
+                                      context.go('/');
+                                    }
+                                  },
+                                  onHomeTap: () => _goRoute('/'),
+                                  onNavigateRoute: (route) {
+                                    if (_desktopSearchFocusNode.hasFocus) {
+                                      _desktopSearchFocusNode.unfocus();
+                                    }
+                                    if (widget.location != route) {
+                                      GoRouter.of(context).push(route);
+                                    }
+                                  },
+                                  onLibraryTap: () {
+                                    if (!auth.isLoggedIn) {
+                                      if (_desktopSearchFocusNode.hasFocus) {
+                                        _desktopSearchFocusNode.unfocus();
+                                      }
+                                      showAsbAuthModal(
+                                        context,
+                                        title: 'کتاب‌خانه‌ی شخصی شما',
+                                        description:
+                                            'برای استفاده از کتاب‌خانه لطفاً وارد شوید یا ثبت‌نام کنید.',
+                                      );
+                                    } else {
+                                      _goRoute('/library');
+                                    }
+                                  },
+                                  onProfileTap: () {
+                                    if (!auth.isLoggedIn) {
+                                      if (_desktopSearchFocusNode.hasFocus) {
+                                        _desktopSearchFocusNode.unfocus();
+                                      }
+                                      showAsbAuthModal(context);
+                                    } else {
+                                      _goRoute('/profile');
+                                    }
+                                  },
+                                  onToggleTheme: () => ref
+                                      .read(themeModeProvider.notifier)
+                                      .toggle(),
+                                  onOpenWork: (work) {
+                                    if (_desktopSearchFocusNode.hasFocus) {
+                                      _desktopSearchFocusNode.unfocus();
+                                    }
+                                    context.push(
+                                      '/work/${work.slug}',
+                                      extra: work,
+                                    );
+                                  },
+                                  onRequestClose: () =>
+                                      unawaited(_confirmExitApp()),
+                                ),
+                              ),
                             ),
-                          ],
-                        ),
-                      ),
-                    ],
+                          ),
+                          const Positioned(
+                            left: 24,
+                            bottom: 24,
+                            child: AsbDesktopUpdateCard(),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ),
                 const Positioned.fill(

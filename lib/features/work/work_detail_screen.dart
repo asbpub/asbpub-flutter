@@ -8,6 +8,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import '../shell/desktop_top_bar.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1389,27 +1390,32 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
       return;
     }
     final theme = _inlineReaderTheme;
+    final sheet = QuoteCardSheet(
+      quote: quote,
+      styledParagraphs: styledParagraphs,
+      bookTitle: title,
+      author: author,
+      translator: translator,
+      editor: editor,
+      canonicalUrl: canonicalUrl,
+      isPremium: isPremium,
+      isUpcoming: isUpcoming,
+      readingTimeMinutes: readingTimeMinutes,
+      readingTimeText: readingTimeText,
+      fontFamily: AsbFonts.primary,
+      initialThemeId: theme.name,
+    );
+    if (isDesktopNative) {
+      showAsbQuoteCardDesktopDialog(context, sheet);
+      return;
+    }
     showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withValues(alpha: 0.45),
-      builder: (_) => QuoteCardSheet(
-        quote: quote,
-        styledParagraphs: styledParagraphs,
-        bookTitle: title,
-        author: author,
-        translator: translator,
-        editor: editor,
-        canonicalUrl: canonicalUrl,
-        isPremium: isPremium,
-        isUpcoming: isUpcoming,
-        readingTimeMinutes: readingTimeMinutes,
-        readingTimeText: readingTimeText,
-        fontFamily: AsbFonts.primary,
-        initialThemeId: theme.name,
-      ),
+      builder: (_) => sheet,
     );
   }
 
@@ -2575,7 +2581,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                   MediaQuery.sizeOf(context).width,
                   maxWidth: 920,
                 ),
-                16,
+                16 + asbDesktopHeaderTopInset(context),
                 asbCenteredHorizontalPadding(
                   MediaQuery.sizeOf(context).width,
                   maxWidth: 920,
@@ -2597,24 +2603,21 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                       final sectionLabel = detail?.section ?? '';
                       final issueLabel = detail?.issue ?? '';
 
-                      final glassCard = RepaintBoundary(
-                        child: ClipRRect(
+                      final glassInner = Container(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: isCompact ? 18 : 22,
+                          vertical: isCompact ? 16 : 18,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isDesktopNative
+                              ? palette.surface.withValues(alpha: 0.94)
+                              : palette.glassBg,
                           borderRadius: BorderRadius.circular(16),
-                          child: BackdropFilter(
-                            filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
-                            child: Container(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: isCompact ? 18 : 22,
-                              vertical: isCompact ? 16 : 18,
-                            ),
-                            decoration: BoxDecoration(
-                              color: palette.glassBg,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: palette.glassBorder),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
+                          border: Border.all(color: palette.glassBorder),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
                                 if (sectionLabel.isNotEmpty ||
                                     issueLabel.isNotEmpty) ...[
                                   Wrap(
@@ -2712,8 +2715,17 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                                   ),
                               ],
                             ),
-                          ),
-                        ),
+                          );
+                      final glassCard = RepaintBoundary(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: isDesktopNative
+                              ? glassInner
+                              : BackdropFilter(
+                                  filter:
+                                      ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+                                  child: glassInner,
+                                ),
                         ),
                       );
 
@@ -5752,12 +5764,7 @@ void _showCoverLightbox(BuildContext context, String imageUrl, String title) {
     pageBuilder: (dlgCtx, _, _) {
       final size = MediaQuery.sizeOf(dlgCtx);
       final mediaPad = MediaQuery.paddingOf(dlgCtx);
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => Navigator.of(dlgCtx).pop(),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-          child: Material(
+      final lightboxContent = Material(
             type: MaterialType.transparency,
             child: Stack(
               fit: StackFit.expand,
@@ -5840,8 +5847,16 @@ void _showCoverLightbox(BuildContext context, String imageUrl, String title) {
                 ),
               ],
             ),
-          ),
-        ),
+          );
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => Navigator.of(dlgCtx).pop(),
+        child: isDesktopNative
+            ? lightboxContent
+            : BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                child: lightboxContent,
+              ),
       );
     },
   );

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import '../shell/desktop_top_bar.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -231,9 +232,9 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
           padding: EdgeInsets.zero,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(
+              padding: EdgeInsets.fromLTRB(
                 24,
-                72,
+                72 + asbDesktopHeaderTopInset(context),
                 24,
                 AsbSpacing.screenBottomClearance,
               ),
@@ -333,7 +334,7 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
           Padding(
             padding: EdgeInsets.fromLTRB(
               asbCenteredHorizontalPadding(MediaQuery.sizeOf(context).width),
-              16,
+              16 + asbDesktopHeaderTopInset(context),
               asbCenteredHorizontalPadding(MediaQuery.sizeOf(context).width),
               bottomInset,
             ),

@@ -2407,23 +2407,26 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     final isUpcoming = detail?.isUpcoming ?? summary?.isUpcoming ?? false;
     final readingTimeMinutes = detail?.readingTime ?? 0;
     final readingTimeText = detail?.readingTimeText ?? '';
-    _showReaderSheet<void>(
-      (_) => QuoteCardSheet(
-        quote: quote,
-        styledParagraphs: styledParagraphs,
-        bookTitle: title,
-        author: author,
-        translator: translator,
-        editor: editor,
-        canonicalUrl: canonicalUrl,
-        isPremium: isPremium,
-        isUpcoming: isUpcoming,
-        readingTimeMinutes: readingTimeMinutes,
-        readingTimeText: readingTimeText,
-        fontFamily: settings.font.fontFamily,
-        initialThemeId: settings.theme.name,
-      ),
+    final sheet = QuoteCardSheet(
+      quote: quote,
+      styledParagraphs: styledParagraphs,
+      bookTitle: title,
+      author: author,
+      translator: translator,
+      editor: editor,
+      canonicalUrl: canonicalUrl,
+      isPremium: isPremium,
+      isUpcoming: isUpcoming,
+      readingTimeMinutes: readingTimeMinutes,
+      readingTimeText: readingTimeText,
+      fontFamily: settings.font.fontFamily,
+      initialThemeId: settings.theme.name,
     );
+    if (isDesktopNative) {
+      showAsbQuoteCardDesktopDialog(context, sheet);
+      return;
+    }
+    _showReaderSheet<void>((_) => sheet);
   }
 
   void _openSettingsSheet() {

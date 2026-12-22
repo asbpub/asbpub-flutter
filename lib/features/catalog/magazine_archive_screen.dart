@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import '../shell/desktop_top_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -439,6 +440,9 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
             : magazinePosts.isEmpty
                 ? ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.only(
+                      top: asbDesktopHeaderTopInset(context),
+                    ),
                     children: [
                       const SizedBox(height: 80),
                       Center(
@@ -451,9 +455,9 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
                   )
                 : SingleChildScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(
+                    padding: EdgeInsets.fromLTRB(
                       18,
-                      22,
+                      22 + asbDesktopHeaderTopInset(context),
                       18,
                       AsbSpacing.screenBottomClearance,
                     ),

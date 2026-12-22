@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../shell/desktop_top_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -62,7 +63,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            14 + asbDesktopHeaderTopInset(context),
+            16,
+            10,
+          ),
           child: TextField(
             controller: _controller,
             contextMenuBuilder: buildAsbTextContextMenu,

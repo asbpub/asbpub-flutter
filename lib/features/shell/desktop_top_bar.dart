@@ -18,6 +18,33 @@ import '../../shared/widgets/asb_support_animations.dart';
 import '../../shared/widgets/asb_text_context_menu.dart';
 import '../search/search_screen.dart';
 
+/// Supplies the height of the overlaid desktop header so scrollable pages
+/// inside [ShellRoute] reserve matching top padding without triggering a page
+/// relayout when the header collapses on scroll.
+class AsbDesktopHeaderInset extends InheritedWidget {
+  const AsbDesktopHeaderInset({
+    super.key,
+    required this.topInset,
+    required super.child,
+  });
+
+  final double topInset;
+
+  static double of(BuildContext context) {
+    return context
+            .dependOnInheritedWidgetOfExactType<AsbDesktopHeaderInset>()
+            ?.topInset ??
+        0.0;
+  }
+
+  @override
+  bool updateShouldNotify(AsbDesktopHeaderInset oldWidget) =>
+      oldWidget.topInset != topInset;
+}
+
+double asbDesktopHeaderTopInset(BuildContext context) =>
+    AsbDesktopHeaderInset.of(context);
+
 /// Two-band desktop header mirroring `asbpub.org` (`_header.html`,
 /// `01-tokens.css`, `03-header-nav.css`, `05-search.css`,
 /// `46-header-footer-fit.css`) 1:1 on Windows & macOS:
@@ -45,6 +72,8 @@ class AsbDesktopTopBar extends ConsumerStatefulWidget {
     this.searchFocusNode,
     this.onRequestClose,
     this.hideHeaderBands = false,
+    this.isFullscreen = false,
+    this.onToggleFullscreen,
   });
 
   final String location;
@@ -60,6 +89,8 @@ class AsbDesktopTopBar extends ConsumerStatefulWidget {
   final FocusNode? searchFocusNode;
   final VoidCallback? onRequestClose;
   final bool hideHeaderBands;
+  final bool isFullscreen;
+  final VoidCallback? onToggleFullscreen;
 
   @override
   ConsumerState<AsbDesktopTopBar> createState() => _AsbDesktopTopBarState();
@@ -149,6 +180,9 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
       _removeSearchOverlay();
     } else if (oldWidget.isDark != widget.isDark) {
       _searchOverlay?.markNeedsBuild();
+    }
+    if (oldWidget.isFullscreen != widget.isFullscreen) {
+      _isFullscreen = widget.isFullscreen;
     }
   }
 
@@ -311,6 +345,10 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
   }
 
   Future<void> _handleToggleFullscreen() async {
+    if (widget.onToggleFullscreen != null) {
+      widget.onToggleFullscreen!();
+      return;
+    }
     final next = await DesktopWindowControls.toggleFullscreen();
     if (mounted) {
       setState(() => _isFullscreen = next);
@@ -392,6 +430,14 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
                 ),
                 child: Row(
                   children: [
+                    if (canGoBack) ...[
+                      _TitlebarBackPill(
+                        hp: hp,
+                        isDark: widget.isDark,
+                        onTap: widget.onBackTap,
+                      ),
+                      const SizedBox(width: 12),
+                    ],
                     // Brand logo (`.brand` — exact website 64px emblem & 94×26 wordmark)
                     Material(
                       color: Colors.transparent,
@@ -576,14 +622,6 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
                         color: hp.text,
                       ),
                     ),
-                    if (!showWindowsControls && canGoBack) ...[
-                      const SizedBox(width: 8),
-                      _TitlebarBackPill(
-                        hp: hp,
-                        isDark: widget.isDark,
-                        onTap: widget.onBackTap,
-                      ),
-                    ],
                   ],
                 ),
               ),
@@ -707,7 +745,7 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
         children: [
           if (showWindowsControls)
             SizedBox(
-              height: 42,
+              height: 36,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
@@ -726,7 +764,7 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
                       child: Row(
                         children: [
                           Container(
-                            height: 32,
+                            height: 28,
                             padding: const EdgeInsets.symmetric(
                               horizontal: 3,
                               vertical: 2,
@@ -757,7 +795,7 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
                                 ),
                                 Container(
                                   width: 1,
-                                  height: 14,
+                                  height: 12,
                                   color: hp.border.withValues(alpha: 0.7),
                                 ),
                                 _WindowControlButton(
@@ -766,13 +804,15 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
                                   tooltip: 'تمام‌صفحه (F11)',
                                   onTap: () =>
                                       unawaited(_handleToggleFullscreen()),
-                                  icon: _isFullscreen
+                                  icon: (widget.onToggleFullscreen != null
+                                          ? widget.isFullscreen
+                                          : _isFullscreen)
                                       ? _WindowControlIcon.exitFullscreen
                                       : _WindowControlIcon.fullscreen,
                                 ),
                                 Container(
                                   width: 1,
-                                  height: 14,
+                                  height: 12,
                                   color: hp.border.withValues(alpha: 0.7),
                                 ),
                                 _WindowControlButton(
@@ -786,7 +826,7 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
                                 ),
                                 Container(
                                   width: 1,
-                                  height: 14,
+                                  height: 12,
                                   color: hp.border.withValues(alpha: 0.7),
                                 ),
                                 _WindowControlButton(
@@ -801,7 +841,7 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
                             ),
                           ),
                           const Spacer(),
-                          if (canGoBack)
+                          if (canGoBack && widget.hideHeaderBands)
                             _TitlebarBackPill(
                               hp: hp,
                               isDark: widget.isDark,
@@ -1230,8 +1270,8 @@ class _WindowControlButtonState extends State<_WindowControlButton> {
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),
-          width: 38,
-          height: 28,
+          width: 36,
+          height: 24,
           decoration: BoxDecoration(
             color: bg,
             borderRadius: BorderRadius.circular(999),

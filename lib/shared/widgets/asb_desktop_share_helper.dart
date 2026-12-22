@@ -56,6 +56,17 @@ Future<void> revealFileInExplorer(String filePath) async {
   } catch (_) {}
 }
 
+/// Strips [url] from [text] so share intents that accept both `url=` and
+/// `text=` (Telegram, X) do not display the link twice.
+String stripDuplicateUrlFromShareText(String text, String url) {
+  final cleanUrl = url.trim();
+  if (cleanUrl.isEmpty) return text.trim();
+  return text
+      .replaceAll(cleanUrl, '')
+      .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+      .trim();
+}
+
 /// Clean desktop share dialog replacing the empty Windows UWP Share popup
 /// with one-click copy, Telegram, X, and WhatsApp links.
 Future<void> showAsbDesktopLinkShareDialog(
@@ -66,10 +77,11 @@ Future<void> showAsbDesktopLinkShareDialog(
 }) {
   final cleanUrl = url.trim();
   final cleanText = text.trim();
+  final dedupedText = stripDuplicateUrlFromShareText(cleanText, cleanUrl);
   final encodedUrl = Uri.encodeComponent(cleanUrl);
-  final encodedText = Uri.encodeComponent(cleanText);
+  final encodedText = Uri.encodeComponent(dedupedText);
   final waText = Uri.encodeComponent(
-    cleanUrl.isNotEmpty ? '$cleanText\n$cleanUrl' : cleanText,
+    cleanUrl.isNotEmpty ? '$dedupedText\n$cleanUrl' : dedupedText,
   );
 
   return showDialog<void>(

@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/asb_tokens.dart';
+import '../../core/utils/desktop_window_controls.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../shared/widgets/asb_desktop_share_helper.dart';
@@ -580,6 +581,87 @@ abstract final class QuoteCardRenderer {
       quotePic?.picture.dispose();
     }
   }
+
+  static Future<
+      ({Uint8List pngBytes, Uint8List rgbaBytes, int width, int height})?>
+      renderImagePayloads({
+    required String quote,
+    List<List<QuoteStyledRun>>? styledParagraphs,
+    required String bookTitle,
+    String author = '',
+    required QuoteCardThemeSpec theme,
+  }) async {
+    PictureInfo? horsePic;
+    PictureInfo? quotePic;
+    try {
+      horsePic = await loadHorseVector(theme.mark);
+      quotePic = await loadQuoteVector(theme.mark);
+
+      final outW = (cardW * exportScale).toInt();
+      final outH = (cardH * exportScale).toInt();
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(
+        recorder,
+        Rect.fromLTWH(0, 0, outW.toDouble(), outH.toDouble()),
+      );
+      paintCard(
+        canvas: canvas,
+        size: Size(outW.toDouble(), outH.toDouble()),
+        quote: quote,
+        styledParagraphs: styledParagraphs,
+        bookTitle: bookTitle,
+        author: author,
+        theme: theme,
+        horsePicture: horsePic,
+        quotePicture: quotePic,
+      );
+      final pic = recorder.endRecording();
+      final img = await pic.toImage(outW, outH);
+      pic.dispose();
+      try {
+        final pngData = await img.toByteData(format: ui.ImageByteFormat.png);
+        final rgbaData =
+            await img.toByteData(format: ui.ImageByteFormat.rawRgba);
+        if (pngData == null || rgbaData == null) return null;
+        return (
+          pngBytes: pngData.buffer.asUint8List(),
+          rgbaBytes: rgbaData.buffer.asUint8List(),
+          width: outW,
+          height: outH,
+        );
+      } finally {
+        img.dispose();
+      }
+    } finally {
+      horsePic?.picture.dispose();
+      quotePic?.picture.dispose();
+    }
+  }
+}
+
+/// Opens [sheet] inside a centered dialog on Windows/macOS/Linux so the card,
+/// swatches, and buttons never clip behind the taskbar.
+Future<void> showAsbQuoteCardDesktopDialog(
+  BuildContext context,
+  QuoteCardSheet sheet,
+) {
+  return showDialog<void>(
+    context: context,
+    useRootNavigator: true,
+    barrierColor: Colors.black.withValues(alpha: 0.55),
+    builder: (ctx) {
+      final maxH = MediaQuery.sizeOf(ctx).height * 0.90;
+      return Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: 440, maxHeight: maxH),
+          child: sheet,
+        ),
+      );
+    },
+  );
 }
 
 class _QuoteCardPainter extends CustomPainter {
@@ -722,6 +804,37 @@ class _QuoteCardSheetState extends State<QuoteCardSheet> {
         readingTimeText: widget.readingTimeText,
       );
 
+  Future<void> _copyCardImageDesktop() async {
+    if (_sharing) return;
+    setState(() => _sharing = true);
+    try {
+      final payload = await QuoteCardRenderer.renderImagePayloads(
+        quote: widget.quote,
+        styledParagraphs: widget.styledParagraphs,
+        bookTitle: widget.bookTitle,
+        author: widget.author,
+        theme: _theme,
+      );
+      if (payload == null) return;
+      final ok = await DesktopWindowControls.copyImageToClipboard(
+        pngBytes: payload.pngBytes,
+        rgbaBytes: payload.rgbaBytes,
+        width: payload.width,
+        height: payload.height,
+      );
+      if (mounted) {
+        showAsbToast(
+          context,
+          ok
+              ? 'تصویر کارت کپی شد؛ در تلگرام، واتساپ یا هر برنامه‌ای Paste کنید.'
+              : 'کپی تصویر انجام نشد. از گزینه‌ی ذخیره‌ی تصویر استفاده کنید.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sharing = false);
+    }
+  }
+
   Future<void> _saveCardDesktop() async {
     if (_sharing) return;
     setState(() => _sharing = true);
@@ -753,11 +866,39 @@ class _QuoteCardSheetState extends State<QuoteCardSheet> {
     }
   }
 
+  String _desktopShareBodyWithoutUrl() {
+    final raw = '«${widget.quote}»\n\n${_buildCaption()}';
+    return stripDuplicateUrlFromShareText(raw, widget.canonicalUrl);
+  }
+
   Future<void> _sendTelegramDesktop() async {
-    final encodedUrl = Uri.encodeComponent(widget.canonicalUrl);
-    final encodedText = Uri.encodeComponent('«${widget.quote}»\n${_buildCaption()}');
+    final cleanUrl = widget.canonicalUrl.trim();
+    final encodedUrl = Uri.encodeComponent(cleanUrl);
+    final encodedText = Uri.encodeComponent(_desktopShareBodyWithoutUrl());
     await launchUrl(
       Uri.parse('https://t.me/share/url?url=$encodedUrl&text=$encodedText'),
+      mode: LaunchMode.externalApplication,
+    );
+  }
+
+  Future<void> _sendWhatsAppDesktop() async {
+    final cleanUrl = widget.canonicalUrl.trim();
+    final body = _desktopShareBodyWithoutUrl();
+    final waText = Uri.encodeComponent(
+      cleanUrl.isNotEmpty ? '$body\n$cleanUrl' : body,
+    );
+    await launchUrl(
+      Uri.parse('https://wa.me/?text=$waText'),
+      mode: LaunchMode.externalApplication,
+    );
+  }
+
+  Future<void> _sendXDesktop() async {
+    final cleanUrl = widget.canonicalUrl.trim();
+    final encodedUrl = Uri.encodeComponent(cleanUrl);
+    final encodedText = Uri.encodeComponent(_desktopShareBodyWithoutUrl());
+    await launchUrl(
+      Uri.parse('https://x.com/intent/tweet?text=$encodedText&url=$encodedUrl'),
       mode: LaunchMode.externalApplication,
     );
   }
@@ -805,20 +946,26 @@ class _QuoteCardSheetState extends State<QuoteCardSheet> {
   @override
   Widget build(BuildContext context) {
     final mediaH = MediaQuery.sizeOf(context).height;
-    final cardMaxW = math.min(400.0, (mediaH * 0.56) * (400 / 560));
+    final cardMaxW = isDesktopNative
+        ? math.min(340.0, (mediaH * 0.46) * (400 / 560))
+        : math.min(400.0, (mediaH * 0.56) * (400 / 560));
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
       curve: Curves.easeOut,
       padding: EdgeInsets.fromLTRB(
         18,
-        10,
+        isDesktopNative ? 12 : 10,
         18,
-        math.max(MediaQuery.paddingOf(context).bottom, 12) + 14,
+        isDesktopNative
+            ? 16
+            : math.max(MediaQuery.paddingOf(context).bottom, 12) + 14,
       ),
       decoration: BoxDecoration(
         color: _theme.sheetBg,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+        borderRadius: isDesktopNative
+            ? BorderRadius.circular(20)
+            : const BorderRadius.vertical(top: Radius.circular(22)),
       ),
       child: Directionality(
         textDirection: TextDirection.rtl,
@@ -826,15 +973,16 @@ class _QuoteCardSheetState extends State<QuoteCardSheet> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 36,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 4),
-                decoration: BoxDecoration(
-                  color: _theme.boxInk.withValues(alpha: 0.28),
-                  borderRadius: BorderRadius.circular(999),
+              if (!isDesktopNative)
+                Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 4),
+                  decoration: BoxDecoration(
+                    color: _theme.boxInk.withValues(alpha: 0.28),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
                 ),
-              ),
               Row(
                 children: [
                   const Spacer(),
@@ -901,57 +1049,30 @@ class _QuoteCardSheetState extends State<QuoteCardSheet> {
               ),
               const SizedBox(height: 14),
               if (isDesktopNative) ...[
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: _sharing ? null : _saveCardDesktop,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AsbColors.ochre,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 13),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                    icon: const Icon(Icons.download_rounded, size: 18),
-                    label: const Text(
-                      'ذخیره‌ی تصویر کارت',
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
                 Row(
                   children: [
                     Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _copyQuoteDesktop,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: _theme.boxInk,
-                          side: BorderSide(
-                            color: _theme.boxInk.withValues(alpha: 0.25),
-                          ),
-                          padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: FilledButton.icon(
+                        onPressed: _sharing ? null : _copyCardImageDesktop,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AsbColors.ochre,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: BorderRadius.circular(9),
                           ),
                         ),
-                        icon: AsbSvgIcon(
+                        icon: const AsbSvgIcon(
                           AsbIcons.copy,
-                          size: 15,
-                          color: _theme.boxInk,
+                          size: 16,
+                          color: Colors.white,
                         ),
-                        label: Text(
-                          'کپی متن',
+                        label: const Text(
+                          'کپی تصویر کارت',
                           style: TextStyle(
                             fontFamily: AsbFonts.ui,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: _theme.boxInk,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
@@ -959,31 +1080,71 @@ class _QuoteCardSheetState extends State<QuoteCardSheet> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed: _sendTelegramDesktop,
+                        onPressed: _sharing ? null : _saveCardDesktop,
                         style: OutlinedButton.styleFrom(
                           foregroundColor: _theme.boxInk,
                           side: BorderSide(
-                            color: _theme.boxInk.withValues(alpha: 0.25),
+                            color: _theme.boxInk.withValues(alpha: 0.28),
                           ),
-                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: BorderRadius.circular(9),
                           ),
                         ),
-                        icon: AsbSvgIcon(
-                          AsbIcons.telegram,
-                          size: 15,
+                        icon: Icon(
+                          Icons.download_rounded,
+                          size: 17,
                           color: _theme.boxInk,
                         ),
                         label: Text(
-                          'ارسال به تلگرام',
+                          'ذخیره‌ی تصویر',
                           style: TextStyle(
                             fontFamily: AsbFonts.ui,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
                             color: _theme.boxInk,
                           ),
                         ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _DesktopQuoteCompactAction(
+                        label: 'کپی متن',
+                        svgIcon: AsbIcons.copy,
+                        color: _theme.boxInk,
+                        onTap: _copyQuoteDesktop,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: _DesktopQuoteCompactAction(
+                        label: 'تلگرام',
+                        svgIcon: AsbIcons.telegram,
+                        color: _theme.boxInk,
+                        onTap: _sendTelegramDesktop,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: _DesktopQuoteCompactAction(
+                        label: 'واتساپ',
+                        svgIcon: AsbIcons.share,
+                        color: _theme.boxInk,
+                        onTap: _sendWhatsAppDesktop,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: _DesktopQuoteCompactAction(
+                        label: 'ایکس',
+                        svgIcon: AsbIcons.xTwitter,
+                        color: _theme.boxInk,
+                        onTap: _sendXDesktop,
                       ),
                     ),
                   ],
@@ -1062,6 +1223,60 @@ class _TwoToneCardSwatch extends StatelessWidget {
                 ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DesktopQuoteCompactAction extends StatelessWidget {
+  const _DesktopQuoteCompactAction({
+    required this.label,
+    required this.svgIcon,
+    required this.color,
+    required this.onTap,
+  });
+
+  final String label;
+  final String svgIcon;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: color.withValues(alpha: 0.24)),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AsbSvgIcon(svgIcon, size: 13.5, color: color),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 11.8,
+                    fontWeight: FontWeight.w600,
+                    color: color,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

@@ -389,23 +389,32 @@ bool Win32Window::ToggleFullscreen() {
     MONITORINFO mi{};
     mi.cbSize = sizeof(mi);
     if (GetMonitorInfoW(monitor, &mi)) {
-      SetWindowLongPtrW(
-          window_handle_, GWL_STYLE,
-          (pre_fullscreen_style_ & ~WS_OVERLAPPEDWINDOW) | WS_POPUP |
-              WS_VISIBLE);
-      SetWindowPos(window_handle_, HWND_TOP, mi.rcMonitor.left,
-                   mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left,
-                   mi.rcMonitor.bottom - mi.rcMonitor.top,
-                   SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
       is_fullscreen_ = true;
+      const LONG_PTR fs_style =
+          (pre_fullscreen_style_ &
+           ~(WS_OVERLAPPEDWINDOW | WS_MAXIMIZE | WS_MINIMIZE)) |
+          WS_POPUP | WS_VISIBLE;
+      SetWindowLongPtrW(window_handle_, GWL_STYLE, fs_style);
+      MARGINS no_margins = {0, 0, 0, 0};
+      DwmExtendFrameIntoClientArea(window_handle_, &no_margins);
+      const int fs_w = mi.rcMonitor.right - mi.rcMonitor.left;
+      const int fs_h = mi.rcMonitor.bottom - mi.rcMonitor.top;
+      SetWindowPos(window_handle_, HWND_TOP, mi.rcMonitor.left,
+                   mi.rcMonitor.top, fs_w, fs_h,
+                   SWP_NOOWNERZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+      if (child_content_ != nullptr) {
+        MoveWindow(child_content_, 0, 0, fs_w, fs_h, TRUE);
+      }
     }
   } else {
+    is_fullscreen_ = false;
     SetWindowLongPtrW(window_handle_, GWL_STYLE, pre_fullscreen_style_);
+    MARGINS margins = {0, 0, 1, 0};
+    DwmExtendFrameIntoClientArea(window_handle_, &margins);
     SetWindowPlacement(window_handle_, &pre_fullscreen_placement_);
     SetWindowPos(window_handle_, nullptr, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER |
                      SWP_FRAMECHANGED);
-    is_fullscreen_ = false;
   }
   return is_fullscreen_;
 }

@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import '../shell/desktop_top_bar.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -59,7 +60,7 @@ class _NarrowInfoScaffold extends StatelessWidget {
       body: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
           compact ? 16 : 20,
-          compact ? 24 : 40,
+          (compact ? 24 : 40) + asbDesktopHeaderTopInset(context),
           compact ? 16 : 20,
           bottomPad,
         ),

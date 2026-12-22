@@ -246,13 +246,15 @@ class _WorkCardState extends State<WorkCard> {
                       ? AsbColors.ochre.withValues(alpha: 0.45)
                       : palette.border,
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: _hovered ? 0.16 : 0.08),
-                    blurRadius: _hovered ? 18 : 8,
-                    offset: Offset(0, _hovered ? 8 : 2),
-                  ),
-                ],
+                boxShadow: _hovered
+                    ? const [
+                        BoxShadow(
+                          color: Color(0x28000000),
+                          blurRadius: 16,
+                          offset: Offset(0, 6),
+                        ),
+                      ]
+                    : null,
               ),
               child: AspectRatio(
                 aspectRatio: widget.coverAspectRatio,

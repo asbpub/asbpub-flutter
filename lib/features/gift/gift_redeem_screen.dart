@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../shell/desktop_top_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
@@ -144,7 +145,7 @@ class _GiftRedeemScreenState extends ConsumerState<GiftRedeemScreen> {
                 maxWidth: 720,
                 minPadding: 20,
               ),
-              20,
+              20 + asbDesktopHeaderTopInset(context),
               asbCenteredHorizontalPadding(
                 MediaQuery.sizeOf(context).width,
                 maxWidth: 720,

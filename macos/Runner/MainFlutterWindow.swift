@@ -56,6 +56,21 @@ class MainFlutterWindow: NSWindow {
       case "windowClose":
         self?.performClose(nil)
         result(nil)
+      case "copyImageToClipboard":
+        guard let args = call.arguments as? [String: Any],
+              let pngTyped = args["png"] as? FlutterStandardTypedData else {
+          result(false)
+          return
+        }
+        let pngData = pngTyped.data
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        var ok = pb.setData(pngData, forType: .png)
+        if let nsImage = NSImage(data: pngData),
+           let tiffData = nsImage.tiffRepresentation {
+          ok = pb.setData(tiffData, forType: .tiff) || ok
+        }
+        result(ok)
       default:
         // Mobile-only system bar / orientation calls succeed as clean no-ops.
         result(nil)

@@ -16,6 +16,7 @@ import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../../shared/widgets/asb_rounded_frame.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
+import '../shell/desktop_top_bar.dart';
 import '../commerce/checkout_sheet.dart';
 import 'excerpt_deck.dart';
 
@@ -264,7 +265,7 @@ class PreorderScreen extends ConsumerWidget {
               MediaQuery.sizeOf(context).width,
               maxWidth: 920,
             ),
-            20,
+            20 + asbDesktopHeaderTopInset(context),
             asbCenteredHorizontalPadding(
               MediaQuery.sizeOf(context).width,
               maxWidth: 920,

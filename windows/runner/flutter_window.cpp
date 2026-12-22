@@ -4,9 +4,12 @@
 #include <shellapi.h>
 
 #include <algorithm>
+#include <cstdint>
+#include <cstring>
 #include <cwchar>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "flutter/generated_plugin_registrant.h"
 #include "resource.h"
@@ -95,9 +98,13 @@ bool FlutterWindow::OnCreate() {
           return;
         }
         if (call.method_name() == "windowToggleMaximize") {
-          const bool zoomed = ::IsZoomed(GetHandle()) != 0;
-          ::ShowWindow(GetHandle(), zoomed ? SW_RESTORE : SW_MAXIMIZE);
-          result->Success(flutter::EncodableValue(!zoomed));
+          if (IsFullscreen()) {
+            ToggleFullscreen();
+          } else {
+            const bool zoomed = ::IsZoomed(GetHandle()) != 0;
+            ::ShowWindow(GetHandle(), zoomed ? SW_RESTORE : SW_MAXIMIZE);
+          }
+          result->Success(flutter::EncodableValue(::IsZoomed(GetHandle()) != 0));
           return;
         }
         if (call.method_name() == "windowIsMaximized") {
@@ -121,6 +128,124 @@ bool FlutterWindow::OnCreate() {
           ::ReleaseCapture();
           ::SendMessage(GetHandle(), WM_NCLBUTTONDOWN, HTCAPTION, 0);
           result->Success();
+          return;
+        }
+        if (call.method_name() == "copyImageToClipboard") {
+          bool copied = false;
+          if (const auto* args =
+                  std::get_if<flutter::EncodableMap>(call.arguments())) {
+            const std::vector<uint8_t>* png_bytes = nullptr;
+            const std::vector<uint8_t>* rgba_bytes = nullptr;
+            int width = 0;
+            int height = 0;
+
+            auto p_it = args->find(flutter::EncodableValue("png"));
+            if (p_it != args->end()) {
+              png_bytes = std::get_if<std::vector<uint8_t>>(&p_it->second);
+            }
+            auto r_it = args->find(flutter::EncodableValue("rgba"));
+            if (r_it != args->end()) {
+              rgba_bytes = std::get_if<std::vector<uint8_t>>(&r_it->second);
+            }
+            auto w_it = args->find(flutter::EncodableValue("width"));
+            if (w_it != args->end()) {
+              if (const auto* v = std::get_if<int32_t>(&w_it->second)) {
+                width = *v;
+              } else if (const auto* v64 = std::get_if<int64_t>(&w_it->second)) {
+                width = static_cast<int>(*v64);
+              }
+            }
+            auto h_it = args->find(flutter::EncodableValue("height"));
+            if (h_it != args->end()) {
+              if (const auto* v = std::get_if<int32_t>(&h_it->second)) {
+                height = *v;
+              } else if (const auto* v64 = std::get_if<int64_t>(&h_it->second)) {
+                height = static_cast<int>(*v64);
+              }
+            }
+
+            if (::OpenClipboard(GetHandle())) {
+              ::EmptyClipboard();
+
+              if (rgba_bytes && width > 0 && height > 0) {
+                const size_t expected =
+                    static_cast<size_t>(width) * static_cast<size_t>(height) * 4;
+                if (rgba_bytes->size() >= expected) {
+                  const size_t dib_size = sizeof(BITMAPINFOHEADER) + expected;
+                  HGLOBAL h_dib = ::GlobalAlloc(GMEM_MOVEABLE, dib_size);
+                  if (h_dib) {
+                    auto* dst_base =
+                        static_cast<uint8_t*>(::GlobalLock(h_dib));
+                    if (dst_base) {
+                      auto* bih =
+                          reinterpret_cast<BITMAPINFOHEADER*>(dst_base);
+                      ZeroMemory(bih, sizeof(BITMAPINFOHEADER));
+                      bih->biSize = sizeof(BITMAPINFOHEADER);
+                      bih->biWidth = width;
+                      bih->biHeight = height;  // bottom-up DIB
+                      bih->biPlanes = 1;
+                      bih->biBitCount = 32;
+                      bih->biCompression = BI_RGB;
+                      bih->biSizeImage = static_cast<DWORD>(expected);
+
+                      uint8_t* dst = dst_base + sizeof(BITMAPINFOHEADER);
+                      const uint8_t* src = rgba_bytes->data();
+                      const size_t stride = static_cast<size_t>(width) * 4;
+                      for (int y = 0; y < height; ++y) {
+                        const uint8_t* src_row =
+                            src + static_cast<size_t>(height - 1 - y) * stride;
+                        uint8_t* dst_row = dst + static_cast<size_t>(y) * stride;
+                        for (int x = 0; x < width; ++x) {
+                          const size_t o = static_cast<size_t>(x) * 4;
+                          const uint8_t r = src_row[o + 0];
+                          const uint8_t g = src_row[o + 1];
+                          const uint8_t b = src_row[o + 2];
+                          const uint8_t a = src_row[o + 3];
+                          dst_row[o + 0] = b;
+                          dst_row[o + 1] = g;
+                          dst_row[o + 2] = r;
+                          dst_row[o + 3] = a;
+                        }
+                      }
+                      ::GlobalUnlock(h_dib);
+                      if (::SetClipboardData(CF_DIB, h_dib)) {
+                        copied = true;
+                      } else {
+                        ::GlobalFree(h_dib);
+                      }
+                    } else {
+                      ::GlobalFree(h_dib);
+                    }
+                  }
+                }
+              }
+
+              if (png_bytes && !png_bytes->empty()) {
+                const UINT png_fmt = ::RegisterClipboardFormatW(L"PNG");
+                if (png_fmt != 0) {
+                  HGLOBAL h_png =
+                      ::GlobalAlloc(GMEM_MOVEABLE, png_bytes->size());
+                  if (h_png) {
+                    void* dst_png = ::GlobalLock(h_png);
+                    if (dst_png) {
+                      memcpy(dst_png, png_bytes->data(), png_bytes->size());
+                      ::GlobalUnlock(h_png);
+                      if (::SetClipboardData(png_fmt, h_png)) {
+                        copied = true;
+                      } else {
+                        ::GlobalFree(h_png);
+                      }
+                    } else {
+                      ::GlobalFree(h_png);
+                    }
+                  }
+                }
+              }
+
+              ::CloseClipboard();
+            }
+          }
+          result->Success(flutter::EncodableValue(copied));
           return;
         }
         // Mobile-only system bar / orientation calls succeed as clean no-ops.

@@ -85,4 +85,29 @@ abstract final class DesktopWindowControls {
       // Ignored cleanly.
     }
   }
+
+  static Future<bool> copyImageToClipboard({
+    required Uint8List pngBytes,
+    required Uint8List rgbaBytes,
+    required int width,
+    required int height,
+  }) async {
+    if (!isDesktopNative) return false;
+    try {
+      return await _channel.invokeMethod<bool>(
+            'copyImageToClipboard',
+            <String, Object>{
+              'png': pngBytes,
+              'rgba': rgbaBytes,
+              'width': width,
+              'height': height,
+            },
+          ) ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
 }

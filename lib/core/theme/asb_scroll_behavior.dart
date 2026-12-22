@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 /// App-wide scroll behavior tuned for desktop craft and text selection:
 /// - Excludes [PointerDeviceKind.mouse] from drag-scrolling so click-and-drag
@@ -73,52 +76,74 @@ class _AsbSmoothWheelWrapper extends StatefulWidget {
 
 class _AsbSmoothWheelWrapperState extends State<_AsbSmoothWheelWrapper>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _animController;
-  double _startOffset = 0.0;
+  late final Ticker _ticker;
   double _targetOffset = 0.0;
+  double _lastDrivenPixels = 0.0;
+  Duration? _lastElapsed;
   bool _animating = false;
 
   @override
   void initState() {
     super.initState();
-    _animController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 95),
-    )..addListener(_onTick);
-    _animController.addStatusListener((status) {
-      if (status == AnimationStatus.completed ||
-          status == AnimationStatus.dismissed) {
-        _animating = false;
-      }
-    });
+    _ticker = createTicker(_onTick);
   }
 
   @override
   void dispose() {
-    _animController.dispose();
+    _ticker.dispose();
     super.dispose();
   }
 
-  ScrollController? _resolveController(BuildContext context) {
-    return widget.controller ?? PrimaryScrollController.maybeOf(context);
+  ScrollController? _resolveController() {
+    final c = widget.controller;
+    if (c == null || !c.hasClients || c.positions.length != 1) return null;
+    return c;
   }
 
-  void _onTick() {
-    final controller = _resolveController(context);
-    if (controller == null ||
-        !controller.hasClients ||
-        controller.positions.length != 1) {
-      _animController.stop();
-      _animating = false;
+  void _stopTicker() {
+    if (_ticker.isActive) {
+      _ticker.stop();
+    }
+    _animating = false;
+    _lastElapsed = null;
+  }
+
+  void _onTick(Duration elapsed) {
+    final controller = _resolveController();
+    if (controller == null) {
+      _stopTicker();
       return;
     }
     final pos = controller.position;
-    final t = Curves.easeOutQuart.transform(_animController.value);
-    final next = (_startOffset + (_targetOffset - _startOffset) * t)
-        .clamp(pos.minScrollExtent, pos.maxScrollExtent);
-    if ((pos.pixels - next).abs() > 0.1) {
-      controller.jumpTo(next);
+    if ((pos.pixels - _lastDrivenPixels).abs() > 2.5) {
+      // User took over via scrollbar drag, keyboard, or touch.
+      _stopTicker();
+      return;
     }
+    final prevElapsed = _lastElapsed;
+    _lastElapsed = elapsed;
+    final dtSec = prevElapsed == null
+        ? (1.0 / 60.0)
+        : ((elapsed - prevElapsed).inMicroseconds / 1000000.0)
+            .clamp(0.004, 0.05);
+
+    final clampedTarget =
+        _targetOffset.clamp(pos.minScrollExtent, pos.maxScrollExtent);
+    final diff = clampedTarget - pos.pixels;
+    if (diff.abs() < 0.5) {
+      if ((pos.pixels - clampedTarget).abs() > 0.05) {
+        controller.jumpTo(clampedTarget);
+      }
+      _lastDrivenPixels = clampedTarget;
+      _stopTicker();
+      return;
+    }
+
+    final factor = 1.0 - math.exp(-22.0 * dtSec);
+    final next = (pos.pixels + diff * factor)
+        .clamp(pos.minScrollExtent, pos.maxScrollExtent);
+    _lastDrivenPixels = next;
+    controller.jumpTo(next);
   }
 
   void _handlePointerSignal(PointerSignalEvent event) {
@@ -126,32 +151,31 @@ class _AsbSmoothWheelWrapperState extends State<_AsbSmoothWheelWrapper>
     if (event.kind != PointerDeviceKind.mouse) return;
     final dy = event.scrollDelta.dy;
     if (dy == 0 || event.scrollDelta.dx.abs() > dy.abs()) return;
+    // Pass fine Windows Precision Touchpad deltas through natively 1:1.
+    if (dy.abs() < 40.0) return;
 
-    final controller = _resolveController(context);
-    if (controller == null ||
-        !controller.hasClients ||
-        controller.positions.length != 1) {
-      return;
-    }
+    final controller = _resolveController();
+    if (controller == null) return;
     final pos = controller.position;
     if (pos.maxScrollExtent <= pos.minScrollExtent) return;
 
     final baseTarget = _animating ? _targetOffset : pos.pixels;
-    final desired = (baseTarget + dy * 1.0)
-        .clamp(pos.minScrollExtent, pos.maxScrollExtent);
+    final desired =
+        (baseTarget + dy).clamp(pos.minScrollExtent, pos.maxScrollExtent);
     if ((desired - pos.pixels).abs() < 0.5) return;
 
     GestureBinding.instance.pointerSignalResolver.register(event, (e) {
       if (!mounted) return;
-      final c = _resolveController(context);
-      if (c == null || !c.hasClients || c.positions.length != 1) return;
+      final c = _resolveController();
+      if (c == null) return;
       final p = c.position;
-      _startOffset = p.pixels;
       _targetOffset = desired.clamp(p.minScrollExtent, p.maxScrollExtent);
+      _lastDrivenPixels = p.pixels;
       _animating = true;
-      _animController
-        ..reset()
-        ..forward();
+      if (!_ticker.isActive) {
+        _lastElapsed = null;
+        _ticker.start();
+      }
     });
   }
 

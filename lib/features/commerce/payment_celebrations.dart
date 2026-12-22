@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/asb_tokens.dart';
+import '../../core/utils/platform_utils.dart';
 import '../../shared/widgets/asb_icons.dart';
 
 /// Matches `.tip-thanks` in `asbpub/js/src/13-donation-system.js:232-285` and
@@ -128,33 +129,36 @@ class _TipThanksVeilState extends State<_TipThanksVeil> {
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
+    final veilContent = Center(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const _AsbBeatingHeart(size: 26),
+          const SizedBox(width: 10),
+          Text(
+            'سپاسگزاریم',
+            style: TextStyle(
+              fontFamily: AsbFonts.ui,
+              fontSize: 19.2,
+              fontWeight: FontWeight.w500,
+              color: palette.textPrimary,
+            ),
+          ),
+        ],
+      ),
+    );
     return Directionality(
       textDirection: TextDirection.rtl,
       child: GestureDetector(
         onTap: _dismiss,
         child: Material(
-          color: palette.body.withValues(alpha: 0.78),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 3, sigmaY: 3),
-            child: Center(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const _AsbBeatingHeart(size: 26),
-                  const SizedBox(width: 10),
-                  Text(
-                    'سپاسگزاریم',
-                    style: TextStyle(
-                      fontFamily: AsbFonts.ui,
-                      fontSize: 19.2,
-                      fontWeight: FontWeight.w500,
-                      color: palette.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          color: palette.body.withValues(alpha: isDesktopNative ? 0.92 : 0.78),
+          child: isDesktopNative
+              ? veilContent
+              : BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 3, sigmaY: 3),
+                  child: veilContent,
+                ),
         ),
       ),
     );
@@ -216,33 +220,29 @@ class _PurchaseThanksModalState extends State<_PurchaseThanksModal> {
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-            child: Material(
-              color: palette.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
-                side: BorderSide(color: palette.border),
-              ),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 400),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 16, 22, 26),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Align(
-                        alignment: AlignmentDirectional.topEnd,
-                        child: IconButton(
-                          onPressed: _close,
-                          tooltip: 'بستن',
-                          icon: AsbSvgIcon(
+    final innerModal = Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        child: Material(
+          color: palette.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: BorderSide(color: palette.border),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(22, 16, 22, 26),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Align(
+                    alignment: AlignmentDirectional.topEnd,
+                    child: IconButton(
+                      onPressed: _close,
+                      tooltip: 'بستن',
+                      icon: AsbSvgIcon(
                             AsbIcons.close,
                             size: 20,
                             color: palette.textMuted,
@@ -278,8 +278,15 @@ class _PurchaseThanksModalState extends State<_PurchaseThanksModal> {
               ),
             ),
           ),
-        ),
-      ),
+      );
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: isDesktopNative
+          ? innerModal
+          : BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
+              child: innerModal,
+            ),
     );
   }
 }

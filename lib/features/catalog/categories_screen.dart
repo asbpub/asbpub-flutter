@@ -10,6 +10,7 @@ import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../../shared/widgets/asb_support_animations.dart';
 import '../shell/categories_drawer.dart';
+import '../shell/desktop_top_bar.dart';
 
 class CategoriesScreen extends ConsumerWidget {
   const CategoriesScreen({super.key});
@@ -29,7 +30,7 @@ class CategoriesScreen extends ConsumerWidget {
         Padding(
           padding: EdgeInsets.fromLTRB(
             hPad,
-            16,
+            16 + asbDesktopHeaderTopInset(context),
             hPad,
             AsbSpacing.screenBottomClearance,
           ),

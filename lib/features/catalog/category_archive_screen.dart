@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../shell/desktop_top_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -496,7 +497,12 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
           slivers: [
           SliverToBoxAdapter(
             child: Padding(
-              padding: EdgeInsets.fromLTRB(hPad, 18, hPad, 10),
+              padding: EdgeInsets.fromLTRB(
+                hPad,
+                18 + asbDesktopHeaderTopInset(context),
+                hPad,
+                10,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/theme/asb_tokens.dart';
+import '../../core/utils/platform_utils.dart';
 
 const String _kPullRefreshSvg =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
@@ -236,6 +237,7 @@ class _AsbPullToRefreshState extends State<AsbPullToRefresh>
 
   @override
   Widget build(BuildContext context) {
+    if (isDesktopNative) return widget.child;
     final palette = context.asb;
     final reduce = MediaQuery.disableAnimationsOf(context);
     final activeDistance = _refreshing ? _pullThreshold : _pulled;

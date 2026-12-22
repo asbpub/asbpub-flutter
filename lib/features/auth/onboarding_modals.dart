@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/services/push_notification_service.dart';
 import '../../core/theme/asb_tokens.dart';
+import '../../core/utils/platform_utils.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_text_context_menu.dart';
 import '../../shared/widgets/asb_toast.dart';
@@ -50,28 +51,33 @@ Future<bool> showFirstRunNameModal(
     barrierLabel: 'تکمیل نام حساب',
     barrierColor: Colors.black.withValues(alpha: 0.55),
     transitionDuration: const Duration(milliseconds: 220),
-    pageBuilder: (ctx, _, _) => PopScope(
-      canPop: false,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-        child: SafeArea(
-          top: true,
-          bottom: false,
-          child: Center(
-            child: SingleChildScrollView(
-              physics: const ClampingScrollPhysics(),
-              padding: EdgeInsets.fromLTRB(
-                16,
-                12,
-                16,
-                MediaQuery.viewInsetsOf(ctx).bottom + 16,
-              ),
-              child: _FirstRunNameDialogBox(ref: ref),
+    pageBuilder: (ctx, _, _) {
+      final inner = SafeArea(
+        top: true,
+        bottom: false,
+        child: Center(
+          child: SingleChildScrollView(
+            physics: const ClampingScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              12,
+              16,
+              MediaQuery.viewInsetsOf(ctx).bottom + 16,
             ),
+            child: _FirstRunNameDialogBox(ref: ref),
           ),
         ),
-      ),
-    ),
+      );
+      return PopScope(
+        canPop: false,
+        child: isDesktopNative
+            ? inner
+            : BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+                child: inner,
+              ),
+      );
+    },
     transitionBuilder: (ctx, anim, _, child) => FadeTransition(
       opacity: CurvedAnimation(parent: anim, curve: Curves.easeOutCubic),
       child: child,
@@ -292,9 +298,8 @@ Future<void> showAsbWelcomeModal(
     barrierLabel: 'بستن',
     barrierColor: Colors.black.withValues(alpha: 0.55),
     transitionDuration: const Duration(milliseconds: 240),
-    pageBuilder: (ctx, _, _) => BackdropFilter(
-      filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-      child: SafeArea(
+    pageBuilder: (ctx, _, _) {
+      final inner = SafeArea(
         top: true,
         bottom: false,
         child: Center(
@@ -304,8 +309,14 @@ Future<void> showAsbWelcomeModal(
             child: const _AsbWelcomeBox(),
           ),
         ),
-      ),
-    ),
+      );
+      return isDesktopNative
+          ? inner
+          : BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+              child: inner,
+            );
+    },
     transitionBuilder: (ctx, anim, _, child) => FadeTransition(
       opacity: CurvedAnimation(parent: anim, curve: Curves.easeOutCubic),
       child: child,

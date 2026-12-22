@@ -14,6 +14,7 @@ import '../../features/pages/info_pages_screen.dart';
 import '../../features/profile/profile_tab_screen.dart';
 import '../../features/reader/reader_screen.dart';
 import '../../features/search/search_screen.dart';
+import '../../features/shell/desktop_top_bar.dart';
 import '../../features/shell/main_shell.dart';
 import '../../features/work/preorder_screen.dart';
 import '../../features/work/work_detail_screen.dart';
@@ -274,9 +275,9 @@ class _AsbNotFoundView extends StatelessWidget {
       textDirection: TextDirection.rtl,
       child: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
+          padding: EdgeInsets.fromLTRB(
             24,
-            32,
+            32 + asbDesktopHeaderTopInset(context),
             24,
             AsbSpacing.screenBottomClearance,
           ),

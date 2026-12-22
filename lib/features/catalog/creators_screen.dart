@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import '../shell/desktop_top_bar.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -279,6 +280,9 @@ class _CreatorsDirectoryScreenState
         child: creators.isEmpty
             ? ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.only(
+                  top: asbDesktopHeaderTopInset(context),
+                ),
                 children: [
                   const SizedBox(height: 140),
                   Center(
@@ -298,7 +302,7 @@ class _CreatorsDirectoryScreenState
                   asbCenteredHorizontalPadding(
                     MediaQuery.sizeOf(context).width,
                   ),
-                  18,
+                  18 + asbDesktopHeaderTopInset(context),
                   asbCenteredHorizontalPadding(
                     MediaQuery.sizeOf(context).width,
                   ),
@@ -705,7 +709,7 @@ class _CreatorProfileScreenState extends ConsumerState<CreatorProfileScreen> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(
               horizontalPad,
-              isPhoneHero ? 18 : 32,
+              (isPhoneHero ? 18 : 32) + asbDesktopHeaderTopInset(context),
               horizontalPad,
               AsbSpacing.screenBottomClearance,
             ),

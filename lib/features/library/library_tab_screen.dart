@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import '../shell/desktop_top_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -227,7 +228,7 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(
             asbCenteredHorizontalPadding(MediaQuery.sizeOf(context).width),
-            18,
+            18 + asbDesktopHeaderTopInset(context),
             asbCenteredHorizontalPadding(MediaQuery.sizeOf(context).width),
             AsbSpacing.screenBottomClearance,
           ),
@@ -321,7 +322,7 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(
           asbCenteredHorizontalPadding(MediaQuery.sizeOf(context).width),
-          18,
+          18 + asbDesktopHeaderTopInset(context),
           asbCenteredHorizontalPadding(MediaQuery.sizeOf(context).width),
           AsbSpacing.screenBottomClearance,
         ),

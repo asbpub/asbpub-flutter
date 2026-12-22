@@ -149,6 +149,9 @@ class TurnstileController extends Notifier<TurnstileState> {
     if (state.isDesktopMode) {
       state = state.copyWith(isDesktopMode: false);
     }
+    if (_waiters.isNotEmpty) {
+      onForceVisible();
+    }
   }
 
   void detachEmbeddedWindowsBox() {
