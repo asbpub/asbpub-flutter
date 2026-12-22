@@ -12,6 +12,7 @@ import 'package:asbpub_app/core/utils/platform_utils.dart';
 import 'package:asbpub_app/core/utils/screen_security.dart';
 import 'package:asbpub_app/features/auth/turnstile_service.dart';
 import 'package:asbpub_app/features/reader/reader_overlays.dart';
+import 'package:asbpub_app/features/shell/desktop_horizon_preloader.dart';
 import 'package:asbpub_app/features/shell/desktop_top_bar.dart';
 import 'package:asbpub_app/features/shell/main_shell.dart';
 import 'package:asbpub_app/shared/widgets/asb_desktop_update_card.dart';
@@ -667,5 +668,128 @@ void main() {
     await tester.pumpAndSettle();
     final collapsedHeight = tester.getSize(find.byType(AsbDesktopTopBar)).height;
     expect(collapsedHeight, lessThan(expandedHeight));
+  });
+
+  test('TurnstileController.waitForToken uses desktopTimeout on loopback', () async {
+    expect(kTurnstileDesktopTimeout, const Duration(seconds: 90));
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final ctrl = container.read(turnstileControllerProvider.notifier);
+    ctrl.forceDesktopLoopback = true;
+    ctrl.desktopTimeout = const Duration(milliseconds: 180);
+    ctrl.desktopLauncher = (_) async => true;
+
+    final sw = Stopwatch()..start();
+    final token = await ctrl.waitForToken(isDark: false);
+    sw.stop();
+
+    expect(token, isEmpty);
+    expect(sw.elapsedMilliseconds, lessThan(1500));
+  });
+
+  testWidgets(
+      'AsbDesktopTopBar places window capsule on physical left and back pill on physical right',
+      (tester) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: MediaQuery(
+              data: const MediaQueryData(size: Size(1440, 900)),
+              child: Scaffold(
+                body: AsbDesktopTopBar(
+                  location: '/work/sample',
+                  isLoggedIn: false,
+                  isDark: false,
+                  onBackTap: () {},
+                  onHomeTap: () {},
+                  onNavigateRoute: (_) {},
+                  onLibraryTap: () {},
+                  onProfileTap: () {},
+                  onToggleTheme: () {},
+                  onOpenWork: (_) {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final backFinder = find.text('بازگشت');
+    expect(backFinder, findsOneWidget);
+    final backCenter = tester.getCenter(backFinder);
+    expect(backCenter.dx, greaterThan(1100.0));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets(
+      'AsbDesktopHorizonPreloader renders when forced and dismisses cleanly',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AsbTheme.dark(),
+        home: const Stack(
+          children: [
+            Center(child: Text('home-ready')),
+            Positioned.fill(
+              child: AsbDesktopHorizonPreloader(forceShowForTest: true),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    expect(find.byType(AsbDesktopHorizonPreloader), findsOneWidget);
+    expect(find.byType(ColoredBox), findsWidgets);
+
+    await tester.pump(const Duration(milliseconds: 1100));
+    await tester.pumpAndSettle();
+
+    expect(find.text('home-ready'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AsbDesktopHorizonPreloader),
+        matching: find.byType(Opacity),
+      ),
+      findsNothing,
+    );
+  });
+
+  test('AsbTheme configures smooth desktop transitions and click cursors', () {
+    for (final theme in [AsbTheme.light(), AsbTheme.dark()]) {
+      expect(
+        theme.pageTransitionsTheme.builders.containsKey(TargetPlatform.windows),
+        isTrue,
+      );
+      expect(
+        theme.pageTransitionsTheme.builders.containsKey(TargetPlatform.macOS),
+        isTrue,
+      );
+      expect(
+        theme.textButtonTheme.style?.mouseCursor?.resolve(<WidgetState>{}),
+        SystemMouseCursors.click,
+      );
+      expect(
+        theme.filledButtonTheme.style?.mouseCursor?.resolve(<WidgetState>{}),
+        SystemMouseCursors.click,
+      );
+      expect(
+        theme.filledButtonTheme.style?.mouseCursor
+            ?.resolve(<WidgetState>{WidgetState.disabled}),
+        SystemMouseCursors.basic,
+      );
+      expect(
+        theme.iconButtonTheme.style?.mouseCursor?.resolve(<WidgetState>{}),
+        SystemMouseCursors.click,
+      );
+    }
   });
 }

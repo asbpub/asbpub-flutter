@@ -160,6 +160,22 @@ bool Win32Window::Create(const std::wstring& title,
     return false;
   }
 
+  HINSTANCE instance = GetModuleHandle(nullptr);
+  HICON big_icon = static_cast<HICON>(LoadImageW(
+      instance, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON,
+      GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), 0));
+  HICON small_icon = static_cast<HICON>(LoadImageW(
+      instance, MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON,
+      GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0));
+  if (big_icon) {
+    SendMessage(window, WM_SETICON, ICON_BIG,
+                reinterpret_cast<LPARAM>(big_icon));
+  }
+  if (small_icon) {
+    SendMessage(window, WM_SETICON, ICON_SMALL,
+                reinterpret_cast<LPARAM>(small_icon));
+  }
+
   // Keep native drop shadow and Windows 11 rounded corners on a custom
   // frameless titlebar by extending a 1px DWM frame into the client area.
   MARGINS margins = {0, 0, 1, 0};

@@ -303,6 +303,7 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                         ),
                       ),
                       InkWell(
+                        mouseCursor: SystemMouseCursors.click,
                         onTap: () => Navigator.of(context).pop(),
                         borderRadius: BorderRadius.circular(9),
                         child: Padding(
@@ -472,6 +473,7 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                                         ),
                                       ),
                                       InkWell(
+                                        mouseCursor: SystemMouseCursors.click,
                                         onTap: () =>
                                             setState(() => _replyTarget = null),
                                         borderRadius: BorderRadius.circular(9),
@@ -736,6 +738,7 @@ class _SheetMessageBlock extends StatelessWidget {
           Row(
             children: [
               InkWell(
+                mouseCursor: SystemMouseCursors.click,
                 onTap: onLike,
                 borderRadius: BorderRadius.circular(6),
                 child: Padding(
@@ -768,6 +771,7 @@ class _SheetMessageBlock extends StatelessWidget {
               ),
               const Spacer(),
               InkWell(
+                mouseCursor: SystemMouseCursors.click,
                 onTap: onReply,
                 borderRadius: BorderRadius.circular(6),
                 child: Padding(

@@ -13,6 +13,7 @@ import '../../shared/widgets/asb_text_context_menu.dart';
 import '../../shared/widgets/persian_input_formatters.dart';
 import 'auth_provider.dart';
 import 'turnstile_service.dart';
+import 'windows_turnstile_box.dart';
 
 enum AsbAuthChannel { email, phone }
 
@@ -632,6 +633,7 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
                         ),
                       ],
                       const SizedBox(height: 16),
+                      const AsbWindowsTurnstileBox(),
                       SizedBox(
                         height: 48,
                         child: FilledButton(
@@ -661,6 +663,7 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
                         onCompleted: _submitOtp,
                       ),
                       const SizedBox(height: 16),
+                      const AsbWindowsTurnstileBox(),
                       SizedBox(
                         height: 48,
                         child: FilledButton(
@@ -799,6 +802,7 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
                   child: Material(
                     color: Colors.transparent,
                     child: InkWell(
+                      mouseCursor: SystemMouseCursors.click,
                       key: const ValueKey<String>('auth_close_btn'),
                       onTap: () => Navigator.of(context).pop(false),
                       borderRadius: BorderRadius.circular(999),
@@ -843,6 +847,7 @@ class _UnderlineAuthTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.asb;
     return InkWell(
+      mouseCursor: SystemMouseCursors.click,
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),

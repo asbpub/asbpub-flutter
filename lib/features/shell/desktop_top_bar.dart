@@ -388,6 +388,7 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
                     Material(
                       color: Colors.transparent,
                       child: InkWell(
+                        mouseCursor: SystemMouseCursors.click,
                         borderRadius: BorderRadius.circular(10),
                         hoverColor: hp.surfaceHover,
                         onTap: widget.onHomeTap,
@@ -571,6 +572,7 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
                       const SizedBox(width: 8),
                       _TitlebarBackPill(
                         hp: hp,
+                        isDark: widget.isDark,
                         onTap: widget.onBackTap,
                       ),
                     ],
@@ -697,7 +699,7 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
         children: [
           if (showWindowsControls)
             SizedBox(
-              height: 36,
+              height: 42,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
@@ -712,39 +714,76 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
                   Directionality(
                     textDirection: TextDirection.ltr,
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
                       child: Row(
                         children: [
+                          Container(
+                            height: 32,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 3,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: widget.isDark
+                                  ? const Color(0xFF222222)
+                                  : const Color(0xFFFBF8F0),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(color: hp.border, width: 1),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x10000000),
+                                  blurRadius: 6,
+                                  offset: Offset(0, 1),
+                                ),
+                              ],
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _WindowControlButton(
+                                  isDark: widget.isDark,
+                                  textColor: hp.textMuted,
+                                  isClose: true,
+                                  onTap: closeAction,
+                                  icon: _WindowControlIcon.close,
+                                ),
+                                Container(
+                                  width: 1,
+                                  height: 14,
+                                  color: hp.border.withValues(alpha: 0.7),
+                                ),
+                                _WindowControlButton(
+                                  isDark: widget.isDark,
+                                  textColor: hp.textMuted,
+                                  onTap: () =>
+                                      unawaited(_handleToggleMaximize()),
+                                  icon: _isMaximized
+                                      ? _WindowControlIcon.restore
+                                      : _WindowControlIcon.maximize,
+                                ),
+                                Container(
+                                  width: 1,
+                                  height: 14,
+                                  color: hp.border.withValues(alpha: 0.7),
+                                ),
+                                _WindowControlButton(
+                                  isDark: widget.isDark,
+                                  textColor: hp.textMuted,
+                                  onTap: () => unawaited(
+                                    DesktopWindowControls.minimize(),
+                                  ),
+                                  icon: _WindowControlIcon.minimize,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Spacer(),
                           if (canGoBack)
                             _TitlebarBackPill(
                               hp: hp,
+                              isDark: widget.isDark,
                               onTap: widget.onBackTap,
                             ),
-                          const Spacer(),
-                          _WindowControlButton(
-                            isDark: widget.isDark,
-                            textColor: hp.textMuted,
-                            onTap: () =>
-                                unawaited(DesktopWindowControls.minimize()),
-                            icon: _WindowControlIcon.minimize,
-                          ),
-                          const SizedBox(width: 4),
-                          _WindowControlButton(
-                            isDark: widget.isDark,
-                            textColor: hp.textMuted,
-                            onTap: () => unawaited(_handleToggleMaximize()),
-                            icon: _isMaximized
-                                ? _WindowControlIcon.restore
-                                : _WindowControlIcon.maximize,
-                          ),
-                          const SizedBox(width: 4),
-                          _WindowControlButton(
-                            isDark: widget.isDark,
-                            textColor: hp.textMuted,
-                            isClose: true,
-                            onTap: closeAction,
-                            icon: _WindowControlIcon.close,
-                          ),
                         ],
                       ),
                     ),
@@ -1017,6 +1056,7 @@ class _TopBarIconButton extends StatelessWidget {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
+          mouseCursor: SystemMouseCursors.click,
           customBorder: const CircleBorder(),
           hoverColor: hoverColor,
           onTap: onTap,
@@ -1034,10 +1074,12 @@ class _TopBarIconButton extends StatelessWidget {
 class _TitlebarBackPill extends StatefulWidget {
   const _TitlebarBackPill({
     required this.hp,
+    required this.isDark,
     required this.onTap,
   });
 
   final _AsbHeaderPalette hp;
+  final bool isDark;
   final VoidCallback onTap;
 
   @override
@@ -1049,7 +1091,10 @@ class _TitlebarBackPillState extends State<_TitlebarBackPill> {
 
   @override
   Widget build(BuildContext context) {
-    final fg = _hovered ? AsbColors.ochre : widget.hp.textMuted;
+    final fg = _hovered ? AsbColors.ochre : widget.hp.text;
+    final capsuleBg = widget.isDark
+        ? const Color(0xFF222222)
+        : const Color(0xFFFBF8F0);
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
@@ -1060,30 +1105,43 @@ class _TitlebarBackPillState extends State<_TitlebarBackPill> {
         child: Directionality(
           textDirection: TextDirection.rtl,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 120),
-            height: 26,
-            padding: const EdgeInsets.symmetric(horizontal: 9),
+            duration: const Duration(milliseconds: 140),
+            height: 32,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
             decoration: BoxDecoration(
               color: _hovered
-                  ? AsbColors.ochre.withValues(alpha: 0.12)
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(7),
+                  ? AsbColors.ochre.withValues(alpha: 0.14)
+                  : capsuleBg,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: _hovered
+                    ? AsbColors.ochre.withValues(alpha: 0.55)
+                    : widget.hp.border,
+                width: 1,
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x10000000),
+                  blurRadius: 6,
+                  offset: Offset(0, 1),
+                ),
+              ],
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 AsbSvgIcon(
                   AsbIcons.backArrow,
-                  size: 14,
+                  size: 15,
                   color: fg,
                 ),
-                const SizedBox(width: 5),
+                const SizedBox(width: 6),
                 Text(
                   'بازگشت',
                   style: TextStyle(
                     fontFamily: AsbFonts.ui,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w500,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
                     color: fg,
                   ),
                 ),
@@ -1125,14 +1183,8 @@ class _WindowControlButtonState extends State<_WindowControlButton> {
     final bg = _hovered
         ? (widget.isClose
             ? const Color(0xFFC93B3B)
-            : AsbColors.ochre.withValues(alpha: 0.14))
+            : AsbColors.ochre.withValues(alpha: 0.16))
         : Colors.transparent;
-    final border = _hovered && !widget.isClose
-        ? Border.all(
-            color: AsbColors.ochre.withValues(alpha: 0.35),
-            width: 1,
-          )
-        : null;
     final fg = _hovered
         ? (widget.isClose ? Colors.white : AsbColors.ochre)
         : widget.textColor;
@@ -1145,17 +1197,16 @@ class _WindowControlButtonState extends State<_WindowControlButton> {
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 110),
-          width: 32,
-          height: 26,
+          duration: const Duration(milliseconds: 120),
+          width: 38,
+          height: 28,
           decoration: BoxDecoration(
             color: bg,
-            borderRadius: BorderRadius.circular(7),
-            border: border,
+            borderRadius: BorderRadius.circular(999),
           ),
           child: Center(
             child: CustomPaint(
-              size: const Size(11, 11),
+              size: const Size(12.5, 12.5),
               painter: _WindowControlGlyphPainter(
                 icon: widget.icon,
                 color: fg,

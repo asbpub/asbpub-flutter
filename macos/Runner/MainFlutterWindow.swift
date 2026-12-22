@@ -1,8 +1,11 @@
 import Cocoa
 import FlutterMacOS
+import WebKit
 
 class MainFlutterWindow: NSWindow {
   private var systemBarsChannel: FlutterMethodChannel?
+  private var turnstileChannel: FlutterMethodChannel?
+  private var turnstileController: AsbMacTurnstileController?
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
@@ -51,8 +54,247 @@ class MainFlutterWindow: NSWindow {
     }
     self.systemBarsChannel = channel
 
+    let tsChannel = FlutterMethodChannel(
+      name: "ir.asbpub.app/turnstile",
+      binaryMessenger: flutterViewController.engine.binaryMessenger
+    )
+    let tsController = AsbMacTurnstileController(window: self, channel: tsChannel)
+    self.turnstileController = tsController
+    tsChannel.setMethodCallHandler { [weak tsController] call, result in
+      let args = call.arguments as? [String: Any]
+      let isDark = args?["dark"] as? Bool ?? false
+      let allowInteractive = args?["allowInteractive"] as? Bool ?? false
+      let hardReload = args?["hardReload"] as? Bool ?? false
+      switch call.method {
+      case "prepare":
+        tsController?.prepare(isDark: isDark, allowInteractive: allowInteractive)
+        result(nil)
+      case "reset":
+        tsController?.reset(isDark: isDark, allowInteractive: allowInteractive, hardReload: hardReload)
+        result(nil)
+      case "clearTokenAndHide":
+        tsController?.clearTokenAndHide()
+        result(nil)
+      case "hideInteractive":
+        tsController?.hideInteractive()
+        result(nil)
+      default:
+        result(nil)
+      }
+    }
+    self.turnstileChannel = tsChannel
+
     RegisterGeneratedPlugins(registry: flutterViewController)
 
     super.awakeFromNib()
+  }
+}
+
+private final class AsbMacTurnstileController: NSObject, WKScriptMessageHandler {
+  private weak var window: NSWindow?
+  private weak var channel: FlutterMethodChannel?
+  private var overlayView: NSView?
+  private var cardView: NSView?
+  private var titleLabel: NSTextField?
+  private var subtitleLabel: NSTextField?
+  private var cancelButton: NSButton?
+  private var webView: WKWebView?
+  private var loaded = false
+  private var allowInteractive = false
+
+  init(window: NSWindow, channel: FlutterMethodChannel) {
+    self.window = window
+    self.channel = channel
+    super.init()
+  }
+
+  private func ensureViews(isDark: Bool) {
+    guard let hostView = window?.contentView else { return }
+    if overlayView == nil {
+      let overlay = NSView(frame: hostView.bounds)
+      overlay.autoresizingMask = [.width, .height]
+      overlay.wantsLayer = true
+      overlay.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.45).cgColor
+      overlay.isHidden = true
+
+      let card = NSView(frame: NSRect(x: 0, y: 0, width: 348, height: 158))
+      card.wantsLayer = true
+      card.layer?.cornerRadius = 14
+      card.layer?.borderWidth = 1
+      card.translatesAutoresizingMaskIntoConstraints = false
+
+      let title = NSTextField(labelWithString: "بررسی امنیتی")
+      title.font = NSFont.systemFont(ofSize: 15, weight: .semibold)
+      title.alignment = .right
+      title.translatesAutoresizingMaskIntoConstraints = false
+
+      let cancel = NSButton(title: "انصراف", target: self, action: #selector(handleCancel))
+      cancel.isBordered = false
+      cancel.font = NSFont.systemFont(ofSize: 12.5, weight: .medium)
+      cancel.translatesAutoresizingMaskIntoConstraints = false
+
+      let subtitle = NSTextField(labelWithString: "تأیید کنید که ربات نیستید.")
+      subtitle.font = NSFont.systemFont(ofSize: 12.5, weight: .regular)
+      subtitle.alignment = .right
+      subtitle.translatesAutoresizingMaskIntoConstraints = false
+
+      let config = WKWebViewConfiguration()
+      config.userContentController.add(self, name: "AsbTurnstile")
+      let wv = WKWebView(frame: NSRect(x: 0, y: 0, width: 316, height: 80), configuration: config)
+      wv.translatesAutoresizingMaskIntoConstraints = false
+      wv.setValue(false, forKey: "drawsBackground")
+
+      card.addSubview(title)
+      card.addSubview(cancel)
+      card.addSubview(subtitle)
+      card.addSubview(wv)
+      overlay.addSubview(card)
+      hostView.addSubview(overlay)
+
+      NSLayoutConstraint.activate([
+        card.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
+        card.centerYAnchor.constraint(equalTo: overlay.centerYAnchor),
+        card.widthAnchor.constraint(equalToConstant: 348),
+        card.heightAnchor.constraint(equalToConstant: 164),
+
+        title.topAnchor.constraint(equalTo: card.topAnchor, constant: 14),
+        title.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16),
+
+        cancel.centerYAnchor.constraint(equalTo: title.centerYAnchor),
+        cancel.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 16),
+
+        subtitle.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 6),
+        subtitle.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16),
+        subtitle.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 16),
+
+        wv.topAnchor.constraint(equalTo: subtitle.bottomAnchor, constant: 8),
+        wv.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 16),
+        wv.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16),
+        wv.heightAnchor.constraint(equalToConstant: 78),
+      ])
+
+      self.overlayView = overlay
+      self.cardView = card
+      self.titleLabel = title
+      self.subtitleLabel = subtitle
+      self.cancelButton = cancel
+      self.webView = wv
+    }
+    applyTheme(isDark: isDark)
+  }
+
+  private func applyTheme(isDark: Bool) {
+    let bg = isDark
+      ? NSColor(calibratedRed: 0.118, green: 0.118, blue: 0.118, alpha: 1.0)
+      : NSColor(calibratedRed: 0.984, green: 0.973, blue: 0.941, alpha: 1.0)
+    let border = isDark
+      ? NSColor(calibratedRed: 0.20, green: 0.20, blue: 0.20, alpha: 1.0)
+      : NSColor(calibratedRed: 0.863, green: 0.827, blue: 0.737, alpha: 1.0)
+    let text = isDark ? NSColor.white : NSColor(calibratedRed: 0.102, green: 0.102, blue: 0.102, alpha: 1.0)
+    let muted = isDark
+      ? NSColor(calibratedRed: 0.69, green: 0.69, blue: 0.69, alpha: 1.0)
+      : NSColor(calibratedRed: 0.33, green: 0.33, blue: 0.33, alpha: 1.0)
+
+    cardView?.layer?.backgroundColor = bg.cgColor
+    cardView?.layer?.borderColor = border.cgColor
+    titleLabel?.textColor = text
+    subtitleLabel?.textColor = muted
+    cancelButton?.contentTintColor = muted
+  }
+
+  private func challengeURL(isDark: Bool) -> URL? {
+    var comps = URLComponents()
+    comps.scheme = "https"
+    comps.host = "www.asbpub.org"
+    comps.path = "/app-turnstile"
+    comps.queryItems = [
+      URLQueryItem(name: "theme", value: isDark ? "dark" : "light"),
+      URLQueryItem(name: "interactive", value: "1"),
+      URLQueryItem(name: "embedded", value: "1"),
+    ]
+    return comps.url
+  }
+
+  func prepare(isDark: Bool, allowInteractive: Bool) {
+    self.allowInteractive = allowInteractive
+    ensureViews(isDark: isDark)
+    if !loaded {
+      loaded = true
+      if let url = challengeURL(isDark: isDark) {
+        webView?.load(URLRequest(url: url))
+      }
+    } else {
+      webView?.evaluateJavaScript(
+        "window.asbSetTurnstileTheme && window.asbSetTurnstileTheme(\(isDark ? "true" : "false"));"
+      )
+      webView?.evaluateJavaScript(
+        "window.asbSetInteractiveAllowed && window.asbSetInteractiveAllowed(\(allowInteractive ? "true" : "false"));"
+      )
+      webView?.evaluateJavaScript("window.asbEnsureTurnstile && window.asbEnsureTurnstile();")
+    }
+  }
+
+  func reset(isDark: Bool, allowInteractive: Bool, hardReload: Bool) {
+    self.allowInteractive = allowInteractive
+    ensureViews(isDark: isDark)
+    if hardReload || !loaded {
+      loaded = true
+      if let url = challengeURL(isDark: isDark) {
+        webView?.load(URLRequest(url: url))
+      }
+      return
+    }
+    webView?.evaluateJavaScript(
+      "window.asbSetTurnstileTheme && window.asbSetTurnstileTheme(\(isDark ? "true" : "false"));"
+    )
+    webView?.evaluateJavaScript("window.asbResetTurnstile && window.asbResetTurnstile();")
+  }
+
+  func hideInteractive() {
+    overlayView?.isHidden = true
+  }
+
+  func clearTokenAndHide() {
+    overlayView?.isHidden = true
+    webView?.evaluateJavaScript("window.asbSetTurnstilePaused && window.asbSetTurnstilePaused(true);")
+  }
+
+  @objc private func handleCancel() {
+    overlayView?.isHidden = true
+    channel?.invokeMethod("onInteractiveCancelled", arguments: nil)
+  }
+
+  func userContentController(
+    _ userContentController: WKUserContentController,
+    didReceive message: WKScriptMessage
+  ) {
+    guard message.name == "AsbTurnstile",
+          let body = message.body as? [String: Any],
+          let fn = body["fn"] as? String else { return }
+    let arg = body["arg"] as? String ?? ""
+
+    switch fn {
+    case "onToken":
+      overlayView?.isHidden = true
+      channel?.invokeMethod("onToken", arguments: ["token": arg])
+    case "onBeforeInteractive":
+      if allowInteractive {
+        overlayView?.isHidden = false
+      }
+      channel?.invokeMethod("onBeforeInteractive", arguments: nil)
+    case "onAfterInteractive":
+      overlayView?.isHidden = true
+      channel?.invokeMethod("onAfterInteractive", arguments: nil)
+    case "onExpired":
+      channel?.invokeMethod("onExpired", arguments: nil)
+    case "onError":
+      overlayView?.isHidden = true
+      channel?.invokeMethod("onError", arguments: ["code": arg])
+    case "onTimeout":
+      overlayView?.isHidden = true
+      channel?.invokeMethod("onTimeout", arguments: nil)
+    default:
+      break
+    }
   }
 }

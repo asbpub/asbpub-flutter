@@ -2734,6 +2734,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                           surfaceBackground: true,
                         ),
                         InkWell(
+                          mouseCursor: SystemMouseCursors.click,
                           onTap: () => _toggleLike(workKey),
                           borderRadius: BorderRadius.circular(999),
                           child: Container(
@@ -3225,6 +3226,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                         ),
                         const SizedBox(width: 32),
                         InkWell(
+                          mouseCursor: SystemMouseCursors.click,
                           onTap: () => _toggleLike(workKey),
                           borderRadius: BorderRadius.circular(8),
                           child: Padding(
@@ -3790,6 +3792,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
               children: [
                 for (final tag in detail.tags)
                   InkWell(
+                    mouseCursor: SystemMouseCursors.click,
                     onTap: () => showAsbTagWorksSheet(
                       context,
                       ref,
@@ -3916,6 +3919,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                       ),
                     ),
                     InkWell(
+                      mouseCursor: SystemMouseCursors.click,
                       onTap: () async {
                         if (!auth.isLoggedIn) {
                           final ok = await showAsbAuthModal(context);
@@ -4195,6 +4199,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                     const SizedBox(height: 14),
                     Center(
                       child: InkWell(
+                        mouseCursor: SystemMouseCursors.click,
                         onTap: () => setState(
                           () => _showAllComments = !_showAllComments,
                         ),
@@ -4867,6 +4872,7 @@ class _CircleActionIcon extends StatelessWidget {
     return Tooltip(
       message: tooltip,
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         onTap: onTap,
         onLongPress: onLongPress,
         customBorder: const CircleBorder(),
@@ -4923,6 +4929,7 @@ class _StatusBarCellState extends State<_StatusBarCell> {
         onTapUp: (_) => setState(() => _pressed = false),
         onTapCancel: () => setState(() => _pressed = false),
         child: InkWell(
+          mouseCursor: SystemMouseCursors.click,
           onTap: widget.onTap,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 220),
@@ -5130,6 +5137,7 @@ class _StoryShelfPickerSheetState extends State<_StoryShelfPickerSheet> {
                     ),
                   ),
                   InkWell(
+                    mouseCursor: SystemMouseCursors.click,
                     onTap: () => Navigator.of(context).pop(),
                     borderRadius: BorderRadius.circular(9),
                     child: SizedBox(
@@ -5207,6 +5215,7 @@ class _StoryShelfPickerSheetState extends State<_StoryShelfPickerSheet> {
                           color: palette.body,
                           borderRadius: BorderRadius.circular(12),
                           child: InkWell(
+                            mouseCursor: SystemMouseCursors.click,
                             onTap: () => _toggleShelf(shelf),
                             borderRadius: BorderRadius.circular(12),
                             child: AnimatedContainer(
@@ -5438,6 +5447,7 @@ class _NeighborWorkCard extends StatelessWidget {
       color: palette.surface,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         onTap: onTap,
         borderRadius: BorderRadius.circular(14),
         child: Container(
@@ -5547,6 +5557,7 @@ class _InlineCommentCard extends StatelessWidget {
       color: palette.surface,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         onTap: onTapCard,
         borderRadius: BorderRadius.circular(16),
         child: Container(
@@ -5621,6 +5632,7 @@ class _InlineCommentCard extends StatelessWidget {
               Row(
                 children: [
                   InkWell(
+                    mouseCursor: SystemMouseCursors.click,
                     onTap: onLikeTap,
                     borderRadius: BorderRadius.circular(6),
                     child: Padding(
@@ -5659,6 +5671,7 @@ class _InlineCommentCard extends StatelessWidget {
                   const Spacer(),
                   if (replyCount > 0)
                     InkWell(
+                      mouseCursor: SystemMouseCursors.click,
                       onTap: onTapCard,
                       borderRadius: BorderRadius.circular(999),
                       child: Container(
@@ -5685,6 +5698,7 @@ class _InlineCommentCard extends StatelessWidget {
                     )
                   else
                     InkWell(
+                      mouseCursor: SystemMouseCursors.click,
                       onTap: onReplyTap,
                       borderRadius: BorderRadius.circular(6),
                       child: Padding(
@@ -5789,6 +5803,7 @@ void _showCoverLightbox(BuildContext context, String imageUrl, String title) {
                     child: Material(
                       color: Colors.transparent,
                       child: InkWell(
+                        mouseCursor: SystemMouseCursors.click,
                         key: const ValueKey<String>('lightbox_close_btn'),
                         onTap: () => Navigator.of(dlgCtx).pop(),
                         borderRadius: BorderRadius.circular(9),
@@ -5887,6 +5902,7 @@ Future<void> _openShareModal(
                       ),
                       const Spacer(),
                       InkWell(
+                        mouseCursor: SystemMouseCursors.click,
                         onTap: () => Navigator.of(dlgCtx).pop(),
                         borderRadius: BorderRadius.circular(999),
                         child: Padding(
@@ -6153,6 +6169,7 @@ class _ShareSocialCircle extends StatelessWidget {
     return Tooltip(
       message: tooltip,
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         onTap: onTap,
         customBorder: const CircleBorder(),
         child: Container(

@@ -336,6 +336,12 @@ abstract final class AsbTheme {
       ),
     );
 
+    final clickableCursor = WidgetStateProperty.resolveWith<MouseCursor?>(
+      (states) => states.contains(WidgetState.disabled)
+          ? SystemMouseCursors.basic
+          : SystemMouseCursors.click,
+    );
+
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
@@ -343,6 +349,28 @@ abstract final class AsbTheme {
       scaffoldBackgroundColor: palette.body,
       fontFamily: AsbFonts.primary,
       textTheme: textTheme,
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: <TargetPlatform, PageTransitionsBuilder>{
+          TargetPlatform.windows: _AsbDesktopPageTransitionsBuilder(),
+          TargetPlatform.macOS: _AsbDesktopPageTransitionsBuilder(),
+          TargetPlatform.linux: _AsbDesktopPageTransitionsBuilder(),
+        },
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: ButtonStyle(mouseCursor: clickableCursor),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: ButtonStyle(mouseCursor: clickableCursor),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ButtonStyle(mouseCursor: clickableCursor),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: ButtonStyle(mouseCursor: clickableCursor),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: ButtonStyle(mouseCursor: clickableCursor),
+      ),
       appBarTheme: AppBarTheme(
         backgroundColor: palette.body,
         foregroundColor: palette.textPrimary,
@@ -455,6 +483,35 @@ abstract final class AsbTheme {
 extension AsbThemeContext on BuildContext {
   AsbPalette get asb =>
       Theme.of(this).extension<AsbPalette>() ?? AsbPalette.light;
+}
+
+class _AsbDesktopPageTransitionsBuilder extends PageTransitionsBuilder {
+  const _AsbDesktopPageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    return FadeTransition(
+      opacity: curved,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, 0.014),
+          end: Offset.zero,
+        ).animate(curved),
+        child: child,
+      ),
+    );
+  }
 }
 
 /// Keeps the screen awake during active reading and automatically releases

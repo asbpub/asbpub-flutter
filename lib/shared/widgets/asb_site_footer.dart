@@ -839,6 +839,7 @@ class _TrustSealTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InkWell(
+      mouseCursor: SystemMouseCursors.click,
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Container(
@@ -936,6 +937,9 @@ class _FooterNewsletterCol extends StatelessWidget {
                 color: Colors.white.withValues(alpha: 0.16),
               ),
               InkWell(
+                mouseCursor: submitting
+                    ? SystemMouseCursors.basic
+                    : SystemMouseCursors.click,
                 onTap: submitting ? null : onSubmit,
                 child: Container(
                   height: 46,

@@ -32,6 +32,7 @@ import '../library/library_service.dart';
 import '../library/library_tab_screen.dart';
 import '../search/search_overlay.dart';
 import 'categories_drawer.dart';
+import 'desktop_horizon_preloader.dart';
 import 'desktop_top_bar.dart';
 import 'launch_horse_overlay.dart';
 
@@ -575,105 +576,113 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
               }
               unawaited(_confirmExitApp());
             },
-            child: Scaffold(
-              backgroundColor: palette.body,
-              body: Column(
-                children: [
-                  AsbDesktopTopBar(
-                    location: widget.location,
-                    isLoggedIn: auth.isLoggedIn,
-                    isDark: isDark,
-                    hideHeaderBands: _desktopHeaderHidden,
-                    searchFocusNode: _desktopSearchFocusNode,
-                    onBackTap: () {
-                      if (_desktopSearchFocusNode.hasFocus) {
-                        _desktopSearchFocusNode.unfocus();
-                      }
-                      if (_searchOpen) {
-                        setState(() => _searchOpen = false);
-                        return;
-                      }
-                      if (inLibrarySubView) {
-                        ref
-                            .read(libraryResetToHomeTickProvider.notifier)
-                            .state++;
-                        return;
-                      }
-                      final nav = Navigator.of(context);
-                      if (nav.canPop()) {
-                        nav.pop();
-                      } else if (context.canPop()) {
-                        context.pop();
-                      } else {
-                        context.go('/');
-                      }
-                    },
-                    onHomeTap: () => _goRoute('/'),
-                    onNavigateRoute: (route) {
-                      if (_desktopSearchFocusNode.hasFocus) {
-                        _desktopSearchFocusNode.unfocus();
-                      }
-                      if (widget.location != route) {
-                        GoRouter.of(context).push(route);
-                      }
-                    },
-                    onLibraryTap: () {
-                      if (!auth.isLoggedIn) {
-                        if (_desktopSearchFocusNode.hasFocus) {
-                          _desktopSearchFocusNode.unfocus();
-                        }
-                        showAsbAuthModal(
-                          context,
-                          title: 'کتاب‌خانه‌ی شخصی شما',
-                          description:
-                              'برای استفاده از کتاب‌خانه لطفاً وارد شوید یا ثبت‌نام کنید.',
-                        );
-                      } else {
-                        _goRoute('/library');
-                      }
-                    },
-                    onProfileTap: () {
-                      if (!auth.isLoggedIn) {
-                        if (_desktopSearchFocusNode.hasFocus) {
-                          _desktopSearchFocusNode.unfocus();
-                        }
-                        showAsbAuthModal(context);
-                      } else {
-                        _goRoute('/profile');
-                      }
-                    },
-                    onToggleTheme: () =>
-                        ref.read(themeModeProvider.notifier).toggle(),
-                    onOpenWork: (work) {
-                      if (_desktopSearchFocusNode.hasFocus) {
-                        _desktopSearchFocusNode.unfocus();
-                      }
-                      context.push('/work/${work.slug}', extra: work);
-                    },
-                    onRequestClose: () => unawaited(_confirmExitApp()),
-                  ),
-                  Expanded(
-                    child: Stack(
-                      children: [
-                        Positioned.fill(
-                          child: NotificationListener<ScrollUpdateNotification>(
-                            onNotification: _onDesktopScrollUpdate,
-                            child: ColoredBox(
-                              color: palette.body,
-                              child: widget.child,
+            child: Stack(
+              children: [
+                Scaffold(
+                  backgroundColor: palette.body,
+                  body: Column(
+                    children: [
+                      AsbDesktopTopBar(
+                        location: widget.location,
+                        isLoggedIn: auth.isLoggedIn,
+                        isDark: isDark,
+                        hideHeaderBands: _desktopHeaderHidden,
+                        searchFocusNode: _desktopSearchFocusNode,
+                        onBackTap: () {
+                          if (_desktopSearchFocusNode.hasFocus) {
+                            _desktopSearchFocusNode.unfocus();
+                          }
+                          if (_searchOpen) {
+                            setState(() => _searchOpen = false);
+                            return;
+                          }
+                          if (inLibrarySubView) {
+                            ref
+                                .read(libraryResetToHomeTickProvider.notifier)
+                                .state++;
+                            return;
+                          }
+                          final nav = Navigator.of(context);
+                          if (nav.canPop()) {
+                            nav.pop();
+                          } else if (context.canPop()) {
+                            context.pop();
+                          } else {
+                            context.go('/');
+                          }
+                        },
+                        onHomeTap: () => _goRoute('/'),
+                        onNavigateRoute: (route) {
+                          if (_desktopSearchFocusNode.hasFocus) {
+                            _desktopSearchFocusNode.unfocus();
+                          }
+                          if (widget.location != route) {
+                            GoRouter.of(context).push(route);
+                          }
+                        },
+                        onLibraryTap: () {
+                          if (!auth.isLoggedIn) {
+                            if (_desktopSearchFocusNode.hasFocus) {
+                              _desktopSearchFocusNode.unfocus();
+                            }
+                            showAsbAuthModal(
+                              context,
+                              title: 'کتاب‌خانه‌ی شخصی شما',
+                              description:
+                                  'برای استفاده از کتاب‌خانه لطفاً وارد شوید یا ثبت‌نام کنید.',
+                            );
+                          } else {
+                            _goRoute('/library');
+                          }
+                        },
+                        onProfileTap: () {
+                          if (!auth.isLoggedIn) {
+                            if (_desktopSearchFocusNode.hasFocus) {
+                              _desktopSearchFocusNode.unfocus();
+                            }
+                            showAsbAuthModal(context);
+                          } else {
+                            _goRoute('/profile');
+                          }
+                        },
+                        onToggleTheme: () =>
+                            ref.read(themeModeProvider.notifier).toggle(),
+                        onOpenWork: (work) {
+                          if (_desktopSearchFocusNode.hasFocus) {
+                            _desktopSearchFocusNode.unfocus();
+                          }
+                          context.push('/work/${work.slug}', extra: work);
+                        },
+                        onRequestClose: () => unawaited(_confirmExitApp()),
+                      ),
+                      Expanded(
+                        child: Stack(
+                          children: [
+                            Positioned.fill(
+                              child:
+                                  NotificationListener<ScrollUpdateNotification>(
+                                onNotification: _onDesktopScrollUpdate,
+                                child: ColoredBox(
+                                  color: palette.body,
+                                  child: widget.child,
+                                ),
+                              ),
                             ),
-                          ),
+                            const Positioned(
+                              left: 24,
+                              bottom: 24,
+                              child: AsbDesktopUpdateCard(),
+                            ),
+                          ],
                         ),
-                        const Positioned(
-                          left: 24,
-                          bottom: 24,
-                          child: AsbDesktopUpdateCard(),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+                const Positioned.fill(
+                  child: AsbDesktopHorizonPreloader(),
+                ),
+              ],
             ),
           ),
         ),

@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart'
-    show debugPrint, immutable, visibleForTesting;
+    show TargetPlatform, debugPrint, defaultTargetPlatform, immutable, kIsWeb, visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -116,9 +116,103 @@ class TurnstileController extends Notifier<TurnstileState> {
   Timer? _slowTimer;
   Timer? _failTimer;
   HttpServer? _desktopServer;
+  bool _embeddedFallbackToLoopback = false;
+  bool _embeddedWidgetMounted = false;
+  VoidCallback? _embeddedForceVisible;
+  VoidCallback? _embeddedReset;
   final List<Completer<String>> _waiters = [];
 
-  bool get _useDesktop => forceDesktopLoopback ?? isDesktopNative;
+  bool get _isMacNative => !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
+
+  bool get _isWindowsNative =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+
+  bool get _isLinuxNative =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.linux;
+
+  bool get _useDesktop {
+    if (forceDesktopLoopback != null) return forceDesktopLoopback!;
+    if (_isMacNative) return false;
+    if (_isWindowsNative) return _embeddedFallbackToLoopback;
+    return _isLinuxNative || isDesktopNative;
+  }
+
+  /// Registers the inline Windows WebView2 Turnstile box callbacks.
+  void attachEmbeddedWindowsBox({
+    required VoidCallback onForceVisible,
+    required VoidCallback onReset,
+  }) {
+    _embeddedWidgetMounted = true;
+    _embeddedFallbackToLoopback = false;
+    _embeddedForceVisible = onForceVisible;
+    _embeddedReset = onReset;
+    if (state.isDesktopMode) {
+      state = state.copyWith(isDesktopMode: false);
+    }
+  }
+
+  void detachEmbeddedWindowsBox() {
+    _embeddedWidgetMounted = false;
+    _embeddedForceVisible = null;
+    _embeddedReset = null;
+  }
+
+  /// Called if WebView2 runtime is unavailable on an older Windows machine.
+  void markEmbeddedFallbackLoopback() {
+    _embeddedFallbackToLoopback = true;
+    _embeddedWidgetMounted = false;
+    _embeddedForceVisible = null;
+    _embeddedReset = null;
+    state = state.copyWith(isDesktopMode: true, interacting: false);
+  }
+
+  void acceptEmbeddedToken(String token) {
+    final t = token.trim();
+    if (t.isEmpty) return;
+    _cancelTimers();
+    state = TurnstileState(
+      token: t,
+      slowReached: false,
+      gaveUp: false,
+      interacting: false,
+      isDesktopMode: false,
+    );
+    _resolveWaiters(t);
+  }
+
+  void setEmbeddedInteracting(bool interacting) {
+    if (interacting) {
+      _cancelTimers();
+      state = state.copyWith(interacting: true, slowReached: false, gaveUp: false);
+    } else {
+      state = state.copyWith(interacting: false);
+      if (!state.hasToken) {
+        _restartTimers();
+      }
+    }
+  }
+
+  void reportEmbeddedError(String code) {
+    debugPrint('[AsbTurnstile] embedded error code=$code');
+    if (code == 'SCRIPT_LOAD_FAILED' || code == 'SSL_ERROR') {
+      _cancelTimers();
+      state = const TurnstileState(
+        token: '',
+        slowReached: false,
+        gaveUp: true,
+        interacting: false,
+      );
+      _resolveWaiters('');
+    } else {
+      state = state.copyWith(token: '', interacting: false);
+      _armTimers();
+    }
+  }
+
+  void reportEmbeddedExpired() {
+    state = state.copyWith(token: '');
+    _restartTimers();
+  }
 
   @override
   TurnstileState build() {
@@ -295,6 +389,10 @@ class TurnstileController extends Notifier<TurnstileState> {
     _resolveWaiters('');
     state = const TurnstileState();
     _restartTimers();
+    if (_embeddedWidgetMounted && _embeddedReset != null) {
+      _embeddedReset!.call();
+      return;
+    }
     await _invokeSafe('reset', {
       'dark': isDark,
       'allowInteractive': allowInteractive,
@@ -415,16 +513,20 @@ class TurnstileController extends Notifier<TurnstileState> {
 
   Future<String> waitForToken({
     required bool isDark,
-    Duration timeout = const Duration(seconds: 20),
+    Duration? timeout,
     bool allowInteractive = true,
   }) async {
     if (state.hasToken) return state.token;
     if (_useDesktop) {
       return ensureToken(
         isDark: isDark,
-        timeout: timeout,
+        timeout: timeout ?? desktopTimeout,
         allowInteractive: allowInteractive,
       );
+    }
+    final effectiveTimeout = timeout ?? const Duration(seconds: 20);
+    if (_embeddedWidgetMounted && allowInteractive) {
+      _embeddedForceVisible?.call();
     }
     await prepare(
       isDark: isDark,
@@ -445,7 +547,7 @@ class TurnstileController extends Notifier<TurnstileState> {
       }
       if (!state.interacting) {
         elapsed += step;
-        if (elapsed >= timeout) {
+        if (elapsed >= effectiveTimeout) {
           t.cancel();
           if (!completer.isCompleted) completer.complete('');
         }

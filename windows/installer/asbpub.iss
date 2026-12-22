@@ -15,6 +15,8 @@ DefaultGroupName=نشر اسب
 DisableWelcomePage=no
 DisableProgramGroupPage=yes
 AllowNoIcons=yes
+ChangesAssociations=yes
+WizardSizePercent=122,104
 OutputDir=..\..\dist
 OutputBaseFilename=AsbPub-Setup-1.0
 SetupIconFile=..\runner\resources\app_icon.ico
@@ -36,22 +38,20 @@ ArchitecturesInstallIn64BitMode=x64compatible
 [Languages]
 Name: "persian"; MessagesFile: "compiler:Default.isl,Persian.isl"
 
-[Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
-
 [Files]
 Source: "{#BuildDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\assets\fonts\Arad-Regular.ttf"; Flags: dontcopy
 Source: "..\..\assets\fonts\Arad-Medium.ttf"; Flags: dontcopy
 Source: "..\..\assets\fonts\Arad-SemiBold.ttf"; Flags: dontcopy
 Source: "..\..\assets\fonts\Arad-Bold.ttf"; Flags: dontcopy
+Source: "social_website.bmp"; Flags: dontcopy
 Source: "social_telegram.bmp"; Flags: dontcopy
-Source: "social_x.bmp"; Flags: dontcopy
 Source: "social_instagram.bmp"; Flags: dontcopy
+Source: "social_x.bmp"; Flags: dontcopy
 
 [Icons]
 Name: "{autoprograms}\نشر اسب"; Filename: "{app}\asbpub_app.exe"; IconFilename: "{app}\asbpub_app.exe"
-Name: "{autodesktop}\نشر اسب"; Filename: "{app}\asbpub_app.exe"; IconFilename: "{app}\asbpub_app.exe"; Tasks: desktopicon
+Name: "{autodesktop}\نشر اسب"; Filename: "{app}\asbpub_app.exe"; IconFilename: "{app}\asbpub_app.exe"
 
 [Registry]
 Root: HKCU; Subkey: "Software\Classes\asbpub"; ValueType: string; ValueData: "URL:AsbPub Protocol"; Flags: uninsdeletekey
@@ -69,6 +69,7 @@ const
   AsbBrandCream = $00E3EFF3; // #F3EFE3 (--bg-body)
   AsbBrandOchre = $00009AD4; // #D49A00 (--accent-ochre)
   AsbBrandInk   = $001A1A1A; // #1A1A1A (--charcoal-main)
+  AsbBrandSep   = $00768288; // #888276 (email footer separator)
 
 function AddFontResourceEx(lpszFilename: string; fl: DWORD; pdv: Integer): Integer;
   external 'AddFontResourceExW@gdi32.dll stdcall';
@@ -77,8 +78,9 @@ function RemoveFontResourceEx(lpszFilename: string; fl: DWORD; pdv: Integer): BO
 
 var
   AradFontsLoaded: Boolean;
-  SiteLink: TNewStaticText;
-  TgIcon, XIcon, IgIcon: TBitmapImage;
+  WebIcon, TgIcon, IgIcon, XIcon: TBitmapImage;
+  WebLabel, TgLabel, IgLabel, XLabel: TNewStaticText;
+  Sep1, Sep2, Sep3: TNewStaticText;
 
 procedure OpenUrl(const Url: String);
 var
@@ -87,7 +89,7 @@ begin
   ShellExec('open', Url, '', '', SW_SHOWNORMAL, ewNoWait, ErrCode);
 end;
 
-procedure AsbSiteLinkClick(Sender: TObject);
+procedure AsbWebsiteClick(Sender: TObject);
 begin
   OpenUrl('https://www.asbpub.org/');
 end;
@@ -97,14 +99,14 @@ begin
   OpenUrl('https://t.me/asb_pub');
 end;
 
-procedure AsbXClick(Sender: TObject);
-begin
-  OpenUrl('https://x.com/AsbPub');
-end;
-
 procedure AsbInstagramClick(Sender: TObject);
 begin
   OpenUrl('https://www.instagram.com/asb.pub');
+end;
+
+procedure AsbXClick(Sender: TObject);
+begin
+  OpenUrl('https://x.com/AsbPub');
 end;
 
 function InitializeSetup(): Boolean;
@@ -149,8 +151,8 @@ begin
   ExtractTemporaryFile(FileName);
   Img := TBitmapImage.Create(WizardForm);
   Img.Parent := WizardForm;
-  Img.Width := ScaleX(26);
-  Img.Height := ScaleY(26);
+  Img.Width := ScaleX(22);
+  Img.Height := ScaleY(22);
   Img.AutoSize := False;
   Img.Stretch := True;
   Img.Cursor := crHand;
@@ -161,57 +163,100 @@ begin
   Result := Img;
 end;
 
+function CreateSocialLabel(const CaptionText: String; const HintText: String; ClickHandler: TNotifyEvent): TNewStaticText;
+var
+  Lbl: TNewStaticText;
+begin
+  Lbl := TNewStaticText.Create(WizardForm);
+  Lbl.Parent := WizardForm;
+  Lbl.Caption := CaptionText;
+  if AradFontsLoaded then
+    Lbl.Font.Name := 'Arad';
+  Lbl.Font.Size := 8;
+  Lbl.Font.Style := [fsBold];
+  Lbl.Font.Color := AsbBrandInk;
+  Lbl.Cursor := crHand;
+  Lbl.Hint := HintText;
+  Lbl.ShowHint := True;
+  Lbl.OnClick := ClickHandler;
+  Lbl.AutoSize := True;
+  Result := Lbl;
+end;
+
+function CreateFooterSep(): TNewStaticText;
+var
+  Sep: TNewStaticText;
+begin
+  Sep := TNewStaticText.Create(WizardForm);
+  Sep.Parent := WizardForm;
+  Sep.Caption := '|';
+  if AradFontsLoaded then
+    Sep.Font.Name := 'Arad';
+  Sep.Font.Size := 8;
+  Sep.Font.Color := AsbBrandSep;
+  Sep.AutoSize := True;
+  Result := Sep;
+end;
+
+procedure PlaceFooterItem(var CurX: Integer; BtnMid: Integer; Lbl: TNewStaticText; Img: TBitmapImage);
+begin
+  if Lbl <> nil then
+  begin
+    Lbl.Left := CurX;
+    Lbl.Top := BtnMid - (Lbl.Height div 2);
+    CurX := CurX + Lbl.Width + ScaleX(4);
+  end;
+  if Img <> nil then
+  begin
+    Img.Left := CurX;
+    Img.Top := BtnMid - (Img.Height div 2);
+    CurX := CurX + Img.Width;
+  end;
+end;
+
+procedure PlaceFooterSep(var CurX: Integer; BtnMid: Integer; Sep: TNewStaticText);
+begin
+  if Sep <> nil then
+  begin
+    CurX := CurX + ScaleX(6);
+    Sep.Left := CurX;
+    Sep.Top := BtnMid - (Sep.Height div 2);
+    CurX := CurX + Sep.Width + ScaleX(6);
+  end;
+end;
+
 procedure LayoutBottomBar();
 var
-  BtnTop, BtnMid, CurLeft, IconSize, Gap: Integer;
+  BtnTop, BtnMid, CurX: Integer;
 begin
   BtnTop := WizardForm.CancelButton.Top;
   BtnMid := BtnTop + (WizardForm.CancelButton.Height div 2);
 
-  // Empirical Inno Setup RightToLeft=yes coordinate rule:
-  // small Left renders on PHYSICAL RIGHT, large Left renders on PHYSICAL LEFT.
-  WizardForm.NextButton.Left := ScaleX(16);
+  // Verified empirically on Windows: Left=16 is PHYSICAL LEFT, ClientWidth-16 is PHYSICAL RIGHT.
+  // Anchor wizard buttons on PHYSICAL RIGHT: [Cancel] [Back] [Next]
+  WizardForm.NextButton.Left := WizardForm.ClientWidth - ScaleX(16) - WizardForm.NextButton.Width;
   WizardForm.NextButton.Top := BtnTop;
   if WizardForm.BackButton.Visible then
   begin
-    WizardForm.BackButton.Left := WizardForm.NextButton.Left + WizardForm.NextButton.Width + ScaleX(8);
+    WizardForm.BackButton.Left := WizardForm.NextButton.Left - ScaleX(8) - WizardForm.BackButton.Width;
     WizardForm.BackButton.Top := BtnTop;
-    WizardForm.CancelButton.Left := WizardForm.BackButton.Left + WizardForm.BackButton.Width + ScaleX(12);
+    WizardForm.CancelButton.Left := WizardForm.BackButton.Left - ScaleX(12) - WizardForm.CancelButton.Width;
   end
   else
   begin
-    WizardForm.CancelButton.Left := WizardForm.NextButton.Left + WizardForm.NextButton.Width + ScaleX(12);
+    WizardForm.CancelButton.Left := WizardForm.NextButton.Left - ScaleX(12) - WizardForm.CancelButton.Width;
   end;
   WizardForm.CancelButton.Top := BtnTop;
 
-  // Social icons + domain link anchored on PHYSICAL LEFT
-  IconSize := ScaleX(26);
-  Gap := ScaleX(6);
-  CurLeft := WizardForm.ClientWidth - ScaleX(16) - IconSize;
-
-  if IgIcon <> nil then
-  begin
-    IgIcon.Left := CurLeft;
-    IgIcon.Top := BtnMid - (IgIcon.Height div 2);
-    CurLeft := CurLeft - IconSize - Gap;
-  end;
-  if XIcon <> nil then
-  begin
-    XIcon.Left := CurLeft;
-    XIcon.Top := BtnMid - (XIcon.Height div 2);
-    CurLeft := CurLeft - IconSize - Gap;
-  end;
-  if TgIcon <> nil then
-  begin
-    TgIcon.Left := CurLeft;
-    TgIcon.Top := BtnMid - (TgIcon.Height div 2);
-    CurLeft := CurLeft - ScaleX(14);
-  end;
-  if SiteLink <> nil then
-  begin
-    SiteLink.Left := CurLeft - SiteLink.Width;
-    SiteLink.Top := BtnMid - (SiteLink.Height div 2);
-  end;
+  // Email-footer style clickable links on PHYSICAL LEFT (RTL reading order: وبگاه | تلگرام | اینستاگرام | ایکس)
+  CurX := ScaleX(16);
+  PlaceFooterItem(CurX, BtnMid, XLabel, XIcon);
+  PlaceFooterSep(CurX, BtnMid, Sep1);
+  PlaceFooterItem(CurX, BtnMid, IgLabel, IgIcon);
+  PlaceFooterSep(CurX, BtnMid, Sep2);
+  PlaceFooterItem(CurX, BtnMid, TgLabel, TgIcon);
+  PlaceFooterSep(CurX, BtnMid, Sep3);
+  PlaceFooterItem(CurX, BtnMid, WebLabel, WebIcon);
 end;
 
 procedure InitializeWizard();
@@ -242,20 +287,17 @@ begin
   WizardForm.FinishedLabel.Font.Color := AsbBrandInk;
   WizardForm.PageNameLabel.Font.Color := AsbBrandInk;
 
-  SiteLink := TNewStaticText.Create(WizardForm);
-  SiteLink.Parent := WizardForm;
-  SiteLink.Caption := ExpandConstant('{cm:SiteLinkText}');
-  if AradFontsLoaded then
-    SiteLink.Font.Name := 'Arad';
-  SiteLink.Font.Color := AsbBrandOchre;
-  SiteLink.Font.Style := [fsUnderline];
-  SiteLink.Cursor := crHand;
-  SiteLink.OnClick := @AsbSiteLinkClick;
-  SiteLink.AutoSize := True;
-
-  TgIcon := CreateSocialIcon('social_telegram.bmp', 'تلگرام نشر اسب', @AsbTelegramClick);
-  XIcon  := CreateSocialIcon('social_x.bmp', 'ایکس نشر اسب', @AsbXClick);
-  IgIcon := CreateSocialIcon('social_instagram.bmp', 'اینستاگرام نشر اسب', @AsbInstagramClick);
+  WebIcon  := CreateSocialIcon('social_website.bmp',   'وبگاه نشر اسب (asbpub.org)', @AsbWebsiteClick);
+  WebLabel := CreateSocialLabel('وبگاه',               'وبگاه نشر اسب (asbpub.org)', @AsbWebsiteClick);
+  Sep3     := CreateFooterSep();
+  TgIcon   := CreateSocialIcon('social_telegram.bmp',  'تلگرام نشر اسب',             @AsbTelegramClick);
+  TgLabel  := CreateSocialLabel('تلگرام',              'تلگرام نشر اسب',             @AsbTelegramClick);
+  Sep2     := CreateFooterSep();
+  IgIcon   := CreateSocialIcon('social_instagram.bmp', 'اینستاگرام نشر اسب',         @AsbInstagramClick);
+  IgLabel  := CreateSocialLabel('اینستاگرام',          'اینستاگرام نشر اسب',         @AsbInstagramClick);
+  Sep1     := CreateFooterSep();
+  XIcon    := CreateSocialIcon('social_x.bmp',         'ایکس نشر اسب',               @AsbXClick);
+  XLabel   := CreateSocialLabel('ایکس',                'ایکس نشر اسب',               @AsbXClick);
 
   LayoutBottomBar();
 end;
