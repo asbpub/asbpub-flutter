@@ -96,6 +96,7 @@ Future<bool?> showAsbConfirmDialog(
         actionButtons = [
           Expanded(
             child: FilledButton(
+              autofocus: isPositive,
               onPressed: () => Navigator.of(ctx).pop(true),
               style: FilledButton.styleFrom(
                 backgroundColor:
@@ -119,7 +120,7 @@ Future<bool?> showAsbConfirmDialog(
           const SizedBox(width: 10),
           Expanded(
             child: FilledButton(
-              autofocus: true,
+              autofocus: !isPositive,
               onPressed: () => Navigator.of(ctx).pop(false),
               style: FilledButton.styleFrom(
                 backgroundColor: cancelBg,
@@ -166,6 +167,7 @@ Future<bool?> showAsbConfirmDialog(
                       button: true,
                       label: 'بستن',
                       child: InkWell(
+                        mouseCursor: SystemMouseCursors.click,
                         key: const ValueKey<String>('confirm_dialog_close_btn'),
                         onTap: () => Navigator.of(ctx).pop(false),
                         borderRadius: BorderRadius.circular(10),

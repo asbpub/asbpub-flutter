@@ -177,6 +177,7 @@ Future<bool?> showAsbDesktopUpdateDialog(
                     ),
                     const SizedBox(width: 10),
                     FilledButton(
+                      autofocus: true,
                       onPressed: () => Navigator.of(ctx).pop(true),
                       style: FilledButton.styleFrom(
                         backgroundColor: AsbColors.ochre,
