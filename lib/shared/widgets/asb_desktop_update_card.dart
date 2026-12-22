@@ -210,9 +210,21 @@ Future<bool?> showAsbDesktopUpdateDialog(
   );
 }
 
-/// Non-blocking, calm floating update prompt used on both phone and desktop.
-/// Appears smoothly when a newer version is available and the user is outside
-/// the reader, without interrupting reading or requiring an app restart.
+List<String> _parseReleaseNoteItems(String raw) {
+  final out = <String>[];
+  final bulletPrefix = RegExp(r'^[\-\*\•\–\—\+]+\s*');
+  for (final line in raw.split(RegExp(r'\r?\n'))) {
+    final cleaned = line.trim().replaceFirst(bulletPrefix, '').trim();
+    if (cleaned.isNotEmpty) {
+      out.add(cleaned);
+    }
+  }
+  return out;
+}
+
+/// Non-blocking, calm floating update mini-modal used on both phone and desktop.
+/// Shows optional release notes («تغییرات این نسخه») without covering or dimming
+/// the screen, appearing smoothly outside the reader and requiring no restart.
 class AsbGentleUpdateBanner extends StatelessWidget {
   const AsbGentleUpdateBanner({
     super.key,
@@ -236,6 +248,10 @@ class AsbGentleUpdateBanner extends StatelessWidget {
     final surface = isDark ? AsbColors.charcoalMain : AsbColors.lightSurface;
     final activeInfo = info;
     final show = visible && activeInfo != null;
+    final noteItems = activeInfo == null
+        ? const <String>[]
+        : _parseReleaseNoteItems(activeInfo.notes);
+    final ver = activeInfo?.versionName.trim() ?? '';
 
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 320),
@@ -253,14 +269,16 @@ class AsbGentleUpdateBanner extends StatelessWidget {
           : ConstrainedBox(
               key: ValueKey('gentle-update-${activeInfo.versionCode}'),
               constraints: BoxConstraints(
-                maxWidth: isDesktop ? 400 : double.infinity,
+                maxWidth: isDesktop ? 408 : double.infinity,
               ),
               child: Material(
                 color: Colors.transparent,
                 child: Container(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: isDesktop ? 16 : 14,
-                    vertical: isDesktop ? 14 : 11,
+                  padding: EdgeInsets.fromLTRB(
+                    isDesktop ? 16 : 14,
+                    isDesktop ? 15 : 13,
+                    isDesktop ? 16 : 14,
+                    isDesktop ? 14 : 12,
                   ),
                   decoration: BoxDecoration(
                     color: surface,
@@ -273,144 +291,258 @@ class AsbGentleUpdateBanner extends StatelessWidget {
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black.withValues(
-                          alpha: isDark ? 0.48 : 0.14,
+                          alpha: isDark ? 0.50 : 0.16,
                         ),
-                        blurRadius: 24,
+                        blurRadius: 26,
                         offset: const Offset(0, 10),
                       ),
                     ],
                   ),
-                  child: Row(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Container(
-                        width: isDesktop ? 38 : 34,
-                        height: isDesktop ? 38 : 34,
-                        decoration: BoxDecoration(
-                          color: AsbColors.brandCream,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: palette.border),
-                        ),
-                        alignment: Alignment.center,
-                        child: AsbSvgIcon(
-                          AsbIcons.brandHorse,
-                          size: isDesktop ? 20 : 18,
-                          color: AsbColors.charcoalMain,
-                        ),
-                      ),
-                      const SizedBox(width: 11),
-                      Expanded(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'نسخه‌ی جدید نشر اسب آماده است',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontFamily: AsbFonts.display,
-                                fontSize: isDesktop ? 13.8 : 13.0,
-                                fontWeight: FontWeight.w700,
-                                color: palette.textPrimary,
+                      Row(
+                        children: [
+                          Container(
+                            width: isDesktop ? 38 : 34,
+                            height: isDesktop ? 38 : 34,
+                            decoration: BoxDecoration(
+                              color: AsbColors.brandCream,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: palette.border),
+                            ),
+                            alignment: Alignment.center,
+                            child: AsbSvgIcon(
+                              AsbIcons.brandHorse,
+                              size: isDesktop ? 20 : 18,
+                              color: AsbColors.charcoalMain,
+                            ),
+                          ),
+                          const SizedBox(width: 11),
+                          Expanded(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        'نسخه‌ی جدید نشر اسب آماده است',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontFamily: AsbFonts.display,
+                                          fontSize: isDesktop ? 14.2 : 13.4,
+                                          fontWeight: FontWeight.w700,
+                                          color: palette.textPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                    if (ver.isNotEmpty) ...[
+                                      const SizedBox(width: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AsbColors.ochre.withValues(
+                                            alpha: 0.16,
+                                          ),
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                          border: Border.all(
+                                            color: AsbColors.ochre.withValues(
+                                              alpha: 0.4,
+                                            ),
+                                          ),
+                                        ),
+                                        child: Text(
+                                          'نسخه‌ی ${PersianUtils.toPersianDigits(ver)}',
+                                          style: const TextStyle(
+                                            fontFamily: AsbFonts.ui,
+                                            fontSize: 10.6,
+                                            fontWeight: FontWeight.w700,
+                                            color: AsbColors.ochre,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                                if (noteItems.isEmpty) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'بدون بستن صفحه، همین حالا به‌روز کنید',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: AsbFonts.ui,
+                                      fontSize: isDesktop ? 11.8 : 11.3,
+                                      color: palette.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          MouseRegion(
+                            cursor: SystemMouseCursors.click,
+                            child: IconButton(
+                              onPressed: onDismiss,
+                              tooltip: 'بستن',
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 28,
+                                minHeight: 28,
+                              ),
+                              icon: Icon(
+                                Icons.close_rounded,
+                                size: 17,
+                                color: palette.textSecondary,
                               ),
                             ),
-                            if (isDesktop) ...[
-                              const SizedBox(height: 2),
-                              Text(
-                                'بدون بستن صفحه، همین حالا به‌روز کنید',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                      if (noteItems.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight: isDesktop ? 168 : 132,
+                          ),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? AsbColors.darkSurface
+                                  : AsbColors.lightBody,
+                              borderRadius: BorderRadius.circular(12),
+                              border: const Border(
+                                right: BorderSide(
+                                  color: AsbColors.ochre,
+                                  width: 3,
+                                ),
+                              ),
+                            ),
+                            child: SingleChildScrollView(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const Text(
+                                    'تغییرات این نسخه',
+                                    style: TextStyle(
+                                      fontFamily: AsbFonts.ui,
+                                      fontSize: 11.6,
+                                      fontWeight: FontWeight.w700,
+                                      color: AsbColors.ochre,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 7),
+                                  for (var i = 0; i < noteItems.length; i++) ...[
+                                    if (i > 0) const SizedBox(height: 6),
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Padding(
+                                          padding: EdgeInsets.only(
+                                            top: isDesktop ? 8.5 : 7.8,
+                                          ),
+                                          child: Container(
+                                            width: 5,
+                                            height: 5,
+                                            decoration: const BoxDecoration(
+                                              color: AsbColors.ochre,
+                                              shape: BoxShape.circle,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            noteItems[i],
+                                            style: TextStyle(
+                                              fontFamily: AsbFonts.primary,
+                                              fontSize:
+                                                  isDesktop ? 12.8 : 12.2,
+                                              height: 1.72,
+                                              color: palette.textPrimary,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          MouseRegion(
+                            cursor: SystemMouseCursors.click,
+                            child: TextButton(
+                              onPressed: onDismiss,
+                              style: TextButton.styleFrom(
+                                foregroundColor: palette.textSecondary,
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                              ),
+                              child: const Text(
+                                'بعداً',
                                 style: TextStyle(
                                   fontFamily: AsbFonts.ui,
-                                  fontSize: 11.8,
-                                  color: palette.textSecondary,
-                                ),
-                              ),
-                            ] else if (activeInfo.versionName.trim().isNotEmpty) ...[
-                              const SizedBox(height: 1),
-                              Text(
-                                'نسخه‌ی ${PersianUtils.toPersianDigits(activeInfo.versionName.trim())}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontFamily: AsbFonts.ui,
-                                  fontSize: 11.2,
+                                  fontSize: 12.4,
                                   fontWeight: FontWeight.w600,
-                                  color: AsbColors.ochre,
                                 ),
                               ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      MouseRegion(
-                        cursor: SystemMouseCursors.click,
-                        child: FilledButton(
-                          onPressed: onAccept,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AsbColors.ochre,
-                            foregroundColor: const Color(0xFF1A1408),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            padding: EdgeInsets.symmetric(
-                              horizontal: isDesktop ? 14 : 12,
-                              vertical: isDesktop ? 9 : 8,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
                             ),
                           ),
-                          child: Text(
-                            'به‌روزرسانی',
-                            style: TextStyle(
-                              fontFamily: AsbFonts.ui,
-                              fontSize: isDesktop ? 12.2 : 11.8,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      MouseRegion(
-                        cursor: SystemMouseCursors.click,
-                        child: isDesktop
-                            ? TextButton(
-                                onPressed: onDismiss,
-                                style: TextButton.styleFrom(
-                                  foregroundColor: palette.textSecondary,
-                                  minimumSize: Size.zero,
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 8,
-                                  ),
+                          const SizedBox(width: 8),
+                          MouseRegion(
+                            cursor: SystemMouseCursors.click,
+                            child: FilledButton(
+                              onPressed: onAccept,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AsbColors.ochre,
+                                foregroundColor: const Color(0xFF1A1408),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: isDesktop ? 16 : 14,
+                                  vertical: isDesktop ? 9 : 8,
                                 ),
-                                child: const Text(
-                                  'بعداً',
-                                  style: TextStyle(
-                                    fontFamily: AsbFonts.ui,
-                                    fontSize: 12.0,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              )
-                            : IconButton(
-                                onPressed: onDismiss,
-                                tooltip: 'بستن',
-                                visualDensity: VisualDensity.compact,
-                                padding: EdgeInsets.zero,
-                                constraints: const BoxConstraints(
-                                  minWidth: 28,
-                                  minHeight: 28,
-                                ),
-                                icon: Icon(
-                                  Icons.close_rounded,
-                                  size: 17,
-                                  color: palette.textSecondary,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
                                 ),
                               ),
+                              child: Text(
+                                'به‌روزرسانی',
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  fontSize: isDesktop ? 12.6 : 12.2,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
