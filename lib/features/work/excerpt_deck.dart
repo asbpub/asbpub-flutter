@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import '../../core/models/work_detail.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../core/utils/platform_utils.dart';
+import '../../shared/widgets/asb_adaptive_sheet.dart';
 import '../../shared/widgets/asb_icons.dart';
 
 /// Stacked paper-deck excerpt viewer (`templates/template.html:261-338`,
@@ -732,11 +734,12 @@ Future<void> showAsbExcerptSheet(
   required String workTitle,
   required WorkExcerpt excerpt,
 }) {
-  return showModalBottomSheet<void>(
+  return showAsbAdaptiveSheet<void>(
     context: context,
     isScrollControlled: true,
     useRootNavigator: true,
-    backgroundColor: Colors.transparent,
+    desktopMaxWidth: 640.0,
+    desktopMaxHeightFactor: 0.80,
     barrierColor: const Color(0x9E18140E),
     builder: (sheetCtx) {
       final palette = sheetCtx.asb;
@@ -744,36 +747,54 @@ Future<void> showAsbExcerptSheet(
       final sheetBg =
           isDark ? const Color(0xFF2A2A2A) : const Color(0xFFFFFDF4);
       final screenH = MediaQuery.sizeOf(sheetCtx).height;
-      final bottomInset = MediaQuery.paddingOf(sheetCtx).bottom;
+      final bottomInset = isDesktopNative ? 0.0 : MediaQuery.paddingOf(sheetCtx).bottom;
       final fixedHeight = (screenH * 0.76).clamp(320.0, 640.0);
 
       return Directionality(
         textDirection: TextDirection.rtl,
         child: Container(
-          height: fixedHeight,
+          height: isDesktopNative ? null : fixedHeight,
+          constraints: isDesktopNative
+              ? BoxConstraints(maxHeight: (screenH * 0.80).clamp(320.0, 640.0))
+              : null,
           decoration: BoxDecoration(
             color: sheetBg,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            border: Border.all(color: palette.border),
+            borderRadius: isDesktopNative
+                ? BorderRadius.circular(20)
+                : const BorderRadius.vertical(top: Radius.circular(24)),
+            border: isDesktopNative
+                ? Border(
+                    top: const BorderSide(color: AsbColors.ochre, width: 3),
+                    left: BorderSide(color: palette.border),
+                    right: BorderSide(color: palette.border),
+                    bottom: BorderSide(color: palette.border),
+                  )
+                : Border.all(color: palette.border),
             boxShadow: [
               BoxShadow(
                 color: const Color(0xFF1F1A10).withValues(alpha: 0.24),
                 blurRadius: 40,
-                offset: const Offset(0, -6),
+                offset: isDesktopNative
+                    ? const Offset(0, 18)
+                    : const Offset(0, -6),
               ),
             ],
           ),
           child: Column(
+            mainAxisSize:
+                isDesktopNative ? MainAxisSize.min : MainAxisSize.max,
             children: [
-              const SizedBox(height: 8),
-              Container(
-                width: 44,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AsbColors.ochre.withValues(alpha: 0.60),
-                  borderRadius: BorderRadius.circular(999),
+              if (!isDesktopNative) ...[
+                const SizedBox(height: 8),
+                Container(
+                  width: 44,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AsbColors.ochre.withValues(alpha: 0.60),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
                 ),
-              ),
+              ],
               Container(
                 padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
                 decoration: BoxDecoration(

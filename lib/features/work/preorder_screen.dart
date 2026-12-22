@@ -11,6 +11,7 @@ import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/utils/platform_utils.dart';
+import '../../shared/widgets/asb_adaptive_sheet.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../../shared/widgets/asb_rounded_frame.dart';
@@ -193,7 +194,7 @@ class PreorderScreen extends ConsumerWidget {
       final ok = await showAsbAuthModal(context);
       if (!ok || !context.mounted) return;
     }
-    await showModalBottomSheet<bool>(
+    await showAsbAdaptiveSheet<bool>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,

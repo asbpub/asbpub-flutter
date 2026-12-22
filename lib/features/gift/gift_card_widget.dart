@@ -13,6 +13,8 @@ import '../../core/config/app_config.dart';
 import '../../core/network/asb_image_cache.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/asb_gallery_saver.dart';
+import '../../core/utils/platform_utils.dart';
+import '../../shared/widgets/asb_adaptive_sheet.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_rounded_frame.dart';
 import '../../shared/widgets/asb_toast.dart';
@@ -1218,11 +1220,11 @@ Future<void> showAsbGiftCardPreviewSheet(
   VoidCallback? onNew,
   bool readOnly = false,
 }) {
-  return showModalBottomSheet<void>(
+  return showAsbAdaptiveSheet<void>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
-    backgroundColor: Colors.transparent,
+    desktopMaxWidth: 460.0,
     builder: (_) => _GiftCardSheetBody(
       gift: gift,
       fallbackCoverUrl: fallbackCoverUrl,
@@ -1435,30 +1437,33 @@ class _GiftCardSheetBodyState extends ConsumerState<_GiftCardSheetBody> {
       child: Container(
         decoration: BoxDecoration(
           color: palette.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          borderRadius: isDesktopNative
+              ? BorderRadius.circular(20)
+              : const BorderRadius.vertical(top: Radius.circular(20)),
         ),
         padding: EdgeInsets.fromLTRB(
           14,
-          10,
+          isDesktopNative ? 16 : 10,
           14,
-          MediaQuery.viewPaddingOf(context).bottom + 16,
+          (isDesktopNative ? 0 : MediaQuery.viewPaddingOf(context).bottom) + 16,
         ),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 4),
-                  decoration: BoxDecoration(
-                    color: palette.border,
-                    borderRadius: BorderRadius.circular(999),
+              if (!isDesktopNative)
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 4),
+                    decoration: BoxDecoration(
+                      color: palette.border,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
                   ),
                 ),
-              ),
               Stack(
                 alignment: Alignment.center,
                 children: [

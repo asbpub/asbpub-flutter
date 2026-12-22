@@ -8,6 +8,8 @@ import '../../../core/network/asb_image_cache.dart';
 import '../../../core/providers/catalog_providers.dart';
 import '../../../core/theme/asb_tokens.dart';
 import '../../../core/utils/persian_utils.dart';
+import '../../../core/utils/platform_utils.dart';
+import '../../../shared/widgets/asb_adaptive_sheet.dart';
 import '../../../shared/widgets/asb_confirm_dialog.dart';
 import '../../../shared/widgets/asb_icons.dart';
 import '../../../shared/widgets/asb_rounded_frame.dart';
@@ -44,10 +46,10 @@ class _LibraryReadingPathViewState extends State<LibraryReadingPathView> {
       };
 
   Future<void> _pickSort() async {
-    final chosen = await showModalBottomSheet<_PathSortMode>(
+    final chosen = await showAsbAdaptiveSheet<_PathSortMode>(
       context: context,
       useRootNavigator: true,
-      backgroundColor: Colors.transparent,
+      desktopMaxWidth: 420.0,
       builder: (ctx) {
         final palette = ctx.asb;
         return Directionality(
@@ -55,8 +57,9 @@ class _LibraryReadingPathViewState extends State<LibraryReadingPathView> {
           child: Container(
             decoration: BoxDecoration(
               color: palette.surface,
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(20)),
+              borderRadius: isDesktopNative
+                  ? BorderRadius.circular(20)
+                  : const BorderRadius.vertical(top: Radius.circular(20)),
             ),
             padding: EdgeInsets.fromLTRB(
               16,
@@ -330,10 +333,10 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
   }
 
   Future<void> _openSortSheet() async {
-    final chosen = await showModalBottomSheet<_BooksSortMode>(
+    final chosen = await showAsbAdaptiveSheet<_BooksSortMode>(
       context: context,
       useRootNavigator: true,
-      backgroundColor: Colors.transparent,
+      desktopMaxWidth: 420.0,
       builder: (ctx) {
         final palette = ctx.asb;
         return Directionality(
@@ -341,8 +344,9 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
           child: Container(
             decoration: BoxDecoration(
               color: palette.surface,
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(20)),
+              borderRadius: isDesktopNative
+                  ? BorderRadius.circular(20)
+                  : const BorderRadius.vertical(top: Radius.circular(20)),
             ),
             padding: EdgeInsets.fromLTRB(
               16,
@@ -405,16 +409,18 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
 
   Future<void> _openShelfMenu(ReadingShelf shelf) async {
     final palette = context.asb;
-    await showModalBottomSheet<void>(
+    await showAsbAdaptiveSheet<void>(
       context: context,
       useRootNavigator: true,
-      backgroundColor: Colors.transparent,
+      desktopMaxWidth: 440.0,
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
         child: Container(
           decoration: BoxDecoration(
             color: palette.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+            borderRadius: isDesktopNative
+                ? BorderRadius.circular(20)
+                : const BorderRadius.vertical(top: Radius.circular(20)),
           ),
           padding: EdgeInsets.fromLTRB(
             16,
@@ -491,10 +497,10 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
     final lib = ref.read(libraryServiceProvider);
     final isOwned = widget.snapshot.ownedSlugs.contains(slug);
 
-    await showModalBottomSheet<void>(
+    await showAsbAdaptiveSheet<void>(
       context: context,
       useRootNavigator: true,
-      backgroundColor: Colors.transparent,
+      desktopMaxWidth: 460.0,
       builder: (ctx) {
         return Consumer(
           builder: (ctx, ref, _) {
@@ -715,16 +721,18 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
         .where((e) => e.slug == slug)
         .toList(growable: false);
 
-    await showModalBottomSheet<void>(
+    await showAsbAdaptiveSheet<void>(
       context: context,
       useRootNavigator: true,
-      backgroundColor: Colors.transparent,
+      desktopMaxWidth: 440.0,
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
         child: Container(
           decoration: BoxDecoration(
             color: palette.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+            borderRadius: isDesktopNative
+                ? BorderRadius.circular(20)
+                : const BorderRadius.vertical(top: Radius.circular(20)),
           ),
           padding: EdgeInsets.fromLTRB(
             18,

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/asb_tokens.dart';
+import '../../core/utils/platform_utils.dart';
+import '../../shared/widgets/asb_adaptive_sheet.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_support_animations.dart';
 
@@ -58,24 +60,28 @@ const kAsbCategoryDrawerEntries = <AsbCategoryDrawerEntry>[
 /// Opens the 7-row categories bottom sheet drawer matching `asbpub.ir` (`step_16.png`).
 Future<void> showAsbCategoriesDrawer(BuildContext context) {
   final rootRouter = GoRouter.of(context);
-  return showModalBottomSheet<void>(
+  return showAsbAdaptiveSheet<void>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
-    backgroundColor: Colors.transparent,
+    desktopMaxWidth: 420.0,
     barrierColor: Colors.black.withValues(alpha: 0.6),
     builder: (sheetCtx) {
       final palette = sheetCtx.asb;
-      final bottomInset = MediaQuery.of(sheetCtx).padding.bottom;
+      final bottomInset =
+          isDesktopNative ? 0.0 : MediaQuery.of(sheetCtx).padding.bottom;
       return Container(
         decoration: BoxDecoration(
           color: palette.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          borderRadius: isDesktopNative
+              ? BorderRadius.circular(20)
+              : const BorderRadius.vertical(top: Radius.circular(24)),
+          border: isDesktopNative ? Border.all(color: palette.border) : null,
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.2),
               blurRadius: 24,
-              offset: const Offset(0, -8),
+              offset: isDesktopNative ? const Offset(0, 14) : const Offset(0, -8),
             ),
           ],
         ),

@@ -85,6 +85,32 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   int _magActiveIndex = 0;
   _TopRankTab _topTab = _TopRankTab.views;
   String? _promptedFreeWeekKey;
+  final Set<String> _precachedHeroUrls = <String>{};
+
+  void _precacheHeroCovers(List<WorkSummary> heroWorks, bool isWide) {
+    final maxW = isWide ? 480 : 300;
+    final pending = <String>[];
+    for (final w in heroWorks) {
+      final url = w.fullCoverUrl;
+      if (url.isNotEmpty && _precachedHeroUrls.add(url)) {
+        pending.add(url);
+      }
+    }
+    if (pending.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      for (final url in pending) {
+        precacheImage(
+          CachedNetworkImageProvider(
+            url,
+            cacheManager: AsbImageCacheManager.instance,
+            maxWidth: maxW,
+          ),
+          context,
+        );
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -104,8 +130,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     _heroTimer = Timer.periodic(const Duration(seconds: 7), (_) {
       if (!mounted || !_heroController.hasClients || _heroCount <= 1) return;
       _heroController.nextPage(
-        duration: const Duration(milliseconds: 420),
-        curve: Curves.easeInOut,
+        duration: const Duration(milliseconds: 360),
+        curve: Curves.easeOutCubic,
       );
     });
   }
@@ -118,8 +144,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if (diff == 0) return;
     _heroController.animateToPage(
       currentPage + diff,
-      duration: const Duration(milliseconds: 420),
-      curve: Curves.easeInOut,
+      duration: const Duration(milliseconds: 360),
+      curve: Curves.easeOutCubic,
     );
     _startHeroTimer();
   }
@@ -256,6 +282,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
     final heroWorks = stories.take(5).toList(growable: false);
     _heroCount = heroWorks.length;
+    _precacheHeroCovers(heroWorks, isWide);
     // Matches `home_template.html:280` (6 on desktop) & `26-home-hero.css:897` (3 on phones)
     final latestWorks =
         stories.take(isWide ? 6 : 3).toList(growable: false);
@@ -425,21 +452,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    for (final tag in topicTags.take(18))
-                      ActionChip(
-                        backgroundColor: palette.body,
-                        side: BorderSide(color: palette.border),
-                        shape: const StadiumBorder(),
-                        visualDensity: VisualDensity.compact,
-                        label: Text(
-                          tag,
-                          style: TextStyle(
-                            fontFamily: AsbFonts.ui,
-                            fontSize: 12.2,
-                            color: palette.textSecondary,
-                          ),
-                        ),
-                        onPressed: () => showAsbTagWorksSheet(
+                    for (final tag in topicTags.take(12))
+                      _HomeTopicPill(
+                        label: tag,
+                        onTap: () => showAsbTagWorksSheet(
                           context,
                           ref,
                           tag: tag,
@@ -557,22 +573,30 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   ValueListenableBuilder<int>(
                                     valueListenable: _heroPageNotifier,
                                     builder: (_, page, _) {
-                                      final activeHeroWork =
-                                          heroWorks[_heroLogicalIndex(page)];
-                                      return AnimatedSwitcher(
-                                        duration:
-                                            const Duration(milliseconds: 420),
-                                        child: activeHeroWork
-                                                .fullCoverUrl.isNotEmpty
-                                            ? SizedBox.expand(
-                                                key: ValueKey<String>(
-                                                  activeHeroWork.fullCoverUrl,
+                                      final activeLogical =
+                                          _heroLogicalIndex(page);
+                                      return Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          for (var i = 0;
+                                              i < heroWorks.length;
+                                              i++)
+                                            if (heroWorks[i]
+                                                .fullCoverUrl
+                                                .isNotEmpty)
+                                              AnimatedOpacity(
+                                                duration: const Duration(
+                                                  milliseconds: 360,
                                                 ),
+                                                curve: Curves.easeOutCubic,
+                                                opacity: i == activeLogical
+                                                    ? 1.0
+                                                    : 0.0,
                                                 child: CachedNetworkImage(
                                                   cacheManager:
                                                       AsbImageCacheManager
                                                           .instance,
-                                                  imageUrl: activeHeroWork
+                                                  imageUrl: heroWorks[i]
                                                       .fullCoverUrl,
                                                   memCacheWidth: 16,
                                                   fit: BoxFit.cover,
@@ -583,8 +607,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                   colorBlendMode:
                                                       BlendMode.darken,
                                                 ),
-                                              )
-                                            : const SizedBox.expand(),
+                                              ),
+                                        ],
                                       );
                                     },
                                   ),
@@ -645,6 +669,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                         ),
                                       ),
                                     ),
+                                    const DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        image: DecorationImage(
+                                          image: AssetImage(
+                                            'assets/images/hero_grain.png',
+                                          ),
+                                          repeat: ImageRepeat.repeat,
+                                          filterQuality: FilterQuality.none,
+                                        ),
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),
@@ -673,17 +708,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                               valueListenable:
                                                   _heroPageNotifier,
                                               builder: (_, page, _) =>
-                                                  _HeroObsidianSlide(
-                                                work: work,
-                                                isWide: isWide,
-                                                isActive: logicalIdx ==
-                                                    _heroLogicalIndex(page),
-                                                coverWidth: heroCoverW,
-                                                coverHeight: heroCoverH,
-                                                compactPhone: compactPhone,
-                                                onReadTap: () => context.push(
-                                                  '/work/${work.slug}',
-                                                  extra: work,
+                                                  RepaintBoundary(
+                                                child: _HeroObsidianSlide(
+                                                  work: work,
+                                                  isWide: isWide,
+                                                  isActive: logicalIdx ==
+                                                      _heroLogicalIndex(page),
+                                                  coverWidth: heroCoverW,
+                                                  coverHeight: heroCoverH,
+                                                  compactPhone: compactPhone,
+                                                  onReadTap: () => context.push(
+                                                    '/work/${work.slug}',
+                                                    extra: work,
+                                                  ),
                                                 ),
                                               ),
                                             );
@@ -702,9 +739,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                 onTap: () {
                                                   _heroController.previousPage(
                                                     duration: const Duration(
-                                                      milliseconds: 420,
+                                                      milliseconds: 360,
                                                     ),
-                                                    curve: Curves.easeInOut,
+                                                    curve: Curves.easeOutCubic,
                                                   );
                                                   _startHeroTimer();
                                                 },
@@ -723,9 +760,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                 onTap: () {
                                                   _heroController.nextPage(
                                                     duration: const Duration(
-                                                      milliseconds: 420,
+                                                      milliseconds: 360,
                                                     ),
-                                                    curve: Curves.easeInOut,
+                                                    curve: Curves.easeOutCubic,
                                                   );
                                                   _startHeroTimer();
                                                 },
@@ -912,41 +949,76 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               ),
                             ),
                             const SizedBox(width: 8),
-                            AsbSeeAllButton(
-                              label: 'مشاهده‌ی فهرست کامل',
-                              fontSize: compactPhone ? 11.8 : 12.6,
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 4,
-                                horizontal: 2,
+                            if (isWide)
+                              _ContinueSeeAllLink(
+                                label: 'مشاهده‌ی فهرست کامل',
+                                onTap: () => context.go('/library'),
+                              )
+                            else
+                              AsbSeeAllButton(
+                                label: 'مشاهده‌ی فهرست کامل',
+                                fontSize: compactPhone ? 11.8 : 12.6,
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 4,
+                                  horizontal: 2,
+                                ),
+                                onTap: () => context.go('/library'),
                               ),
-                              onTap: () => context.go('/library'),
-                            ),
                           ],
                         ),
                       ),
                       const SizedBox(height: 14),
-                      _DesktopHorizontalShelf(
-                        isWide: isWide,
-                        height: (110.0 * textScale)
-                            .clamp(112.0, 140.0)
-                            .ceilToDouble(),
-                        itemCount: continueRows.length,
-                        itemWidth: isWide ? 360.0 : screenW * 0.80,
-                        gap: 12,
-                        itemBuilder: (context, index) => _ContinueReadingCard(
-                          width: isWide ? 360.0 : screenW * 0.80,
-                          row: continueRows[index],
-                          work: bookBySlug[continueRows[index].contentSlug],
-                          onTap: () {
-                            final work =
-                                bookBySlug[continueRows[index].contentSlug];
-                            context.push(
-                              '/reader/${continueRows[index].contentSlug}',
-                              extra: work,
-                            );
-                          },
+                      if (isWide)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: Row(
+                            children: [
+                              for (var i = 0; i < 3; i++) ...[
+                                if (i > 0) const SizedBox(width: 16),
+                                Expanded(
+                                  child: i < continueRows.length
+                                      ? _ContinueReadingCard(
+                                          row: continueRows[i],
+                                          work: bookBySlug[
+                                              continueRows[i].contentSlug],
+                                          onTap: () {
+                                            final work = bookBySlug[
+                                                continueRows[i].contentSlug];
+                                            context.push(
+                                              '/reader/${continueRows[i].contentSlug}',
+                                              extra: work,
+                                            );
+                                          },
+                                        )
+                                      : const SizedBox.shrink(),
+                                ),
+                              ],
+                            ],
+                          ),
+                        )
+                      else
+                        _DesktopHorizontalShelf(
+                          isWide: false,
+                          height: (110.0 * textScale)
+                              .clamp(112.0, 140.0)
+                              .ceilToDouble(),
+                          itemCount: continueRows.length,
+                          itemWidth: screenW * 0.80,
+                          gap: 12,
+                          itemBuilder: (context, index) => _ContinueReadingCard(
+                            width: screenW * 0.80,
+                            row: continueRows[index],
+                            work: bookBySlug[continueRows[index].contentSlug],
+                            onTap: () {
+                              final work =
+                                  bookBySlug[continueRows[index].contentSlug];
+                              context.push(
+                                '/reader/${continueRows[index].contentSlug}',
+                                extra: work,
+                              );
+                            },
+                          ),
                         ),
-                      ),
                     ],
                   ),
                 ),
@@ -1001,15 +1073,35 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               ],
                             ),
                           ),
-                        if (latestWorks.isNotEmpty) const SizedBox(width: 36),
+                        if (latestWorks.isNotEmpty) const SizedBox(width: 44),
                         SizedBox(
-                          width: 320,
+                          width: 352,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              buildRankedBlock(),
+                              _RankedListCard(
+                                title: 'پُربازدیدها',
+                                isLoading:
+                                    topStatsAsync.isLoading && topStats == null,
+                                items: topStats?.topViews ?? const [],
+                                onTap: (item) => context.push(
+                                  '/work/${item.slug}',
+                                  extra: bookBySlug[item.slug],
+                                ),
+                              ),
+                              const SizedBox(height: 28),
+                              _RankedListCard(
+                                title: 'محبوب‌ها',
+                                isLoading:
+                                    topStatsAsync.isLoading && topStats == null,
+                                items: topStats?.topLikes ?? const [],
+                                onTap: (item) => context.push(
+                                  '/work/${item.slug}',
+                                  extra: bookBySlug[item.slug],
+                                ),
+                              ),
                               if (topicTags.isNotEmpty) ...[
-                                const SizedBox(height: 22),
+                                const SizedBox(height: 28),
                                 buildTopicsCard(wrapChips: true),
                               ],
                             ],
@@ -1147,10 +1239,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 (16.0 + 82.0 * textScale).ceilToDouble(),
                             itemCount: items.length,
                             itemWidth: shelfCardW,
-                            gap: isWide ? 20 : 16,
+                            gap: isWide ? 24 : 16,
                             arrowCenterY: (shelfCardW /
-                                    AsbSpacing.bookCoverAspectRatio) /
-                                2,
+                                    AsbSpacing.bookCoverAspectRatio) *
+                                0.76,
                             itemBuilder: (context, index) => WorkCard(
                               work: items[index],
                               width: shelfCardW,
@@ -1380,7 +1472,7 @@ class _HeroArrowButtonState extends State<_HeroArrowButton> {
           onExit: (_) => setState(() => _hovered = false),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: widget.enabled ? widget.onTap : null,
+            onTap: widget.enabled ? widget.onTap : () {},
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 160),
               width: widget.onDarkSurface ? 42 : 40,
@@ -1521,7 +1613,6 @@ class _DesktopHorizontalShelfState extends State<_DesktopHorizontalShelf> {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.asb;
     final paddedHeight = widget.height + 20.0;
 
     if (!widget.isWide) {
@@ -1537,148 +1628,106 @@ class _DesktopHorizontalShelfState extends State<_DesktopHorizontalShelf> {
       );
     }
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final totalWidth = (widget.itemCount * widget.itemWidth) +
-            ((widget.itemCount > 1 ? widget.itemCount - 1 : 0) * widget.gap);
-        if (totalWidth <= constraints.maxWidth - 40) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final totalWidth = (widget.itemCount * widget.itemWidth) +
+              ((widget.itemCount > 1 ? widget.itemCount - 1 : 0) * widget.gap);
+          if (totalWidth <= constraints.maxWidth - 8) {
+            return SizedBox(
+              height: paddedHeight,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(4, 10, 4, 6),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (var i = 0; i < widget.itemCount; i++) ...[
+                      if (i > 0) SizedBox(width: widget.gap),
+                      widget.itemBuilder(context, i),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          }
+
+          final arrowTop =
+              (((widget.arrowCenterY ?? (widget.height / 2)) + 10.0) - 20.0)
+                  .clamp(
+                    0.0,
+                    (paddedHeight - 40.0).clamp(0.0, double.infinity),
+                  );
+
           return SizedBox(
             height: paddedHeight,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  for (var i = 0; i < widget.itemCount; i++) ...[
-                    if (i > 0) SizedBox(width: widget.gap),
-                    widget.itemBuilder(context, i),
-                  ],
-                ],
-              ),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                NotificationListener<ScrollMetricsNotification>(
+                  onNotification: (_) {
+                    _syncScrollState();
+                    return false;
+                  },
+                  child: Listener(
+                    onPointerDown: (_) {
+                      if (!_isDragging) setState(() => _isDragging = true);
+                    },
+                    onPointerUp: (_) {
+                      if (_isDragging) setState(() => _isDragging = false);
+                    },
+                    onPointerCancel: (_) {
+                      if (_isDragging) setState(() => _isDragging = false);
+                    },
+                    child: MouseRegion(
+                      cursor: _isDragging
+                          ? SystemMouseCursors.grabbing
+                          : SystemMouseCursors.grab,
+                      child: ScrollConfiguration(
+                        behavior: const _ShelfMouseDragScrollBehavior(),
+                        child: ListView.separated(
+                          controller: _controller,
+                          physics: const BouncingScrollPhysics(
+                            parent: AlwaysScrollableScrollPhysics(),
+                          ),
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.fromLTRB(4, 10, 4, 6),
+                          itemCount: widget.itemCount,
+                          separatorBuilder: (_, _) =>
+                              SizedBox(width: widget.gap),
+                          itemBuilder: widget.itemBuilder,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  right: -6,
+                  top: arrowTop,
+                  child: _HeroArrowButton(
+                    isNext: false,
+                    onDarkSurface: false,
+                    enabled: _canPrev,
+                    tooltip: 'موارد قبلی',
+                    onTap: () => _scrollBy(false),
+                  ),
+                ),
+                Positioned(
+                  left: -6,
+                  top: arrowTop,
+                  child: _HeroArrowButton(
+                    isNext: true,
+                    onDarkSurface: false,
+                    enabled: _canNext,
+                    tooltip: 'موارد بعدی',
+                    onTap: () => _scrollBy(true),
+                  ),
+                ),
+              ],
             ),
           );
-        }
-
-        final arrowTop =
-            (((widget.arrowCenterY ?? (widget.height / 2)) + 12.0) - 20.0)
-                .clamp(0.0, (paddedHeight - 40.0).clamp(0.0, double.infinity));
-
-        return SizedBox(
-          height: paddedHeight,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              NotificationListener<ScrollMetricsNotification>(
-                onNotification: (_) {
-                  _syncScrollState();
-                  return false;
-                },
-                child: Listener(
-                  onPointerDown: (_) {
-                    if (!_isDragging) setState(() => _isDragging = true);
-                  },
-                  onPointerUp: (_) {
-                    if (_isDragging) setState(() => _isDragging = false);
-                  },
-                  onPointerCancel: (_) {
-                    if (_isDragging) setState(() => _isDragging = false);
-                  },
-                  child: MouseRegion(
-                    cursor: _isDragging
-                        ? SystemMouseCursors.grabbing
-                        : SystemMouseCursors.grab,
-                    child: ScrollConfiguration(
-                      behavior: const _ShelfMouseDragScrollBehavior(),
-                      child: ListView.separated(
-                        controller: _controller,
-                        physics: const BouncingScrollPhysics(
-                          parent: AlwaysScrollableScrollPhysics(),
-                        ),
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-                        itemCount: widget.itemCount,
-                        separatorBuilder: (_, _) => SizedBox(width: widget.gap),
-                        itemBuilder: widget.itemBuilder,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              // Smooth cover tail fade ("دُم جلد") on both overflow edges
-              Positioned(
-                right: 0,
-                top: 0,
-                bottom: 0,
-                width: 48,
-                child: IgnorePointer(
-                  child: AnimatedOpacity(
-                    duration: const Duration(milliseconds: 180),
-                    opacity: _canPrev ? 1.0 : 0.0,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.centerRight,
-                          end: Alignment.centerLeft,
-                          colors: [
-                            palette.body,
-                            palette.body.withValues(alpha: 0.0),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                left: 0,
-                top: 0,
-                bottom: 0,
-                width: 48,
-                child: IgnorePointer(
-                  child: AnimatedOpacity(
-                    duration: const Duration(milliseconds: 180),
-                    opacity: _canNext ? 1.0 : 0.0,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.centerLeft,
-                          end: Alignment.centerRight,
-                          colors: [
-                            palette.body,
-                            palette.body.withValues(alpha: 0.0),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                right: 6,
-                top: arrowTop,
-                child: _HeroArrowButton(
-                  isNext: false,
-                  onDarkSurface: false,
-                  enabled: _canPrev,
-                  tooltip: 'موارد قبلی',
-                  onTap: () => _scrollBy(false),
-                ),
-              ),
-              Positioned(
-                left: 6,
-                top: arrowTop,
-                child: _HeroArrowButton(
-                  isNext: true,
-                  onDarkSurface: false,
-                  enabled: _canNext,
-                  tooltip: 'موارد بعدی',
-                  onTap: () => _scrollBy(true),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+        },
+      ),
     );
   }
 }
@@ -2278,106 +2327,232 @@ class _HeroMarqueeTitleState extends State<_HeroMarqueeTitle>
   }
 }
 
-class _ContinueReadingCard extends StatelessWidget {
+class _ContinueSeeAllLink extends StatefulWidget {
+  const _ContinueSeeAllLink({
+    required this.label,
+    required this.onTap,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  State<_ContinueSeeAllLink> createState() => _ContinueSeeAllLinkState();
+}
+
+class _ContinueSeeAllLinkState extends State<_ContinueSeeAllLink> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    final fg = _hovered ? AsbColors.ochre : palette.textSecondary;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 160),
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                  color: fg,
+                ),
+                child: Text(widget.label),
+              ),
+              const SizedBox(width: 4),
+              AsbSvgIcon(
+                AsbIcons.viewAllArrow,
+                size: 13,
+                color: fg,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeTopicPill extends StatefulWidget {
+  const _HomeTopicPill({
+    required this.label,
+    required this.onTap,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  State<_HomeTopicPill> createState() => _HomeTopicPillState();
+}
+
+class _HomeTopicPillState extends State<_HomeTopicPill> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          decoration: ShapeDecoration(
+            color: _hovered
+                ? AsbColors.ochre.withValues(alpha: 0.08)
+                : palette.body,
+            shape: StadiumBorder(
+              side: BorderSide(
+                color: _hovered ? AsbColors.ochre : palette.border,
+              ),
+            ),
+          ),
+          child: Text(
+            widget.label,
+            style: TextStyle(
+              fontFamily: AsbFonts.ui,
+              fontSize: 12.6,
+              color: _hovered ? AsbColors.ochre : palette.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ContinueReadingCard extends StatefulWidget {
   const _ContinueReadingCard({
-    required this.width,
+    this.width,
     required this.row,
     required this.work,
     required this.onTap,
   });
 
-  final double width;
+  final double? width;
   final LocalProgressData row;
   final WorkSummary? work;
   final VoidCallback onTap;
 
   @override
+  State<_ContinueReadingCard> createState() => _ContinueReadingCardState();
+}
+
+class _ContinueReadingCardState extends State<_ContinueReadingCard> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    final pct = row.scrollPercent.clamp(0.0, 100.0);
-    return InkWell(
-      mouseCursor: SystemMouseCursors.click,
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AsbSpacing.radiusLg),
-      child: Container(
-        width: width,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: palette.surface,
-          borderRadius: BorderRadius.circular(AsbSpacing.radiusLg),
-          border: Border.all(color: palette.border),
-        ),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: SizedBox(
-                width: 48,
-                height: 64,
-                child: work != null && work!.fullCoverUrl.isNotEmpty
-                    ? CachedNetworkImage(
-                        cacheManager: AsbImageCacheManager.instance,
-                        imageUrl: work!.fullCoverUrl,
-                        fit: BoxFit.cover,
-                      )
-                    : ColoredBox(color: palette.surfaceHover),
-              ),
+    final pct = widget.row.scrollPercent.clamp(0.0, 100.0);
+    final work = widget.work;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOutCubic,
+          width: widget.width,
+          transform: Matrix4.translationValues(0, _hovered ? -2.0 : 0.0, 0),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: palette.surface,
+            borderRadius: BorderRadius.circular(AsbSpacing.radiusLg),
+            border: Border.all(
+              color: _hovered ? AsbColors.ochre : palette.border,
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    work?.title ?? row.contentSlug,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: AsbFonts.display,
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w600,
-                      color: palette.textPrimary,
-                    ),
-                  ),
-                  if (work != null && work!.author.isNotEmpty) ...[
-                    const SizedBox(height: 2),
+          ),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: SizedBox(
+                  width: 48,
+                  height: 68,
+                  child: work != null && work.fullCoverUrl.isNotEmpty
+                      ? CachedNetworkImage(
+                          cacheManager: AsbImageCacheManager.instance,
+                          imageUrl: work.fullCoverUrl,
+                          fit: BoxFit.cover,
+                        )
+                      : ColoredBox(color: palette.surfaceHover),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
                     Text(
-                      work!.author,
+                      work?.title ?? widget.row.contentSlug,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontFamily: AsbFonts.primary,
-                        fontSize: 12.5,
+                        fontFamily: AsbFonts.display,
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w600,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                    if (work != null && work.author.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        work.author,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.primary,
+                          fontSize: 12.5,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(2),
+                      child: LinearProgressIndicator(
+                        value: pct / 100.0,
+                        minHeight: 4,
+                        backgroundColor: palette.surfaceHover,
+                        color: AsbColors.ochre,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${PersianUtils.toPersianDigits(pct.round())}٪ مطالعه کرده‌اید',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 11.5,
                         color: palette.textSecondary,
                       ),
                     ),
                   ],
-                  const SizedBox(height: 8),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(2),
-                    child: LinearProgressIndicator(
-                      value: pct / 100.0,
-                      minHeight: 4,
-                      backgroundColor: palette.surfaceHover,
-                      color: AsbColors.ochre,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${PersianUtils.toPersianDigits(pct.round())}٪ مطالعه کرده‌اید',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: AsbFonts.ui,
-                      fontSize: 11.5,
-                      color: palette.textSecondary,
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -2590,14 +2765,38 @@ class _RankTabButton extends StatelessWidget {
 
 class _RankedListCard extends StatelessWidget {
   const _RankedListCard({
+    this.title,
     required this.isLoading,
     required this.items,
     required this.onTap,
   });
 
+  final String? title;
   final bool isLoading;
   final List<TopRankedWork> items;
   final ValueChanged<TopRankedWork> onTap;
+
+  Widget _buildTitleHeader(AsbPalette palette) {
+    final t = title;
+    if (t == null || t.isEmpty) return const SizedBox.shrink();
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: 6),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: palette.border)),
+      ),
+      child: Text(
+        t,
+        style: TextStyle(
+          fontFamily: AsbFonts.display,
+          fontSize: 19,
+          fontWeight: FontWeight.w600,
+          color: palette.textPrimary,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -2611,10 +2810,16 @@ class _RankedListCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(AsbSpacing.radiusLg),
           border: Border.all(color: palette.border),
         ),
-        child: Text(
-          'در حال بارگذاری…',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: palette.textMuted),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildTitleHeader(palette),
+            Text(
+              'در حال بارگذاری…',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: palette.textMuted),
+            ),
+          ],
         ),
       );
     }
@@ -2628,23 +2833,31 @@ class _RankedListCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(AsbSpacing.radiusLg),
           border: Border.all(color: palette.border),
         ),
-        child: Text(
-          'هنوز آماری ثبت نشده‌است.',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: palette.textMuted),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildTitleHeader(palette),
+            Text(
+              'هنوز آماری ثبت نشده‌است.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: palette.textMuted),
+            ),
+          ],
         ),
       );
     }
 
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: palette.surface,
         borderRadius: BorderRadius.circular(AsbSpacing.radiusLg),
         border: Border.all(color: palette.border),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _buildTitleHeader(palette),
           for (var i = 0; i < items.length; i++) ...[
             InkWell(
               mouseCursor: SystemMouseCursors.click,

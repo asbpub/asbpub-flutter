@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../core/utils/platform_utils.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_text_context_menu.dart';
 import '../auth/auth_provider.dart';
@@ -323,14 +324,17 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
       textDirection: TextDirection.rtl,
       child: Material(
         color: palette.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: isDesktopNative
+            ? BorderRadius.circular(20)
+            : const BorderRadius.vertical(top: Radius.circular(24)),
         clipBehavior: Clip.antiAlias,
         child: SafeArea(
           top: false,
+          bottom: !isDesktopNative,
           child: Padding(
             padding: EdgeInsets.fromLTRB(
               20,
-              14,
+              isDesktopNative ? 18 : 14,
               20,
               MediaQuery.viewInsetsOf(context).bottom + 20,
             ),
@@ -339,17 +343,19 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: palette.border,
-                        borderRadius: BorderRadius.circular(999),
+                  if (!isDesktopNative) ...[
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: palette.border,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
+                    const SizedBox(height: 12),
+                  ],
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [

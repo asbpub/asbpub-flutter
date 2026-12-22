@@ -16,6 +16,7 @@ import '../../core/services/update_service.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/utils/platform_utils.dart';
+import '../../shared/widgets/asb_adaptive_sheet.dart';
 import '../../shared/widgets/asb_confirm_dialog.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
@@ -175,11 +176,11 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
   }
 
   Future<void> _openAccountInfoModal(String currentName) async {
-    await showModalBottomSheet<void>(
+    await showAsbAdaptiveSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      desktopMaxWidth: 460.0,
       barrierColor: Colors.black.withValues(alpha: 0.55),
       builder: (ctx) => _AccountInfoModal(
         initialName: currentName,

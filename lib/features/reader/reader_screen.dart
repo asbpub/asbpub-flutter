@@ -28,6 +28,7 @@ import '../../core/utils/orientation_helper.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../core/utils/screen_security.dart';
+import '../../shared/widgets/asb_adaptive_sheet.dart';
 import '../../shared/widgets/asb_confirm_dialog.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_footnote_popover.dart';
@@ -2360,12 +2361,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     _footnotePopover.dismiss();
     setState(() => _sheetOpen = true);
     try {
-      return await showModalBottomSheet<T>(
+      return await showAsbAdaptiveSheet<T>(
         context: context,
         useRootNavigator: true,
         isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        barrierColor: Colors.black.withValues(alpha: 0.45),
+        desktopMaxWidth: 520.0,
+        desktopMaxHeightFactor: 0.84,
+        barrierColor: Colors.black.withValues(alpha: isDesktopNative ? 0.56 : 0.45),
         builder: builder,
       );
     } finally {
@@ -2952,23 +2954,25 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                   child: GestureDetector(
                     behavior: HitTestBehavior.translucent,
                     onTap: _handleProseTap,
-                    child: Center(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: isMobile ? 700.0 : 740.0,
-                      ),
-                      child: Listener(
-                        behavior: HitTestBehavior.translucent,
-                        onPointerDown: _handleMousePointerDown,
-                        onPointerMove: _handleMousePointerMove,
-                        onPointerUp: _handleMousePointerEnd,
-                        onPointerCancel: _handleMousePointerEnd,
-                        child: ListView.builder(
+                    child: Listener(
+                      behavior: HitTestBehavior.translucent,
+                      onPointerDown: _handleMousePointerDown,
+                      onPointerMove: _handleMousePointerMove,
+                      onPointerUp: _handleMousePointerEnd,
+                      onPointerCancel: _handleMousePointerEnd,
+                      child: Builder(
+                        builder: (context) {
+                          final maxProseW = isMobile ? 700.0 : 740.0;
+                          final centerPad = math.max(
+                            0.0,
+                            (media.size.width - maxProseW) / 2.0,
+                          );
+                          return ListView.builder(
                         controller: _scrollController,
                         padding: EdgeInsets.fromLTRB(
-                          0,
+                          centerPad,
                           topInset + 26,
-                          0,
+                          centerPad,
                           bottomInset + 104,
                         ),
                         itemCount: _doc!.blocks.length +
@@ -3033,12 +3037,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                                     detail.activePrice;
                                             final hasEur = detail.paypal &&
                                                 (detail.paypalPrice ?? 0) > 0;
-                                            showModalBottomSheet<void>(
+                                            showAsbAdaptiveSheet<void>(
                                               context: context,
                                               useRootNavigator: true,
                                               isScrollControlled: true,
-                                              backgroundColor:
-                                                  Colors.transparent,
                                               builder: (sheetCtx) => Theme(
                                                 data: _readerModalTheme(),
                                                 child: CheckoutSheet(
@@ -3156,11 +3158,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                           }
                           return blockWidget;
                         },
-                      ),
+                      );
+                        },
                       ),
                     ),
                   ),
-                ),
                 ),
 
               // Hidden-chrome thin 2px bottom progress edge + muted percentage
@@ -3912,11 +3914,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       if (!ok || !mounted) return;
     }
     if (!mounted) return;
-    await showModalBottomSheet<void>(
+    await showAsbAdaptiveSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
       builder: (_) => Theme(
         data: modalTheme,
         child: TipSheet(
@@ -4829,7 +4830,9 @@ class _ReaderCoverFallback extends StatelessWidget {
             width: 34,
             height: 34,
             colorFilter: ColorFilter.mode(
-              AsbColors.ochre.withValues(alpha: 0.78),
+              theme == ReaderThemeKind.dark
+                  ? AsbColors.brandCream.withValues(alpha: 0.78)
+                  : AsbColors.charcoalMain.withValues(alpha: 0.72),
               BlendMode.srcIn,
             ),
           ),

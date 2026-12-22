@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../core/utils/platform_utils.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_text_context_menu.dart';
 import '../auth/auth_modal.dart';
@@ -184,14 +185,16 @@ class _TipSheetState extends ConsumerState<TipSheet> {
       child: Container(
         decoration: BoxDecoration(
           color: palette.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          borderRadius: isDesktopNative
+              ? BorderRadius.circular(20)
+              : const BorderRadius.vertical(top: Radius.circular(20)),
         ),
         padding: EdgeInsets.fromLTRB(
           20,
-          12,
+          isDesktopNative ? 18 : 12,
           20,
           MediaQuery.viewInsetsOf(context).bottom +
-              MediaQuery.viewPaddingOf(context).bottom +
+              (isDesktopNative ? 0 : MediaQuery.viewPaddingOf(context).bottom) +
               20,
         ),
         child: SingleChildScrollView(
@@ -199,16 +202,17 @@ class _TipSheetState extends ConsumerState<TipSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: palette.border,
-                    borderRadius: BorderRadius.circular(999),
+              if (!isDesktopNative)
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: palette.border,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
                   ),
                 ),
-              ),
               const SizedBox(height: 12),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,

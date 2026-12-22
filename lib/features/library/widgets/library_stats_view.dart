@@ -9,6 +9,8 @@ import '../../../core/models/work_summary.dart';
 import '../../../core/network/asb_image_cache.dart';
 import '../../../core/theme/asb_tokens.dart';
 import '../../../core/utils/persian_utils.dart';
+import '../../../core/utils/platform_utils.dart';
+import '../../../shared/widgets/asb_adaptive_sheet.dart';
 import '../../../shared/widgets/asb_icons.dart';
 import '../../../shared/widgets/asb_reading_lamp.dart';
 import '../library_service.dart';
@@ -120,11 +122,12 @@ class _LibraryStatsViewState extends State<LibraryStatsView> {
     ];
     final subtitleText = subParts.join(' · ');
 
-    await showModalBottomSheet<void>(
+    await showAsbAdaptiveSheet<void>(
       context: context,
       isScrollControlled: true,
       useRootNavigator: true,
-      backgroundColor: Colors.transparent,
+      desktopMaxWidth: 480.0,
+      desktopMaxHeightFactor: 0.82,
       builder: (ctx) {
         final palette = ctx.asb;
         final maxH = MediaQuery.sizeOf(ctx).height * 0.82;
@@ -135,11 +138,14 @@ class _LibraryStatsViewState extends State<LibraryStatsView> {
             decoration: BoxDecoration(
               // Strictly solid opaque surface per design spec.
               color: palette.surface,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+              borderRadius: isDesktopNative
+                  ? BorderRadius.circular(20)
+                  : const BorderRadius.vertical(top: Radius.circular(20)),
               border: Border.all(color: palette.border),
             ),
             child: SafeArea(
               top: false,
+              bottom: !isDesktopNative,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -190,7 +190,9 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
     setState(() => _desktopFullscreen = next);
     showAsbToast(
       context,
-      next ? 'حالت تمام‌صفحه فعال شد (خروج با F11 یا Esc).' : 'خروج از حالت تمام‌صفحه.',
+      next
+          ? 'نمای تمام‌صفحه فعال شد؛ برای خروج کلید \u2066Esc\u2069 یا \u2066F11\u2069 را بزنید.'
+          : 'از نمای تمام‌صفحه خارج شدید.',
     );
   }
 

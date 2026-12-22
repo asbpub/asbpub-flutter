@@ -801,7 +801,7 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
                                 _WindowControlButton(
                                   isDark: widget.isDark,
                                   textColor: hp.textMuted,
-                                  tooltip: 'تمام‌صفحه (F11)',
+                                  tooltip: 'نمای تمام‌صفحه (\u2066F11\u2069)',
                                   onTap: () =>
                                       unawaited(_handleToggleFullscreen()),
                                   icon: (widget.onToggleFullscreen != null

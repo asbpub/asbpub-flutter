@@ -1123,7 +1123,10 @@ class _CreatorHeroCard extends StatelessWidget {
                 width: isPhone ? 120 : 168,
                 height: isPhone ? 120 : 168,
                 colorFilter: ColorFilter.mode(
-                  AsbColors.ochre.withValues(alpha: isPhone ? 0.05 : 0.06),
+                  (Theme.of(context).brightness == Brightness.dark
+                          ? AsbColors.brandCream
+                          : AsbColors.charcoalMain)
+                      .withValues(alpha: isPhone ? 0.045 : 0.055),
                   BlendMode.srcIn,
                 ),
               ),

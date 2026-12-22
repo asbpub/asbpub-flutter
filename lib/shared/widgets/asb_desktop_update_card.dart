@@ -57,7 +57,7 @@ Future<bool?> showAsbDesktopUpdateDialog(
                         color: AsbColors.brandCream,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: AsbColors.ochre.withValues(alpha: 0.72),
+                          color: palette.border,
                         ),
                       ),
                       alignment: Alignment.center,

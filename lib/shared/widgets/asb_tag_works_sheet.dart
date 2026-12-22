@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../core/models/work_summary.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
+import '../../core/utils/platform_utils.dart';
+import 'asb_adaptive_sheet.dart';
 import 'asb_icons.dart';
 
 void showAsbTagWorksSheet(
@@ -30,20 +32,22 @@ void showAsbTagWorksSheet(
     return false;
   }).toList(growable: false);
 
-  showModalBottomSheet<void>(
+  showAsbAdaptiveSheet<void>(
     context: context,
     useRootNavigator: true,
-    backgroundColor: Colors.transparent,
+    desktopMaxWidth: 460.0,
     builder: (sheetCtx) {
       final palette = sheetCtx.asb;
-      final bottomPad = MediaQuery.paddingOf(sheetCtx).bottom;
+      final bottomPad = isDesktopNative ? 0.0 : MediaQuery.paddingOf(sheetCtx).bottom;
       return Directionality(
         textDirection: TextDirection.rtl,
         child: Container(
           padding: EdgeInsets.fromLTRB(18, 16, 18, 18 + bottomPad),
           decoration: BoxDecoration(
             color: palette.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+            borderRadius: isDesktopNative
+                ? BorderRadius.circular(20)
+                : const BorderRadius.vertical(top: Radius.circular(20)),
             border: Border.all(color: palette.border),
           ),
           child: Column(

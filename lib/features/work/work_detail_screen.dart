@@ -32,6 +32,7 @@ import '../../core/utils/asb_gallery_saver.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../core/utils/screen_security.dart';
+import '../../shared/widgets/asb_adaptive_sheet.dart';
 import '../../shared/widgets/asb_confirm_dialog.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_footnote_popover.dart';
@@ -1409,12 +1410,12 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
       showAsbQuoteCardDesktopDialog(context, sheet);
       return;
     }
-    showModalBottomSheet<void>(
+    showAsbAdaptiveSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.45),
+      desktopMaxWidth: 520.0,
+      barrierColor: Colors.black.withValues(alpha: isDesktopNative ? 0.56 : 0.45),
       builder: (_) => sheet,
     );
   }
@@ -2045,11 +2046,11 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
     String? rootCommentId,
     bool autoFocusReply = false,
   }) async {
-    await showModalBottomSheet<void>(
+    await showAsbAdaptiveSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      desktopMaxWidth: 560.0,
       builder: (_) => CommentsSheet(
         workKey: workKey,
         workTitle: title,
@@ -2070,11 +2071,11 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
     final shelves = await lib.loadShelves();
     if (!mounted) return;
     final normSlug = normalizeWorkSlug(widget.slug);
-    await showModalBottomSheet<void>(
+    await showAsbAdaptiveSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      desktopMaxWidth: 480.0,
       builder: (ctx) => _StoryShelfPickerSheet(
         slug: normSlug,
         initialShelves: shelves,
@@ -2123,7 +2124,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
       if (!ok || !mounted) return;
     }
     if (!mounted) return;
-    showModalBottomSheet<bool>(
+    showAsbAdaptiveSheet<bool>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
@@ -2163,7 +2164,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
     }
     if (!mounted) return;
     final sum = _resolveSummary();
-    showModalBottomSheet<void>(
+    showAsbAdaptiveSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
@@ -2198,11 +2199,10 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
       if (!ok || !mounted) return;
     }
     if (!mounted) return;
-    showModalBottomSheet<void>(
+    showAsbAdaptiveSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
       builder: (_) => TipSheet(
         slug: widget.slug,
         creatorName: creatorName,
@@ -6002,7 +6002,7 @@ Future<void> _openShareModal(
                                     if (context.mounted) {
                                       showAsbToast(
                                         context,
-                                        'تصویر کارت در پوشه‌ی Downloads ذخیره شد.',
+                                        'تصویر کارت در پوشه‌ی بارگیری‌ها ذخیره شد.',
                                       );
                                     }
                                     await revealFileInExplorer(file.path);

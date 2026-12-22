@@ -7,6 +7,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../core/utils/platform_utils.dart';
 import '../../shared/widgets/asb_footnote_popover.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_text_context_menu.dart';
@@ -714,6 +715,7 @@ class _SheetFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDesktop = isDesktopNative;
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Container(
@@ -721,37 +723,46 @@ class _SheetFrame extends StatelessWidget {
         constraints: BoxConstraints(maxHeight: maxHeight),
         decoration: BoxDecoration(
           color: theme.cardSurface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-          border: Border(
-            top: BorderSide(color: theme.sheetBorder),
-            left: BorderSide(color: theme.sheetBorder),
-            right: BorderSide(color: theme.sheetBorder),
-          ),
-          boxShadow: const [
+          borderRadius: isDesktop
+              ? BorderRadius.circular(20)
+              : const BorderRadius.vertical(top: Radius.circular(20)),
+          border: isDesktop
+              ? Border.all(color: theme.sheetBorder)
+              : Border(
+                  top: BorderSide(color: theme.sheetBorder),
+                  left: BorderSide(color: theme.sheetBorder),
+                  right: BorderSide(color: theme.sheetBorder),
+                ),
+          boxShadow: [
             BoxShadow(
-              color: Color(0x47000000),
-              blurRadius: 36,
-              offset: Offset(0, -12),
+              color: const Color(0x47000000),
+              blurRadius: isDesktop ? 48 : 36,
+              offset: isDesktop ? const Offset(0, 18) : const Offset(0, -12),
             ),
           ],
         ),
         child: SafeArea(
           top: false,
+          bottom: !isDesktop,
           child: Column(
             mainAxisSize:
                 fixedHeight != null ? MainAxisSize.max : MainAxisSize.min,
             children: [
-              const SizedBox(height: 10),
-              Center(
-                child: Container(
-                  width: 44,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: theme.border,
-                    borderRadius: BorderRadius.circular(99),
+              if (isDesktop)
+                const SizedBox(height: 10)
+              else ...[
+                const SizedBox(height: 10),
+                Center(
+                  child: Container(
+                    width: 44,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: theme.border,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
                   ),
                 ),
-              ),
+              ],
               if (fixedHeight != null)
                 Expanded(child: child)
               else

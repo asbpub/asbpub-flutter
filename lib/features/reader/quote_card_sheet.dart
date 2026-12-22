@@ -826,7 +826,7 @@ class _QuoteCardSheetState extends State<QuoteCardSheet> {
         showAsbToast(
           context,
           ok
-              ? 'تصویر کارت کپی شد؛ در تلگرام، واتساپ یا هر برنامه‌ای Paste کنید.'
+              ? 'تصویر کارت کپی شد؛ اکنون می‌توانید آن را در تلگرام، واتساپ یا هر برنامه‌ی دیگری جای‌گذاری کنید.'
               : 'کپی تصویر انجام نشد. از گزینه‌ی ذخیره‌ی تصویر استفاده کنید.',
         );
       }
@@ -850,7 +850,7 @@ class _QuoteCardSheetState extends State<QuoteCardSheet> {
       final ts = DateTime.now().millisecondsSinceEpoch;
       final file = await saveBytesToDownloads(pngBytes, 'asb-quote-$ts.png');
       if (mounted) {
-        showAsbToast(context, 'تصویر کارت در پوشه‌ی Downloads ذخیره شد.');
+        showAsbToast(context, 'تصویر کارت در پوشه‌ی بارگیری‌ها ذخیره شد.');
       }
       await revealFileInExplorer(file.path);
     } finally {
@@ -1133,7 +1133,7 @@ class _QuoteCardSheetState extends State<QuoteCardSheet> {
                     Expanded(
                       child: _DesktopQuoteCompactAction(
                         label: 'واتساپ',
-                        svgIcon: AsbIcons.share,
+                        svgIcon: AsbIcons.whatsapp,
                         color: _theme.boxInk,
                         onTap: _sendWhatsAppDesktop,
                       ),

@@ -192,7 +192,7 @@ Future<void> showAsbDesktopLinkShareDialog(
                       ),
                       _DesktopShareActionChip(
                         label: 'واتساپ',
-                        svgIcon: AsbIcons.share,
+                        svgIcon: AsbIcons.whatsapp,
                         onTap: () => launchUrl(
                           Uri.parse('https://wa.me/?text=$waText'),
                           mode: LaunchMode.externalApplication,
