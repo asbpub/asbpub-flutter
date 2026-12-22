@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../features/profile/profile_service.dart';
+import '../config/app_config.dart';
 import '../network/api_client.dart';
 import '../providers/core_providers.dart';
 import '../utils/platform_utils.dart';
@@ -44,6 +45,10 @@ class PushNotificationService {
   static const String _pushViewCacheKey = 'asb_push_view';
   static const String _firstRunPromptKey = 'asb_app_push_auto';
   static const String _userOptedOutKey = 'asb_push_user_opted_out';
+  static const String _desktopEnabledKey = 'asb_desktop_notif_enabled';
+  static const String _desktopSeenWorkKey = 'asb_desktop_seen_work_slug';
+  static const String _desktopSeenPreorderKey = 'asb_desktop_seen_preorder_slug';
+  static const String _desktopSeenReplyCountKey = 'asb_desktop_seen_reply_count';
 
   final ValueNotifier<NotificationPrefs?> _prefsNotifier =
       ValueNotifier<NotificationPrefs?>(null);
@@ -59,10 +64,12 @@ class PushNotificationService {
 
   void Function(String url)? _onNotificationLink;
   bool _started = false;
+  Timer? _desktopPollTimer;
+  Timer? _desktopInitTimer;
 
   void start({required void Function(String url) onNotificationLink}) {
     _onNotificationLink = onNotificationLink;
-    if (!isAndroidNative) return;
+    if (!isAndroidNative && !isDesktopNative) return;
     if (_started) return;
     _started = true;
 
@@ -83,15 +90,211 @@ class PushNotificationService {
       }
     });
 
+    if (isDesktopNative) {
+      unawaited(_initDesktopNotifications());
+      return;
+    }
+
     unawaited(_consumeInitialLink());
   }
 
   void dispose() {
     _onNotificationLink = null;
+    _stopDesktopPoller();
     if (_started) {
       _started = false;
       try {
         _channel.setMethodCallHandler(null);
+      } catch (_) {}
+    }
+  }
+
+  void _stopDesktopPoller() {
+    _desktopInitTimer?.cancel();
+    _desktopInitTimer = null;
+    _desktopPollTimer?.cancel();
+    _desktopPollTimer = null;
+  }
+
+  void _startDesktopPoller() {
+    if (!isDesktopNative) return;
+    _desktopInitTimer?.cancel();
+    _desktopPollTimer?.cancel();
+    _desktopInitTimer = Timer(
+      const Duration(seconds: 6),
+      () => unawaited(checkDesktopNotificationsNow()),
+    );
+    _desktopPollTimer = Timer.periodic(
+      const Duration(minutes: 15),
+      (_) => unawaited(checkDesktopNotificationsNow()),
+    );
+  }
+
+  Future<bool> _isDesktopNotificationsEnabled() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final optedOut = prefs.getBool(_userOptedOutKey) == true;
+      return prefs.getBool(_desktopEnabledKey) ?? !optedOut;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _initDesktopNotifications() async {
+    if (!isDesktopNative) return;
+    final enabled = await _isDesktopNotificationsEnabled();
+    final cached = await loadCachedPrefs();
+    await _saveCachedView(cached.copyWith(enabled: enabled));
+    if (!enabled) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(_desktopEnabledKey) == null) {
+        await prefs.setBool(_desktopEnabledKey, true);
+      }
+      if (prefs.getBool(_firstRunPromptKey) != true) {
+        await prefs.setBool(_firstRunPromptKey, true);
+        await requestPermission();
+      }
+    } catch (_) {}
+    _startDesktopPoller();
+  }
+
+  Future<void> _showDesktopNotification({
+    required String title,
+    required String body,
+    required String link,
+  }) async {
+    if (!isDesktopNative) return;
+    try {
+      await _channel.invokeMethod<bool>('showLocalNotification', {
+        'title': title,
+        'body': body,
+        'link': link,
+      });
+    } on MissingPluginException {
+      // Non-native test runner.
+    } catch (_) {}
+  }
+
+  /// Checks for new published works, new preorders, and new comment replies on
+  /// desktop (Windows/macOS), silently seeding baselines on the very first run
+  /// so installing the app never triggers spam notifications.
+  Future<void> checkDesktopNotificationsNow() async {
+    if (!isDesktopNative) return;
+    if (!await _isDesktopNotificationsEnabled()) return;
+    final prefs = await SharedPreferences.getInstance();
+    final channelPrefs = await loadCachedPrefs();
+
+    if (channelPrefs.newWorks) {
+      try {
+        final res = await api.dio.get<dynamic>(AppConfig.booksJsonUrl);
+        final raw = res.data is String ? jsonDecode(res.data as String) : res.data;
+        final list = raw is List
+            ? raw
+            : (raw is Map && raw['books'] is List
+                ? raw['books'] as List
+                : const <dynamic>[]);
+        Map<String, dynamic>? latest;
+        for (final item in list) {
+          if (item is! Map) continue;
+          final map = Map<String, dynamic>.from(item);
+          final cat = (map['category'] ?? '').toString();
+          final upcoming = map['upcoming'] == true || map['is_upcoming'] == true;
+          final slug = (map['slug'] ?? '').toString().trim();
+          if (slug.isEmpty || cat == 'magazine' || cat == 'creators' || upcoming) {
+            continue;
+          }
+          latest = map;
+          break;
+        }
+        if (latest != null) {
+          final slug = (latest['slug'] ?? '').toString().trim();
+          final seen = prefs.getString(_desktopSeenWorkKey);
+          if (seen == null || seen.isEmpty) {
+            await prefs.setString(_desktopSeenWorkKey, slug);
+          } else if (seen != slug) {
+            await prefs.setString(_desktopSeenWorkKey, slug);
+            final title = (latest['title'] ?? '').toString().trim();
+            final author = (latest['author'] ?? '').toString().trim();
+            final body = author.isNotEmpty ? '$title — $author' : title;
+            await _showDesktopNotification(
+              title: 'اثر تازه‌ای در نشر اسب منتشر شد',
+              body: body,
+              link: '/work/$slug',
+            );
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (channelPrefs.preorder) {
+      try {
+        final res = await api.dio.get<dynamic>(AppConfig.preorderJsonUrl);
+        final raw = res.data is String ? jsonDecode(res.data as String) : res.data;
+        if (raw is Map) {
+          String slug = '';
+          String title = '';
+          final landing = raw['landing'];
+          if (landing is Map && (landing['slug'] ?? '').toString().trim().isNotEmpty) {
+            slug = landing['slug'].toString().trim();
+            title = (landing['title'] ?? '').toString().trim();
+          } else if (raw['upcoming'] is List && (raw['upcoming'] as List).isNotEmpty) {
+            final first = (raw['upcoming'] as List).first;
+            if (first is Map) {
+              slug = (first['slug'] ?? '').toString().trim();
+              title = (first['title'] ?? '').toString().trim();
+            }
+          }
+          if (slug.isNotEmpty) {
+            final seen = prefs.getString(_desktopSeenPreorderKey);
+            if (seen == null || seen.isEmpty) {
+              await prefs.setString(_desktopSeenPreorderKey, slug);
+            } else if (seen != slug) {
+              await prefs.setString(_desktopSeenPreorderKey, slug);
+              await _showDesktopNotification(
+                title: 'پیش‌خرید تازه‌ای در نشر اسب آغاز شد',
+                body: title.isNotEmpty ? title : 'برای مشاهده کلیک کنید.',
+                link: '/preorder/$slug',
+              );
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (channelPrefs.comments && _hasSignedInUser) {
+      try {
+        final res = await api.getApi('/my/comments');
+        final rawList = res['data'] is List
+            ? res['data'] as List
+            : (res['comments'] is List ? res['comments'] as List : const <dynamic>[]);
+        var replyCount = 0;
+        String latestLink = '/library';
+        for (final item in rawList) {
+          if (item is! Map) continue;
+          final replies = item['replies'];
+          final rc = replies is List
+              ? replies.length
+              : (item['reply_count'] is num ? (item['reply_count'] as num).toInt() : 0);
+          if (rc > 0) {
+            replyCount += rc;
+            final slug = (item['story_slug'] ?? item['slug'] ?? '').toString().trim();
+            if (slug.isNotEmpty) latestLink = '/work/$slug';
+          }
+        }
+        final seenCount = prefs.getInt(_desktopSeenReplyCountKey);
+        if (seenCount == null) {
+          await prefs.setInt(_desktopSeenReplyCountKey, replyCount);
+        } else if (replyCount > seenCount) {
+          await prefs.setInt(_desktopSeenReplyCountKey, replyCount);
+          await _showDesktopNotification(
+            title: 'پاسخ تازه‌ای به دیدگاه شما',
+            body: 'پاسخ جدیدی برای دیدگاه شما در نشر اسب ثبت شده است.',
+            link: latestLink,
+          );
+        } else if (replyCount < seenCount) {
+          await prefs.setInt(_desktopSeenReplyCountKey, replyCount);
+        }
       } catch (_) {}
     }
   }
@@ -225,6 +428,38 @@ class PushNotificationService {
   }
 
   Future<NotificationPrefs?> fetchRemoteState() async {
+    if (isDesktopNative) {
+      final enabled = await _isDesktopNotificationsEnabled();
+      final cached = await loadCachedPrefs();
+      final client = supabase;
+      final user = client?.auth.currentUser;
+      if (client == null || user == null) {
+        final next = cached.copyWith(enabled: enabled);
+        await _saveCachedView(next);
+        return next;
+      }
+      try {
+        final row = await client
+            .from('push_prefs')
+            .select('notify_new_works, notify_comments, notify_news, notify_preorder')
+            .eq('user_id', user.id)
+            .maybeSingle()
+            .timeout(const Duration(seconds: 4));
+        final next = NotificationPrefs(
+          enabled: enabled,
+          newWorks: row?['notify_new_works'] != false,
+          comments: row?['notify_comments'] != false,
+          news: row?['notify_news'] != false,
+          preorder: row?['notify_preorder'] != false,
+        );
+        await _saveCachedView(next);
+        return next;
+      } catch (_) {
+        final next = cached.copyWith(enabled: enabled);
+        await _saveCachedView(next);
+        return next;
+      }
+    }
     final client = supabase;
     final user = client?.auth.currentUser;
     if (client == null || user == null) {
@@ -278,6 +513,21 @@ class PushNotificationService {
       );
     }
 
+    if (isDesktopNative) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool(_desktopEnabledKey, true);
+        await prefs.setBool(_userOptedOutKey, false);
+        await prefs.setBool(_firstRunPromptKey, true);
+      } catch (_) {}
+      await _saveCachedView(base.copyWith(enabled: true));
+      _startDesktopPoller();
+      return const PushActionResult(
+        ok: true,
+        message: 'از این پس اعلان‌های اسب را دریافت می‌کنید.',
+      );
+    }
+
     final token = await getFcmToken();
     if (token == null || token.isEmpty) {
       return const PushActionResult(
@@ -311,6 +561,21 @@ class PushNotificationService {
     bool silent = false,
   }) async {
     final base = current ?? await loadCachedPrefs();
+    if (isDesktopNative) {
+      _stopDesktopPoller();
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool(_desktopEnabledKey, false);
+        if (!silent) {
+          await prefs.setBool(_userOptedOutKey, true);
+        }
+      } catch (_) {}
+      await _saveCachedView(base.copyWith(enabled: false));
+      return const PushActionResult(
+        ok: true,
+        message: 'اعلان‌ها غیرفعال شدند.',
+      );
+    }
     final deviceToken = await _readStoredDeviceToken() ??
         (await hasPermission() ? await getFcmToken() : null);
 
@@ -410,6 +675,17 @@ class PushNotificationService {
   /// Ensures push notifications default to ON in the Flutter app unless the
   /// user explicitly turned them off in Profile.
   Future<PushActionResult?> ensureDefaultSubscribed() async {
+    if (isDesktopNative) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        if (prefs.getBool(_userOptedOutKey) == true) return null;
+        await prefs.setBool(_desktopEnabledKey, true);
+        final cached = await loadCachedPrefs();
+        await _saveCachedView(cached.copyWith(enabled: true));
+        _startDesktopPoller();
+      } catch (_) {}
+      return null;
+    }
     if (!_hasSignedInUser) return null;
     try {
       final prefs = await SharedPreferences.getInstance();

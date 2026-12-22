@@ -34,6 +34,17 @@ class FlutterWindow : public Win32Window {
   // Platform channel handling native window security (`setSecureScreen`).
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       system_bars_channel_;
+
+  // Platform channel handling native Windows notifications (`ir.asbpub.app/push`).
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      push_channel_;
+  bool tray_icon_active_ = false;
+  std::string pending_notification_link_;
+
+  void ShowWindowsToastNotification(const std::wstring& title,
+                                    const std::wstring& body,
+                                    const std::string& link);
+  void RemoveTrayIcon();
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

@@ -1,11 +1,14 @@
 import Cocoa
 import FlutterMacOS
+import UserNotifications
 import WebKit
 
 class MainFlutterWindow: NSWindow {
   private var systemBarsChannel: FlutterMethodChannel?
   private var turnstileChannel: FlutterMethodChannel?
   private var turnstileController: AsbMacTurnstileController?
+  private var pushChannel: FlutterMethodChannel?
+  private var notificationBridge: AsbMacNotificationBridge?
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
@@ -89,6 +92,37 @@ class MainFlutterWindow: NSWindow {
       }
     }
     self.turnstileChannel = tsChannel
+
+    let notifChannel = FlutterMethodChannel(
+      name: "ir.asbpub.app/push",
+      binaryMessenger: flutterViewController.engine.binaryMessenger
+    )
+    let notifBridge = AsbMacNotificationBridge(channel: notifChannel)
+    self.notificationBridge = notifBridge
+    notifChannel.setMethodCallHandler { [weak notifBridge] call, result in
+      switch call.method {
+      case "hasPermission":
+        notifBridge?.hasPermission { allowed in
+          DispatchQueue.main.async { result(allowed) }
+        } ?? result(false)
+      case "requestPermission":
+        notifBridge?.requestPermission { allowed in
+          DispatchQueue.main.async { result(allowed) }
+        } ?? result(false)
+      case "consumeInitialLink":
+        result(nil)
+      case "showLocalNotification":
+        let args = call.arguments as? [String: Any]
+        let title = args?["title"] as? String ?? "نشر اسب"
+        let body = args?["body"] as? String ?? ""
+        let link = args?["link"] as? String ?? ""
+        notifBridge?.showLocalNotification(title: title, body: body, link: link)
+        result(true)
+      default:
+        result(nil)
+      }
+    }
+    self.pushChannel = notifChannel
 
     RegisterGeneratedPlugins(registry: flutterViewController)
 
@@ -298,6 +332,84 @@ private final class AsbMacTurnstileController: NSObject, WKScriptMessageHandler 
       channel?.invokeMethod("onTimeout", arguments: nil)
     default:
       break
+    }
+  }
+}
+
+private final class AsbMacNotificationBridge: NSObject, UNUserNotificationCenterDelegate {
+  private weak var channel: FlutterMethodChannel?
+
+  init(channel: FlutterMethodChannel) {
+    self.channel = channel
+    super.init()
+    if Bundle.main.bundleIdentifier != nil {
+      UNUserNotificationCenter.current().delegate = self
+    }
+  }
+
+  func hasPermission(completion: @escaping (Bool) -> Void) {
+    guard Bundle.main.bundleIdentifier != nil else {
+      completion(false)
+      return
+    }
+    UNUserNotificationCenter.current().getNotificationSettings { settings in
+      let ok = settings.authorizationStatus == .authorized ||
+        settings.authorizationStatus == .provisional
+      completion(ok)
+    }
+  }
+
+  func requestPermission(completion: @escaping (Bool) -> Void) {
+    guard Bundle.main.bundleIdentifier != nil else {
+      completion(false)
+      return
+    }
+    UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+      completion(granted)
+    }
+  }
+
+  func showLocalNotification(title: String, body: String, link: String) {
+    guard Bundle.main.bundleIdentifier != nil else { return }
+    let content = UNMutableNotificationContent()
+    content.title = title.isEmpty ? "نشر اسب" : title
+    content.body = body
+    content.sound = .default
+    if !link.isEmpty {
+      content.userInfo = ["link": link]
+    }
+    let request = UNNotificationRequest(
+      identifier: "asbpub-\(UUID().uuidString)",
+      content: content,
+      trigger: nil
+    )
+    UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)
+  }
+
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    willPresent notification: UNNotification,
+    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    if #available(macOS 11.0, *) {
+      completionHandler([.banner, .sound])
+    } else {
+      completionHandler([.alert, .sound])
+    }
+  }
+
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
+    let link = response.notification.request.content.userInfo["link"] as? String ?? ""
+    DispatchQueue.main.async { [weak self] in
+      NSApp.activate(ignoringOtherApps: true)
+      if !link.isEmpty {
+        self?.channel?.invokeMethod("onNotificationTap", arguments: link)
+      }
+      completionHandler()
     }
   }
 }

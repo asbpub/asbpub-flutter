@@ -159,6 +159,7 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(_verifyPendingPaymentOnResume());
+      unawaited(_pushService?.checkDesktopNotificationsNow());
     }
   }
 
