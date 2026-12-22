@@ -468,6 +468,7 @@ class WorkSnippet {
     this.section = '',
     this.image = '',
     this.tags = const [],
+    this.readingTime = '',
   });
 
   final String summary;
@@ -475,6 +476,7 @@ class WorkSnippet {
   final String section;
   final String image;
   final List<String> tags;
+  final String readingTime;
 
   String get fullImageUrl => AppConfig.resolveSiteUrl(image);
 
@@ -486,6 +488,7 @@ class WorkSnippet {
         tags: (json['tags'] as List<dynamic>? ?? const [])
             .map((e) => e.toString())
             .toList(growable: false),
+        readingTime: (json['reading_time'] ?? '').toString(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -494,6 +497,7 @@ class WorkSnippet {
         'section': section,
         'image': image,
         'tags': tags,
+        'reading_time': readingTime,
       };
 }
 
@@ -530,6 +534,7 @@ final workSnippetProvider =
       section: detail.section,
       image: detail.image.isNotEmpty ? detail.image : detail.cover,
       tags: detail.tags,
+      readingTime: detail.formattedReadingTime,
     );
     if (fresh.fullImageUrl.isNotEmpty) {
       unawaited(AsbImageCacheManager.cacheSingleUrl(fresh.fullImageUrl));

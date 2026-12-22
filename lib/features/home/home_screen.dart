@@ -149,12 +149,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final textScale =
         MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.25);
     final compactPhone = screenW < 370;
-    final heroCoverW = isWide ? 232.0 : (compactPhone ? 128.0 : 144.0);
+    final heroCoverW = isWide ? 232.0 : (compactPhone ? 100.0 : 114.0);
     final heroCoverH =
         (heroCoverW / AsbSpacing.bookCoverAspectRatio).roundToDouble();
     final heroHeight = isWide
-        ? 420.0
-        : (heroCoverH + (186.0 * textScale) + 34.0).ceilToDouble();
+        ? 464.0
+        : ((compactPhone ? 190.0 : 204.0) + (textScale - 1.0) * 32.0)
+            .ceilToDouble();
     final ownedSlugs =
         ref.watch(ownedSlugsProvider).valueOrNull ?? const <String>{};
     final ownedAccessTypes =
@@ -268,11 +269,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final shelfCardW =
         isWide ? 176.0 : (screenW * 0.36).clamp(132.0, 176.0);
 
-    // Pre-warm snippets for desktop Hero summary slot & Magazine box
-    if (isWide) {
-      for (final w in heroWorks) {
-        ref.watch(workSnippetProvider(w.slug));
-      }
+    // Pre-warm snippets for Hero meta/summary & Magazine box on both mobile and desktop
+    for (final w in heroWorks) {
+      ref.watch(workSnippetProvider(w.slug));
     }
     for (final w in magazineWorks) {
       ref.watch(workSnippetProvider(w.slug));
@@ -659,6 +658,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                             return _HeroObsidianSlide(
                                               work: work,
                                               isWide: isWide,
+                                              isActive: _heroLogicalIndex(index) ==
+                                                  _heroLogicalIndex(_heroPage),
                                               coverWidth: heroCoverW,
                                               coverHeight: heroCoverH,
                                               compactPhone: compactPhone,
@@ -1649,24 +1650,33 @@ class _HeroObsidianSlide extends ConsumerWidget {
     required this.work,
     required this.onReadTap,
     this.isWide = false,
-    this.coverWidth = 144,
-    this.coverHeight = 193,
+    this.isActive = false,
+    this.coverWidth = 114,
+    this.coverHeight = 152,
     this.compactPhone = false,
   });
 
   final WorkSummary work;
   final VoidCallback onReadTap;
   final bool isWide;
+  final bool isActive;
   final double coverWidth;
   final double coverHeight;
   final bool compactPhone;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final desktopSummary = isWide
-        ? (ref.watch(workSnippetProvider(work.slug)).valueOrNull?.summary ?? '')
-            .trim()
-        : '';
+    final snippet = ref.watch(workSnippetProvider(work.slug)).valueOrNull;
+    final desktopSummary = (snippet?.summary ?? '').trim();
+    final rawReadingTime = (snippet?.readingTime ?? '').trim();
+    final metaReadingTime = rawReadingTime.isEmpty
+        ? ''
+        : (rawReadingTime.startsWith('زمان مطالعه')
+            ? rawReadingTime
+            : 'زمان مطالعه: $rawReadingTime');
+    final priceLabel = work.isPremium && work.price > 0
+        ? PersianUtils.formatTomanCompact(work.price)
+        : 'رایگان';
     final coverWidget = MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
@@ -1706,132 +1716,185 @@ class _HeroObsidianSlide extends ConsumerWidget {
     if (isWide) {
       return Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 920),
+          constraints: const BoxConstraints(maxWidth: 880),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 56),
+            padding: const EdgeInsets.symmetric(horizontal: 48),
             child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        PersianUtils.categoryLabel(work.category),
-                        style: const TextStyle(
-                          fontFamily: AsbFonts.display,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                          color: AsbColors.ochre,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        work.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontFamily: AsbFonts.display,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 36,
-                          color: Colors.white,
-                          height: 1.28,
-                        ),
-                      ),
-                      if (work.author.isNotEmpty ||
-                          work.translator.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        Text.rich(
-                          TextSpan(
-                            style: TextStyle(
-                              fontFamily: AsbFonts.ui,
-                              fontSize: 15.0,
-                              color: Colors.white.withValues(alpha: 0.94),
-                            ),
-                            children: [
-                              if (work.author.isNotEmpty)
-                                TextSpan(
-                                  text: work.author,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              if (work.author.isNotEmpty &&
-                                  work.translator.isNotEmpty)
-                                const TextSpan(text: '، '),
-                              if (work.translator.isNotEmpty)
-                                TextSpan(
-                                  text: 'ترجمه‌ی ${work.translator}',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w400,
-                                  ),
-                                ),
-                            ],
+                Flexible(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 480),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          PersianUtils.categoryLabel(work.category),
+                          style: const TextStyle(
+                            fontFamily: AsbFonts.display,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: AsbColors.ochre,
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                         ),
-                      ],
-                      const SizedBox(height: 14),
-                      // Fixed-height desktop-only summary slot so «مطالعه» never shifts.
-                      SizedBox(
-                        height: 104,
-                        child: desktopSummary.isNotEmpty
-                            ? Align(
-                                alignment: AlignmentDirectional.topStart,
-                                child: Container(
-                                  padding: const EdgeInsets.only(right: 14),
-                                  decoration: const BoxDecoration(
-                                    border: Border(
-                                      right: BorderSide(
-                                        color: AsbColors.ochre,
-                                        width: 3,
+                        const SizedBox(height: 10),
+                        // Fixed 2-line title slot so short and long titles never shift the hero.
+                        SizedBox(
+                          height: 94,
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Text(
+                              work.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: AsbFonts.display,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 36,
+                                color: Colors.white,
+                                height: 1.28,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (work.author.isNotEmpty ||
+                            work.translator.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          Text.rich(
+                            TextSpan(
+                              style: TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                fontSize: 15.0,
+                                color: Colors.white.withValues(alpha: 0.94),
+                              ),
+                              children: [
+                                if (work.author.isNotEmpty)
+                                  TextSpan(
+                                    text: work.author,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                if (work.author.isNotEmpty &&
+                                    work.translator.isNotEmpty)
+                                  const TextSpan(text: '، '),
+                                if (work.translator.isNotEmpty)
+                                  TextSpan(
+                                    text: 'ترجمه‌ی ${work.translator}',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w400,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                        const SizedBox(height: 14),
+                        Container(
+                          width: 40,
+                          height: 2,
+                          decoration: BoxDecoration(
+                            color: AsbColors.ochre,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 9,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (metaReadingTime.isNotEmpty) ...[
+                              Text(
+                                metaReadingTime,
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: Colors.white.withValues(alpha: 0.78),
+                                ),
+                              ),
+                              Container(
+                                width: 1,
+                                height: 12,
+                                color: Colors.white.withValues(alpha: 0.28),
+                              ),
+                            ],
+                            Text(
+                              priceLabel,
+                              style: TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w500,
+                                color: Colors.white.withValues(alpha: 0.78),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+                        // Fixed-height desktop-only summary slot so «مطالعه» never shifts.
+                        SizedBox(
+                          height: 108,
+                          child: desktopSummary.isNotEmpty
+                              ? Align(
+                                  alignment: AlignmentDirectional.topStart,
+                                  child: Container(
+                                    padding: const EdgeInsets.only(right: 14),
+                                    decoration: const BoxDecoration(
+                                      border: Border(
+                                        right: BorderSide(
+                                          color: AsbColors.ochre,
+                                          width: 3,
+                                        ),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      desktopSummary,
+                                      maxLines: 4,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontFamily: AsbFonts.primary,
+                                        fontSize: 14.0,
+                                        color: Color(0xFFD2CBB9),
+                                        height: 1.78,
                                       ),
                                     ),
                                   ),
-                                  child: Text(
-                                    desktopSummary,
-                                    maxLines: 4,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontFamily: AsbFonts.primary,
-                                      fontSize: 14.0,
-                                      color: Color(0xFFD2CBB9),
-                                      height: 1.78,
-                                    ),
-                                  ),
-                                ),
-                              )
-                            : const SizedBox.shrink(),
-                      ),
-                      const SizedBox(height: 16),
-                      FilledButton(
-                        onPressed: onReadTap,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AsbColors.ochre,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 28,
-                            vertical: 12,
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                        const SizedBox(height: 18),
+                        FilledButton(
+                          onPressed: onReadTap,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AsbColors.ochre,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 28,
+                              vertical: 12,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
                           ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
+                          child: const Text(
+                            'مطالعه',
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
-                        child: const Text(
-                          'مطالعه',
-                          style: TextStyle(
-                            fontFamily: AsbFonts.ui,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-                const SizedBox(width: 48),
+                const SizedBox(width: 56),
                 coverWidget,
               ],
             ),
@@ -1841,88 +1904,338 @@ class _HeroObsidianSlide extends ConsumerWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           coverWidget,
-          const SizedBox(height: 12),
-              Text(
-                PersianUtils.categoryLabel(work.category),
-                style: const TextStyle(
-                  fontFamily: AsbFonts.ui,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: AsbColors.ochre,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                work.title,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: AsbFonts.display,
-                  fontWeight: FontWeight.w700,
-                  fontSize: compactPhone ? 19.5 : 21.5,
-                  color: Colors.white,
-                  height: 1.32,
-                ),
-              ),
-              if (work.author.isNotEmpty || work.translator.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text.rich(
-                  TextSpan(
-                    style: const TextStyle(
-                      fontFamily: AsbFonts.ui,
-                      fontSize: 13.5,
-                      color: Colors.white,
-                    ),
-                    children: [
-                      if (work.author.isNotEmpty)
-                        TextSpan(
-                          text: work.author,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                      if (work.author.isNotEmpty && work.translator.isNotEmpty)
-                        const TextSpan(text: '، '),
-                      if (work.translator.isNotEmpty)
-                        TextSpan(
-                          text: 'ترجمه‌ی ${work.translator}',
-                          style: const TextStyle(fontWeight: FontWeight.w400),
-                        ),
-                    ],
-                  ),
-                  textAlign: TextAlign.center,
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  PersianUtils.categoryLabel(work.category),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 12.2,
+                    fontWeight: FontWeight.w500,
+                    color: AsbColors.ochre,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                _HeroMarqueeTitle(
+                  title: work.title,
+                  active: isActive,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.display,
+                    fontWeight: FontWeight.w700,
+                    fontSize: compactPhone ? 17.5 : 19.0,
+                    color: Colors.white,
+                    height: 1.35,
+                  ),
+                ),
+                if (work.author.isNotEmpty || work.translator.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text.rich(
+                    TextSpan(
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 12.5,
+                        color: Colors.white.withValues(alpha: 0.90),
+                      ),
+                      children: [
+                        if (work.author.isNotEmpty)
+                          TextSpan(
+                            text: work.author,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        if (work.author.isNotEmpty && work.translator.isNotEmpty)
+                          const TextSpan(text: '، '),
+                        if (work.translator.isNotEmpty)
+                          TextSpan(
+                            text: 'ترجمه‌ی ${work.translator}',
+                            style: const TextStyle(fontWeight: FontWeight.w400),
+                          ),
+                      ],
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+                const SizedBox(height: 6),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (metaReadingTime.isNotEmpty) ...[
+                        Text(
+                          metaReadingTime,
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 11.8,
+                            fontWeight: FontWeight.w500,
+                            color: Colors.white.withValues(alpha: 0.76),
+                          ),
+                        ),
+                        const SizedBox(width: 7),
+                        Container(
+                          width: 1,
+                          height: 11,
+                          color: Colors.white.withValues(alpha: 0.28),
+                        ),
+                        const SizedBox(width: 7),
+                      ],
+                      Text(
+                        priceLabel,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 11.8,
+                          fontWeight: FontWeight.w500,
+                          color: Colors.white.withValues(alpha: 0.76),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                FilledButton(
+                  onPressed: onReadTap,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AsbColors.ochre,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 7,
+                    ),
+                    minimumSize: const Size(0, 34),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  child: const Text(
+                    'مطالعه',
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 13.0,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
               ],
-              const SizedBox(height: 14),
-              FilledButton(
-                onPressed: onReadTap,
-                style: FilledButton.styleFrom(
-                  backgroundColor: AsbColors.ochre,
-                  foregroundColor: Colors.white,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 28, vertical: 10),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                child: const Text(
-                  'مطالعه',
-                  style: TextStyle(
-                    fontFamily: AsbFonts.ui,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Calm single-line RTL ping-pong marquee for overflowing mobile hero titles.
+class _HeroMarqueeTitle extends StatefulWidget {
+  const _HeroMarqueeTitle({
+    required this.title,
+    required this.style,
+    required this.active,
+  });
+
+  final String title;
+  final TextStyle style;
+  final bool active;
+
+  @override
+  State<_HeroMarqueeTitle> createState() => _HeroMarqueeTitleState();
+}
+
+class _HeroMarqueeTitleState extends State<_HeroMarqueeTitle>
+    with SingleTickerProviderStateMixin {
+  static const int _pauseStartMs = 2000;
+  static const int _pauseEndMs = 1600;
+  static const double _speedPxPerSec = 22.0;
+  static const double _minOverflowPx = 3.0;
+  static const double _extraPadPx = 10.0;
+
+  late final AnimationController _controller;
+  double _distance = 0;
+  int _moveMs = 1000;
+  double _lastMaxW = -1;
+  double _lastScale = -1;
+  bool _pendingSync = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 4000),
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _HeroMarqueeTitle oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.title != widget.title ||
+        oldWidget.style != widget.style ||
+        oldWidget.active != widget.active) {
+      _lastMaxW = -1;
+      _scheduleSync();
+    }
+  }
+
+  void _scheduleSync() {
+    if (_pendingSync) return;
+    _pendingSync = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _pendingSync = false;
+      if (!mounted) return;
+      _applyPlayback();
+    });
+  }
+
+  void _applyPlayback() {
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    if (!widget.active || _distance <= 0 || disableAnimations) {
+      if (_controller.isAnimating || _controller.value != 0) {
+        _controller.stop();
+        _controller.value = 0;
+      }
+      return;
+    }
+    final totalMs = _pauseStartMs + _moveMs + _pauseEndMs + _moveMs;
+    _controller.duration = Duration(milliseconds: totalMs);
+    if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
+  }
+
+  double _currentOffset() {
+    if (_distance <= 0) return 0;
+    final totalMs = _pauseStartMs + _moveMs + _pauseEndMs + _moveMs;
+    final elapsed = _controller.value * totalMs;
+    if (elapsed < _pauseStartMs) return 0;
+    if (elapsed < _pauseStartMs + _moveMs) {
+      final p = ((elapsed - _pauseStartMs) / _moveMs).clamp(0.0, 1.0);
+      return _distance * Curves.easeInOutSine.transform(p);
+    }
+    if (elapsed < _pauseStartMs + _moveMs + _pauseEndMs) return _distance;
+    final p =
+        ((elapsed - _pauseStartMs - _moveMs - _pauseEndMs) / _moveMs)
+            .clamp(0.0, 1.0);
+    return _distance * (1.0 - Curves.easeInOutSine.transform(p));
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textScaler = MediaQuery.textScalerOf(context);
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final scaleVal = textScaler.scale(1.0);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxW = constraints.maxWidth;
+        final painter = TextPainter(
+          text: TextSpan(text: widget.title, style: widget.style),
+          textDirection: TextDirection.rtl,
+          maxLines: 1,
+          textScaler: textScaler,
+        )..layout();
+        final textW = painter.width;
+        final lineH = painter.height.ceilToDouble();
+        painter.dispose();
+
+        final overflow = textW - maxW;
+        final hasOverflow = maxW > 0 && overflow > _minOverflowPx;
+        final nextDistance = hasOverflow ? (overflow + _extraPadPx) : 0.0;
+        final nextMoveMs = hasOverflow
+            ? (nextDistance / _speedPxPerSec * 1000).round().clamp(900, 20000)
+            : 1000;
+
+        if (_lastMaxW != maxW ||
+            _lastScale != scaleVal ||
+            _distance != nextDistance ||
+            _moveMs != nextMoveMs) {
+          _lastMaxW = maxW;
+          _lastScale = scaleVal;
+          _distance = nextDistance;
+          _moveMs = nextMoveMs;
+          _scheduleSync();
+        }
+
+        if (!hasOverflow) {
+          return SizedBox(
+            width: maxW,
+            height: lineH,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                widget.title,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.clip,
+                style: widget.style,
               ),
-            ],
+            ),
+          );
+        }
+
+        return SizedBox(
+          width: maxW,
+          height: lineH,
+          child: ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (bounds) => const LinearGradient(
+              begin: Alignment.centerRight,
+              end: Alignment.centerLeft,
+              stops: [0.0, 0.84, 1.0],
+              colors: [Colors.black, Colors.black, Colors.transparent],
+            ).createShader(bounds),
+            child: ClipRect(
+              child: OverflowBox(
+                alignment: Alignment.centerRight,
+                minWidth: 0,
+                maxWidth: double.infinity,
+                minHeight: 0,
+                maxHeight: double.infinity,
+                child: disableAnimations
+                    ? Text(
+                        widget.title,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.visible,
+                        style: widget.style,
+                      )
+                    : AnimatedBuilder(
+                        animation: _controller,
+                        builder: (context, child) => Transform.translate(
+                          offset: Offset(_currentOffset(), 0),
+                          child: child,
+                        ),
+                        child: Text(
+                          widget.title,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.visible,
+                          style: widget.style,
+                        ),
+                      ),
+              ),
+            ),
           ),
         );
+      },
+    );
   }
 }
 

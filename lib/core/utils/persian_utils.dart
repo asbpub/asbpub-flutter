@@ -82,6 +82,18 @@ abstract final class PersianUtils {
     return formatToman(price);
   }
 
+  /// Compact Persian price for hero meta: `60000` -> `۶۰ هزار تومان`.
+  static String formatTomanCompact(int price) {
+    if (price <= 0) return 'رایگان';
+    if (price >= 1000000 && price % 1000000 == 0) {
+      return '${formatNumber(price ~/ 1000000)} میلیون تومان';
+    }
+    if (price >= 1000 && price % 1000 == 0) {
+      return '${formatNumber(price ~/ 1000)} هزار تومان';
+    }
+    return formatToman(price);
+  }
+
   /// Normalizes Iranian mobile numbers to E.164 (`+989XXXXXXXXX`), or null if invalid.
   static String? normalizeIranPhone(String raw) {
     final digits = toLatinDigits(raw).replaceAll(RegExp(r'[^0-9+]'), '');
