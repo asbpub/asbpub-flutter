@@ -113,7 +113,7 @@ Future<bool?> showAsbDesktopUpdateDialog(
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'به‌روزرسانی به‌صورت خودکار در همین پنجره دریافت، اعتبارسنجی (SHA-256) و آماده به نصب می‌شود.',
+                  'به‌روزرسانی به صورت خودکار در همین پنجره دریافت، اعتبارسنجی (SHA-256) و آماده‌ی نصب می‌شود.',
                   style: TextStyle(
                     fontFamily: AsbFonts.ui,
                     fontSize: 13.4,

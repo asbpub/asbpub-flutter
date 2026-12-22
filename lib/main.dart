@@ -23,6 +23,7 @@ import 'core/theme/asb_theme.dart';
 import 'core/theme/asb_tokens.dart';
 import 'core/theme/theme_controller.dart';
 import 'core/utils/orientation_helper.dart';
+import 'core/utils/platform_utils.dart';
 import 'features/auth/auth_modal.dart';
 import 'features/auth/auth_provider.dart';
 import 'features/auth/onboarding_modals.dart';
@@ -524,8 +525,13 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
             minScaleFactor: 0.88,
             maxScaleFactor: 1.18,
           );
+          final desktopZoom =
+              isDesktopNative ? ref.watch(desktopZoomProvider) : 1.0;
+          final effectiveScaler = desktopZoom == 1.0
+              ? clampedScaler
+              : TextScaler.linear(clampedScaler.scale(1.0) * desktopZoom);
           return MediaQuery(
-            data: mq.copyWith(textScaler: clampedScaler),
+            data: mq.copyWith(textScaler: effectiveScaler),
             child: ColoredBox(
               color: effectiveNavBg,
               child: SafeArea(

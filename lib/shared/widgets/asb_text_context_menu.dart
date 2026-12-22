@@ -86,6 +86,7 @@ Widget buildAsbSelectableRegionContextMenu(
                 color: palette.border,
               ),
             InkWell(
+              mouseCursor: SystemMouseCursors.click,
               onTap: filtered[i].onPressed,
               splashColor: AsbColors.ochre.withValues(alpha: 0.14),
               highlightColor: AsbColors.ochre.withValues(alpha: 0.10),
@@ -195,6 +196,7 @@ Widget buildAsbTextContextMenu(
                 color: dividerColor,
               ),
             InkWell(
+              mouseCursor: SystemMouseCursors.click,
               onTap: filtered[i].onPressed,
               splashColor: AsbColors.ochre.withValues(alpha: 0.14),
               highlightColor: AsbColors.ochre.withValues(alpha: 0.10),

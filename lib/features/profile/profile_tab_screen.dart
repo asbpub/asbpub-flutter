@@ -765,6 +765,7 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                             const SizedBox(height: 12),
                             Divider(height: 1, color: palette.border),
                             InkWell(
+                              mouseCursor: SystemMouseCursors.click,
                               onTap: () => setState(
                                 () => _notifTypesExpanded = !_notifTypesExpanded,
                               ),
@@ -1477,6 +1478,7 @@ class _TxFilterTabCard extends StatelessWidget {
       color: selected ? tint.withValues(alpha: 0.07) : Colors.transparent,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Container(
@@ -1736,6 +1738,7 @@ class _TransactionItemCardState extends State<_TransactionItemCard> {
             color: Colors.transparent,
             borderRadius: BorderRadius.circular(8),
             child: InkWell(
+              mouseCursor: SystemMouseCursors.click,
               borderRadius: BorderRadius.circular(8),
               onTap: () async {
                 final messenger = ScaffoldMessenger.of(context);
@@ -2210,6 +2213,7 @@ class _AccountInfoModalState extends State<_AccountInfoModal> {
                   child: Tooltip(
                     message: 'بستن',
                     child: InkWell(
+                      mouseCursor: SystemMouseCursors.click,
                       onTap: () => Navigator.of(context).pop(),
                       borderRadius: BorderRadius.circular(10),
                       child: SizedBox(
@@ -2294,6 +2298,7 @@ class _AccountInfoModalState extends State<_AccountInfoModal> {
                         Text('نشانی ایمیل', style: labelStyle),
                         if (hasEmail && !_awaitingEmailOtp)
                           InkWell(
+                            mouseCursor: SystemMouseCursors.click,
                             onTap: () => setState(() {
                               _editingEmail = !_editingEmail;
                               _emailMsg = null;
@@ -2468,6 +2473,7 @@ class _AccountInfoModalState extends State<_AccountInfoModal> {
                         Text('شماره‌ی همراه', style: labelStyle),
                         if (hasPhone && !_awaitingPhoneOtp)
                           InkWell(
+                            mouseCursor: SystemMouseCursors.click,
                             onTap: () => setState(() {
                               _editingPhone = !_editingPhone;
                               _phoneMsg = null;
@@ -2922,6 +2928,7 @@ class _ProfileStatBox extends StatelessWidget {
       color: AsbColors.ochre.withValues(alpha: 0.045),
       borderRadius: BorderRadius.circular(8),
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         onTap: onTap,
         borderRadius: BorderRadius.circular(8),
         child: Container(
@@ -3031,6 +3038,7 @@ class _SettingsRowTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.asb;
     return InkWell(
+      mouseCursor: SystemMouseCursors.click,
       onTap: onTap,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 56),
@@ -3108,6 +3116,7 @@ class _DeleteAccountConfirmDialogState
                 child: Tooltip(
                   message: 'بستن',
                   child: InkWell(
+                    mouseCursor: SystemMouseCursors.click,
                     onTap: () => Navigator.of(context).pop(),
                     borderRadius: BorderRadius.circular(10),
                     child: SizedBox(
@@ -3238,6 +3247,7 @@ class _ProfileStreakLampCard extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         onTap: onTap,
         borderRadius: BorderRadius.circular(14),
         child: Container(

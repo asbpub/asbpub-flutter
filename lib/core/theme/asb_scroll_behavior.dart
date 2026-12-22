@@ -83,7 +83,7 @@ class _AsbSmoothWheelWrapperState extends State<_AsbSmoothWheelWrapper>
     super.initState();
     _animController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 170),
+      duration: const Duration(milliseconds: 95),
     )..addListener(_onTick);
     _animController.addStatusListener((status) {
       if (status == AnimationStatus.completed ||
@@ -113,7 +113,7 @@ class _AsbSmoothWheelWrapperState extends State<_AsbSmoothWheelWrapper>
       return;
     }
     final pos = controller.position;
-    final t = Curves.easeOutCubic.transform(_animController.value);
+    final t = Curves.easeOutQuart.transform(_animController.value);
     final next = (_startOffset + (_targetOffset - _startOffset) * t)
         .clamp(pos.minScrollExtent, pos.maxScrollExtent);
     if ((pos.pixels - next).abs() > 0.1) {
@@ -137,7 +137,7 @@ class _AsbSmoothWheelWrapperState extends State<_AsbSmoothWheelWrapper>
     if (pos.maxScrollExtent <= pos.minScrollExtent) return;
 
     final baseTarget = _animating ? _targetOffset : pos.pixels;
-    final desired = (baseTarget + dy * 1.15)
+    final desired = (baseTarget + dy * 1.0)
         .clamp(pos.minScrollExtent, pos.maxScrollExtent);
     if ((desired - pos.pixels).abs() < 0.5) return;
 

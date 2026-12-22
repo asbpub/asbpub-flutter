@@ -66,6 +66,7 @@ class CategoriesScreen extends ConsumerWidget {
                     side: BorderSide(color: palette.border),
                   ),
                   child: InkWell(
+                    mouseCursor: SystemMouseCursors.click,
                     onTap: () =>
                         context.push(kAsbCategoryDrawerEntries[i].route),
                     borderRadius: BorderRadius.circular(10),

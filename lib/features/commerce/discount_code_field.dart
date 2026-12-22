@@ -129,6 +129,7 @@ class _AsbDiscountCodeFieldState extends ConsumerState<AsbDiscountCodeField> {
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: InkWell(
+                mouseCursor: SystemMouseCursors.click,
                 onTap: widget.enabled
                     ? () => setState(() => _expanded = true)
                     : null,

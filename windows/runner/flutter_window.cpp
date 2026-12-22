@@ -73,6 +73,14 @@ bool FlutterWindow::OnCreate() {
           result->Success(flutter::EncodableValue(::IsZoomed(GetHandle()) != 0));
           return;
         }
+        if (call.method_name() == "windowToggleFullscreen") {
+          result->Success(flutter::EncodableValue(ToggleFullscreen()));
+          return;
+        }
+        if (call.method_name() == "windowIsFullscreen") {
+          result->Success(flutter::EncodableValue(IsFullscreen()));
+          return;
+        }
         if (call.method_name() == "windowClose") {
           ::PostMessage(GetHandle(), WM_CLOSE, 0, 0);
           result->Success();

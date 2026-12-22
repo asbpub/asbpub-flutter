@@ -508,6 +508,7 @@ class _LibraryHomeBody extends StatelessWidget {
                 final pct = row.percentage.round().clamp(1, 99);
 
                 return InkWell(
+                  mouseCursor: SystemMouseCursors.click,
                   onTap: () => context.push('/reader/${row.slug}', extra: work),
                   borderRadius: BorderRadius.circular(8),
                   child: SizedBox(
@@ -643,6 +644,7 @@ class _LibraryHomeBody extends StatelessWidget {
               ),
             ),
             InkWell(
+              mouseCursor: SystemMouseCursors.click,
               onTap: onNewShelf,
               borderRadius: BorderRadius.circular(8),
               child: const Padding(
@@ -721,6 +723,7 @@ class _LibHomeTile extends StatelessWidget {
       color: palette.surface,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Container(
@@ -777,6 +780,7 @@ class _ShelfCardRow extends StatelessWidget {
       color: palette.surface,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
         child: Container(

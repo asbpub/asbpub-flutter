@@ -115,6 +115,7 @@ class _LibraryGiftsViewState extends ConsumerState<LibraryGiftsView> {
       children: [
         // 1. Top Redeem Bar (`کد هدیه را وارد کنید` + `ثبت`)
         InkWell(
+          mouseCursor: SystemMouseCursors.click,
           onTap: () => _openRedeemDialog(),
           borderRadius: BorderRadius.circular(999),
           child: Container(
@@ -284,6 +285,7 @@ class _LibraryGiftsViewState extends ConsumerState<LibraryGiftsView> {
                 ('closed', 'لغوشده', countState('closed')),
               ])
                 InkWell(
+                  mouseCursor: SystemMouseCursors.click,
                   onTap: () => setState(() {
                     _filter = chip.$1;
                     _expandedMore = false;
@@ -406,6 +408,7 @@ class _SegmentBtn extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.asb;
     return InkWell(
+      mouseCursor: SystemMouseCursors.click,
       onTap: onTap,
       borderRadius: BorderRadius.circular(999),
       child: Container(
@@ -486,6 +489,7 @@ class _GiftRowTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           InkWell(
+            mouseCursor: SystemMouseCursors.click,
             onTap: sent && state == 'pending' ? onViewCard : onOpenWork,
             borderRadius: BorderRadius.circular(10),
             child: Row(
@@ -539,6 +543,7 @@ class _GiftRowTile extends StatelessWidget {
                       if (showCode && copyTarget.isNotEmpty) ...[
                         const SizedBox(height: 6),
                         InkWell(
+                          mouseCursor: SystemMouseCursors.click,
                           onTap: () {
                             Clipboard.setData(ClipboardData(text: copyTarget));
                             showAsbToast(context, 'کد کپی شد.');

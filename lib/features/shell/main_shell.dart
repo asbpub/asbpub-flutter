@@ -8,7 +8,9 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/providers/catalog_providers.dart';
 import '../../core/providers/core_providers.dart';
+import '../../core/services/spotlight_service.dart';
 import '../../core/services/update_service.dart';
 import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
@@ -89,7 +91,8 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
   bool _hideSearchHorse = false;
   bool _exitDialogOpen = false;
   bool _checkingIncomingGifts = false;
-  bool _desktopHeaderHidden = false;
+  bool _desktopFullscreen = false;
+  final ValueNotifier<bool> _desktopHeaderHidden = ValueNotifier<bool>(false);
   double _desktopScrollAccum = 0.0;
   DateTime _desktopHeaderLockUntil = DateTime.fromMillisecondsSinceEpoch(0);
   Timer? _updateTimer;
@@ -127,13 +130,11 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
   }
 
   void _onDesktopSearchFocus() {
-    if (_desktopSearchFocusNode.hasFocus && _desktopHeaderHidden && mounted) {
-      setState(() {
-        _desktopHeaderHidden = false;
-        _desktopScrollAccum = 0.0;
-        _desktopHeaderLockUntil =
-            DateTime.now().add(const Duration(milliseconds: 320));
-      });
+    if (_desktopSearchFocusNode.hasFocus && _desktopHeaderHidden.value && mounted) {
+      _desktopScrollAccum = 0.0;
+      _desktopHeaderLockUntil =
+          DateTime.now().add(const Duration(milliseconds: 320));
+      _desktopHeaderHidden.value = false;
     }
   }
 
@@ -147,12 +148,10 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
 
     if (pixels <= 48) {
       _desktopScrollAccum = 0.0;
-      if (_desktopHeaderHidden && mounted) {
-        setState(() {
-          _desktopHeaderHidden = false;
-          _desktopHeaderLockUntil =
-              DateTime.now().add(const Duration(milliseconds: 320));
-        });
+      if (_desktopHeaderHidden.value && mounted) {
+        _desktopHeaderLockUntil =
+            DateTime.now().add(const Duration(milliseconds: 320));
+        _desktopHeaderHidden.value = false;
       }
       return false;
     }
@@ -162,25 +161,64 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
       _desktopScrollAccum += delta;
       if (pixels > 120 &&
           _desktopScrollAccum > 24 &&
-          !_desktopHeaderHidden &&
+          !_desktopHeaderHidden.value &&
           !_desktopSearchFocusNode.hasFocus &&
           mounted) {
         _desktopScrollAccum = 0.0;
         _desktopHeaderLockUntil =
             DateTime.now().add(const Duration(milliseconds: 320));
-        setState(() => _desktopHeaderHidden = true);
+        _desktopHeaderHidden.value = true;
       }
     } else if (delta < 0) {
       if (_desktopScrollAccum > 0) _desktopScrollAccum = 0.0;
       _desktopScrollAccum += delta;
-      if (_desktopScrollAccum < -12 && _desktopHeaderHidden && mounted) {
+      if (_desktopScrollAccum < -12 && _desktopHeaderHidden.value && mounted) {
         _desktopScrollAccum = 0.0;
         _desktopHeaderLockUntil =
             DateTime.now().add(const Duration(milliseconds: 320));
-        setState(() => _desktopHeaderHidden = false);
+        _desktopHeaderHidden.value = false;
       }
     }
     return false;
+  }
+
+  Future<void> _toggleDesktopFullscreen() async {
+    final next = await DesktopWindowControls.toggleFullscreen();
+    if (!mounted) return;
+    _desktopFullscreen = next;
+    showAsbToast(
+      context,
+      next ? 'حالت تمام‌صفحه فعال شد (خروج با F11 یا Esc).' : 'خروج از حالت تمام‌صفحه.',
+    );
+  }
+
+  Future<void> _exitDesktopFullscreenIfActive() async {
+    if (!_desktopFullscreen) return;
+    final isFs = await DesktopWindowControls.isFullscreen();
+    if (!isFs) {
+      _desktopFullscreen = false;
+      return;
+    }
+    final next = await DesktopWindowControls.toggleFullscreen();
+    if (mounted) _desktopFullscreen = next;
+  }
+
+  Future<void> _refreshDesktopView() async {
+    await ref.read(catalogProvider.notifier).refresh();
+    ref.invalidate(homeTopStatsProvider);
+    ref.invalidate(homeSpotlightProvider);
+    ref.invalidate(preorderProvider);
+    ref.invalidate(continueReadingProvider);
+    if (mounted) {
+      showAsbToast(context, 'صفحه تازه‌سازی شد.');
+    }
+  }
+
+  Future<void> _applyDesktopZoom(Future<double> op) async {
+    final next = await op;
+    if (!mounted) return;
+    final pct = PersianUtils.toPersianDigits((next * 100).round());
+    showAsbToast(context, 'بزرگ‌نمایی: $pct٪');
   }
 
   @override
@@ -188,6 +226,7 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
     _updateTimer?.cancel();
     _turnstileWarmTimer?.cancel();
     _incomingGiftTimer?.cancel();
+    _desktopHeaderHidden.dispose();
     _desktopSearchFocusNode.removeListener(_onDesktopSearchFocus);
     _desktopSearchFocusNode.dispose();
     super.dispose();
@@ -452,7 +491,7 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
       if (_searchOpen) {
         _searchOpen = false;
       }
-      _desktopHeaderHidden = false;
+      _desktopHeaderHidden.value = false;
       _desktopScrollAccum = 0.0;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _ensureNonReaderSystemUi();
@@ -543,6 +582,32 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
               _desktopSearchFocusNode.requestFocus(),
           const SingleActivator(LogicalKeyboardKey.keyK, meta: true): () =>
               _desktopSearchFocusNode.requestFocus(),
+          const SingleActivator(LogicalKeyboardKey.f11): () =>
+              unawaited(_toggleDesktopFullscreen()),
+          const SingleActivator(LogicalKeyboardKey.f5): () =>
+              unawaited(_refreshDesktopView()),
+          const SingleActivator(LogicalKeyboardKey.keyR, control: true): () =>
+              unawaited(_refreshDesktopView()),
+          const SingleActivator(LogicalKeyboardKey.keyR, meta: true): () =>
+              unawaited(_refreshDesktopView()),
+          const SingleActivator(LogicalKeyboardKey.equal, control: true): () =>
+              unawaited(_applyDesktopZoom(ref.read(desktopZoomProvider.notifier).zoomIn())),
+          const SingleActivator(LogicalKeyboardKey.equal, meta: true): () =>
+              unawaited(_applyDesktopZoom(ref.read(desktopZoomProvider.notifier).zoomIn())),
+          const SingleActivator(LogicalKeyboardKey.numpadAdd, control: true): () =>
+              unawaited(_applyDesktopZoom(ref.read(desktopZoomProvider.notifier).zoomIn())),
+          const SingleActivator(LogicalKeyboardKey.minus, control: true): () =>
+              unawaited(_applyDesktopZoom(ref.read(desktopZoomProvider.notifier).zoomOut())),
+          const SingleActivator(LogicalKeyboardKey.minus, meta: true): () =>
+              unawaited(_applyDesktopZoom(ref.read(desktopZoomProvider.notifier).zoomOut())),
+          const SingleActivator(LogicalKeyboardKey.numpadSubtract, control: true): () =>
+              unawaited(_applyDesktopZoom(ref.read(desktopZoomProvider.notifier).zoomOut())),
+          const SingleActivator(LogicalKeyboardKey.digit0, control: true): () =>
+              unawaited(_applyDesktopZoom(ref.read(desktopZoomProvider.notifier).reset())),
+          const SingleActivator(LogicalKeyboardKey.digit0, meta: true): () =>
+              unawaited(_applyDesktopZoom(ref.read(desktopZoomProvider.notifier).reset())),
+          const SingleActivator(LogicalKeyboardKey.numpad0, control: true): () =>
+              unawaited(_applyDesktopZoom(ref.read(desktopZoomProvider.notifier).reset())),
           const SingleActivator(LogicalKeyboardKey.f4, alt: true): () =>
               unawaited(_confirmExitApp()),
           const SingleActivator(LogicalKeyboardKey.escape): () {
@@ -550,6 +615,7 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
               _desktopSearchFocusNode.unfocus();
             }
             if (_searchOpen) setState(() => _searchOpen = false);
+            if (_desktopFullscreen) unawaited(_exitDesktopFullscreenIfActive());
           },
         },
         child: Focus(
@@ -582,78 +648,81 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
                   backgroundColor: palette.body,
                   body: Column(
                     children: [
-                      AsbDesktopTopBar(
-                        location: widget.location,
-                        isLoggedIn: auth.isLoggedIn,
-                        isDark: isDark,
-                        hideHeaderBands: _desktopHeaderHidden,
-                        searchFocusNode: _desktopSearchFocusNode,
-                        onBackTap: () {
-                          if (_desktopSearchFocusNode.hasFocus) {
-                            _desktopSearchFocusNode.unfocus();
-                          }
-                          if (_searchOpen) {
-                            setState(() => _searchOpen = false);
-                            return;
-                          }
-                          if (inLibrarySubView) {
-                            ref
-                                .read(libraryResetToHomeTickProvider.notifier)
-                                .state++;
-                            return;
-                          }
-                          final nav = Navigator.of(context);
-                          if (nav.canPop()) {
-                            nav.pop();
-                          } else if (context.canPop()) {
-                            context.pop();
-                          } else {
-                            context.go('/');
-                          }
-                        },
-                        onHomeTap: () => _goRoute('/'),
-                        onNavigateRoute: (route) {
-                          if (_desktopSearchFocusNode.hasFocus) {
-                            _desktopSearchFocusNode.unfocus();
-                          }
-                          if (widget.location != route) {
-                            GoRouter.of(context).push(route);
-                          }
-                        },
-                        onLibraryTap: () {
-                          if (!auth.isLoggedIn) {
+                      ValueListenableBuilder<bool>(
+                        valueListenable: _desktopHeaderHidden,
+                        builder: (context, hidden, _) => AsbDesktopTopBar(
+                          location: widget.location,
+                          isLoggedIn: auth.isLoggedIn,
+                          isDark: isDark,
+                          hideHeaderBands: hidden,
+                          searchFocusNode: _desktopSearchFocusNode,
+                          onBackTap: () {
                             if (_desktopSearchFocusNode.hasFocus) {
                               _desktopSearchFocusNode.unfocus();
                             }
-                            showAsbAuthModal(
-                              context,
-                              title: 'کتاب‌خانه‌ی شخصی شما',
-                              description:
-                                  'برای استفاده از کتاب‌خانه لطفاً وارد شوید یا ثبت‌نام کنید.',
-                            );
-                          } else {
-                            _goRoute('/library');
-                          }
-                        },
-                        onProfileTap: () {
-                          if (!auth.isLoggedIn) {
+                            if (_searchOpen) {
+                              setState(() => _searchOpen = false);
+                              return;
+                            }
+                            if (inLibrarySubView) {
+                              ref
+                                  .read(libraryResetToHomeTickProvider.notifier)
+                                  .state++;
+                              return;
+                            }
+                            final nav = Navigator.of(context);
+                            if (nav.canPop()) {
+                              nav.pop();
+                            } else if (context.canPop()) {
+                              context.pop();
+                            } else {
+                              context.go('/');
+                            }
+                          },
+                          onHomeTap: () => _goRoute('/'),
+                          onNavigateRoute: (route) {
                             if (_desktopSearchFocusNode.hasFocus) {
                               _desktopSearchFocusNode.unfocus();
                             }
-                            showAsbAuthModal(context);
-                          } else {
-                            _goRoute('/profile');
-                          }
-                        },
-                        onToggleTheme: () =>
-                            ref.read(themeModeProvider.notifier).toggle(),
-                        onOpenWork: (work) {
-                          if (_desktopSearchFocusNode.hasFocus) {
-                            _desktopSearchFocusNode.unfocus();
-                          }
-                          context.push('/work/${work.slug}', extra: work);
-                        },
-                        onRequestClose: () => unawaited(_confirmExitApp()),
+                            if (widget.location != route) {
+                              GoRouter.of(context).push(route);
+                            }
+                          },
+                          onLibraryTap: () {
+                            if (!auth.isLoggedIn) {
+                              if (_desktopSearchFocusNode.hasFocus) {
+                                _desktopSearchFocusNode.unfocus();
+                              }
+                              showAsbAuthModal(
+                                context,
+                                title: 'کتاب‌خانه‌ی شخصی شما',
+                                description:
+                                    'برای استفاده از کتاب‌خانه لطفاً وارد شوید یا ثبت‌نام کنید.',
+                              );
+                            } else {
+                              _goRoute('/library');
+                            }
+                          },
+                          onProfileTap: () {
+                            if (!auth.isLoggedIn) {
+                              if (_desktopSearchFocusNode.hasFocus) {
+                                _desktopSearchFocusNode.unfocus();
+                              }
+                              showAsbAuthModal(context);
+                            } else {
+                              _goRoute('/profile');
+                            }
+                          },
+                          onToggleTheme: () =>
+                              ref.read(themeModeProvider.notifier).toggle(),
+                          onOpenWork: (work) {
+                            if (_desktopSearchFocusNode.hasFocus) {
+                              _desktopSearchFocusNode.unfocus();
+                            }
+                            context.push('/work/${work.slug}', extra: work);
+                          },
+                          onRequestClose: () => unawaited(_confirmExitApp()),
+                        ),
                       ),
                       Expanded(
                         child: Stack(
@@ -664,7 +733,9 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
                                 onNotification: _onDesktopScrollUpdate,
                                 child: ColoredBox(
                                   color: palette.body,
-                                  child: widget.child,
+                                  child: RepaintBoundary(
+                                    child: widget.child,
+                                  ),
                                 ),
                               ),
                             ),
@@ -755,6 +826,7 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
                       ),
                       Expanded(
                         child: InkWell(
+                          mouseCursor: SystemMouseCursors.click,
                           onTap: centerOnTap,
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
@@ -912,6 +984,7 @@ class _SvgNavTabItem extends StatelessWidget {
 
     return Expanded(
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         onTap: onTap,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -958,6 +1031,7 @@ class _LibraryNavTabItem extends StatelessWidget {
 
     return Expanded(
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         onTap: onTap,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,

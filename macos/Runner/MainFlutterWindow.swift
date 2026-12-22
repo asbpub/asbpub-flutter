@@ -44,6 +44,12 @@ class MainFlutterWindow: NSWindow {
         result(self?.isZoomed ?? false)
       case "windowIsMaximized":
         result(self?.isZoomed ?? false)
+      case "windowToggleFullscreen":
+        self?.toggleFullScreen(nil)
+        let isFs = self?.styleMask.contains(.fullScreen) ?? false
+        result(!isFs)
+      case "windowIsFullscreen":
+        result(self?.styleMask.contains(.fullScreen) ?? false)
       case "windowClose":
         self?.performClose(nil)
         result(nil)
@@ -123,7 +129,7 @@ private final class AsbMacTurnstileController: NSObject, WKScriptMessageHandler 
       card.layer?.borderWidth = 1
       card.translatesAutoresizingMaskIntoConstraints = false
 
-      let title = NSTextField(labelWithString: "بررسی امنیتی")
+      let title = NSTextField(labelWithString: "تأیید امنیتی")
       title.font = NSFont.systemFont(ofSize: 15, weight: .semibold)
       title.alignment = .right
       title.translatesAutoresizingMaskIntoConstraints = false
@@ -133,9 +139,10 @@ private final class AsbMacTurnstileController: NSObject, WKScriptMessageHandler 
       cancel.font = NSFont.systemFont(ofSize: 12.5, weight: .medium)
       cancel.translatesAutoresizingMaskIntoConstraints = false
 
-      let subtitle = NSTextField(labelWithString: "تأیید کنید که ربات نیستید.")
+      let subtitle = NSTextField(labelWithString: "")
       subtitle.font = NSFont.systemFont(ofSize: 12.5, weight: .regular)
       subtitle.alignment = .right
+      subtitle.isHidden = true
       subtitle.translatesAutoresizingMaskIntoConstraints = false
 
       let config = WKWebViewConfiguration()
@@ -155,7 +162,7 @@ private final class AsbMacTurnstileController: NSObject, WKScriptMessageHandler 
         card.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
         card.centerYAnchor.constraint(equalTo: overlay.centerYAnchor),
         card.widthAnchor.constraint(equalToConstant: 348),
-        card.heightAnchor.constraint(equalToConstant: 164),
+        card.heightAnchor.constraint(equalToConstant: 142),
 
         title.topAnchor.constraint(equalTo: card.topAnchor, constant: 14),
         title.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16),
@@ -163,11 +170,7 @@ private final class AsbMacTurnstileController: NSObject, WKScriptMessageHandler 
         cancel.centerYAnchor.constraint(equalTo: title.centerYAnchor),
         cancel.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 16),
 
-        subtitle.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 6),
-        subtitle.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16),
-        subtitle.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 16),
-
-        wv.topAnchor.constraint(equalTo: subtitle.bottomAnchor, constant: 8),
+        wv.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 12),
         wv.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 16),
         wv.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16),
         wv.heightAnchor.constraint(equalToConstant: 78),

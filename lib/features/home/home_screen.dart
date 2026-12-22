@@ -548,91 +548,96 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         child: Stack(
                           children: [
                             Positioned.fill(
-                              child: AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 420),
-                                child: activeHeroWork.fullCoverUrl.isNotEmpty
-                                    ? ImageFiltered(
-                                        key: ValueKey<String>(
-                                          activeHeroWork.fullCoverUrl,
+                              child: RepaintBoundary(
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    AnimatedSwitcher(
+                                      duration: const Duration(milliseconds: 420),
+                                      child: activeHeroWork.fullCoverUrl.isNotEmpty
+                                          ? ImageFiltered(
+                                              key: ValueKey<String>(
+                                                activeHeroWork.fullCoverUrl,
+                                              ),
+                                              imageFilter: ImageFilter.blur(
+                                                sigmaX: 16,
+                                                sigmaY: 16,
+                                              ),
+                                              child: Opacity(
+                                                opacity: 0.24,
+                                                child: SizedBox.expand(
+                                                  child: CachedNetworkImage(
+                                                    cacheManager:
+                                                        AsbImageCacheManager.instance,
+                                                    imageUrl:
+                                                        activeHeroWork.fullCoverUrl,
+                                                    memCacheWidth: 48,
+                                                    fit: BoxFit.cover,
+                                                    filterQuality: FilterQuality.low,
+                                                  ),
+                                                ),
+                                              ),
+                                            )
+                                          : const SizedBox.expand(),
+                                    ),
+                                    DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        gradient: RadialGradient(
+                                          center: const Alignment(-0.44, -0.06),
+                                          radius: 1.18,
+                                          stops: const [
+                                            0.0,
+                                            0.14,
+                                            0.28,
+                                            0.42,
+                                            0.56,
+                                            0.70,
+                                            0.82,
+                                            0.92,
+                                            1.0,
+                                          ],
+                                          colors: [
+                                            AsbColors.charcoalDark
+                                                .withValues(alpha: 0.16),
+                                            AsbColors.charcoalDark
+                                                .withValues(alpha: 0.22),
+                                            AsbColors.charcoalDark
+                                                .withValues(alpha: 0.34),
+                                            AsbColors.charcoalDark
+                                                .withValues(alpha: 0.48),
+                                            AsbColors.charcoalDark
+                                                .withValues(alpha: 0.62),
+                                            AsbColors.charcoalDark
+                                                .withValues(alpha: 0.76),
+                                            AsbColors.charcoalDark
+                                                .withValues(alpha: 0.88),
+                                            AsbColors.charcoalDark
+                                                .withValues(alpha: 0.95),
+                                            AsbColors.charcoalDark,
+                                          ],
                                         ),
-                                        imageFilter: ImageFilter.blur(
-                                          sigmaX: 58,
-                                          sigmaY: 58,
+                                      ),
+                                    ),
+                                    DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        gradient: LinearGradient(
+                                          begin: Alignment.topCenter,
+                                          end: Alignment.bottomCenter,
+                                          stops: const [0.0, 0.16, 0.76, 1.0],
+                                          colors: [
+                                            AsbColors.charcoalDark
+                                                .withValues(alpha: 0.34),
+                                            AsbColors.charcoalDark
+                                                .withValues(alpha: 0.0),
+                                            AsbColors.charcoalDark
+                                                .withValues(alpha: 0.0),
+                                            AsbColors.charcoalDark
+                                                .withValues(alpha: 0.72),
+                                          ],
                                         ),
-                                        child: Opacity(
-                                          opacity: 0.24,
-                                          child: SizedBox.expand(
-                                            child: CachedNetworkImage(
-                                              cacheManager:
-                                                  AsbImageCacheManager.instance,
-                                              imageUrl:
-                                                  activeHeroWork.fullCoverUrl,
-                                              fit: BoxFit.cover,
-                                            ),
-                                          ),
-                                        ),
-                                      )
-                                    : const SizedBox.expand(),
-                              ),
-                            ),
-                            Positioned.fill(
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: RadialGradient(
-                                    center: const Alignment(-0.44, -0.06),
-                                    radius: 1.18,
-                                    stops: const [
-                                      0.0,
-                                      0.14,
-                                      0.28,
-                                      0.42,
-                                      0.56,
-                                      0.70,
-                                      0.82,
-                                      0.92,
-                                      1.0,
-                                    ],
-                                    colors: [
-                                      AsbColors.charcoalDark
-                                          .withValues(alpha: 0.16),
-                                      AsbColors.charcoalDark
-                                          .withValues(alpha: 0.22),
-                                      AsbColors.charcoalDark
-                                          .withValues(alpha: 0.34),
-                                      AsbColors.charcoalDark
-                                          .withValues(alpha: 0.48),
-                                      AsbColors.charcoalDark
-                                          .withValues(alpha: 0.62),
-                                      AsbColors.charcoalDark
-                                          .withValues(alpha: 0.76),
-                                      AsbColors.charcoalDark
-                                          .withValues(alpha: 0.88),
-                                      AsbColors.charcoalDark
-                                          .withValues(alpha: 0.95),
-                                      AsbColors.charcoalDark,
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Positioned.fill(
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    stops: const [0.0, 0.16, 0.76, 1.0],
-                                    colors: [
-                                      AsbColors.charcoalDark
-                                          .withValues(alpha: 0.34),
-                                      AsbColors.charcoalDark
-                                          .withValues(alpha: 0.0),
-                                      AsbColors.charcoalDark
-                                          .withValues(alpha: 0.0),
-                                      AsbColors.charcoalDark
-                                          .withValues(alpha: 0.72),
-                                    ],
-                                  ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
@@ -749,7 +754,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                 heroWorks.length, (index) {
                                               final active = index ==
                                                   _heroLogicalIndex(_heroPage);
-                                              return GestureDetector(
+                                              return MouseRegion(
+                                                cursor: SystemMouseCursors.click,
+                                                child: GestureDetector(
                                                 onTap: () =>
                                                     _jumpHeroToDot(index),
                                                 behavior:
@@ -804,6 +811,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                           : null,
                                                     ),
                                                   ),
+                                                ),
                                                 ),
                                               );
                                             }),
@@ -1704,6 +1712,7 @@ class _HeroObsidianSlide extends ConsumerWidget {
                 ? CachedNetworkImage(
                     cacheManager: AsbImageCacheManager.instance,
                     imageUrl: work.fullCoverUrl,
+                    memCacheWidth: isWide ? 480 : 300,
                     fit: BoxFit.cover,
                     filterQuality: FilterQuality.medium,
                   )
@@ -2257,6 +2266,7 @@ class _ContinueReadingCard extends StatelessWidget {
     final palette = context.asb;
     final pct = row.scrollPercent.clamp(0.0, 100.0);
     return InkWell(
+      mouseCursor: SystemMouseCursors.click,
       onTap: onTap,
       borderRadius: BorderRadius.circular(AsbSpacing.radiusLg),
       child: Container(
@@ -2518,6 +2528,7 @@ class _RankTabButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.asb;
     return InkWell(
+      mouseCursor: SystemMouseCursors.click,
       onTap: onTap,
       borderRadius: BorderRadius.circular(999),
       child: AnimatedContainer(
@@ -2606,6 +2617,7 @@ class _RankedListCard extends StatelessWidget {
         children: [
           for (var i = 0; i < items.length; i++) ...[
             InkWell(
+              mouseCursor: SystemMouseCursors.click,
               onTap: () => onTap(items[i]),
               child: Padding(
                 padding: EdgeInsets.only(
@@ -2712,22 +2724,25 @@ class _MagazineDarkFeatureBox extends ConsumerWidget {
     final isWide = isWideShellWidth(MediaQuery.sizeOf(context).width);
 
     final imageWidget = featureImg.isNotEmpty
-        ? GestureDetector(
-            onTap: () => onOpenWork(activeWork),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: isWide ? 380 : double.infinity,
-              ),
-              child: AspectRatio(
-                aspectRatio: 4 / 3,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
-                  child: Container(
-                    color: Colors.white.withValues(alpha: 0.05),
-                    child: CachedNetworkImage(
-                      cacheManager: AsbImageCacheManager.instance,
-                      imageUrl: featureImg,
-                      fit: BoxFit.cover,
+        ? MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              onTap: () => onOpenWork(activeWork),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: isWide ? 380 : double.infinity,
+                ),
+                child: AspectRatio(
+                  aspectRatio: 4 / 3,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
+                    child: Container(
+                      color: Colors.white.withValues(alpha: 0.05),
+                      child: CachedNetworkImage(
+                        cacheManager: AsbImageCacheManager.instance,
+                        imageUrl: featureImg,
+                        fit: BoxFit.cover,
+                      ),
                     ),
                   ),
                 ),
@@ -2754,6 +2769,7 @@ class _MagazineDarkFeatureBox extends ConsumerWidget {
               return Opacity(
                 opacity: isActive ? 1.0 : 0.55,
                 child: InkWell(
+                  mouseCursor: SystemMouseCursors.click,
                   onTap: () => onSelectOrOpen(i),
                   child: Padding(
                     padding: EdgeInsets.only(
@@ -3125,16 +3141,18 @@ class _AsbCreatorsStageState extends State<_AsbCreatorsStage>
             opacity: targetOpacity,
             child: IgnorePointer(
               ignoring: !visible,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () {
-                  if (active) {
-                    widget.onCreatorTap(creator);
-                  } else if (stepDelta != 0) {
-                    _step(stepDelta);
-                  }
-                },
-                child: Column(
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    if (active) {
+                      widget.onCreatorTap(creator);
+                    } else if (stepDelta != 0) {
+                      _step(stepDelta);
+                    }
+                  },
+                  child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
@@ -3184,6 +3202,7 @@ class _AsbCreatorsStageState extends State<_AsbCreatorsStage>
                     ),
                   ],
                 ),
+              ),
               ),
             ),
           ),

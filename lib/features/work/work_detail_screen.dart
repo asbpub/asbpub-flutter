@@ -36,6 +36,7 @@ import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_footnote_popover.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_text_context_menu.dart';
+import '../../shared/widgets/asb_desktop_share_helper.dart';
 import '../../shared/widgets/asb_toast.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../../shared/widgets/asb_rounded_frame.dart';
@@ -2596,11 +2597,12 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                       final sectionLabel = detail?.section ?? '';
                       final issueLabel = detail?.issue ?? '';
 
-                      final glassCard = ClipRRect(
-                        borderRadius: BorderRadius.circular(16),
-                        child: BackdropFilter(
-                          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-                          child: Container(
+                      final glassCard = RepaintBoundary(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: BackdropFilter(
+                            filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+                            child: Container(
                             padding: EdgeInsets.symmetric(
                               horizontal: isCompact ? 18 : 22,
                               vertical: isCompact ? 16 : 18,
@@ -2711,6 +2713,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                               ],
                             ),
                           ),
+                        ),
                         ),
                       );
 
@@ -5973,6 +5976,23 @@ Future<void> _openShareModal(
                             child: OutlinedButton.icon(
                               onPressed: () async {
                                 try {
+                                  if (isDesktopNative) {
+                                    final file = await saveBytesToDownloads(
+                                      cardBytes,
+                                      workShareFilename(slug),
+                                    );
+                                    if (dlgCtx.mounted) {
+                                      Navigator.of(dlgCtx).pop();
+                                    }
+                                    if (context.mounted) {
+                                      showAsbToast(
+                                        context,
+                                        'تصویر کارت در پوشه‌ی Downloads ذخیره شد.',
+                                      );
+                                    }
+                                    await revealFileInExplorer(file.path);
+                                    return;
+                                  }
                                   final file =
                                       await WorkShareCardService.writeShareCardPng(
                                     slug: slug,
@@ -5993,13 +6013,21 @@ Future<void> _openShareModal(
                                   );
                                 }
                               },
-                              icon: AsbSvgIcon(
-                                AsbIcons.share,
-                                size: 16,
-                                color: palette.textPrimary,
-                              ),
+                              icon: isDesktopNative
+                                  ? Icon(
+                                      Icons.download_rounded,
+                                      size: 17,
+                                      color: palette.textPrimary,
+                                    )
+                                  : AsbSvgIcon(
+                                      AsbIcons.share,
+                                      size: 16,
+                                      color: palette.textPrimary,
+                                    ),
                               label: Text(
-                                'اشتراک‌گذاری تصویر کارت',
+                                isDesktopNative
+                                    ? 'ذخیره‌ی تصویر کارت'
+                                    : 'اشتراک‌گذاری تصویر کارت',
                                 style: TextStyle(
                                   fontFamily: AsbFonts.ui,
                                   fontSize: 13.5,

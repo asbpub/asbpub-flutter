@@ -111,6 +111,7 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
   OverlayEntry? _searchOverlay;
   String _query = '';
   bool _isMaximized = false;
+  bool _isFullscreen = false;
   bool _searchFocused = false;
 
   FocusNode get _focusNode => widget.searchFocusNode ?? _ownedFocusNode!;
@@ -306,6 +307,13 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
     final next = await DesktopWindowControls.toggleMaximize();
     if (mounted) {
       setState(() => _isMaximized = next);
+    }
+  }
+
+  Future<void> _handleToggleFullscreen() async {
+    final next = await DesktopWindowControls.toggleFullscreen();
+    if (mounted) {
+      setState(() => _isFullscreen = next);
     }
   }
 
@@ -755,6 +763,21 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
                                 _WindowControlButton(
                                   isDark: widget.isDark,
                                   textColor: hp.textMuted,
+                                  tooltip: 'تمام‌صفحه (F11)',
+                                  onTap: () =>
+                                      unawaited(_handleToggleFullscreen()),
+                                  icon: _isFullscreen
+                                      ? _WindowControlIcon.exitFullscreen
+                                      : _WindowControlIcon.fullscreen,
+                                ),
+                                Container(
+                                  width: 1,
+                                  height: 14,
+                                  color: hp.border.withValues(alpha: 0.7),
+                                ),
+                                _WindowControlButton(
+                                  isDark: widget.isDark,
+                                  textColor: hp.textMuted,
                                   onTap: () =>
                                       unawaited(_handleToggleMaximize()),
                                   icon: _isMaximized
@@ -1154,7 +1177,14 @@ class _TitlebarBackPillState extends State<_TitlebarBackPill> {
   }
 }
 
-enum _WindowControlIcon { minimize, maximize, restore, close }
+enum _WindowControlIcon {
+  minimize,
+  maximize,
+  restore,
+  fullscreen,
+  exitFullscreen,
+  close,
+}
 
 class _WindowControlButton extends StatefulWidget {
   const _WindowControlButton({
@@ -1163,6 +1193,7 @@ class _WindowControlButton extends StatefulWidget {
     required this.isDark,
     required this.textColor,
     this.isClose = false,
+    this.tooltip,
   });
 
   final VoidCallback onTap;
@@ -1170,6 +1201,7 @@ class _WindowControlButton extends StatefulWidget {
   final bool isDark;
   final Color textColor;
   final bool isClose;
+  final String? tooltip;
 
   @override
   State<_WindowControlButton> createState() => _WindowControlButtonState();
@@ -1189,7 +1221,7 @@ class _WindowControlButtonState extends State<_WindowControlButton> {
         ? (widget.isClose ? Colors.white : AsbColors.ochre)
         : widget.textColor;
 
-    return MouseRegion(
+    final btn = MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
@@ -1216,6 +1248,10 @@ class _WindowControlButtonState extends State<_WindowControlButton> {
         ),
       ),
     );
+    if (widget.tooltip != null) {
+      return Tooltip(message: widget.tooltip!, child: btn);
+    }
+    return btn;
   }
 }
 
@@ -1267,6 +1303,46 @@ class _WindowControlGlyphPainter extends CustomPainter {
           ..lineTo(size.width - 1.0, size.height - 3.0)
           ..lineTo(size.width - 2.8, size.height - 3.0);
         canvas.drawPath(backPath, paint);
+      case _WindowControlIcon.fullscreen:
+        final w = size.width;
+        final h = size.height;
+        const c = 3.2;
+        canvas.drawPath(
+          Path()
+            ..moveTo(1.0, 1.0 + c)
+            ..lineTo(1.0, 1.0)
+            ..lineTo(1.0 + c, 1.0)
+            ..moveTo(w - 1.0 - c, 1.0)
+            ..lineTo(w - 1.0, 1.0)
+            ..lineTo(w - 1.0, 1.0 + c)
+            ..moveTo(1.0, h - 1.0 - c)
+            ..lineTo(1.0, h - 1.0)
+            ..lineTo(1.0 + c, h - 1.0)
+            ..moveTo(w - 1.0 - c, h - 1.0)
+            ..lineTo(w - 1.0, h - 1.0)
+            ..lineTo(w - 1.0, h - 1.0 - c),
+          paint,
+        );
+      case _WindowControlIcon.exitFullscreen:
+        final w = size.width;
+        final h = size.height;
+        const d = 4.2;
+        canvas.drawPath(
+          Path()
+            ..moveTo(1.0, d)
+            ..lineTo(d, d)
+            ..lineTo(d, 1.0)
+            ..moveTo(w - d, 1.0)
+            ..lineTo(w - d, d)
+            ..lineTo(w - 1.0, d)
+            ..moveTo(1.0, h - d)
+            ..lineTo(d, h - d)
+            ..lineTo(d, h - 1.0)
+            ..moveTo(w - d, h - 1.0)
+            ..lineTo(w - d, h - d)
+            ..lineTo(w - 1.0, h - d),
+          paint,
+        );
       case _WindowControlIcon.close:
         canvas.drawLine(
           const Offset(1.5, 1.5),

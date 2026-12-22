@@ -449,6 +449,7 @@ class AsbSeeAllButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InkWell(
+      mouseCursor: SystemMouseCursors.click,
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Padding(
@@ -936,6 +937,7 @@ class _AsbPromoOfferCardState extends State<_AsbPromoOfferCard> {
             Material(
               color: Colors.transparent,
               child: InkWell(
+                mouseCursor: SystemMouseCursors.click,
                 onTap: _copyCode,
                 borderRadius: BorderRadius.circular(999),
                 child: Container(
@@ -989,6 +991,7 @@ class _AsbPromoOfferCardState extends State<_AsbPromoOfferCard> {
             if (hasTarget) ...[
               const SizedBox(height: 7),
               InkWell(
+                mouseCursor: SystemMouseCursors.click,
                 onTap: widget.onOpenWork,
                 borderRadius: BorderRadius.circular(6),
                 child: Padding(

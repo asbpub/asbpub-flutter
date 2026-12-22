@@ -497,6 +497,7 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         InkWell(
+          mouseCursor: SystemMouseCursors.click,
           onTap: () => setState(() {
             if (isExpanded) {
               _expandedSlugs.remove(slug);
@@ -757,6 +758,7 @@ class _LibraryNotebookViewState extends ConsumerState<LibraryNotebookView> {
                         ),
                       const SizedBox(width: 6),
                       InkWell(
+                        mouseCursor: SystemMouseCursors.click,
                         onTap: () => _confirmDelete(item),
                         borderRadius: BorderRadius.circular(999),
                         child: Padding(
@@ -867,6 +869,7 @@ class _NotebookFilterChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.asb;
     return InkWell(
+      mouseCursor: SystemMouseCursors.click,
       onTap: onTap,
       borderRadius: BorderRadius.circular(999),
       child: Container(

@@ -52,6 +52,29 @@ abstract final class DesktopWindowControls {
     }
   }
 
+  static Future<bool> toggleFullscreen() async {
+    if (!isDesktopNative) return false;
+    try {
+      return await _channel.invokeMethod<bool>('windowToggleFullscreen') ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  static Future<bool> isFullscreen() async {
+    if (!isDesktopNative) return false;
+    try {
+      return await _channel.invokeMethod<bool>('windowIsFullscreen') ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   static Future<void> close() async {
     if (!isDesktopNative) return;
     try {

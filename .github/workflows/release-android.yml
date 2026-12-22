@@ -72,9 +72,11 @@ jobs:
       - name: Build Universal & Split Release APKs
         run: |
           mkdir -p dist
-          flutter build apk --release
+          VER_CODE=$(python3 -c 'import re,pathlib; m=re.search(r"^version:\s*[^\s+]+\+(\d+)", pathlib.Path("pubspec.yaml").read_text("utf-8"), re.M); print(m.group(1) if m else 26)')
+          echo "Building Android with ASB_VERSION_CODE=$VER_CODE"
+          flutter build apk --release --dart-define=ASB_VERSION_CODE=$VER_CODE
           cp build/app/outputs/flutter-apk/app-release.apk dist/asbpub.apk
-          flutter build apk --release --split-per-abi
+          flutter build apk --release --split-per-abi --dart-define=ASB_VERSION_CODE=$VER_CODE
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/asbpub-arm64-v8a.apk
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dist/asbpub-armeabi-v7a.apk
           cd dist

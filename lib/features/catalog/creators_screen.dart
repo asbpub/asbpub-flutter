@@ -18,6 +18,7 @@ import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../../shared/widgets/asb_rounded_frame.dart';
+import '../../shared/widgets/asb_desktop_share_helper.dart';
 import '../../shared/widgets/asb_toast.dart';
 
 /// Craft order ranking mirrored from `asbpub/build.py:CREATOR_ROLES`.
@@ -428,6 +429,7 @@ class _CreatorFilterChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.asb;
     return InkWell(
+      mouseCursor: SystemMouseCursors.click,
       onTap: onTap,
       borderRadius: BorderRadius.circular(999),
       child: AnimatedContainer(
@@ -503,6 +505,7 @@ class _CreatorDirectoryCard extends StatelessWidget {
     final initial = trimmed.isNotEmpty ? trimmed[0] : 'ا';
 
     return InkWell(
+      mouseCursor: SystemMouseCursors.click,
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),
       child: Padding(
@@ -812,6 +815,7 @@ class _CreatorProfileScreenState extends ConsumerState<CreatorProfileScreen> {
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 340),
                     child: InkWell(
+                      mouseCursor: SystemMouseCursors.click,
                       onTap: () => setState(() => _unfolded = !_unfolded),
                       borderRadius: BorderRadius.circular(999),
                       child: Container(
@@ -1033,6 +1037,7 @@ class _CreatorHeroCard extends StatelessWidget {
                   if (needsFold) ...[
                     const SizedBox(height: 8),
                     InkWell(
+                      mouseCursor: SystemMouseCursors.click,
                       onTap: onToggleBio,
                       borderRadius: BorderRadius.circular(999),
                       child: Padding(
@@ -1222,6 +1227,7 @@ class _CreatorHeroCard extends StatelessWidget {
             child: Tooltip(
               message: 'اشتراک‌گذاری صفحه‌ی پدیدآورنده',
               child: InkWell(
+                mouseCursor: SystemMouseCursors.click,
                 key: const ValueKey<String>('creator_share_btn'),
                 onTap: () => _openCreatorShareSheet(context, creator),
                 customBorder: const CircleBorder(),
@@ -1289,6 +1295,7 @@ class _SocialCircleButton extends StatelessWidget {
     return Tooltip(
       message: tooltip,
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         onTap: () {
           final uri = Uri.tryParse(url);
           if (uri != null &&
@@ -1378,6 +1385,15 @@ void _openCreatorShareSheet(BuildContext context, CreatorModel creator) {
                   child: OutlinedButton.icon(
                     onPressed: () async {
                       if (dlgCtx.mounted) Navigator.of(dlgCtx).pop();
+                      if (isDesktopNative) {
+                        await showAsbDesktopLinkShareDialog(
+                          context,
+                          title: 'اشتراک‌گذاری صفحه‌ی ${creator.name}',
+                          url: cleanUrl,
+                          text: caption,
+                        );
+                        return;
+                      }
                       try {
                         await SharePlus.instance.share(
                           ShareParams(
@@ -1432,6 +1448,7 @@ void _openCreatorShareSheet(BuildContext context, CreatorModel creator) {
                     Tooltip(
                       message: 'کپی پیوند برای اینستاگرام',
                       child: InkWell(
+                        mouseCursor: SystemMouseCursors.click,
                         onTap: () async {
                           await Clipboard.setData(ClipboardData(text: cleanUrl));
                           if (dlgCtx.mounted) Navigator.of(dlgCtx).pop();
@@ -1524,6 +1541,7 @@ class _PortfolioRoleTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.asb;
     return InkWell(
+      mouseCursor: SystemMouseCursors.click,
       onTap: onTap,
       borderRadius: BorderRadius.circular(999),
       child: AnimatedContainer(
@@ -1601,6 +1619,7 @@ class _CreatorPortfolioRowCard extends StatelessWidget {
       color: palette.surface,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
         child: Container(

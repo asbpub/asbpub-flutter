@@ -1090,6 +1090,7 @@ class _PaymentOptionTile extends StatelessWidget {
           : palette.body,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Container(

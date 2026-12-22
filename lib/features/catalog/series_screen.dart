@@ -389,6 +389,7 @@ class _SeriesRow extends ConsumerWidget {
     final hasTranslator = item.translator.trim().isNotEmpty;
 
     return InkWell(
+      mouseCursor: SystemMouseCursors.click,
       onTap: () => context.push('/work/${summary.slug}', extra: summary),
       borderRadius: BorderRadius.circular(10),
       child: Padding(

@@ -1153,6 +1153,7 @@ class AsbGiftThemeSwatches extends StatelessWidget {
             Tooltip(
               message: theme.label,
               child: InkWell(
+                mouseCursor: SystemMouseCursors.click,
                 onTap: () => onSelected(theme.id),
                 borderRadius: BorderRadius.circular(10),
                 child: SizedBox(

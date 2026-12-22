@@ -287,7 +287,7 @@ class _AsbEditorPicksSectionState extends State<AsbEditorPicksSection>
               ),
               const SizedBox(height: 16),
               // Continuous GPU-composited Soft-Tilt Coverflow Deck
-              GestureDetector(
+              MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onHorizontalDragStart: total > 1
                     ? (_) {
@@ -490,7 +490,7 @@ class _AsbEditorPicksSectionState extends State<AsbEditorPicksSection>
                     },
                   ),
                 ),
-              ),
+              )),
               const SizedBox(height: 12),
               // Details card with fixed-height note box (zero height jump)
               Container(
@@ -614,7 +614,7 @@ class _AsbEditorPicksSectionState extends State<AsbEditorPicksSection>
                             mainAxisSize: MainAxisSize.min,
                             children: List.generate(total, (idx) {
                               final active = idx == activeIdx;
-                              return GestureDetector(
+                              return MouseRegion(cursor: SystemMouseCursors.click, child: GestureDetector(
                                 onTap: () => _selectIndex(idx),
                                 behavior: HitTestBehavior.opaque,
                                 child: Padding(
@@ -635,7 +635,7 @@ class _AsbEditorPicksSectionState extends State<AsbEditorPicksSection>
                                     ),
                                   ),
                                 ),
-                              );
+                              ));
                             }),
                           ),
                       ],

@@ -505,6 +505,7 @@ class AsbArrowSquareButton extends StatelessWidget {
     return Opacity(
       opacity: enabled ? 1.0 : 0.42,
       child: InkWell(
+        mouseCursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
         onTap: enabled ? onTap : null,
         borderRadius: BorderRadius.circular(8),
         child: Container(

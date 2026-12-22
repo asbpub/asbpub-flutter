@@ -262,6 +262,7 @@ class _WorkCardState extends State<WorkCard> {
                       ? CachedNetworkImage(
                           cacheManager: AsbImageCacheManager.instance,
                           imageUrl: work.fullCoverUrl,
+                          memCacheWidth: 360,
                           fit: BoxFit.cover,
                           filterQuality: FilterQuality.medium,
                           placeholder: (_, _) => ColoredBox(

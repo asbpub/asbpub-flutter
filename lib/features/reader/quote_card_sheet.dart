@@ -4,12 +4,18 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../core/utils/platform_utils.dart';
+import '../../shared/widgets/asb_desktop_share_helper.dart';
+import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_toast.dart';
 import '../work/work_share_card.dart';
 
 /// Exact horse vector (`1024×1024` viewBox) matching `asbpub/js/src/14-e-reader-engine.js:1961`.
@@ -705,6 +711,58 @@ class _QuoteCardSheetState extends State<QuoteCardSheet> {
     _reloadVectors(spec.mark);
   }
 
+  String _buildCaption() => buildQuoteShareCaption(
+        title: widget.bookTitle,
+        author: widget.author,
+        translator: widget.translator,
+        editor: widget.editor,
+        canonicalUrl: widget.canonicalUrl,
+        isPremium: widget.isPremium,
+        isUpcoming: widget.isUpcoming,
+        readingTimeMinutes: widget.readingTimeMinutes,
+        readingTimeText: widget.readingTimeText,
+      );
+
+  Future<void> _saveCardDesktop() async {
+    if (_sharing) return;
+    setState(() => _sharing = true);
+    try {
+      final pngBytes = await QuoteCardRenderer.renderPng(
+        quote: widget.quote,
+        styledParagraphs: widget.styledParagraphs,
+        bookTitle: widget.bookTitle,
+        author: widget.author,
+        theme: _theme,
+      );
+      if (pngBytes == null || pngBytes.isEmpty) return;
+      final ts = DateTime.now().millisecondsSinceEpoch;
+      final file = await saveBytesToDownloads(pngBytes, 'asb-quote-$ts.png');
+      if (mounted) {
+        showAsbToast(context, 'تصویر کارت در پوشه‌ی Downloads ذخیره شد.');
+      }
+      await revealFileInExplorer(file.path);
+    } finally {
+      if (mounted) setState(() => _sharing = false);
+    }
+  }
+
+  Future<void> _copyQuoteDesktop() async {
+    final text = '«${widget.quote}»\n\n${_buildCaption()}';
+    await Clipboard.setData(ClipboardData(text: text));
+    if (mounted) {
+      showAsbToast(context, 'متن نقل‌قول کپی شد.');
+    }
+  }
+
+  Future<void> _sendTelegramDesktop() async {
+    final encodedUrl = Uri.encodeComponent(widget.canonicalUrl);
+    final encodedText = Uri.encodeComponent('«${widget.quote}»\n${_buildCaption()}');
+    await launchUrl(
+      Uri.parse('https://t.me/share/url?url=$encodedUrl&text=$encodedText'),
+      mode: LaunchMode.externalApplication,
+    );
+  }
+
   Future<void> _sharePng() async {
     setState(() => _sharing = true);
     try {
@@ -784,6 +842,7 @@ class _QuoteCardSheetState extends State<QuoteCardSheet> {
                   Material(
                     color: Colors.transparent,
                     child: InkWell(
+                      mouseCursor: SystemMouseCursors.click,
                       borderRadius: BorderRadius.circular(9),
                       onTap: () => Navigator.of(context).pop(),
                       child: SizedBox(
@@ -842,28 +901,117 @@ class _QuoteCardSheetState extends State<QuoteCardSheet> {
                 ],
               ),
               const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: _sharing ? null : _sharePng,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AsbColors.ochre,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
+              if (isDesktopNative) ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: _sharing ? null : _saveCardDesktop,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AsbColors.ochre,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
                     ),
-                  ),
-                  child: const Text(
-                    'اشتراک‌گذاری',
-                    style: TextStyle(
-                      fontFamily: AsbFonts.ui,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
+                    icon: const Icon(Icons.download_rounded, size: 18),
+                    label: const Text(
+                      'ذخیره‌ی تصویر کارت',
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ),
-              ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _copyQuoteDesktop,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: _theme.boxInk,
+                          side: BorderSide(
+                            color: _theme.boxInk.withValues(alpha: 0.25),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        icon: AsbSvgIcon(
+                          AsbIcons.copy,
+                          size: 15,
+                          color: _theme.boxInk,
+                        ),
+                        label: Text(
+                          'کپی متن',
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: _theme.boxInk,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _sendTelegramDesktop,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: _theme.boxInk,
+                          side: BorderSide(
+                            color: _theme.boxInk.withValues(alpha: 0.25),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        icon: AsbSvgIcon(
+                          AsbIcons.telegram,
+                          size: 15,
+                          color: _theme.boxInk,
+                        ),
+                        label: Text(
+                          'ارسال به تلگرام',
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: _theme.boxInk,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ] else
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: _sharing ? null : _sharePng,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AsbColors.ochre,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    child: const Text(
+                      'اشتراک‌گذاری',
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -887,30 +1035,33 @@ class _TwoToneCardSwatch extends StatelessWidget {
   Widget build(BuildContext context) {
     return Tooltip(
       message: spec.label,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(2),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: selected ? AsbColors.ochre : Colors.transparent,
-              width: 2,
-            ),
-          ),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: onTap,
           child: Container(
-            width: 30,
-            height: 30,
+            padding: const EdgeInsets.all(2),
             decoration: BoxDecoration(
-              color: spec.background,
               shape: BoxShape.circle,
-              border: Border.all(color: spec.frame, width: 5),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x2E000000),
-                  spreadRadius: 1,
-                ),
-              ],
+              border: Border.all(
+                color: selected ? AsbColors.ochre : Colors.transparent,
+                width: 2,
+              ),
+            ),
+            child: Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                color: spec.background,
+                shape: BoxShape.circle,
+                border: Border.all(color: spec.frame, width: 5),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x2E000000),
+                    spreadRadius: 1,
+                  ),
+                ],
+              ),
             ),
           ),
         ),

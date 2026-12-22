@@ -564,6 +564,7 @@ class _ExcerptFrontCard extends StatelessWidget {
                         child: Material(
                           color: Colors.transparent,
                           child: InkWell(
+                            mouseCursor: SystemMouseCursors.click,
                             onTap: () => showAsbExcerptSheet(
                               context,
                               workTitle: workTitle,
@@ -700,6 +701,7 @@ class _DeckNavButton extends StatelessWidget {
         color: palette.surface,
         borderRadius: BorderRadius.circular(8),
         child: InkWell(
+          mouseCursor: SystemMouseCursors.click,
           onTap: onTap,
           borderRadius: BorderRadius.circular(8),
           child: Container(
@@ -786,6 +788,7 @@ Future<void> showAsbExcerptSheet(
                       button: true,
                       label: 'بستن پیش‌نمایش متن',
                       child: InkWell(
+                        mouseCursor: SystemMouseCursors.click,
                         key: const ValueKey<String>('excerpt_sheet_close_btn'),
                         onTap: () => Navigator.of(sheetCtx).pop(),
                         borderRadius: BorderRadius.circular(10),

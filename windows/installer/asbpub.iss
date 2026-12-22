@@ -30,7 +30,7 @@ WizardSmallImageFile=wizard_small.bmp
 WizardImageStretch=yes
 WizardResizable=no
 PrivilegesRequired=lowest
-CloseApplications=yes
+CloseApplications=force
 RestartApplications=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -307,6 +307,82 @@ begin
   LayoutBottomBar();
 end;
 
+function AskPersianYesNo(const TitleText, BodyText: String): Boolean;
+var
+  Form: TSetupForm;
+  MsgLabel: TNewStaticText;
+  YesBtn, NoBtn: TNewButton;
+begin
+#if Ver >= EncodeVer(6,6,0)
+  Form := CreateCustomForm(390, 164, False, False);
+#else
+  Form := CreateCustomForm();
+  Form.ClientWidth := ScaleX(390);
+  Form.ClientHeight := ScaleY(164);
+#endif
+  try
+    Form.Caption := TitleText;
+    Form.Color := AsbBrandCream;
+    Form.BorderStyle := bsDialog;
+    Form.Position := poScreenCenter;
+    if AradFontsLoaded then
+      Form.Font.Name := 'Arad';
+
+    MsgLabel := TNewStaticText.Create(Form);
+    MsgLabel.Parent := Form;
+    MsgLabel.Caption := BodyText;
+    MsgLabel.Left := ScaleX(20);
+    MsgLabel.Top := ScaleY(20);
+    MsgLabel.Width := Form.ClientWidth - ScaleX(40);
+    MsgLabel.Height := ScaleY(84);
+    MsgLabel.AutoSize := False;
+    MsgLabel.WordWrap := True;
+    MsgLabel.Font.Color := AsbBrandInk;
+    if AradFontsLoaded then
+      MsgLabel.Font.Name := 'Arad';
+    MsgLabel.Font.Size := 9;
+
+    NoBtn := TNewButton.Create(Form);
+    NoBtn.Parent := Form;
+    NoBtn.Caption := 'خیر';
+    NoBtn.ModalResult := mrNo;
+    NoBtn.Default := True;
+    NoBtn.Cancel := True;
+    NoBtn.Width := ScaleX(92);
+    NoBtn.Height := ScaleY(32);
+    NoBtn.Left := ScaleX(20);
+    NoBtn.Top := Form.ClientHeight - ScaleY(48);
+    if AradFontsLoaded then
+      NoBtn.Font.Name := 'Arad';
+
+    YesBtn := TNewButton.Create(Form);
+    YesBtn.Parent := Form;
+    YesBtn.Caption := 'بله';
+    YesBtn.ModalResult := mrYes;
+    YesBtn.Width := ScaleX(92);
+    YesBtn.Height := ScaleY(32);
+    YesBtn.Left := NoBtn.Left + NoBtn.Width + ScaleX(10);
+    YesBtn.Top := NoBtn.Top;
+    if AradFontsLoaded then
+      YesBtn.Font.Name := 'Arad';
+
+    Result := (Form.ShowModal() = mrYes);
+  finally
+    Form.Free();
+  end;
+end;
+
+procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
+begin
+  Confirm := False;
+  Cancel := AskPersianYesNo(
+    'خروج از نصب',
+    'نصب هنوز به پایان نرسیده است. اگر همین حالا خارج شوید، برنامه نصب نمی‌شود.' + #13#10 +
+    'می‌توانید بعداً دوباره نصب‌کننده را اجرا کنید.' + #13#10#13#10 +
+    'آیا می‌خواهید خارج شوید؟'
+  );
+end;
+
 procedure RemoveDirIfPresent(const Path: String);
 begin
   if DirExists(Path) then
@@ -317,7 +393,7 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if (CurUninstallStep = usPostUninstall) and (not UninstallSilent) then
   begin
-    if MsgBox(ExpandConstant('{cm:UninstallDeleteDataConfirm}'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    if AskPersianYesNo('حذف داده‌های برنامه', ExpandConstant('{cm:UninstallDeleteDataConfirm}')) then
     begin
       RemoveDirIfPresent(ExpandConstant('{userappdata}\Asb Publishing\AsbPub'));
       RemoveDirIfPresent(ExpandConstant('{userappdata}\Asb Publishing\asbpub_app'));

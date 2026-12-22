@@ -231,6 +231,9 @@ Win32Window::MessageHandler(HWND hwnd,
 
     case WM_NCCALCSIZE: {
       if (wparam == TRUE) {
+        if (is_fullscreen_) {
+          return 0;
+        }
         auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(lparam);
         if (::IsZoomed(hwnd)) {
           HMONITOR monitor =
@@ -247,7 +250,7 @@ Win32Window::MessageHandler(HWND hwnd,
     }
 
     case WM_NCHITTEST: {
-      if (!::IsZoomed(hwnd)) {
+      if (!is_fullscreen_ && !::IsZoomed(hwnd)) {
         RECT rc{};
         GetWindowRect(hwnd, &rc);
         const int x = GET_X_LPARAM(lparam);
@@ -319,6 +322,13 @@ Win32Window::MessageHandler(HWND hwnd,
 void Win32Window::Destroy() {
   OnDestroy();
 
+  if (child_content_ && child_orig_wndproc_) {
+    SetWindowLongPtrW(child_content_, GWLP_WNDPROC,
+                      reinterpret_cast<LONG_PTR>(child_orig_wndproc_));
+    RemovePropW(child_content_, L"AsbWin32Parent");
+    child_orig_wndproc_ = nullptr;
+  }
+
   if (window_handle_) {
     DestroyWindow(window_handle_);
     window_handle_ = nullptr;
@@ -326,6 +336,78 @@ void Win32Window::Destroy() {
   if (g_active_window_count == 0) {
     WindowClassRegistrar::GetInstance()->UnregisterWindowClass();
   }
+}
+
+// static
+LRESULT CALLBACK Win32Window::ChildWndProc(HWND hwnd,
+                                           UINT message,
+                                           WPARAM wparam,
+                                           LPARAM lparam) noexcept {
+  auto* that =
+      reinterpret_cast<Win32Window*>(GetPropW(hwnd, L"AsbWin32Parent"));
+  if (!that) {
+    return DefWindowProcW(hwnd, message, wparam, lparam);
+  }
+  if (message == WM_NCHITTEST && that->window_handle_ && !that->is_fullscreen_ &&
+      !::IsZoomed(that->window_handle_)) {
+    RECT rc{};
+    if (GetWindowRect(that->window_handle_, &rc)) {
+      const int x = GET_X_LPARAM(lparam);
+      const int y = GET_Y_LPARAM(lparam);
+      HMONITOR monitor =
+          MonitorFromWindow(that->window_handle_, MONITOR_DEFAULTTONEAREST);
+      UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
+      int border = Scale(6, dpi / 96.0);
+      if (border < 6) border = 6;
+      if (x < rc.left + border || x >= rc.right - border ||
+          y < rc.top + border || y >= rc.bottom - border) {
+        return HTTRANSPARENT;
+      }
+    }
+  }
+  WNDPROC orig = that->child_orig_wndproc_;
+  if (message == WM_NCDESTROY) {
+    SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(orig));
+    RemovePropW(hwnd, L"AsbWin32Parent");
+    if (that->child_content_ == hwnd) {
+      that->child_content_ = nullptr;
+      that->child_orig_wndproc_ = nullptr;
+    }
+  }
+  return orig ? CallWindowProcW(orig, hwnd, message, wparam, lparam)
+              : DefWindowProcW(hwnd, message, wparam, lparam);
+}
+
+bool Win32Window::ToggleFullscreen() {
+  if (!window_handle_) return false;
+  if (!is_fullscreen_) {
+    pre_fullscreen_style_ = GetWindowLongPtrW(window_handle_, GWL_STYLE);
+    pre_fullscreen_placement_.length = sizeof(WINDOWPLACEMENT);
+    GetWindowPlacement(window_handle_, &pre_fullscreen_placement_);
+    HMONITOR monitor =
+        MonitorFromWindow(window_handle_, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO mi{};
+    mi.cbSize = sizeof(mi);
+    if (GetMonitorInfoW(monitor, &mi)) {
+      SetWindowLongPtrW(
+          window_handle_, GWL_STYLE,
+          (pre_fullscreen_style_ & ~WS_OVERLAPPEDWINDOW) | WS_POPUP |
+              WS_VISIBLE);
+      SetWindowPos(window_handle_, HWND_TOP, mi.rcMonitor.left,
+                   mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left,
+                   mi.rcMonitor.bottom - mi.rcMonitor.top,
+                   SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+      is_fullscreen_ = true;
+    }
+  } else {
+    SetWindowLongPtrW(window_handle_, GWL_STYLE, pre_fullscreen_style_);
+    SetWindowPlacement(window_handle_, &pre_fullscreen_placement_);
+    SetWindowPos(window_handle_, nullptr, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER |
+                     SWP_FRAMECHANGED);
+    is_fullscreen_ = false;
+  }
+  return is_fullscreen_;
 }
 
 Win32Window* Win32Window::GetThisFromHandle(HWND const window) noexcept {
@@ -336,6 +418,12 @@ Win32Window* Win32Window::GetThisFromHandle(HWND const window) noexcept {
 void Win32Window::SetChildContent(HWND content) {
   child_content_ = content;
   SetParent(content, window_handle_);
+  if (content && !child_orig_wndproc_) {
+    SetPropW(content, L"AsbWin32Parent", this);
+    child_orig_wndproc_ = reinterpret_cast<WNDPROC>(
+        SetWindowLongPtrW(content, GWLP_WNDPROC,
+                          reinterpret_cast<LONG_PTR>(Win32Window::ChildWndProc)));
+  }
   RECT frame = GetClientArea();
 
   MoveWindow(content, frame.left, frame.top, frame.right - frame.left,

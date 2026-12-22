@@ -203,6 +203,7 @@ class _LibraryReadingPathViewState extends State<LibraryReadingPathView> {
                 final work = widget.bookBySlug[row.slug];
                 final pct = row.percentage.round().clamp(1, 99);
                 return InkWell(
+                  mouseCursor: SystemMouseCursors.click,
                   onTap: () => context.push('/reader/${row.slug}', extra: work),
                   borderRadius: BorderRadius.circular(12),
                   child: Container(
@@ -883,6 +884,7 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
             ),
             const SizedBox(width: 10),
             InkWell(
+              mouseCursor: SystemMouseCursors.click,
               onTap: _openSortSheet,
               borderRadius: BorderRadius.circular(12),
               child: Container(
@@ -995,6 +997,7 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
                       AspectRatio(
                         aspectRatio: AsbSpacing.bookCoverAspectRatio,
                         child: InkWell(
+                          mouseCursor: SystemMouseCursors.click,
                           onTap: () => context.push('/work/$slug', extra: work),
                           borderRadius: BorderRadius.circular(8),
                           child: AsbRoundedFrame(
@@ -1079,6 +1082,7 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
                             ),
                           ),
                           InkWell(
+                            mouseCursor: SystemMouseCursors.click,
                             onTap: () => _openWorkMenu(slug, work),
                             borderRadius: BorderRadius.circular(999),
                             child: Padding(

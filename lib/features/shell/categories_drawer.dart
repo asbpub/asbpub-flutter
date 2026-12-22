@@ -123,6 +123,7 @@ class _DrawerCategoryRow extends StatelessWidget {
         side: BorderSide(color: palette.border),
       ),
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         onTap: onTap,
         borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
         child: Padding(

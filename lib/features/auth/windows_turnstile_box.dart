@@ -234,7 +234,7 @@ class _AsbWindowsTurnstileBoxState
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
                     child: Text(
-                      'تأیید امنیتی — تأیید کنید که ربات نیستید.',
+                      'تأیید امنیتی',
                       textAlign: TextAlign.right,
                       style: TextStyle(
                         fontFamily: AsbFonts.ui,

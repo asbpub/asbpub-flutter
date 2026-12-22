@@ -178,6 +178,7 @@ class _LibraryStatsViewState extends State<LibraryStatsView> {
                           button: true,
                           label: 'بستن',
                           child: InkWell(
+                            mouseCursor: SystemMouseCursors.click,
                             onTap: () => Navigator.of(ctx).pop(),
                             borderRadius: BorderRadius.circular(10),
                             child: SizedBox(
@@ -850,6 +851,7 @@ class _HeroLampBanner extends StatelessWidget {
               return Expanded(
                 child: done
                     ? InkWell(
+                        mouseCursor: SystemMouseCursors.click,
                         onTap: () => onTapDay(k, dt),
                         borderRadius: BorderRadius.circular(10),
                         child: Padding(
@@ -1234,6 +1236,7 @@ class _TrendTabButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.asb;
     return InkWell(
+      mouseCursor: SystemMouseCursors.click,
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Container(
@@ -1729,6 +1732,7 @@ class _IlluminatedCalendarCard extends StatelessWidget {
                   return Expanded(
                     child: read
                         ? InkWell(
+                            mouseCursor: SystemMouseCursors.click,
                             borderRadius: BorderRadius.circular(10),
                             onTap: () => onTapDay(k, gDate),
                             child: cell,
@@ -1876,6 +1880,7 @@ class _SquareNavBtn extends StatelessWidget {
     return Tooltip(
       message: tooltip,
       child: InkWell(
+        mouseCursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
         onTap: enabled ? onTap : null,
         borderRadius: BorderRadius.circular(10),
         child: Container(
@@ -1977,6 +1982,7 @@ class _DayWorkTile extends StatelessWidget {
     final timed = entry.seconds > 0;
 
     return InkWell(
+      mouseCursor: SystemMouseCursors.click,
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Padding(
@@ -2093,6 +2099,7 @@ class _ActivityEventRow extends StatelessWidget {
     };
 
     return InkWell(
+      mouseCursor: SystemMouseCursors.click,
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Container(

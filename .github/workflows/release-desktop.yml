@@ -58,7 +58,16 @@ jobs:
         run: flutter pub get
 
       - name: Build Windows release
-        run: flutter build windows --release
+        shell: pwsh
+        run: |
+          $pubspec = Get-Content "pubspec.yaml" -Raw
+          if ($pubspec -match '(?m)^version:\s*[^\s+]+\+(\d+)') {
+            $verCode = $Matches[1]
+          } else {
+            $verCode = "26"
+          }
+          Write-Host "Building Windows with ASB_VERSION_CODE=$verCode"
+          flutter build windows --release --dart-define=ASB_VERSION_CODE=$verCode
 
       - name: Package installer (Inno Setup), zip & sha256
         shell: pwsh
@@ -130,7 +139,10 @@ jobs:
         run: flutter pub get
 
       - name: Build macOS release
-        run: flutter build macos --release
+        run: |
+          VER_CODE=$(python3 -c 'import re,pathlib; m=re.search(r"^version:\s*[^\s+]+\+(\d+)", pathlib.Path("pubspec.yaml").read_text("utf-8"), re.M); print(m.group(1) if m else 26)')
+          echo "Building macOS with ASB_VERSION_CODE=$VER_CODE"
+          flutter build macos --release --dart-define=ASB_VERSION_CODE=$VER_CODE
 
       - name: Package branded Retina dmg & sha256
         run: |

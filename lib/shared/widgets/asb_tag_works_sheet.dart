@@ -67,6 +67,7 @@ void showAsbTagWorksSheet(
                   ),
                   const SizedBox(width: 8),
                   InkWell(
+                    mouseCursor: SystemMouseCursors.click,
                     onTap: () => Navigator.of(sheetCtx).pop(),
                     borderRadius: BorderRadius.circular(9),
                     child: Padding(

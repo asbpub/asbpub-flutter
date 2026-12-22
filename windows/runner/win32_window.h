@@ -55,6 +55,10 @@ class Win32Window {
   // Return a RECT representing the bounds of the current client area.
   RECT GetClientArea();
 
+  // Toggles borderless monitor fullscreen and returns the new state.
+  bool ToggleFullscreen();
+  bool IsFullscreen() const { return is_fullscreen_; }
+
  protected:
   // Processes and route salient window messages for mouse handling,
   // size change and DPI. Delegates handling of these to member overloads that
@@ -90,13 +94,22 @@ class Win32Window {
   // Update the window frame's theme to match the system theme.
   static void UpdateTheme(HWND const window);
 
+  static LRESULT CALLBACK ChildWndProc(HWND hwnd,
+                                       UINT message,
+                                       WPARAM wparam,
+                                       LPARAM lparam) noexcept;
+
   bool quit_on_close_ = false;
+  bool is_fullscreen_ = false;
+  LONG_PTR pre_fullscreen_style_ = 0;
+  WINDOWPLACEMENT pre_fullscreen_placement_{sizeof(WINDOWPLACEMENT)};
 
   // window handle for top level window.
   HWND window_handle_ = nullptr;
 
   // window handle for hosted content.
   HWND child_content_ = nullptr;
+  WNDPROC child_orig_wndproc_ = nullptr;
 };
 
 #endif  // RUNNER_WIN32_WINDOW_H_

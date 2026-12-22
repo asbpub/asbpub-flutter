@@ -514,6 +514,7 @@ class _QuickAmountButton extends StatelessWidget {
           : Colors.transparent,
       borderRadius: BorderRadius.circular(8),
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         onTap: onTap,
         borderRadius: BorderRadius.circular(8),
         child: Container(

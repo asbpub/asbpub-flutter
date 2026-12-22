@@ -351,6 +351,7 @@ class _AsbFootnoteOverlayState extends State<_AsbFootnoteOverlay>
                                 Positioned(
                                   left: 5,
                                   child: InkWell(
+                                    mouseCursor: SystemMouseCursors.click,
                                     onTap: widget.onDismiss,
                                     borderRadius: BorderRadius.circular(9),
                                     child: SizedBox(
@@ -419,6 +420,7 @@ class _AsbFootnoteOverlayState extends State<_AsbFootnoteOverlay>
                                 ),
                                 child: Center(
                                   child: InkWell(
+                                    mouseCursor: SystemMouseCursors.click,
                                     onTap: widget.onOpenIndex,
                                     borderRadius: BorderRadius.circular(8),
                                     child: const Padding(

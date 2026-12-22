@@ -93,3 +93,46 @@ final readerImmersiveProvider =
     NotifierProvider<ReaderImmersiveNotifier, bool>(
   ReaderImmersiveNotifier.new,
 );
+
+const _desktopZoomPrefsKey = 'asb_desktop_zoom';
+
+class DesktopZoomNotifier extends Notifier<double> {
+  static const double minZoom = 0.85;
+  static const double maxZoom = 1.35;
+  static const double step = 0.1;
+
+  @override
+  double build() {
+    _restore();
+    return 1.0;
+  }
+
+  Future<void> _restore() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getDouble(_desktopZoomPrefsKey);
+      if (saved != null && saved >= minZoom && saved <= maxZoom) {
+        state = saved;
+      }
+    } catch (_) {}
+  }
+
+  Future<double> setZoom(double next) async {
+    final clamped =
+        ((next * 100).round() / 100.0).clamp(minZoom, maxZoom).toDouble();
+    state = clamped;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setDouble(_desktopZoomPrefsKey, clamped);
+    } catch (_) {}
+    return clamped;
+  }
+
+  Future<double> zoomIn() => setZoom(state + step);
+  Future<double> zoomOut() => setZoom(state - step);
+  Future<double> reset() => setZoom(1.0);
+}
+
+final desktopZoomProvider = NotifierProvider<DesktopZoomNotifier, double>(
+  DesktopZoomNotifier.new,
+);

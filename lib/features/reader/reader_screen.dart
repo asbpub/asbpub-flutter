@@ -3971,6 +3971,7 @@ class _ReaderDetailsBlockState extends State<_ReaderDetailsBlock> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           InkWell(
+            mouseCursor: SystemMouseCursors.click,
             onTap: () => setState(() => _open = !_open),
             borderRadius: BorderRadius.circular(10),
             child: Padding(

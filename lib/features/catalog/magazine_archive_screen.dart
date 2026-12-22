@@ -170,6 +170,7 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
               opacity: i == _activeFeatureIdx ? 1.0 : 0.5,
               duration: const Duration(milliseconds: 400),
               child: InkWell(
+                mouseCursor: SystemMouseCursors.click,
                 onTap: () => context.push(
                   '/work/${featured[i].slug}',
                   extra: featured[i],
@@ -256,6 +257,7 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
                 final thumbUrl = imageFor(post);
 
                 return InkWell(
+                  mouseCursor: SystemMouseCursors.click,
                   onTap: () => context.push('/work/${post.slug}', extra: post),
                   child: Padding(
                     padding: EdgeInsets.only(
@@ -389,6 +391,7 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
             children: [
               for (final topic in topics)
                 InkWell(
+                  mouseCursor: SystemMouseCursors.click,
                   onTap: () => showAsbTagWorksSheet(
                     context,
                     ref,

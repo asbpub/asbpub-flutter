@@ -243,6 +243,7 @@ class _PillSvgIcon extends StatelessWidget {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
+          mouseCursor: SystemMouseCursors.click,
           customBorder: const CircleBorder(),
           splashColor: splashColor ?? Colors.white12,
           onTap: onTap,
@@ -638,6 +639,7 @@ class ReaderNoteFloatingCard extends StatelessWidget {
                   Tooltip(
                     message: 'ویرایش یادداشت',
                     child: InkWell(
+                      mouseCursor: SystemMouseCursors.click,
                       onTap: onEdit,
                       borderRadius: BorderRadius.circular(10),
                       child: Container(
@@ -666,6 +668,7 @@ class ReaderNoteFloatingCard extends StatelessWidget {
                     Tooltip(
                       message: 'حذف یادداشت',
                       child: InkWell(
+                        mouseCursor: SystemMouseCursors.click,
                         onTap: onDelete,
                         borderRadius: BorderRadius.circular(10),
                         child: Container(
@@ -950,6 +953,7 @@ class _ThemeSwatchTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Expanded(
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Container(
@@ -994,6 +998,7 @@ class _FontChoiceChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InkWell(
+      mouseCursor: SystemMouseCursors.click,
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Container(
@@ -1039,6 +1044,7 @@ class _SizeStepButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InkWell(
+      mouseCursor: SystemMouseCursors.click,
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Container(
@@ -1079,6 +1085,7 @@ class _LeadingPresetButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InkWell(
+      mouseCursor: SystemMouseCursors.click,
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Container(
@@ -1278,6 +1285,7 @@ class _ReaderTocSheetState extends State<ReaderTocSheet> {
                             : theme.textPrimary);
 
                 return InkWell(
+                  mouseCursor: SystemMouseCursors.click,
                   key: isActive ? _activeItemKey : null,
                   onTap: entry.isLocked
                       ? widget.onLockedTap
@@ -1713,6 +1721,7 @@ class _ReaderSearchSheetState extends State<ReaderSearchSheet> {
                   itemBuilder: (_, index) {
                     final m = _matches[index];
                     return InkWell(
+                      mouseCursor: SystemMouseCursors.click,
                       borderRadius: BorderRadius.circular(12),
                       onTap: () => widget.onJumpToMatch(
                         m.blockIndex,
@@ -2064,6 +2073,7 @@ class _NotebookItemCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InkWell(
+      mouseCursor: SystemMouseCursors.click,
       borderRadius: BorderRadius.circular(12),
       onTap: onTap,
       child: Container(
@@ -2097,6 +2107,7 @@ class _NotebookItemCard extends StatelessWidget {
               child: Tooltip(
                 message: deleteTooltip,
                 child: InkWell(
+                  mouseCursor: SystemMouseCursors.click,
                   onTap: onDelete,
                   borderRadius: BorderRadius.circular(9),
                   child: SizedBox(
@@ -2141,6 +2152,7 @@ class _NotebookTabButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Expanded(
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         onTap: onTap,
         borderRadius: BorderRadius.circular(8),
         child: Container(
@@ -2273,6 +2285,7 @@ class _ReaderFootnotesSheetState extends State<ReaderFootnotesSheet> {
                         onOpenHref: widget.onOpenHref,
                       );
                       return InkWell(
+                        mouseCursor: SystemMouseCursors.click,
                         onTap: () => widget.onJumpToFootnote(note),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 12),
@@ -2382,6 +2395,7 @@ class _ReaderNoteEditorDialogState extends State<ReaderNoteEditorDialog> {
                   Tooltip(
                     message: 'بستن',
                     child: InkWell(
+                      mouseCursor: SystemMouseCursors.click,
                       onTap: () => Navigator.of(context).pop(),
                       borderRadius: BorderRadius.circular(10),
                       child: SizedBox(
@@ -2522,6 +2536,7 @@ class ReaderCrossDeviceSyncDialog extends StatelessWidget {
                   Tooltip(
                     message: 'بستن',
                     child: InkWell(
+                      mouseCursor: SystemMouseCursors.click,
                       onTap: () => Navigator.of(
                         context,
                       ).pop(CrossDeviceSyncChoice.dismiss),

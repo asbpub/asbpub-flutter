@@ -16,8 +16,12 @@ import '../network/api_client.dart';
 import '../providers/core_providers.dart';
 import '../utils/platform_utils.dart';
 
-/// Current native app build number & version (`pubspec.yaml` `1.0.0+25`).
-const int kCurrentAppVersionCode = 25;
+/// Current native app build number & version (`pubspec.yaml`), injected at
+/// release build time via `--dart-define=ASB_VERSION_CODE=<N>`.
+const int kCurrentAppVersionCode = int.fromEnvironment(
+  'ASB_VERSION_CODE',
+  defaultValue: 26,
+);
 const String kCurrentAppVersionLabel = '۱.۰';
 
 enum AsbUpdatePhase {
@@ -309,6 +313,12 @@ class UpdateService {
   Future<void> _defaultDesktopLaunch(String filePath) async {
     if (!kIsWeb && Platform.isWindows) {
       await Process.start(filePath, const [], mode: ProcessStartMode.detached);
+      if (desktopInstallerLauncher == null) {
+        Future<void>.delayed(
+          const Duration(milliseconds: 450),
+          () => exit(0),
+        );
+      }
       return;
     }
     if (!kIsWeb && Platform.isMacOS) {

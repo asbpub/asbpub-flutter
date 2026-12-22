@@ -230,6 +230,7 @@ class _WorkResultTileState extends State<_WorkResultTile> {
         .join(' • ');
 
     return InkWell(
+      mouseCursor: SystemMouseCursors.click,
       onTap: widget.onTap,
       onHighlightChanged: (v) {
         if (_highlighted != v) setState(() => _highlighted = v);

@@ -329,6 +329,7 @@ class _CollabPage extends StatelessWidget {
                 color: AsbColors.ochre,
                 borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
                 child: InkWell(
+                  mouseCursor: SystemMouseCursors.click,
                   borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
                   onTap: () => launchUrl(
                     Uri.parse(_collabFormUrl),
@@ -781,6 +782,7 @@ class _SupportInfoPageState extends State<_SupportInfoPage> {
       color: Colors.transparent,
       borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
         onTap: () => launchUrl(
           Uri.parse(_darametUrl),
@@ -1277,6 +1279,7 @@ class _ContactPageScreenState extends ConsumerState<ContactPageScreen> {
               color: Colors.transparent,
               borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
               child: InkWell(
+                mouseCursor: SystemMouseCursors.click,
                 borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
                 onTap: () => launchUrl(
                   Uri.parse(_telegramContactUrl),
@@ -1392,6 +1395,7 @@ class _ContactPageScreenState extends ConsumerState<ContactPageScreen> {
                 color: _busy ? palette.textSecondary : AsbColors.ochre,
                 borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
                 child: InkWell(
+                  mouseCursor: _busy ? SystemMouseCursors.basic : SystemMouseCursors.click,
                   borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
                   onTap: _busy ? null : _handleSubmit,
                   child: Padding(

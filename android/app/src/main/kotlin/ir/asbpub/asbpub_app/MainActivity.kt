@@ -1517,7 +1517,7 @@ class MainActivity : FlutterActivity() {
             turnstileCardBg = cardBg
 
             val titleView = TextView(this).apply {
-                text = "بررسی امنیتی"
+                text = "تأیید امنیتی"
                 textSize = 15f
                 setTextColor(textInt)
             }
@@ -1546,7 +1546,8 @@ class MainActivity : FlutterActivity() {
             turnstileCancelView = cancelView
 
             val subtitleView = TextView(this).apply {
-                text = "تأیید کنید که ربات نیستید."
+                text = ""
+                visibility = View.GONE
                 textSize = 12.5f
                 setTextColor(mutedInt)
                 setPadding(

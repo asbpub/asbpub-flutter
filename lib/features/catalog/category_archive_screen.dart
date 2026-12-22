@@ -765,6 +765,7 @@ class _ArchivePickerTrigger extends StatelessWidget {
           : palette.surface,
       borderRadius: BorderRadius.circular(999),
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         onTap: onTap,
         borderRadius: BorderRadius.circular(999),
         child: Container(
@@ -851,6 +852,7 @@ class _ArchiveOptionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.asb;
     return InkWell(
+      mouseCursor: SystemMouseCursors.click,
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Container(

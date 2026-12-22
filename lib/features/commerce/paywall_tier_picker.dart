@@ -92,6 +92,7 @@ class AsbPaywallTierPicker extends StatelessWidget {
       bool animatedRing = false,
     }) {
       final inner = InkWell(
+        mouseCursor: SystemMouseCursors.click,
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Container(
