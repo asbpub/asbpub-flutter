@@ -786,6 +786,7 @@ class ReaderSettingsSheet extends StatelessWidget {
     required this.onDecreaseFont,
     required this.onIncreaseFont,
     required this.onLineHeight,
+    this.onWidthKind,
   });
 
   final ReaderSettings settings;
@@ -794,6 +795,7 @@ class ReaderSettingsSheet extends StatelessWidget {
   final VoidCallback onDecreaseFont;
   final VoidCallback onIncreaseFont;
   final ValueChanged<double> onLineHeight;
+  final ValueChanged<ReaderWidthKind>? onWidthKind;
 
   @override
   Widget build(BuildContext context) {
@@ -916,6 +918,60 @@ class ReaderSettingsSheet extends StatelessWidget {
                 ],
               ],
             ),
+            if (onWidthKind != null &&
+                MediaQuery.sizeOf(context).width >= 820) ...[
+              const SizedBox(height: 18),
+              _SettingLabel(label: 'عرض متن', theme: t),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  for (var i = 0; i < ReaderWidthKind.values.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 8),
+                    Expanded(
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: GestureDetector(
+                          onTap: () => onWidthKind!(ReaderWidthKind.values[i]),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 160),
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: settings.widthKind ==
+                                      ReaderWidthKind.values[i]
+                                  ? AsbColors.ochre.withValues(alpha: 0.14)
+                                  : t.cardSurface,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: settings.widthKind ==
+                                        ReaderWidthKind.values[i]
+                                    ? AsbColors.ochre
+                                    : t.border,
+                              ),
+                            ),
+                            child: Text(
+                              ReaderWidthKind.values[i].label,
+                              style: TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                fontSize: 13,
+                                fontWeight: settings.widthKind ==
+                                        ReaderWidthKind.values[i]
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: settings.widthKind ==
+                                        ReaderWidthKind.values[i]
+                                    ? AsbColors.ochre
+                                    : t.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ],
           ],
         ),
       ),

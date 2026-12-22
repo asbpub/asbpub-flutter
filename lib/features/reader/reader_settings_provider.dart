@@ -8,6 +8,7 @@ const _prefTheme = 'asb_reader_theme';
 const _prefFont = 'asb_reader_font';
 const _prefSize = 'asb_reader_size';
 const _prefLineHeight = 'asb_reader_line_height';
+const _prefWidth = 'asb_reader_width';
 
 const readerLineHeightPresets = [0.9, 1.0, 1.12, 1.26];
 
@@ -24,24 +25,28 @@ class ReaderSettings {
     this.font = ReaderFontKind.vazirmatn,
     this.fontSize = 18.4,
     this.lineHeight = 1.0,
+    this.widthKind = ReaderWidthKind.standard,
   });
 
   final ReaderThemeKind theme;
   final ReaderFontKind font;
   final double fontSize;
   final double lineHeight;
+  final ReaderWidthKind widthKind;
 
   ReaderSettings copyWith({
     ReaderThemeKind? theme,
     ReaderFontKind? font,
     double? fontSize,
     double? lineHeight,
+    ReaderWidthKind? widthKind,
   }) {
     return ReaderSettings(
       theme: theme ?? this.theme,
       font: font ?? this.font,
       fontSize: fontSize ?? this.fontSize,
       lineHeight: lineHeight ?? this.lineHeight,
+      widthKind: widthKind ?? this.widthKind,
     );
   }
 }
@@ -66,8 +71,9 @@ class ReaderSettingsNotifier extends Notifier<ReaderSettings> {
       state = ReaderSettings(
         theme: ReaderThemeKindX.fromKey(prefs.getString(_prefTheme)),
         font: ReaderFontKindX.fromKey(prefs.getString(_prefFont)),
-        fontSize: (prefs.getDouble(_prefSize) ?? 18.4).clamp(14.4, 28.8),
+        fontSize: (prefs.getDouble(_prefSize) ?? 18.4).clamp(14.4, 34.0),
         lineHeight: _normalizeLeadingScale(prefs.getDouble(_prefLineHeight)),
+        widthKind: ReaderWidthKindX.fromKey(prefs.getString(_prefWidth)),
       );
       hasFont = explicitFont;
     } catch (_) {}
@@ -100,8 +106,8 @@ class ReaderSettingsNotifier extends Notifier<ReaderSettings> {
         final rawSize = (row['font_size'] as num).toDouble();
         // Web stores rem (0.9..1.8); convert rem -> px (16px baseline)
         final px = rawSize <= 4.0
-            ? (rawSize * 16.0).clamp(14.4, 28.8)
-            : rawSize.clamp(14.4, 28.8);
+            ? (rawSize * 16.0).clamp(14.4, 34.0)
+            : rawSize.clamp(14.4, 34.0);
         next = next.copyWith(fontSize: px);
         await prefs.setDouble(_prefSize, px);
         changed = true;
@@ -129,13 +135,13 @@ class ReaderSettingsNotifier extends Notifier<ReaderSettings> {
   }
 
   Future<void> increaseFontSize() async {
-    final next = (state.fontSize + 1.6).clamp(14.4, 28.8);
+    final next = (state.fontSize + 1.6).clamp(14.4, 34.0);
     state = state.copyWith(fontSize: next);
     await _persist();
   }
 
   Future<void> decreaseFontSize() async {
-    final next = (state.fontSize - 1.6).clamp(14.4, 28.8);
+    final next = (state.fontSize - 1.6).clamp(14.4, 34.0);
     state = state.copyWith(fontSize: next);
     await _persist();
   }
@@ -145,6 +151,14 @@ class ReaderSettingsNotifier extends Notifier<ReaderSettings> {
     await _persist();
   }
 
+  Future<void> setWidthKind(ReaderWidthKind value) async {
+    state = state.copyWith(widthKind: value);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_prefWidth, value.storageKey);
+    } catch (_) {}
+  }
+
   Future<void> _persist() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -152,6 +166,7 @@ class ReaderSettingsNotifier extends Notifier<ReaderSettings> {
       await prefs.setString(_prefFont, state.font.storageKey);
       await prefs.setDouble(_prefSize, state.fontSize);
       await prefs.setDouble(_prefLineHeight, state.lineHeight);
+      await prefs.setString(_prefWidth, state.widthKind.storageKey);
     } catch (_) {}
 
     // Best-effort cloud sync to Supabase `user_settings` when signed in.

@@ -97,8 +97,8 @@ final readerImmersiveProvider =
 const _desktopZoomPrefsKey = 'asb_desktop_zoom';
 
 class DesktopZoomNotifier extends Notifier<double> {
-  static const double minZoom = 0.85;
-  static const double maxZoom = 1.35;
+  static const double minZoom = 0.80;
+  static const double maxZoom = 2.00;
   static const double step = 0.1;
 
   @override

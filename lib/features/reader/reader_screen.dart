@@ -5,6 +5,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -70,8 +71,19 @@ class ReaderScreen extends ConsumerStatefulWidget {
 }
 
 class _ReaderScreenState extends ConsumerState<ReaderScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, TickerProviderStateMixin {
   final _scrollController = ScrollController();
+  final FocusNode _readerFocusNode =
+      FocusNode(debugLabel: 'ReaderKeyboardFocus');
+  Ticker? _keyScrollTicker;
+  int _heldKeyDir = 0;
+  double _keyTargetOffset = 0.0;
+  double _keyLastDrivenPixels = 0.0;
+  bool _keySmoothing = false;
+  Duration? _keyLastElapsed;
+  DateTime? _keyHeldSince;
+  DateTime _lastScrollComputeAt = DateTime.fromMillisecondsSinceEpoch(0);
+  Timer? _scrollSettleTimer;
   final _readerStackKey = GlobalKey();
   final _footnotesSectionKey = GlobalKey();
   final _paywallSectionKey = GlobalKey();
@@ -153,6 +165,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _keyScrollTicker = createTicker(_onKeyScrollTick);
     _keepAwake.touch();
     _scrollController.addListener(_onScroll);
     unawaited(AsbOrientation.allowAll());
@@ -290,6 +303,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     _toastClearTimer?.cancel();
     _selectionCooldownTimer?.cancel();
     _selectionAutoScrollTimer?.cancel();
+    _scrollSettleTimer?.cancel();
+    _keyScrollTicker?.dispose();
+    _keyScrollTicker = null;
+    _readerFocusNode.dispose();
     _timeTracker?.dispose();
     _timeTracker = null;
     _removeToastEntry();
@@ -459,7 +476,215 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       setState(() => _activeNote = null);
       return;
     }
+    if (isDesktopNative && !_readerFocusNode.hasFocus) {
+      _readerFocusNode.requestFocus();
+    }
     setState(() => _chromeVisible = !_chromeVisible);
+  }
+
+  void _stopKeyScroll() {
+    if (_keyScrollTicker?.isActive == true) {
+      _keyScrollTicker!.stop();
+    }
+    _keySmoothing = false;
+    _keyLastElapsed = null;
+  }
+
+  void _onKeyScrollTick(Duration elapsed) {
+    if (!_scrollController.hasClients) {
+      _stopKeyScroll();
+      return;
+    }
+    final pos = _scrollController.position;
+    if ((pos.pixels - _keyLastDrivenPixels).abs() > 14.0) {
+      _stopKeyScroll();
+      return;
+    }
+    final prev = _keyLastElapsed;
+    _keyLastElapsed = elapsed;
+    final dtSec = prev == null
+        ? (1.0 / 60.0)
+        : ((elapsed - prev).inMicroseconds / 1000000.0).clamp(0.004, 0.05);
+
+    if (_heldKeyDir != 0 && _keyHeldSince != null) {
+      if (DateTime.now().difference(_keyHeldSince!).inMilliseconds > 140) {
+        _keyTargetOffset = (_keyTargetOffset + _heldKeyDir * 720.0 * dtSec)
+            .clamp(pos.minScrollExtent, pos.maxScrollExtent);
+      }
+    }
+
+    final clampedTarget =
+        _keyTargetOffset.clamp(pos.minScrollExtent, pos.maxScrollExtent);
+    final diff = clampedTarget - pos.pixels;
+    if (diff.abs() < 0.5 && _heldKeyDir == 0) {
+      if ((pos.pixels - clampedTarget).abs() > 0.05) {
+        _scrollController.jumpTo(clampedTarget);
+      }
+      _keyLastDrivenPixels = clampedTarget;
+      _stopKeyScroll();
+      return;
+    }
+
+    final factor = 1.0 - math.exp(-15.0 * dtSec);
+    final next = (pos.pixels + diff * factor)
+        .clamp(pos.minScrollExtent, pos.maxScrollExtent);
+    _keyLastDrivenPixels = next;
+    _scrollController.jumpTo(next);
+  }
+
+  void _nudgeKeyScroll(double delta) {
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    if (pos.maxScrollExtent <= pos.minScrollExtent) return;
+    final base = _keySmoothing ? _keyTargetOffset : pos.pixels;
+    _keyTargetOffset = (base + delta).clamp(pos.minScrollExtent, pos.maxScrollExtent);
+    _keyLastDrivenPixels = pos.pixels;
+    _keySmoothing = true;
+    if (_keyScrollTicker?.isActive != true) {
+      _keyLastElapsed = null;
+      _keyScrollTicker?.start();
+    }
+  }
+
+  void _animateScrollAbsolute(double target) {
+    if (!_scrollController.hasClients) return;
+    _stopKeyScroll();
+    _heldKeyDir = 0;
+    _keyHeldSince = null;
+    final clamped = target.clamp(
+      _scrollController.position.minScrollExtent,
+      _scrollController.position.maxScrollExtent,
+    );
+    _scrollController.animateTo(
+      clamped,
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  Future<void> _applyReaderZoom(Future<double> op) async {
+    final next = await op;
+    if (!mounted) return;
+    final pct = PersianUtils.toPersianDigits((next * 100).round());
+    _showToast('بزرگ‌نمایی: $pct٪', durationMs: 1400);
+  }
+
+  void _handleReaderCtrlWheel(PointerSignalEvent event) {
+    if (!isDesktopNative || event is! PointerScrollEvent) return;
+    final ctrl = HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isMetaPressed;
+    if (!ctrl) return;
+    final dy = event.scrollDelta.dy;
+    if (dy == 0) return;
+    final notifier = ref.read(desktopZoomProvider.notifier);
+    if (dy < 0) {
+      unawaited(_applyReaderZoom(notifier.zoomIn()));
+    } else {
+      unawaited(_applyReaderZoom(notifier.zoomOut()));
+    }
+  }
+
+  KeyEventResult _handleReaderKeyEvent(FocusNode node, KeyEvent event) {
+    final focusedWidget = FocusManager.instance.primaryFocus?.context?.widget;
+    if (focusedWidget is EditableText) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    if (event is KeyUpEvent) {
+      if ((key == LogicalKeyboardKey.arrowDown && _heldKeyDir == 1) ||
+          (key == LogicalKeyboardKey.arrowUp && _heldKeyDir == -1)) {
+        _heldKeyDir = 0;
+        _keyHeldSince = null;
+      }
+      return KeyEventResult.ignored;
+    }
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+
+    final ctrlOrMeta = HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isMetaPressed;
+    if (isDesktopNative && ctrlOrMeta) {
+      final zoomNotifier = ref.read(desktopZoomProvider.notifier);
+      if (key == LogicalKeyboardKey.equal ||
+          key == LogicalKeyboardKey.numpadAdd ||
+          key == LogicalKeyboardKey.add) {
+        unawaited(_applyReaderZoom(zoomNotifier.zoomIn()));
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.minus ||
+          key == LogicalKeyboardKey.numpadSubtract) {
+        unawaited(_applyReaderZoom(zoomNotifier.zoomOut()));
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.digit0 ||
+          key == LogicalKeyboardKey.numpad0) {
+        unawaited(_applyReaderZoom(zoomNotifier.reset()));
+        return KeyEventResult.handled;
+      }
+    }
+
+    if (key == LogicalKeyboardKey.escape) {
+      if (_selection != null) {
+        _clearSelection();
+      } else if (mounted) {
+        setState(() => _chromeVisible = !_chromeVisible);
+      }
+      return KeyEventResult.handled;
+    }
+
+    if (!_scrollController.hasClients) return KeyEventResult.ignored;
+    final viewportH = _scrollController.position.viewportDimension;
+
+    if (key == LogicalKeyboardKey.arrowDown ||
+        key == LogicalKeyboardKey.arrowUp) {
+      final dir = key == LogicalKeyboardKey.arrowDown ? 1 : -1;
+      if (event is KeyDownEvent) {
+        _heldKeyDir = dir;
+        _keyHeldSince = DateTime.now();
+        _nudgeKeyScroll(dir * 96.0);
+      } else {
+        _heldKeyDir = dir;
+        _keyHeldSince ??= DateTime.now();
+        if (_keyScrollTicker?.isActive != true) {
+          _nudgeKeyScroll(dir * 48.0);
+        }
+      }
+      return KeyEventResult.handled;
+    }
+
+    if (key == LogicalKeyboardKey.pageDown) {
+      _nudgeKeyScroll(viewportH * 0.85);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.pageUp) {
+      _nudgeKeyScroll(-viewportH * 0.85);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.space && !ctrlOrMeta) {
+      final shift = HardwareKeyboard.instance.isShiftPressed;
+      _nudgeKeyScroll((shift ? -1 : 1) * viewportH * 0.85);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.home) {
+      _animateScrollAbsolute(0.0);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.end) {
+      _animateScrollAbsolute(_scrollController.position.maxScrollExtent);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowLeft) {
+      // RTL reading: ArrowLeft advances forward.
+      _nudgeKeyScroll(viewportH * 0.72);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowRight) {
+      // RTL reading: ArrowRight steps backward.
+      _nudgeKeyScroll(-viewportH * 0.72);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   void _clearSelection({bool cooldown = true}) {
@@ -1356,6 +1581,27 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     if (_selection != null && mounted) {
       setState(() {});
     }
+    if (!_scrollController.hasClients) return;
+    if (_scrollController.position.maxScrollExtent <= 0) return;
+
+    final now = DateTime.now();
+    if (now.difference(_lastScrollComputeAt) >=
+        const Duration(milliseconds: 120)) {
+      _lastScrollComputeAt = now;
+      _syncScrollProgressNow();
+    }
+    _scrollSettleTimer?.cancel();
+    _scrollSettleTimer = Timer(
+      const Duration(milliseconds: 140),
+      () {
+        if (!mounted || _disposing) return;
+        _lastScrollComputeAt = DateTime.now();
+        _syncScrollProgressNow();
+      },
+    );
+  }
+
+  void _syncScrollProgressNow() {
     if (!_scrollController.hasClients) return;
     final max = _scrollController.position.maxScrollExtent;
     if (max <= 0) return;
@@ -2444,6 +2690,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
             onDecreaseFont: notifier.decreaseFontSize,
             onIncreaseFont: notifier.increaseFontSize,
             onLineHeight: notifier.setLineHeight,
+            onWidthKind: notifier.setWidthKind,
           );
         },
       ),
@@ -2713,57 +2960,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         !isPaywallLocked ||
         isPaywallLocked;
 
-    return CallbackShortcuts(
-      bindings: <ShortcutActivator, VoidCallback>{
-        const SingleActivator(LogicalKeyboardKey.escape): () {
-          if (mounted) setState(() => _chromeVisible = !_chromeVisible);
-        },
-        const SingleActivator(LogicalKeyboardKey.pageDown): () {
-          if (!_scrollController.hasClients) return;
-          final target = (_scrollController.offset + media.size.height * 0.85)
-              .clamp(0.0, _scrollController.position.maxScrollExtent);
-          _scrollController.animateTo(
-            target,
-            duration: const Duration(milliseconds: 260),
-            curve: Curves.easeOutCubic,
-          );
-        },
-        const SingleActivator(LogicalKeyboardKey.pageUp): () {
-          if (!_scrollController.hasClients) return;
-          final target = (_scrollController.offset - media.size.height * 0.85)
-              .clamp(0.0, _scrollController.position.maxScrollExtent);
-          _scrollController.animateTo(
-            target,
-            duration: const Duration(milliseconds: 260),
-            curve: Curves.easeOutCubic,
-          );
-        },
-        const SingleActivator(LogicalKeyboardKey.arrowLeft): () {
-          // RTL reading: ArrowLeft advances forward.
-          if (!_scrollController.hasClients) return;
-          final target = (_scrollController.offset + media.size.height * 0.72)
-              .clamp(0.0, _scrollController.position.maxScrollExtent);
-          _scrollController.animateTo(
-            target,
-            duration: const Duration(milliseconds: 240),
-            curve: Curves.easeOutCubic,
-          );
-        },
-        const SingleActivator(LogicalKeyboardKey.arrowRight): () {
-          // RTL reading: ArrowRight steps backward.
-          if (!_scrollController.hasClients) return;
-          final target = (_scrollController.offset - media.size.height * 0.72)
-              .clamp(0.0, _scrollController.position.maxScrollExtent);
-          _scrollController.animateTo(
-            target,
-            duration: const Duration(milliseconds: 240),
-            curve: Curves.easeOutCubic,
-          );
-        },
-      },
-      child: Focus(
-        autofocus: isDesktopNative,
-        child: AnnotatedRegion<SystemUiOverlayStyle>(
+    return Focus(
+      focusNode: _readerFocusNode,
+      autofocus: isDesktopNative,
+      onKeyEvent: _handleReaderKeyEvent,
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
       value: AsbTheme.overlayStyleFor(readerBarColor, darkIcons: darkIcons),
       child: Directionality(
         textDirection: TextDirection.rtl,
@@ -2773,6 +2974,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
           body: Listener(
             behavior: HitTestBehavior.translucent,
             onPointerDown: (_) => _keepAwake.touch(),
+            onPointerSignal: _handleReaderCtrlWheel,
             child: Stack(
               key: _readerStackKey,
             children: [
@@ -2962,13 +3164,26 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                       onPointerCancel: _handleMousePointerEnd,
                       child: Builder(
                         builder: (context) {
-                          final maxProseW = isMobile ? 700.0 : 740.0;
+                          final desktopZoom = isDesktopNative
+                              ? ref.watch(desktopZoomProvider)
+                              : 1.0;
+                          final baseDesktopW = settings.widthKind.maxWidth;
+                          final zoomFactor = desktopZoom > 1.0
+                              ? (1.0 + (desktopZoom - 1.0) * 0.65)
+                              : 1.0;
+                          final maxProseW = isMobile
+                              ? 700.0
+                              : (baseDesktopW * zoomFactor).clamp(
+                                  620.0,
+                                  math.max(660.0, media.size.width - 64.0),
+                                );
                           final centerPad = math.max(
                             0.0,
                             (media.size.width - maxProseW) / 2.0,
                           );
                           return ListView.builder(
                         controller: _scrollController,
+                        cacheExtent: 900.0,
                         padding: EdgeInsets.fromLTRB(
                           centerPad,
                           topInset + 26,
@@ -3248,7 +3463,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
           ),
           ),
         ),
-      ),
       ),
       ),
     );

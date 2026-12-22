@@ -8,6 +8,31 @@ enum ReaderThemeKind { light, sepia, dark }
 
 enum ReaderFontKind { vazirmatn, arad, lotus, nazanin }
 
+enum ReaderWidthKind { compact, standard, wide }
+
+extension ReaderWidthKindX on ReaderWidthKind {
+  String get label => switch (this) {
+        ReaderWidthKind.compact => 'باریک',
+        ReaderWidthKind.standard => 'معمولی',
+        ReaderWidthKind.wide => 'عریض',
+      };
+
+  double get maxWidth => switch (this) {
+        ReaderWidthKind.compact => 660.0,
+        ReaderWidthKind.standard => 780.0,
+        ReaderWidthKind.wide => 1020.0,
+      };
+
+  String get storageKey => name;
+
+  static ReaderWidthKind fromKey(String? key) {
+    for (final v in ReaderWidthKind.values) {
+      if (v.name == key) return v;
+    }
+    return ReaderWidthKind.standard;
+  }
+}
+
 extension ReaderFontKindX on ReaderFontKind {
   String get label => switch (this) {
         ReaderFontKind.vazirmatn => 'وزیرمتن',

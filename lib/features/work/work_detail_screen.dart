@@ -10,6 +10,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import '../shell/desktop_top_bar.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -97,7 +98,16 @@ class WorkDetailScreen extends ConsumerStatefulWidget {
 const _savedWorksPrefsKey = 'asb_saved_works_v1';
 
 class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, TickerProviderStateMixin {
+  final FocusNode _inlineFocusNode =
+      FocusNode(debugLabel: 'InlineReaderFocus');
+  Ticker? _inlineKeyScrollTicker;
+  int _inlineHeldKeyDir = 0;
+  double _inlineKeyTargetOffset = 0.0;
+  double _inlineKeyLastDrivenPixels = 0.0;
+  bool _inlineKeySmoothing = false;
+  Duration? _inlineKeyLastElapsed;
+  DateTime? _inlineKeyHeldSince;
   WorkDetail? _detail;
   OwnershipStatus _ownership = const OwnershipStatus();
   WorkEngagementStats _stats = const WorkEngagementStats();
@@ -277,6 +287,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
       _commentNameCtrl.text = auth.displayName;
     }
     _scrollController.addListener(_onInlineScrollChanged);
+    _inlineKeyScrollTicker = createTicker(_onInlineKeyScrollTick);
     if (widget.initialDetailOverride == null) {
       Future.microtask(_loadAll);
     } else {
@@ -289,6 +300,142 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
     if (_inlineSelection != null && _inlineDraggingHandle == null) {
       setState(() {});
     }
+  }
+
+  void _stopInlineKeyScroll() {
+    if (_inlineKeyScrollTicker?.isActive == true) {
+      _inlineKeyScrollTicker!.stop();
+    }
+    _inlineKeySmoothing = false;
+    _inlineKeyLastElapsed = null;
+  }
+
+  void _onInlineKeyScrollTick(Duration elapsed) {
+    if (!_scrollController.hasClients) {
+      _stopInlineKeyScroll();
+      return;
+    }
+    final pos = _scrollController.position;
+    if ((pos.pixels - _inlineKeyLastDrivenPixels).abs() > 14.0) {
+      _stopInlineKeyScroll();
+      return;
+    }
+    final prev = _inlineKeyLastElapsed;
+    _inlineKeyLastElapsed = elapsed;
+    final dtSec = prev == null
+        ? (1.0 / 60.0)
+        : ((elapsed - prev).inMicroseconds / 1000000.0).clamp(0.004, 0.05);
+
+    if (_inlineHeldKeyDir != 0 && _inlineKeyHeldSince != null) {
+      if (DateTime.now().difference(_inlineKeyHeldSince!).inMilliseconds >
+          140) {
+        _inlineKeyTargetOffset =
+            (_inlineKeyTargetOffset + _inlineHeldKeyDir * 720.0 * dtSec)
+                .clamp(pos.minScrollExtent, pos.maxScrollExtent);
+      }
+    }
+
+    final clampedTarget =
+        _inlineKeyTargetOffset.clamp(pos.minScrollExtent, pos.maxScrollExtent);
+    final diff = clampedTarget - pos.pixels;
+    if (diff.abs() < 0.5 && _inlineHeldKeyDir == 0) {
+      if ((pos.pixels - clampedTarget).abs() > 0.05) {
+        _scrollController.jumpTo(clampedTarget);
+      }
+      _inlineKeyLastDrivenPixels = clampedTarget;
+      _stopInlineKeyScroll();
+      return;
+    }
+
+    final factor = 1.0 - math.exp(-15.0 * dtSec);
+    final next = (pos.pixels + diff * factor)
+        .clamp(pos.minScrollExtent, pos.maxScrollExtent);
+    _inlineKeyLastDrivenPixels = next;
+    _scrollController.jumpTo(next);
+  }
+
+  void _nudgeInlineKeyScroll(double delta) {
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    if (pos.maxScrollExtent <= pos.minScrollExtent) return;
+    final base = _inlineKeySmoothing ? _inlineKeyTargetOffset : pos.pixels;
+    _inlineKeyTargetOffset =
+        (base + delta).clamp(pos.minScrollExtent, pos.maxScrollExtent);
+    _inlineKeyLastDrivenPixels = pos.pixels;
+    _inlineKeySmoothing = true;
+    if (_inlineKeyScrollTicker?.isActive != true) {
+      _inlineKeyLastElapsed = null;
+      _inlineKeyScrollTicker?.start();
+    }
+  }
+
+  KeyEventResult _handleInlineKeyEvent(FocusNode node, KeyEvent event) {
+    final focusedWidget = FocusManager.instance.primaryFocus?.context?.widget;
+    if (focusedWidget is EditableText) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    if (event is KeyUpEvent) {
+      if ((key == LogicalKeyboardKey.arrowDown && _inlineHeldKeyDir == 1) ||
+          (key == LogicalKeyboardKey.arrowUp && _inlineHeldKeyDir == -1)) {
+        _inlineHeldKeyDir = 0;
+        _inlineKeyHeldSince = null;
+      }
+      return KeyEventResult.ignored;
+    }
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    if (!_scrollController.hasClients) return KeyEventResult.ignored;
+    final viewportH = _scrollController.position.viewportDimension;
+
+    if (key == LogicalKeyboardKey.arrowDown ||
+        key == LogicalKeyboardKey.arrowUp) {
+      final dir = key == LogicalKeyboardKey.arrowDown ? 1 : -1;
+      if (event is KeyDownEvent) {
+        _inlineHeldKeyDir = dir;
+        _inlineKeyHeldSince = DateTime.now();
+        _nudgeInlineKeyScroll(dir * 96.0);
+      } else {
+        _inlineHeldKeyDir = dir;
+        _inlineKeyHeldSince ??= DateTime.now();
+        if (_inlineKeyScrollTicker?.isActive != true) {
+          _nudgeInlineKeyScroll(dir * 48.0);
+        }
+      }
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.pageDown) {
+      _nudgeInlineKeyScroll(viewportH * 0.85);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.pageUp) {
+      _nudgeInlineKeyScroll(-viewportH * 0.85);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.home) {
+      _stopInlineKeyScroll();
+      _inlineHeldKeyDir = 0;
+      _inlineKeyHeldSince = null;
+      _scrollController.animateTo(
+        0.0,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.end) {
+      _stopInlineKeyScroll();
+      _inlineHeldKeyDir = 0;
+      _inlineKeyHeldSince = null;
+      _scrollController.animateTo(
+        _scrollController.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   @override
@@ -355,6 +502,9 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
     _footnotePopover.dismiss();
     _inlineAutoScrollTimer?.cancel();
     _inlineSelectionCooldownTimer?.cancel();
+    _inlineKeyScrollTicker?.dispose();
+    _inlineKeyScrollTicker = null;
+    _inlineFocusNode.dispose();
     _scrollController.removeListener(_onInlineScrollChanged);
     _scrollController.dispose();
     _commentNameCtrl.dispose();
@@ -2547,7 +2697,9 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
           },
         },
         child: Focus(
-          autofocus: false,
+          focusNode: _inlineFocusNode,
+          autofocus: isDesktopNative,
+          onKeyEvent: _handleInlineKeyEvent,
           child: Stack(
             key: _inlineStackKey,
             children: [

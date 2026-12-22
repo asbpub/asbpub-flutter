@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 
 /// App-wide scroll behavior tuned for desktop craft and text selection:
 /// - Excludes [PointerDeviceKind.mouse] from drag-scrolling so click-and-drag
@@ -115,7 +116,7 @@ class _AsbSmoothWheelWrapperState extends State<_AsbSmoothWheelWrapper>
       return;
     }
     final pos = controller.position;
-    if ((pos.pixels - _lastDrivenPixels).abs() > 2.5) {
+    if ((pos.pixels - _lastDrivenPixels).abs() > 10.0) {
       // User took over via scrollbar drag, keyboard, or touch.
       _stopTicker();
       return;
@@ -139,7 +140,7 @@ class _AsbSmoothWheelWrapperState extends State<_AsbSmoothWheelWrapper>
       return;
     }
 
-    final factor = 1.0 - math.exp(-22.0 * dtSec);
+    final factor = 1.0 - math.exp(-13.5 * dtSec);
     final next = (pos.pixels + diff * factor)
         .clamp(pos.minScrollExtent, pos.maxScrollExtent);
     _lastDrivenPixels = next;
@@ -149,10 +150,14 @@ class _AsbSmoothWheelWrapperState extends State<_AsbSmoothWheelWrapper>
   void _handlePointerSignal(PointerSignalEvent event) {
     if (event is! PointerScrollEvent) return;
     if (event.kind != PointerDeviceKind.mouse) return;
+    if (HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isMetaPressed) {
+      return;
+    }
     final dy = event.scrollDelta.dy;
     if (dy == 0 || event.scrollDelta.dx.abs() > dy.abs()) return;
-    // Pass fine Windows Precision Touchpad deltas through natively 1:1.
-    if (dy.abs() < 40.0) return;
+    // Let ultra-tiny sub-pixel deltas pass natively while smoothing all real mouse-wheel ticks.
+    if (dy.abs() < 8.0) return;
 
     final controller = _resolveController();
     if (controller == null) return;
@@ -182,6 +187,7 @@ class _AsbSmoothWheelWrapperState extends State<_AsbSmoothWheelWrapper>
   @override
   Widget build(BuildContext context) {
     return Listener(
+      onPointerDown: (_) => _stopTicker(),
       onPointerSignal: _handlePointerSignal,
       child: widget.child,
     );
