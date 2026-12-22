@@ -618,4 +618,54 @@ void main() {
     expect(find.text('دریافت از مرورگر'), findsOneWidget);
     expect(find.text('بستن'), findsOneWidget);
   });
+
+  testWidgets('AsbDesktopTopBar collapses header bands when hideHeaderBands is true',
+      (tester) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final hideBands = ValueNotifier<bool>(false);
+    addTearDown(hideBands.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AsbTheme.dark(),
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: MediaQuery(
+              data: const MediaQueryData(size: Size(1440, 900)),
+              child: Scaffold(
+                body: ValueListenableBuilder<bool>(
+                  valueListenable: hideBands,
+                  builder: (_, hidden, _) => AsbDesktopTopBar(
+                    location: '/',
+                    isLoggedIn: false,
+                    isDark: true,
+                    hideHeaderBands: hidden,
+                    onBackTap: () {},
+                    onHomeTap: () {},
+                    onNavigateRoute: (_) {},
+                    onLibraryTap: () {},
+                    onProfileTap: () {},
+                    onToggleTheme: () {},
+                    onOpenWork: (_) {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final expandedHeight = tester.getSize(find.byType(AsbDesktopTopBar)).height;
+    expect(expandedHeight, greaterThanOrEqualTo(150.0));
+
+    hideBands.value = true;
+    await tester.pumpAndSettle();
+    final collapsedHeight = tester.getSize(find.byType(AsbDesktopTopBar)).height;
+    expect(collapsedHeight, lessThan(expandedHeight));
+  });
 }

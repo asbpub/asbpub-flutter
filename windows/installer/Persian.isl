@@ -3,10 +3,10 @@ LanguageName=فارسی
 LanguageID=$0429
 LanguageCodePage=0
 RightToLeft=yes
-DialogFontName=Tahoma
+DialogFontName=Arad
 DialogFontSize=9
-WelcomeFontName=Tahoma
-WelcomeFontSize=12
+WelcomeFontName=Arad
+WelcomeFontSize=13
 
 [Messages]
 ; *** Application titles
@@ -50,7 +50,7 @@ NewFolderName=پوشه‌ی جدید
 
 ; *** Welcome page
 WelcomeLabel1=به نصب‌کننده‌ی [name] خوش آمدید
-WelcomeLabel2=این برنامه [name/ver] را روی رایانه‌ی شما نصب می‌کند.%n%nبرای تجربه‌ای بهتر، پیش از ادامه سایر پنجره‌های باز برنامه را ببندید.
+WelcomeLabel2=این برنامه «نشر اسب» (نسخه‌ی ۱.۰) را روی رایانه‌ی شما نصب می‌کند.%n%nبرای تجربه‌ای بهتر، پیش از ادامه سایر پنجره‌های باز برنامه را ببندید.
 
 ; *** Select Destination Location page
 WizardSelectDir=انتخاب محل نصب
@@ -112,6 +112,7 @@ WizardUninstalling=در حال حذف برنامه
 StatusUninstalling=در حال حذف %1...
 
 [CustomMessages]
+NameAndVersion=%1 نسخه‌ی %2
 CreateDesktopIcon=ایجاد میانبر روی دسکتاپ
 AdditionalIcons=میانبرها:
 LaunchProgram=اجرای %1 پس از پایان نصب

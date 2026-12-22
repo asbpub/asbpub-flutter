@@ -159,7 +159,7 @@ class _AsbSiteFooterState extends ConsumerState<AsbSiteFooter> {
                   final isPhone = w <= 480;
                   final isDesktop = w > 860;
                   final skyHeight = (w * 0.065).clamp(48.0, 110.0);
-                  final bottomAir = (w * 0.04).clamp(24.0, 44.0);
+                  final bottomAir = (w * 0.025).clamp(18.0, 30.0);
 
                   final textBlock = Column(
                     crossAxisAlignment: CrossAxisAlignment.center,
@@ -286,17 +286,45 @@ class _AsbSiteFooterState extends ConsumerState<AsbSiteFooter> {
                                   bottom: 0,
                                   child: IgnorePointer(
                                     child: Center(
-                                      child: Container(
-                                        height: 44,
-                                        decoration: const BoxDecoration(
-                                          gradient: LinearGradient(
-                                            begin: Alignment.topCenter,
-                                            end: Alignment.bottomCenter,
-                                            colors: [
-                                              Color(0x00E2B02A),
-                                              Color(0x16F8D66E),
-                                              Color(0x00E2B02A),
-                                            ],
+                                      child: ShaderMask(
+                                        blendMode: BlendMode.dstIn,
+                                        shaderCallback: (bounds) =>
+                                            const LinearGradient(
+                                          begin: Alignment.centerLeft,
+                                          end: Alignment.centerRight,
+                                          stops: [0.0, 0.28, 0.72, 1.0],
+                                          colors: [
+                                            Colors.transparent,
+                                            Colors.white,
+                                            Colors.white,
+                                            Colors.transparent,
+                                          ],
+                                        ).createShader(bounds),
+                                        child: Container(
+                                          height: 52,
+                                          decoration: const BoxDecoration(
+                                            gradient: LinearGradient(
+                                              begin: Alignment.topCenter,
+                                              end: Alignment.bottomCenter,
+                                              stops: [
+                                                0.0,
+                                                0.34,
+                                                0.46,
+                                                0.50,
+                                                0.54,
+                                                0.66,
+                                                1.0,
+                                              ],
+                                              colors: [
+                                                Color(0x00E2B02A),
+                                                Color(0x05E2B02A),
+                                                Color(0x0FEEC246),
+                                                Color(0x1AF8D66E),
+                                                Color(0x0DEEC246),
+                                                Color(0x04E2B02A),
+                                                Color(0x00E2B02A),
+                                              ],
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -381,7 +409,7 @@ class _AsbSiteFooterState extends ConsumerState<AsbSiteFooter> {
 
                   if (w >= 960) {
                     return Padding(
-                      padding: const EdgeInsets.only(top: 24, bottom: 32),
+                      padding: const EdgeInsets.only(top: 32, bottom: 44),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -483,10 +511,10 @@ class _AsbSiteFooterState extends ConsumerState<AsbSiteFooter> {
                   ),
                   padding: EdgeInsets.fromLTRB(
                     0,
-                    20,
+                    22,
                     0,
                     isWideShellWidth(MediaQuery.sizeOf(context).width)
-                        ? 24.0
+                        ? 36.0
                         : AsbSpacing.screenBottomClearance + 8,
                   ),
                   child: const Text(
@@ -595,21 +623,20 @@ class _FooterLinksCol extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 14),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        Wrap(
+          spacing: 36,
+          runSpacing: 0,
+          crossAxisAlignment: WrapCrossAlignment.start,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: rightLinks,
-              ),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: rightLinks,
             ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: leftLinks,
-              ),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: leftLinks,
             ),
           ],
         ),

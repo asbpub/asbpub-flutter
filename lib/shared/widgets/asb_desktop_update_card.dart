@@ -14,7 +14,7 @@ Future<bool?> showAsbDesktopUpdateDialog(
 ) {
   final isDark = Theme.of(context).brightness == Brightness.dark;
   final palette = context.asb;
-  final surface = isDark ? const Color(0xFF1A1815) : const Color(0xFFFBF9F4);
+  final surface = isDark ? AsbColors.charcoalMain : AsbColors.lightSurface;
   final notes = info.notes.trim();
   final ver = info.versionName.trim();
 
@@ -54,7 +54,7 @@ Future<bool?> showAsbDesktopUpdateDialog(
                       width: 42,
                       height: 42,
                       decoration: BoxDecoration(
-                        color: const Color(0xFF1F1C17),
+                        color: AsbColors.brandCream,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
                           color: AsbColors.ochre.withValues(alpha: 0.72),
@@ -64,7 +64,7 @@ Future<bool?> showAsbDesktopUpdateDialog(
                       child: const AsbSvgIcon(
                         AsbIcons.brandHorse,
                         size: 22,
-                        color: Color(0xFFF3EFE3),
+                        color: AsbColors.charcoalMain,
                       ),
                     ),
                     const SizedBox(width: 14),
@@ -132,8 +132,8 @@ Future<bool?> showAsbDesktopUpdateDialog(
                       ),
                       decoration: BoxDecoration(
                         color: isDark
-                            ? const Color(0xFF221F1B)
-                            : const Color(0xFFF3EFE6),
+                            ? AsbColors.darkSurface
+                            : AsbColors.lightBody,
                         borderRadius: BorderRadius.circular(10),
                         border: const Border(
                           right: BorderSide(color: AsbColors.ochre, width: 3),
@@ -348,7 +348,7 @@ class _AsbDesktopUpdateCardContentState
     final isBusyBar = s.phase == AsbUpdatePhase.downloading ||
         s.phase == AsbUpdatePhase.verifying;
     final accent = isError ? AsbColors.highlightRed : AsbColors.ochre;
-    final surface = isDark ? const Color(0xFF1A1815) : const Color(0xFFFBF9F4);
+    final surface = isDark ? AsbColors.charcoalMain : AsbColors.lightSurface;
     final pct = s.progress != null
         ? (s.progress! * 100).round().clamp(0, 100)
         : null;
@@ -384,7 +384,7 @@ class _AsbDesktopUpdateCardContentState
                   decoration: BoxDecoration(
                     color: isError
                         ? AsbColors.highlightRed.withValues(alpha: 0.14)
-                        : const Color(0xFF1F1C17),
+                        : AsbColors.brandCream,
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
                       color: isError
@@ -402,7 +402,7 @@ class _AsbDesktopUpdateCardContentState
                       : const AsbSvgIcon(
                           AsbIcons.brandHorse,
                           size: 18,
-                          color: Color(0xFFF3EFE3),
+                          color: AsbColors.charcoalMain,
                         ),
                 ),
                 const SizedBox(width: 11),
@@ -534,9 +534,9 @@ class _AsbDesktopUpdateCardContentState
                                   borderRadius: BorderRadius.circular(999),
                                   gradient: const LinearGradient(
                                     colors: [
-                                      Color(0xFFC48B00),
-                                      Color(0xFFF2C94C),
-                                      Color(0xFFC48B00),
+                                      AsbColors.ochreHover,
+                                      AsbColors.ochre,
+                                      AsbColors.ochreHover,
                                     ],
                                   ),
                                 ),
@@ -561,8 +561,8 @@ class _AsbDesktopUpdateCardContentState
                                       borderRadius: BorderRadius.circular(999),
                                       gradient: const LinearGradient(
                                         colors: [
-                                          Color(0xFFC48B00),
-                                          Color(0xFFF2C94C),
+                                          AsbColors.ochreHover,
+                                          AsbColors.ochre,
                                         ],
                                       ),
                                     ),

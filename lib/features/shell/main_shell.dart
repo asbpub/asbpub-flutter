@@ -88,6 +88,9 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
   bool _hideSearchHorse = false;
   bool _exitDialogOpen = false;
   bool _checkingIncomingGifts = false;
+  bool _desktopHeaderHidden = false;
+  double _desktopScrollAccum = 0.0;
+  DateTime _desktopHeaderLockUntil = DateTime.fromMillisecondsSinceEpoch(0);
   Timer? _updateTimer;
   Timer? _turnstileWarmTimer;
   Timer? _incomingGiftTimer;
@@ -95,6 +98,7 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
   @override
   void initState() {
     super.initState();
+    _desktopSearchFocusNode.addListener(_onDesktopSearchFocus);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _ensureNonReaderSystemUi();
@@ -121,11 +125,69 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
     });
   }
 
+  void _onDesktopSearchFocus() {
+    if (_desktopSearchFocusNode.hasFocus && _desktopHeaderHidden && mounted) {
+      setState(() {
+        _desktopHeaderHidden = false;
+        _desktopScrollAccum = 0.0;
+        _desktopHeaderLockUntil =
+            DateTime.now().add(const Duration(milliseconds: 320));
+      });
+    }
+  }
+
+  bool _onDesktopScrollUpdate(ScrollUpdateNotification notification) {
+    if (notification.metrics.axis != Axis.vertical) return false;
+    if (notification.metrics.maxScrollExtent < 160) return false;
+    if (DateTime.now().isBefore(_desktopHeaderLockUntil)) return false;
+
+    final pixels = notification.metrics.pixels;
+    final delta = notification.scrollDelta ?? 0.0;
+
+    if (pixels <= 48) {
+      _desktopScrollAccum = 0.0;
+      if (_desktopHeaderHidden && mounted) {
+        setState(() {
+          _desktopHeaderHidden = false;
+          _desktopHeaderLockUntil =
+              DateTime.now().add(const Duration(milliseconds: 320));
+        });
+      }
+      return false;
+    }
+
+    if (delta > 0) {
+      if (_desktopScrollAccum < 0) _desktopScrollAccum = 0.0;
+      _desktopScrollAccum += delta;
+      if (pixels > 120 &&
+          _desktopScrollAccum > 24 &&
+          !_desktopHeaderHidden &&
+          !_desktopSearchFocusNode.hasFocus &&
+          mounted) {
+        _desktopScrollAccum = 0.0;
+        _desktopHeaderLockUntil =
+            DateTime.now().add(const Duration(milliseconds: 320));
+        setState(() => _desktopHeaderHidden = true);
+      }
+    } else if (delta < 0) {
+      if (_desktopScrollAccum > 0) _desktopScrollAccum = 0.0;
+      _desktopScrollAccum += delta;
+      if (_desktopScrollAccum < -12 && _desktopHeaderHidden && mounted) {
+        _desktopScrollAccum = 0.0;
+        _desktopHeaderLockUntil =
+            DateTime.now().add(const Duration(milliseconds: 320));
+        setState(() => _desktopHeaderHidden = false);
+      }
+    }
+    return false;
+  }
+
   @override
   void dispose() {
     _updateTimer?.cancel();
     _turnstileWarmTimer?.cancel();
     _incomingGiftTimer?.cancel();
+    _desktopSearchFocusNode.removeListener(_onDesktopSearchFocus);
     _desktopSearchFocusNode.dispose();
     super.dispose();
   }
@@ -389,6 +451,8 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
       if (_searchOpen) {
         _searchOpen = false;
       }
+      _desktopHeaderHidden = false;
+      _desktopScrollAccum = 0.0;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _ensureNonReaderSystemUi();
       });
@@ -519,6 +583,7 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
                     location: widget.location,
                     isLoggedIn: auth.isLoggedIn,
                     isDark: isDark,
+                    hideHeaderBands: _desktopHeaderHidden,
                     searchFocusNode: _desktopSearchFocusNode,
                     onBackTap: () {
                       if (_desktopSearchFocusNode.hasFocus) {
@@ -591,9 +656,12 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
                     child: Stack(
                       children: [
                         Positioned.fill(
-                          child: ColoredBox(
-                            color: palette.body,
-                            child: widget.child,
+                          child: NotificationListener<ScrollUpdateNotification>(
+                            onNotification: _onDesktopScrollUpdate,
+                            child: ColoredBox(
+                              color: palette.body,
+                              child: widget.child,
+                            ),
                           ),
                         ),
                         const Positioned(

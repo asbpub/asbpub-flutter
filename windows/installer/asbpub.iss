@@ -41,6 +41,13 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#BuildDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\assets\fonts\Arad-Regular.ttf"; Flags: dontcopy
+Source: "..\..\assets\fonts\Arad-Medium.ttf"; Flags: dontcopy
+Source: "..\..\assets\fonts\Arad-SemiBold.ttf"; Flags: dontcopy
+Source: "..\..\assets\fonts\Arad-Bold.ttf"; Flags: dontcopy
+Source: "social_telegram.bmp"; Flags: dontcopy
+Source: "social_x.bmp"; Flags: dontcopy
+Source: "social_instagram.bmp"; Flags: dontcopy
 
 [Icons]
 Name: "{autoprograms}\نشر اسب"; Filename: "{app}\asbpub_app.exe"; IconFilename: "{app}\asbpub_app.exe"
@@ -57,44 +64,205 @@ Filename: "{app}\asbpub_app.exe"; Description: "{cm:LaunchProgram,نشر اسب}
 
 [Code]
 const
-  // Win32 TColor uses BGR order
-  AsbParchmentColor = $00F4F9FB; // #FBF9F4
-  AsbOchreColor     = $000082B8; // #B88200
-  AsbInkColor       = $0015191C; // #1C1915
+  FR_PRIVATE = $10;
+  // Official AsbPub Brand Colors (Win32 BGR hex)
+  AsbBrandCream = $00E3EFF3; // #F3EFE3 (--bg-body)
+  AsbBrandOchre = $00009AD4; // #D49A00 (--accent-ochre)
+  AsbBrandInk   = $001A1A1A; // #1A1A1A (--charcoal-main)
 
-procedure AsbSiteLinkClick(Sender: TObject);
+function AddFontResourceEx(lpszFilename: string; fl: DWORD; pdv: Integer): Integer;
+  external 'AddFontResourceExW@gdi32.dll stdcall';
+function RemoveFontResourceEx(lpszFilename: string; fl: DWORD; pdv: Integer): BOOL;
+  external 'RemoveFontResourceExW@gdi32.dll stdcall';
+
+var
+  AradFontsLoaded: Boolean;
+  SiteLink: TNewStaticText;
+  TgIcon, XIcon, IgIcon: TBitmapImage;
+
+procedure OpenUrl(const Url: String);
 var
   ErrCode: Integer;
 begin
-  ShellExec('open', 'https://www.asbpub.org/', '', '', SW_SHOWNORMAL, ewNoWait, ErrCode);
+  ShellExec('open', Url, '', '', SW_SHOWNORMAL, ewNoWait, ErrCode);
+end;
+
+procedure AsbSiteLinkClick(Sender: TObject);
+begin
+  OpenUrl('https://www.asbpub.org/');
+end;
+
+procedure AsbTelegramClick(Sender: TObject);
+begin
+  OpenUrl('https://t.me/asb_pub');
+end;
+
+procedure AsbXClick(Sender: TObject);
+begin
+  OpenUrl('https://x.com/AsbPub');
+end;
+
+procedure AsbInstagramClick(Sender: TObject);
+begin
+  OpenUrl('https://www.instagram.com/asb.pub');
+end;
+
+function InitializeSetup(): Boolean;
+var
+  FontDir: String;
+begin
+  AradFontsLoaded := False;
+  try
+    ExtractTemporaryFile('Arad-Regular.ttf');
+    ExtractTemporaryFile('Arad-Medium.ttf');
+    ExtractTemporaryFile('Arad-SemiBold.ttf');
+    ExtractTemporaryFile('Arad-Bold.ttf');
+    FontDir := ExpandConstant('{tmp}\');
+    AddFontResourceEx(FontDir + 'Arad-Regular.ttf', FR_PRIVATE, 0);
+    AddFontResourceEx(FontDir + 'Arad-Medium.ttf', FR_PRIVATE, 0);
+    AddFontResourceEx(FontDir + 'Arad-SemiBold.ttf', FR_PRIVATE, 0);
+    AddFontResourceEx(FontDir + 'Arad-Bold.ttf', FR_PRIVATE, 0);
+    AradFontsLoaded := True;
+  except
+  end;
+  Result := True;
+end;
+
+procedure DeinitializeSetup();
+var
+  FontDir: String;
+begin
+  if AradFontsLoaded then
+  begin
+    FontDir := ExpandConstant('{tmp}\');
+    RemoveFontResourceEx(FontDir + 'Arad-Regular.ttf', FR_PRIVATE, 0);
+    RemoveFontResourceEx(FontDir + 'Arad-Medium.ttf', FR_PRIVATE, 0);
+    RemoveFontResourceEx(FontDir + 'Arad-SemiBold.ttf', FR_PRIVATE, 0);
+    RemoveFontResourceEx(FontDir + 'Arad-Bold.ttf', FR_PRIVATE, 0);
+  end;
+end;
+
+function CreateSocialIcon(const FileName: String; const HintText: String; ClickHandler: TNotifyEvent): TBitmapImage;
+var
+  Img: TBitmapImage;
+begin
+  ExtractTemporaryFile(FileName);
+  Img := TBitmapImage.Create(WizardForm);
+  Img.Parent := WizardForm;
+  Img.Width := ScaleX(26);
+  Img.Height := ScaleY(26);
+  Img.AutoSize := False;
+  Img.Stretch := True;
+  Img.Cursor := crHand;
+  Img.Hint := HintText;
+  Img.ShowHint := True;
+  Img.Bitmap.LoadFromFile(ExpandConstant('{tmp}\') + FileName);
+  Img.OnClick := ClickHandler;
+  Result := Img;
+end;
+
+procedure LayoutBottomBar();
+var
+  BtnTop, BtnMid, CurLeft, IconSize, Gap: Integer;
+begin
+  BtnTop := WizardForm.CancelButton.Top;
+  BtnMid := BtnTop + (WizardForm.CancelButton.Height div 2);
+
+  // Empirical Inno Setup RightToLeft=yes coordinate rule:
+  // small Left renders on PHYSICAL RIGHT, large Left renders on PHYSICAL LEFT.
+  WizardForm.NextButton.Left := ScaleX(16);
+  WizardForm.NextButton.Top := BtnTop;
+  if WizardForm.BackButton.Visible then
+  begin
+    WizardForm.BackButton.Left := WizardForm.NextButton.Left + WizardForm.NextButton.Width + ScaleX(8);
+    WizardForm.BackButton.Top := BtnTop;
+    WizardForm.CancelButton.Left := WizardForm.BackButton.Left + WizardForm.BackButton.Width + ScaleX(12);
+  end
+  else
+  begin
+    WizardForm.CancelButton.Left := WizardForm.NextButton.Left + WizardForm.NextButton.Width + ScaleX(12);
+  end;
+  WizardForm.CancelButton.Top := BtnTop;
+
+  // Social icons + domain link anchored on PHYSICAL LEFT
+  IconSize := ScaleX(26);
+  Gap := ScaleX(6);
+  CurLeft := WizardForm.ClientWidth - ScaleX(16) - IconSize;
+
+  if IgIcon <> nil then
+  begin
+    IgIcon.Left := CurLeft;
+    IgIcon.Top := BtnMid - (IgIcon.Height div 2);
+    CurLeft := CurLeft - IconSize - Gap;
+  end;
+  if XIcon <> nil then
+  begin
+    XIcon.Left := CurLeft;
+    XIcon.Top := BtnMid - (XIcon.Height div 2);
+    CurLeft := CurLeft - IconSize - Gap;
+  end;
+  if TgIcon <> nil then
+  begin
+    TgIcon.Left := CurLeft;
+    TgIcon.Top := BtnMid - (TgIcon.Height div 2);
+    CurLeft := CurLeft - ScaleX(14);
+  end;
+  if SiteLink <> nil then
+  begin
+    SiteLink.Left := CurLeft - SiteLink.Width;
+    SiteLink.Top := BtnMid - (SiteLink.Height div 2);
+  end;
 end;
 
 procedure InitializeWizard();
-var
-  SiteLink: TNewStaticText;
 begin
-  WizardForm.Color := AsbParchmentColor;
-  WizardForm.WelcomePage.Color := AsbParchmentColor;
-  WizardForm.FinishedPage.Color := AsbParchmentColor;
-  WizardForm.InnerPage.Color := AsbParchmentColor;
-  WizardForm.MainPanel.Color := AsbParchmentColor;
+  if AradFontsLoaded then
+  begin
+    WizardForm.Font.Name := 'Arad';
+    WizardForm.WelcomeLabel1.Font.Name := 'Arad';
+    WizardForm.WelcomeLabel2.Font.Name := 'Arad';
+    WizardForm.FinishedHeadingLabel.Font.Name := 'Arad';
+    WizardForm.FinishedLabel.Font.Name := 'Arad';
+    WizardForm.PageNameLabel.Font.Name := 'Arad';
+    WizardForm.PageDescriptionLabel.Font.Name := 'Arad';
+    WizardForm.NextButton.Font.Name := 'Arad';
+    WizardForm.BackButton.Font.Name := 'Arad';
+    WizardForm.CancelButton.Font.Name := 'Arad';
+  end;
 
-  WizardForm.WelcomeLabel1.Font.Color := AsbOchreColor;
-  WizardForm.FinishedHeadingLabel.Font.Color := AsbOchreColor;
-  WizardForm.WelcomeLabel2.Font.Color := AsbInkColor;
-  WizardForm.FinishedLabel.Font.Color := AsbInkColor;
-  WizardForm.PageNameLabel.Font.Color := AsbInkColor;
+  WizardForm.Color := AsbBrandCream;
+  WizardForm.WelcomePage.Color := AsbBrandCream;
+  WizardForm.FinishedPage.Color := AsbBrandCream;
+  WizardForm.InnerPage.Color := AsbBrandCream;
+  WizardForm.MainPanel.Color := AsbBrandCream;
+
+  WizardForm.WelcomeLabel1.Font.Color := AsbBrandOchre;
+  WizardForm.FinishedHeadingLabel.Font.Color := AsbBrandOchre;
+  WizardForm.WelcomeLabel2.Font.Color := AsbBrandInk;
+  WizardForm.FinishedLabel.Font.Color := AsbBrandInk;
+  WizardForm.PageNameLabel.Font.Color := AsbBrandInk;
 
   SiteLink := TNewStaticText.Create(WizardForm);
   SiteLink.Parent := WizardForm;
   SiteLink.Caption := ExpandConstant('{cm:SiteLinkText}');
-  SiteLink.Font.Color := AsbOchreColor;
+  if AradFontsLoaded then
+    SiteLink.Font.Name := 'Arad';
+  SiteLink.Font.Color := AsbBrandOchre;
   SiteLink.Font.Style := [fsUnderline];
   SiteLink.Cursor := crHand;
   SiteLink.OnClick := @AsbSiteLinkClick;
   SiteLink.AutoSize := True;
-  SiteLink.Left := ScaleX(20);
-  SiteLink.Top := WizardForm.CancelButton.Top + (WizardForm.CancelButton.Height - SiteLink.Height) div 2;
+
+  TgIcon := CreateSocialIcon('social_telegram.bmp', 'تلگرام نشر اسب', @AsbTelegramClick);
+  XIcon  := CreateSocialIcon('social_x.bmp', 'ایکس نشر اسب', @AsbXClick);
+  IgIcon := CreateSocialIcon('social_instagram.bmp', 'اینستاگرام نشر اسب', @AsbInstagramClick);
+
+  LayoutBottomBar();
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  LayoutBottomBar();
 end;
 
 procedure RemoveDirIfPresent(const Path: String);

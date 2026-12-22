@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
+import 'dart:ui' show ImageFilter, PointerDeviceKind;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -1045,7 +1045,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
               // 6. «مجله‌ی اسب» Dark Editorial Card
               if (magazineWorks.isNotEmpty) ...[
-                const SizedBox(height: 44),
+                SizedBox(height: isWide ? 64 : 44),
                 desktopStage(
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1093,7 +1093,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     return desktopStage(
                       Column(
                         children: [
-                          const SizedBox(height: 34),
+                          SizedBox(height: isWide ? 56 : 34),
                           AsbSectionHeader(
                             svgIcon: shelf.svgIcon,
                             title: shelf.title,
@@ -1135,7 +1135,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
               // 8. «پدیدآورندگان» Creators Stage Carousel
               if (featuredCreators.isNotEmpty) ...[
-                const SizedBox(height: 36),
+                SizedBox(height: isWide ? 60 : 36),
                 desktopStage(
                   Column(
                     children: [
@@ -1157,7 +1157,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ],
 
               // 9. Publisher Stats Band
-              SizedBox(height: isWide ? 56 : 36),
+              SizedBox(height: isWide ? 64 : 36),
               desktopStage(
                 Column(
                   children: [
@@ -1244,7 +1244,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
 
               // 10. Full Global Site Footer (`AsbSiteFooter`)
-              const AsbSiteFooter(topSpacing: 44),
+              AsbSiteFooter(topSpacing: isWide ? 64 : 44),
             ],
           ),
         );
@@ -1344,8 +1344,8 @@ class _HeroArrowButtonState extends State<_HeroArrowButton> {
             onTap: widget.enabled ? widget.onTap : null,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 160),
-              width: 42,
-              height: 42,
+              width: widget.onDarkSurface ? 42 : 40,
+              height: widget.onDarkSurface ? 42 : 40,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
                 color: activeHover ? AsbColors.ochre : restBg,
@@ -1379,6 +1379,26 @@ class _HeroArrowButtonState extends State<_HeroArrowButton> {
   }
 }
 
+class _ShelfMouseDragScrollBehavior extends MaterialScrollBehavior {
+  const _ShelfMouseDragScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => const {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.trackpad,
+        PointerDeviceKind.stylus,
+      };
+
+  @override
+  Widget buildScrollbar(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) =>
+      child;
+}
+
 class _DesktopHorizontalShelf extends StatefulWidget {
   const _DesktopHorizontalShelf({
     required this.isWide,
@@ -1407,6 +1427,7 @@ class _DesktopHorizontalShelfState extends State<_DesktopHorizontalShelf> {
   final ScrollController _controller = ScrollController();
   bool _canPrev = false;
   bool _canNext = false;
+  bool _isDragging = false;
 
   @override
   void initState() {
@@ -1454,19 +1475,22 @@ class _DesktopHorizontalShelfState extends State<_DesktopHorizontalShelf> {
         .clamp(0.0, pos.maxScrollExtent);
     _controller.animateTo(
       target,
-      duration: const Duration(milliseconds: 340),
+      duration: const Duration(milliseconds: 380),
       curve: Curves.easeOutCubic,
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.asb;
+    final paddedHeight = widget.height + 20.0;
+
     if (!widget.isWide) {
       return SizedBox(
-        height: widget.height,
+        height: paddedHeight,
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 20),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
           itemCount: widget.itemCount,
           separatorBuilder: (_, _) => SizedBox(width: widget.gap),
           itemBuilder: widget.itemBuilder,
@@ -1480,9 +1504,9 @@ class _DesktopHorizontalShelfState extends State<_DesktopHorizontalShelf> {
             ((widget.itemCount > 1 ? widget.itemCount - 1 : 0) * widget.gap);
         if (totalWidth <= constraints.maxWidth - 40) {
           return SizedBox(
-            height: widget.height,
+            height: paddedHeight,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -1497,11 +1521,11 @@ class _DesktopHorizontalShelfState extends State<_DesktopHorizontalShelf> {
         }
 
         final arrowTop =
-            ((widget.arrowCenterY ?? (widget.height / 2)) - 21.0)
-                .clamp(0.0, (widget.height - 42.0).clamp(0.0, double.infinity));
+            (((widget.arrowCenterY ?? (widget.height / 2)) + 12.0) - 20.0)
+                .clamp(0.0, (paddedHeight - 40.0).clamp(0.0, double.infinity));
 
         return SizedBox(
-          height: widget.height,
+          height: paddedHeight,
           child: Stack(
             clipBehavior: Clip.none,
             children: [
@@ -1510,17 +1534,88 @@ class _DesktopHorizontalShelfState extends State<_DesktopHorizontalShelf> {
                   _syncScrollState();
                   return false;
                 },
-                child: ListView.separated(
-                  controller: _controller,
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  itemCount: widget.itemCount,
-                  separatorBuilder: (_, _) => SizedBox(width: widget.gap),
-                  itemBuilder: widget.itemBuilder,
+                child: Listener(
+                  onPointerDown: (_) {
+                    if (!_isDragging) setState(() => _isDragging = true);
+                  },
+                  onPointerUp: (_) {
+                    if (_isDragging) setState(() => _isDragging = false);
+                  },
+                  onPointerCancel: (_) {
+                    if (_isDragging) setState(() => _isDragging = false);
+                  },
+                  child: MouseRegion(
+                    cursor: _isDragging
+                        ? SystemMouseCursors.grabbing
+                        : SystemMouseCursors.grab,
+                    child: ScrollConfiguration(
+                      behavior: const _ShelfMouseDragScrollBehavior(),
+                      child: ListView.separated(
+                        controller: _controller,
+                        physics: const BouncingScrollPhysics(
+                          parent: AlwaysScrollableScrollPhysics(),
+                        ),
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+                        itemCount: widget.itemCount,
+                        separatorBuilder: (_, _) => SizedBox(width: widget.gap),
+                        itemBuilder: widget.itemBuilder,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              // Smooth cover tail fade ("دُم جلد") on both overflow edges
+              Positioned(
+                right: 0,
+                top: 0,
+                bottom: 0,
+                width: 48,
+                child: IgnorePointer(
+                  child: AnimatedOpacity(
+                    duration: const Duration(milliseconds: 180),
+                    opacity: _canPrev ? 1.0 : 0.0,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.centerRight,
+                          end: Alignment.centerLeft,
+                          colors: [
+                            palette.body,
+                            palette.body.withValues(alpha: 0.0),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
               Positioned(
-                right: 4,
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: 48,
+                child: IgnorePointer(
+                  child: AnimatedOpacity(
+                    duration: const Duration(milliseconds: 180),
+                    opacity: _canNext ? 1.0 : 0.0,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.centerLeft,
+                          end: Alignment.centerRight,
+                          colors: [
+                            palette.body,
+                            palette.body.withValues(alpha: 0.0),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                right: 6,
                 top: arrowTop,
                 child: _HeroArrowButton(
                   isNext: false,
@@ -1531,7 +1626,7 @@ class _DesktopHorizontalShelfState extends State<_DesktopHorizontalShelf> {
                 ),
               ),
               Positioned(
-                left: 4,
+                left: 6,
                 top: arrowTop,
                 child: _HeroArrowButton(
                   isNext: true,

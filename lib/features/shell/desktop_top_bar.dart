@@ -44,6 +44,7 @@ class AsbDesktopTopBar extends ConsumerStatefulWidget {
     required this.onOpenWork,
     this.searchFocusNode,
     this.onRequestClose,
+    this.hideHeaderBands = false,
   });
 
   final String location;
@@ -58,6 +59,7 @@ class AsbDesktopTopBar extends ConsumerStatefulWidget {
   final ValueChanged<WorkSummary> onOpenWork;
   final FocusNode? searchFocusNode;
   final VoidCallback? onRequestClose;
+  final bool hideHeaderBands;
 
   @override
   ConsumerState<AsbDesktopTopBar> createState() => _AsbDesktopTopBarState();
@@ -142,6 +144,8 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
     }
     if (oldWidget.location != widget.location) {
       _dismissSearchDropdown(unfocus: false);
+    } else if (widget.hideHeaderBands && !oldWidget.hideHeaderBands) {
+      _removeSearchOverlay();
     } else if (oldWidget.isDark != widget.isDark) {
       _searchOverlay?.markNeedsBuild();
     }
@@ -357,7 +361,7 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
     final compactNav = width < 1080;
 
     final headerTopRow = SizedBox(
-      height: 76,
+      height: 96,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -375,10 +379,12 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
                 padding: EdgeInsetsDirectional.only(
                   start: 20,
                   end: reserveMacTrafficLights ? 76 : 20,
+                  top: 14,
+                  bottom: 14,
                 ),
                 child: Row(
                   children: [
-                    // Brand logo (`.brand`)
+                    // Brand logo (`.brand` — exact website 64px emblem & 94×26 wordmark)
                     Material(
                       color: Colors.transparent,
                       child: InkWell(
@@ -387,8 +393,8 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
                         onTap: widget.onHomeTap,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 6,
+                            horizontal: 4,
+                            vertical: 2,
                           ),
                           child: Semantics(
                             label: 'نشر اسب',
@@ -397,8 +403,9 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
                               children: [
                                 SvgPicture.asset(
                                   'assets/images/favicon.svg',
-                                  width: 44,
-                                  height: 44,
+                                  width: 56,
+                                  height: 64,
+                                  fit: BoxFit.contain,
                                   colorFilter: ColorFilter.mode(
                                     hp.logo,
                                     BlendMode.srcIn,
@@ -407,8 +414,9 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
                                 const SizedBox(width: 12),
                                 SvgPicture.asset(
                                   'assets/images/typo_part1.svg',
-                                  width: 88,
-                                  height: 24,
+                                  width: 94,
+                                  height: 26,
+                                  fit: BoxFit.contain,
                                   colorFilter: ColorFilter.mode(
                                     hp.logo,
                                     BlendMode.srcIn,
@@ -421,118 +429,115 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
                       ),
                     ),
 
-                    // Center inline smart search (`.search-container`)
+                    // Center inline smart search (`.search-container` — full flex width like website)
                     Expanded(
-                      child: Center(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 28),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 640),
-                            child: TapRegion(
-                              groupId: _kSearchTapRegionGroup,
-                              child: CompositedTransformTarget(
-                                link: _searchLayerLink,
-                                child: SizedBox(
-                                  key: _searchFieldKey,
-                                  height: 44,
-                                  child: CallbackShortcuts(
-                                    bindings: <ShortcutActivator, VoidCallback>{
-                                      const SingleActivator(
-                                        LogicalKeyboardKey.escape,
-                                      ): () =>
-                                          _dismissSearchDropdown(unfocus: true),
-                                    },
-                                    child: TextField(
-                                      controller: _searchController,
-                                      focusNode: _focusNode,
-                                      contextMenuBuilder:
-                                          buildAsbTextContextMenu,
-                                      onChanged: _onQueryChanged,
-                                      onTap: () {
-                                        if (_query.trim().isNotEmpty) {
-                                          _showOrUpdateSearchOverlay();
-                                        }
-                                      },
-                                      textInputAction: TextInputAction.search,
-                                      style: TextStyle(
-                                        fontFamily: AsbFonts.ui,
-                                        fontSize: 14.5,
-                                        color: hp.text,
-                                      ),
-                                      decoration: InputDecoration(
-                                        isDense: true,
-                                        hintText: 'جست‌وجو در نشر اسب…',
-                                        hintStyle: TextStyle(
-                                          fontFamily: AsbFonts.ui,
-                                          fontSize: 14.5,
-                                          color: hp.textMuted,
-                                        ),
-                                        filled: true,
-                                        fillColor: _searchFocused
-                                            ? hp.bg
-                                            : hp.surfaceHover,
-                                        contentPadding:
-                                            const EdgeInsets.symmetric(
-                                          horizontal: 16,
-                                          vertical: 11,
-                                        ),
-                                        suffixIcon: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            if (_query.isNotEmpty)
-                                              IconButton(
-                                                tooltip: 'پاک کردن',
-                                                splashRadius: 16,
-                                                onPressed: _clearSearch,
-                                                icon: AsbSvgIcon(
-                                                  AsbIcons.close,
-                                                  size: 18,
-                                                  color: hp.textMuted,
-                                                ),
-                                              ),
-                                            Padding(
-                                              padding:
-                                                  const EdgeInsetsDirectional.only(
-                                                end: 14,
-                                                start: 4,
-                                              ),
-                                              child: Icon(
-                                                Icons.search_rounded,
-                                                size: 20,
-                                                color: hp.textMuted,
-                                              ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 32),
+                        child: TapRegion(
+                          groupId: _kSearchTapRegionGroup,
+                          child: CompositedTransformTarget(
+                            link: _searchLayerLink,
+                            child: SizedBox(
+                              key: _searchFieldKey,
+                              height: 48,
+                              child: CallbackShortcuts(
+                                bindings: <ShortcutActivator, VoidCallback>{
+                                  const SingleActivator(
+                                    LogicalKeyboardKey.escape,
+                                  ): () =>
+                                      _dismissSearchDropdown(unfocus: true),
+                                },
+                                child: TextField(
+                                  controller: _searchController,
+                                  focusNode: _focusNode,
+                                  contextMenuBuilder:
+                                      buildAsbTextContextMenu,
+                                  onChanged: _onQueryChanged,
+                                  onTap: () {
+                                    if (_query.trim().isNotEmpty) {
+                                      _showOrUpdateSearchOverlay();
+                                    }
+                                  },
+                                  textInputAction: TextInputAction.search,
+                                  style: TextStyle(
+                                    fontFamily: AsbFonts.ui,
+                                    fontSize: 15.2,
+                                    color: hp.text,
+                                  ),
+                                  decoration: InputDecoration(
+                                    isDense: true,
+                                    hintText: 'جست‌وجو در نشر اسب…',
+                                    hintStyle: TextStyle(
+                                      fontFamily: AsbFonts.ui,
+                                      fontSize: 15.2,
+                                      color: hp.textMuted,
+                                    ),
+                                    filled: true,
+                                    fillColor: _searchFocused
+                                        ? hp.bg
+                                        : hp.surfaceHover,
+                                    contentPadding:
+                                        const EdgeInsetsDirectional.fromSTEB(
+                                      16,
+                                      12,
+                                      12,
+                                      12,
+                                    ),
+                                    suffixIcon: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (_query.isNotEmpty)
+                                          IconButton(
+                                            tooltip: 'پاک کردن',
+                                            splashRadius: 16,
+                                            onPressed: _clearSearch,
+                                            icon: AsbSvgIcon(
+                                              AsbIcons.close,
+                                              size: 18,
+                                              color: hp.textMuted,
                                             ),
-                                          ],
-                                        ),
-                                        suffixIconConstraints:
-                                            const BoxConstraints(
-                                          minHeight: 40,
-                                          minWidth: 40,
-                                        ),
-                                        border: OutlineInputBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(12),
-                                          borderSide: BorderSide(
-                                            color: hp.border,
-                                            width: 1.5,
+                                          ),
+                                        Padding(
+                                          padding:
+                                              const EdgeInsetsDirectional.only(
+                                            end: 16,
+                                            start: 4,
+                                          ),
+                                          child: Icon(
+                                            Icons.search_rounded,
+                                            size: 20,
+                                            color: hp.textMuted,
                                           ),
                                         ),
-                                        enabledBorder: OutlineInputBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(12),
-                                          borderSide: BorderSide(
-                                            color: hp.border,
-                                            width: 1.5,
-                                          ),
-                                        ),
-                                        focusedBorder: OutlineInputBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(12),
-                                          borderSide: const BorderSide(
-                                            color: AsbColors.ochre,
-                                            width: 1.5,
-                                          ),
-                                        ),
+                                      ],
+                                    ),
+                                    suffixIconConstraints:
+                                        const BoxConstraints(
+                                      minHeight: 44,
+                                      minWidth: 44,
+                                    ),
+                                    border: OutlineInputBorder(
+                                      borderRadius:
+                                          BorderRadius.circular(12),
+                                      borderSide: BorderSide(
+                                        color: hp.border,
+                                        width: 1.5,
+                                      ),
+                                    ),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderRadius:
+                                          BorderRadius.circular(12),
+                                      borderSide: BorderSide(
+                                        color: hp.border,
+                                        width: 1.5,
+                                      ),
+                                    ),
+                                    focusedBorder: OutlineInputBorder(
+                                      borderRadius:
+                                          BorderRadius.circular(12),
+                                      borderSide: const BorderSide(
+                                        color: AsbColors.ochre,
+                                        width: 1.5,
                                       ),
                                     ),
                                   ),
@@ -578,7 +583,7 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
       ),
     );
 
-    final navGap = compactNav ? 12.0 : 24.0;
+    final navGap = compactNav ? 14.0 : 30.0;
     final navItems = <Widget>[
       _WebsiteNavLink(
         label: 'خانه',
@@ -656,7 +661,7 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
     ];
 
     final navBarBand = Container(
-      height: 52,
+      height: 56,
       decoration: BoxDecoration(
         color: hp.bg,
         border: Border(
@@ -747,8 +752,26 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
                 ],
               ),
             ),
-          headerTopRow,
-          navBarBand,
+          ClipRect(
+            child: AnimatedAlign(
+              alignment: Alignment.bottomCenter,
+              heightFactor: widget.hideHeaderBands ? 0.0 : 1.0,
+              duration: const Duration(milliseconds: 280),
+              curve: Curves.easeOutCubic,
+              child: AnimatedOpacity(
+                opacity: widget.hideHeaderBands ? 0.0 : 1.0,
+                duration: const Duration(milliseconds: 220),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    headerTopRow,
+                    navBarBand,
+                  ],
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -938,8 +961,8 @@ class _AccountPillButtonState extends State<_AccountPillButton> {
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
-          height: 40,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          height: 44,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
             border: Border.all(
@@ -961,7 +984,7 @@ class _AccountPillButtonState extends State<_AccountPillButton> {
                 widget.isLoggedIn ? 'حساب من' : 'ورود | ثبت‌نام',
                 style: TextStyle(
                   fontFamily: AsbFonts.ui,
-                  fontSize: 13.5,
+                  fontSize: 14.4,
                   fontWeight: FontWeight.w500,
                   color: fg,
                 ),
