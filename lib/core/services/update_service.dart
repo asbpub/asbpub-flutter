@@ -20,7 +20,7 @@ import '../utils/platform_utils.dart';
 /// release build time via `--dart-define=ASB_VERSION_CODE=<N>`.
 const int kCurrentAppVersionCode = int.fromEnvironment(
   'ASB_VERSION_CODE',
-  defaultValue: 30,
+  defaultValue: 31,
 );
 const String kCurrentAppVersionLabel = '۱.۰';
 
@@ -265,7 +265,10 @@ class UpdateService {
         desktopKey = 'macos';
       }
       final abis = desktopKey == null ? await getSupportedAbis() : const <String>[];
-      final response = await api.dio.get<dynamic>(AppConfig.versionJsonUrl);
+      final sep = AppConfig.versionJsonUrl.contains('?') ? '&' : '?';
+      final freshUrl =
+          '${AppConfig.versionJsonUrl}${sep}_t=${DateTime.now().millisecondsSinceEpoch}';
+      final response = await api.dio.get<dynamic>(freshUrl);
       final raw = response.data is String
           ? jsonDecode(response.data as String)
           : response.data;

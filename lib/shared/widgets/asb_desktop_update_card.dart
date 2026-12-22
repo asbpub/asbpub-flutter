@@ -210,6 +210,217 @@ Future<bool?> showAsbDesktopUpdateDialog(
   );
 }
 
+/// Non-blocking, calm floating update prompt used on both phone and desktop.
+/// Appears smoothly when a newer version is available and the user is outside
+/// the reader, without interrupting reading or requiring an app restart.
+class AsbGentleUpdateBanner extends StatelessWidget {
+  const AsbGentleUpdateBanner({
+    super.key,
+    required this.info,
+    required this.visible,
+    required this.isDesktop,
+    required this.onAccept,
+    required this.onDismiss,
+  });
+
+  final AppUpdateInfo? info;
+  final bool visible;
+  final bool isDesktop;
+  final VoidCallback onAccept;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = context.asb;
+    final surface = isDark ? AsbColors.charcoalMain : AsbColors.lightSurface;
+    final activeInfo = info;
+    final show = visible && activeInfo != null;
+
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 320),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      transitionBuilder: (child, anim) => SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, 0.25),
+          end: Offset.zero,
+        ).animate(anim),
+        child: FadeTransition(opacity: anim, child: child),
+      ),
+      child: !show
+          ? const SizedBox.shrink(key: ValueKey('gentle-update-hidden'))
+          : ConstrainedBox(
+              key: ValueKey('gentle-update-${activeInfo.versionCode}'),
+              constraints: BoxConstraints(
+                maxWidth: isDesktop ? 400 : double.infinity,
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: isDesktop ? 16 : 14,
+                    vertical: isDesktop ? 14 : 11,
+                  ),
+                  decoration: BoxDecoration(
+                    color: surface,
+                    borderRadius: BorderRadius.circular(isDesktop ? 16 : 14),
+                    border: Border.all(
+                      color: AsbColors.ochre.withValues(
+                        alpha: isDark ? 0.42 : 0.35,
+                      ),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(
+                          alpha: isDark ? 0.48 : 0.14,
+                        ),
+                        blurRadius: 24,
+                        offset: const Offset(0, 10),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: isDesktop ? 38 : 34,
+                        height: isDesktop ? 38 : 34,
+                        decoration: BoxDecoration(
+                          color: AsbColors.brandCream,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: palette.border),
+                        ),
+                        alignment: Alignment.center,
+                        child: AsbSvgIcon(
+                          AsbIcons.brandHorse,
+                          size: isDesktop ? 20 : 18,
+                          color: AsbColors.charcoalMain,
+                        ),
+                      ),
+                      const SizedBox(width: 11),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'نسخه‌ی جدید نشر اسب آماده است',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: AsbFonts.display,
+                                fontSize: isDesktop ? 13.8 : 13.0,
+                                fontWeight: FontWeight.w700,
+                                color: palette.textPrimary,
+                              ),
+                            ),
+                            if (isDesktop) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                'بدون بستن صفحه، همین حالا به‌روز کنید',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  fontSize: 11.8,
+                                  color: palette.textSecondary,
+                                ),
+                              ),
+                            ] else if (activeInfo.versionName.trim().isNotEmpty) ...[
+                              const SizedBox(height: 1),
+                              Text(
+                                'نسخه‌ی ${PersianUtils.toPersianDigits(activeInfo.versionName.trim())}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  fontSize: 11.2,
+                                  fontWeight: FontWeight.w600,
+                                  color: AsbColors.ochre,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: FilledButton(
+                          onPressed: onAccept,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AsbColors.ochre,
+                            foregroundColor: const Color(0xFF1A1408),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            padding: EdgeInsets.symmetric(
+                              horizontal: isDesktop ? 14 : 12,
+                              vertical: isDesktop ? 9 : 8,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          child: Text(
+                            'به‌روزرسانی',
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: isDesktop ? 12.2 : 11.8,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: isDesktop
+                            ? TextButton(
+                                onPressed: onDismiss,
+                                style: TextButton.styleFrom(
+                                  foregroundColor: palette.textSecondary,
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 8,
+                                  ),
+                                ),
+                                child: const Text(
+                                  'بعداً',
+                                  style: TextStyle(
+                                    fontFamily: AsbFonts.ui,
+                                    fontSize: 12.0,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              )
+                            : IconButton(
+                                onPressed: onDismiss,
+                                tooltip: 'بستن',
+                                visualDensity: VisualDensity.compact,
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(
+                                  minWidth: 28,
+                                  minHeight: 28,
+                                ),
+                                icon: Icon(
+                                  Icons.close_rounded,
+                                  size: 17,
+                                  color: palette.textSecondary,
+                                ),
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+    );
+  }
+}
+
 /// Bespoke obsidian-and-gold desktop floating updater card (396px wide).
 class AsbDesktopUpdateCard extends ConsumerWidget {
   const AsbDesktopUpdateCard({super.key});

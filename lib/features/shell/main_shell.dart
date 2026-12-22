@@ -83,8 +83,9 @@ class AsbPersistentShell extends ConsumerStatefulWidget {
   ConsumerState<AsbPersistentShell> createState() => _AsbPersistentShellState();
 }
 
-class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
-  static bool _updatePromptedThisSession = false;
+class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell>
+    with WidgetsBindingObserver {
+  static int? _dismissedUpdateVersionCode;
   static final Set<String> _promptedIncomingGiftCodes = <String>{};
 
   final GlobalKey _searchHorseKey = GlobalKey();
@@ -93,24 +94,37 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
   bool _hideSearchHorse = false;
   bool _exitDialogOpen = false;
   bool _checkingIncomingGifts = false;
+  bool _checkingForUpdate = false;
   bool _desktopFullscreen = false;
+  AppUpdateInfo? _pendingGentleUpdate;
+  DateTime _lastUpdateCheckAt = DateTime.fromMillisecondsSinceEpoch(0);
   final ValueNotifier<bool> _desktopHeaderHidden = ValueNotifier<bool>(false);
   double _desktopScrollAccum = 0.0;
   DateTime _desktopHeaderLockUntil = DateTime.fromMillisecondsSinceEpoch(0);
   Timer? _updateTimer;
+  Timer? _updatePollTimer;
+  Timer? _readerExitRevealTimer;
   Timer? _turnstileWarmTimer;
   Timer? _incomingGiftTimer;
+  GoRouterDelegate? _routerDelegate;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _desktopSearchFocusNode.addListener(_onDesktopSearchFocus);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _ensureNonReaderSystemUi();
-      if (!_updatePromptedThisSession) {
-        _updateTimer = Timer(const Duration(seconds: 2), _maybePromptUpdate);
-      }
+      _attachRouterListener();
+      _updateTimer = Timer(
+        const Duration(seconds: 2),
+        () => unawaited(_checkForUpdateLive(force: true)),
+      );
+      _updatePollTimer = Timer.periodic(
+        const Duration(minutes: 10),
+        (_) => unawaited(_checkForUpdateLive()),
+      );
       _incomingGiftTimer = Timer(
         const Duration(milliseconds: 1200),
         () {
@@ -226,8 +240,50 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      unawaited(_checkForUpdateLive());
+    }
+  }
+
+  void _attachRouterListener() {
+    try {
+      final delegate = GoRouter.of(context).routerDelegate;
+      if (_routerDelegate == delegate) return;
+      _routerDelegate?.removeListener(_onRouteChangedForUpdate);
+      _routerDelegate = delegate;
+      delegate.addListener(_onRouteChangedForUpdate);
+    } catch (_) {}
+  }
+
+  void _onRouteChangedForUpdate() {
+    if (!mounted || _pendingGentleUpdate == null) return;
+    _readerExitRevealTimer?.cancel();
+    if (!_isInReaderOrHidden) {
+      _readerExitRevealTimer = Timer(const Duration(milliseconds: 600), () {
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  bool get _isInReaderOrHidden {
+    if (widget.location.startsWith('/reader')) return true;
+    final routePath = _routerDelegate?.currentConfiguration.uri.path ?? '';
+    if (routePath.startsWith('/reader')) return true;
+    if (mounted) {
+      final modalRoute = ModalRoute.of(context);
+      if (modalRoute != null && !modalRoute.isCurrent) return true;
+    }
+    return false;
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _routerDelegate?.removeListener(_onRouteChangedForUpdate);
     _updateTimer?.cancel();
+    _updatePollTimer?.cancel();
+    _readerExitRevealTimer?.cancel();
     _turnstileWarmTimer?.cancel();
     _incomingGiftTimer?.cancel();
     _desktopHeaderHidden.dispose();
@@ -467,25 +523,44 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
     }
   }
 
-  Future<void> _maybePromptUpdate() async {
-    if (!mounted || _updatePromptedThisSession) return;
-    final info = await ref.read(availableUpdateProvider.future);
-    if (!mounted || info == null || _updatePromptedThisSession) return;
-    _updatePromptedThisSession = true;
-
-    final isDesktopUi =
-        isDesktopNative || isWideShellWidth(MediaQuery.sizeOf(context).width);
-    final accepted = isDesktopUi
-        ? await showAsbDesktopUpdateDialog(context, info)
-        : await showAsbConfirmDialog(
-            context,
-            message:
-                'نسخه‌ی جدید برنامه‌ی نشر اسب در دسترس است. مایلید به‌روز کنید؟ 💛',
-            tone: AsbConfirmTone.positive,
-          );
-    if (accepted == true && mounted) {
-      unawaited(ref.read(asbUpdateDownloadProvider.notifier).startUpdate(info));
+  Future<void> _checkForUpdateLive({bool force = false}) async {
+    if (!mounted || _checkingForUpdate) return;
+    final now = DateTime.now();
+    if (!force &&
+        now.difference(_lastUpdateCheckAt) < const Duration(seconds: 90)) {
+      return;
     }
+    _checkingForUpdate = true;
+    _lastUpdateCheckAt = now;
+    try {
+      final info = await ref.read(updateServiceProvider).checkForUpdate();
+      if (!mounted || info == null) return;
+      if (info.versionCode == _dismissedUpdateVersionCode) return;
+      if (_pendingGentleUpdate?.versionCode != info.versionCode) {
+        setState(() => _pendingGentleUpdate = info);
+      }
+    } catch (_) {
+      // Quiet background check.
+    } finally {
+      _checkingForUpdate = false;
+    }
+  }
+
+  void _acceptGentleUpdate() {
+    final info = _pendingGentleUpdate;
+    if (info == null) return;
+    setState(() {
+      _dismissedUpdateVersionCode = info.versionCode;
+      _pendingGentleUpdate = null;
+    });
+    unawaited(ref.read(asbUpdateDownloadProvider.notifier).startUpdate(info));
+  }
+
+  void _dismissGentleUpdate() {
+    setState(() {
+      _dismissedUpdateVersionCode = _pendingGentleUpdate?.versionCode;
+      _pendingGentleUpdate = null;
+    });
   }
 
   Future<void> _handleUpdateOrbTap(AsbUpdateDownloadState updateState) async {
@@ -670,6 +745,11 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
     final palette = context.asb;
     final auth = ref.watch(authProvider);
     final updateState = ref.watch(asbUpdateDownloadProvider);
+    final showGentleUpdate = _pendingGentleUpdate != null &&
+        _pendingGentleUpdate!.versionCode != _dismissedUpdateVersionCode &&
+        !updateState.isVisible &&
+        !_searchOpen &&
+        !_isInReaderOrHidden;
     final centerOnTap = updateState.isVisible
         ? () => _handleUpdateOrbTap(updateState)
         : _toggleSearch;
@@ -890,6 +970,17 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
                               ),
                             ),
                           ),
+                          Positioned(
+                            left: 24,
+                            bottom: 24,
+                            child: AsbGentleUpdateBanner(
+                              info: _pendingGentleUpdate,
+                              visible: showGentleUpdate,
+                              isDesktop: true,
+                              onAccept: _acceptGentleUpdate,
+                              onDismiss: _dismissGentleUpdate,
+                            ),
+                          ),
                           const Positioned(
                             left: 24,
                             bottom: 24,
@@ -1070,6 +1161,20 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell> {
               setState(() => _hideSearchHorse = hiding);
             }
           },
+        ),
+        Positioned(
+          left: 14,
+          right: 14,
+          bottom: MediaQuery.paddingOf(context).bottom +
+              AsbSpacing.bottomNavHeight +
+              12,
+          child: AsbGentleUpdateBanner(
+            info: _pendingGentleUpdate,
+            visible: showGentleUpdate,
+            isDesktop: false,
+            onAccept: _acceptGentleUpdate,
+            onDismiss: _dismissGentleUpdate,
+          ),
         ),
         ],
       ),

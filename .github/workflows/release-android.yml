@@ -5,6 +5,7 @@ on:
   push:
     tags:
       - 'v*'
+      - 'android-v*'
 
 permissions:
   contents: write
@@ -129,13 +130,13 @@ jobs:
           path: dist/*
 
       - name: Attach Android release assets on tag
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/android-v')
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*
 
       - name: Trigger site Chabokan sync on tag
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/android-v')
         env:
           ASBPUB_SYNC_TOKEN: ${{ secrets.ASBPUB_SYNC_TOKEN }}
         run: |

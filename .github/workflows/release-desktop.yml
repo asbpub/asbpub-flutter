@@ -5,6 +5,7 @@ on:
   push:
     tags:
       - 'v*'
+      - 'desktop-v*'
 
 permissions:
   contents: write
@@ -109,7 +110,7 @@ jobs:
             dist/release-meta-windows.json
 
       - name: Attach Windows release asset on tag
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/desktop-v')
         uses: softprops/action-gh-release@v2
         with:
           files: |
@@ -178,7 +179,7 @@ jobs:
             dist/release-meta-macos.json
 
       - name: Attach macOS release asset on tag
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/desktop-v')
         uses: softprops/action-gh-release@v2
         with:
           files: |
@@ -188,7 +189,7 @@ jobs:
   notify-site:
     name: Trigger site Chabokan sync
     needs: [build-windows, build-macos]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/desktop-v')
     runs-on: ubuntu-latest
     steps:
       - name: Dispatch daily-build.yml on asbpub/asbpub
