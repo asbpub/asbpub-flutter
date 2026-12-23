@@ -2731,12 +2731,12 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
               padding: EdgeInsets.fromLTRB(
                 asbCenteredHorizontalPadding(
                   MediaQuery.sizeOf(context).width,
-                  maxWidth: 920,
+                  maxWidth: isMagazine ? 760 : 640,
                 ),
                 16 + asbDesktopHeaderTopInset(context),
                 asbCenteredHorizontalPadding(
                   MediaQuery.sizeOf(context).width,
-                  maxWidth: 920,
+                  maxWidth: isMagazine ? 760 : 640,
                 ),
                 AsbSpacing.screenBottomClearance,
               ),
