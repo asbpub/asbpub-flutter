@@ -163,6 +163,7 @@ class _AsbDesktopTitleStripState extends State<AsbDesktopTitleStrip> {
       container: true,
       child: SvgPicture.asset(
         'assets/images/typo_part1.svg',
+        width: 69,
         height: 19,
         fit: BoxFit.contain,
         colorFilter: ColorFilter.mode(fg, BlendMode.srcIn),
@@ -1421,7 +1422,7 @@ class _WindowControlButtonState extends State<_WindowControlButton> {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),
           width: 46,
-          height: kAsbDesktopTitleStripHeight,
+          height: kAsbDesktopTitleStripHeight - 1,
           decoration: BoxDecoration(
             color: bg,
             borderRadius: BorderRadius.zero,
