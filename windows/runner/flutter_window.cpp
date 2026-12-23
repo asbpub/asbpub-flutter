@@ -28,6 +28,15 @@ constexpr UINT kAsbTrayCallbackMsg = WM_APP + 42;
 constexpr UINT kAsbTrayIconId = 1001;
 constexpr UINT kAsbTrayMenuOpen = 2001;
 constexpr UINT kAsbTrayMenuQuit = 2002;
+constexpr UINT kAsbTrayMenuToggleNotif = 2003;
+
+constexpr const wchar_t* kAsbAppNameW = L"\u0646\u0634\u0631 \u0627\u0633\u0628";
+constexpr const wchar_t* kAsbAppNameDashW = L"\u0646\u0634\u0631 \u0627\u0633\u0628 \u2014 ";
+constexpr const wchar_t* kAsbNewNotifSuffixW = L" \u0627\u0639\u0644\u0627\u0646 \u062a\u0627\u0632\u0647";
+constexpr const wchar_t* kAsbTrayOpenW = L"\u0628\u0627\u0632 \u06a9\u0631\u062f\u0646 \u0646\u0634\u0631 \u0627\u0633\u0628";
+constexpr const wchar_t* kAsbTrayDisableNotifW = L"\u063a\u06cc\u0631\u0641\u0639\u0627\u0644 \u06a9\u0631\u062f\u0646 \u0627\u0639\u0644\u0627\u0646\u200c\u0647\u0627";
+constexpr const wchar_t* kAsbTrayEnableNotifW = L"\u0641\u0639\u0627\u0644 \u06a9\u0631\u062f\u0646 \u0627\u0639\u0644\u0627\u0646\u200c\u0647\u0627";
+constexpr const wchar_t* kAsbTrayQuitW = L"\u062e\u0631\u0648\u062c \u0627\u0632 \u0646\u0634\u0631 \u0627\u0633\u0628";
 
 std::wstring Utf8ToWide(const std::string& input) {
   if (input.empty()) return L"";
@@ -317,6 +326,21 @@ bool FlutterWindow::OnCreate() {
           result->Success(flutter::EncodableValue(true));
           return;
         }
+        if (call.method_name() == "setNotificationsEnabled") {
+          bool enabled = true;
+          if (const auto* args =
+                  std::get_if<flutter::EncodableMap>(call.arguments())) {
+            auto e_it = args->find(flutter::EncodableValue("enabled"));
+            if (e_it != args->end()) {
+              if (const auto* v = std::get_if<bool>(&e_it->second)) {
+                enabled = *v;
+              }
+            }
+          }
+          notifications_enabled_ = enabled;
+          result->Success();
+          return;
+        }
         if (call.method_name() == "setBadgeCount") {
           int count = 0;
           if (const auto* args =
@@ -386,8 +410,9 @@ void FlutterWindow::EnsureTrayIcon() {
                           MAKEINTRESOURCEW(IDI_APP_ICON));
   const std::wstring tip =
       badge_count_ > 0
-          ? (L"نشر اسب — " + std::to_wstring(badge_count_) + L" اعلان تازه")
-          : L"نشر اسب";
+          ? (std::wstring(kAsbAppNameDashW) + std::to_wstring(badge_count_) +
+             kAsbNewNotifSuffixW)
+          : std::wstring(kAsbAppNameW);
   CopyTruncatedWide(nid.szTip, sizeof(nid.szTip) / sizeof(wchar_t), tip);
   if (::Shell_NotifyIconW(NIM_ADD, &nid)) {
     tray_icon_active_ = true;
@@ -404,8 +429,9 @@ void FlutterWindow::UpdateTrayTooltip() {
   nid.uFlags = NIF_TIP;
   const std::wstring tip =
       badge_count_ > 0
-          ? (L"نشر اسب — " + std::to_wstring(badge_count_) + L" اعلان تازه")
-          : L"نشر اسب";
+          ? (std::wstring(kAsbAppNameDashW) + std::to_wstring(badge_count_) +
+             kAsbNewNotifSuffixW)
+          : std::wstring(kAsbAppNameW);
   CopyTruncatedWide(nid.szTip, sizeof(nid.szTip) / sizeof(wchar_t), tip);
   ::Shell_NotifyIconW(NIM_MODIFY, &nid);
 }
@@ -415,16 +441,20 @@ void FlutterWindow::ShowTrayContextMenu() {
   if (!hwnd) return;
   HMENU menu = ::CreatePopupMenu();
   if (!menu) return;
-  ::AppendMenuW(menu, MF_STRING, kAsbTrayMenuOpen, L"گشودن نشر اسب");
+  ::AppendMenuW(menu, MF_STRING, kAsbTrayMenuOpen, kAsbTrayOpenW);
+  ::AppendMenuW(
+      menu, MF_STRING, kAsbTrayMenuToggleNotif,
+      notifications_enabled_ ? kAsbTrayDisableNotifW : kAsbTrayEnableNotifW);
   ::AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-  ::AppendMenuW(menu, MF_STRING, kAsbTrayMenuQuit, L"خروج کامل");
+  ::AppendMenuW(menu, MF_STRING, kAsbTrayMenuQuit, kAsbTrayQuitW);
   ::SetMenuDefaultItem(menu, kAsbTrayMenuOpen, FALSE);
 
   POINT pt{};
   ::GetCursorPos(&pt);
   ::SetForegroundWindow(hwnd);
-  ::TrackPopupMenuEx(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, pt.x, pt.y, hwnd,
-                     nullptr);
+  ::TrackPopupMenuEx(
+      menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN | TPM_LAYOUTRTL, pt.x, pt.y, hwnd,
+      nullptr);
   ::PostMessageW(hwnd, WM_NULL, 0, 0);
   ::DestroyMenu(menu);
 }
@@ -548,7 +578,7 @@ void FlutterWindow::ApplyTaskbarBadge() {
   if (!hwnd || !taskbar_list_) return;
   if (badge_count_ > 0 && badge_overlay_icon_) {
     const std::wstring desc =
-        std::to_wstring(badge_count_) + L" اعلان تازه";
+        std::to_wstring(badge_count_) + kAsbNewNotifSuffixW;
     taskbar_list_->SetOverlayIcon(hwnd, badge_overlay_icon_, desc.c_str());
   } else {
     taskbar_list_->SetOverlayIcon(hwnd, nullptr, L"");
@@ -588,12 +618,13 @@ void FlutterWindow::ShowWindowsToastNotification(const std::wstring& title,
   nid.hBalloonIcon = app_icon;
   const std::wstring tip =
       badge_count_ > 0
-          ? (L"نشر اسب — " + std::to_wstring(badge_count_) + L" اعلان تازه")
-          : L"نشر اسب";
+          ? (std::wstring(kAsbAppNameDashW) + std::to_wstring(badge_count_) +
+             kAsbNewNotifSuffixW)
+          : std::wstring(kAsbAppNameW);
   CopyTruncatedWide(nid.szTip, sizeof(nid.szTip) / sizeof(wchar_t), tip);
   CopyTruncatedWide(nid.szInfoTitle,
                     sizeof(nid.szInfoTitle) / sizeof(wchar_t),
-                    title.empty() ? L"نشر اسب" : title);
+                    title.empty() ? std::wstring(kAsbAppNameW) : title);
   CopyTruncatedWide(nid.szInfo, sizeof(nid.szInfo) / sizeof(wchar_t), body);
   pending_notification_link_ = link;
   Shell_NotifyIconW(tray_icon_active_ ? NIM_MODIFY : NIM_ADD, &nid);
@@ -684,6 +715,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     case WM_COMMAND:
       if (LOWORD(wparam) == kAsbTrayMenuOpen) {
         RestoreFromTray();
+        return 0;
+      }
+      if (LOWORD(wparam) == kAsbTrayMenuToggleNotif) {
+        notifications_enabled_ = !notifications_enabled_;
+        if (push_channel_) {
+          push_channel_->InvokeMethod("onToggleNotifications", nullptr);
+        }
         return 0;
       }
       if (LOWORD(wparam) == kAsbTrayMenuQuit) {

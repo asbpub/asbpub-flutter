@@ -111,6 +111,9 @@ class PushNotificationService {
         case 'onWindowFocused':
           unawaited(clearAppBadge());
           break;
+        case 'onToggleNotifications':
+          unawaited(toggleDesktopNotificationsFromTray());
+          break;
         case 'onTokenRefresh':
           final nextToken = call.arguments?.toString().trim() ?? '';
           if (nextToken.isNotEmpty) {
@@ -172,9 +175,30 @@ class PushNotificationService {
     }
   }
 
+  Future<void> _syncNativeNotificationsEnabled(bool enabled) async {
+    if (!isDesktopNative) return;
+    try {
+      await _channel.invokeMethod<void>(
+        'setNotificationsEnabled',
+        <String, Object>{'enabled': enabled},
+      );
+    } catch (_) {}
+  }
+
+  Future<void> toggleDesktopNotificationsFromTray() async {
+    if (!isDesktopNative) return;
+    final enabled = await _isDesktopNotificationsEnabled();
+    if (enabled) {
+      await unsubscribe();
+    } else {
+      await subscribe();
+    }
+  }
+
   Future<void> _initDesktopNotifications() async {
     if (!isDesktopNative) return;
     final enabled = await _isDesktopNotificationsEnabled();
+    unawaited(_syncNativeNotificationsEnabled(enabled));
     final cached = await loadCachedPrefs();
     await _saveCachedView(cached.copyWith(enabled: enabled));
     if (!enabled) return;
@@ -562,6 +586,7 @@ class PushNotificationService {
         await prefs.setBool(_firstRunPromptKey, true);
       } catch (_) {}
       await _saveCachedView(base.copyWith(enabled: true));
+      unawaited(_syncNativeNotificationsEnabled(true));
       _startDesktopPoller();
       return const PushActionResult(
         ok: true,
@@ -613,6 +638,7 @@ class PushNotificationService {
         }
       } catch (_) {}
       await _saveCachedView(base.copyWith(enabled: false));
+      unawaited(_syncNativeNotificationsEnabled(false));
       return const PushActionResult(
         ok: true,
         message: 'اعلان‌ها غیرفعال شدند.',

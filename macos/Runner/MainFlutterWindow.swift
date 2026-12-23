@@ -132,6 +132,13 @@ class MainFlutterWindow: NSWindow {
         } ?? result(false)
       case "consumeInitialLink":
         result(nil)
+      case "setNotificationsEnabled":
+        let args = call.arguments as? [String: Any]
+        let enabled = args?["enabled"] as? Bool ?? true
+        DispatchQueue.main.async {
+          tray?.setNotificationsEnabled(enabled)
+        }
+        result(nil)
       case "setBadgeCount":
         let args = call.arguments as? [String: Any]
         let count = args?["count"] as? Int ?? 0
@@ -446,6 +453,8 @@ private final class AsbMacTrayController: NSObject {
   private weak var window: NSWindow?
   private weak var channel: FlutterMethodChannel?
   private var statusItem: NSStatusItem?
+  private var notifToggleItem: NSMenuItem?
+  private var notificationsEnabled: Bool = true
   private var keyObserver: NSObjectProtocol?
 
   init(window: NSWindow, channel: FlutterMethodChannel) {
@@ -468,15 +477,25 @@ private final class AsbMacTrayController: NSObject {
 
     let menu = NSMenu()
     let openItem = NSMenuItem(
-      title: "گشودن نشر اسب",
+      title: "باز کردن نشر اسب",
       action: #selector(openApp),
       keyEquivalent: ""
     )
     openItem.target = self
     menu.addItem(openItem)
+
+    let toggleItem = NSMenuItem(
+      title: "غیرفعال کردن اعلان‌ها",
+      action: #selector(toggleNotifications),
+      keyEquivalent: ""
+    )
+    toggleItem.target = self
+    menu.addItem(toggleItem)
+    self.notifToggleItem = toggleItem
+
     menu.addItem(NSMenuItem.separator())
     let quitItem = NSMenuItem(
-      title: "خروج کامل",
+      title: "خروج از نشر اسب",
       action: #selector(quitApp),
       keyEquivalent: "q"
     )
@@ -519,6 +538,18 @@ private final class AsbMacTrayController: NSObject {
     NSApp.activate(ignoringOtherApps: true)
     updateBadgeCount(0)
     channel?.invokeMethod("onWindowFocused", arguments: nil)
+  }
+
+  func setNotificationsEnabled(_ enabled: Bool) {
+    notificationsEnabled = enabled
+    notifToggleItem?.title = enabled
+        ? "غیرفعال کردن اعلان‌ها"
+        : "فعال کردن اعلان‌ها"
+  }
+
+  @objc private func toggleNotifications() {
+    setNotificationsEnabled(!notificationsEnabled)
+    channel?.invokeMethod("onToggleNotifications", arguments: nil)
   }
 
   @objc private func quitApp() {

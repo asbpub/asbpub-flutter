@@ -50,6 +50,7 @@ class FlutterWindow : public Win32Window {
       push_channel_;
   bool tray_icon_active_ = false;
   bool force_quit_ = false;
+  bool notifications_enabled_ = true;
   int badge_count_ = 0;
   UINT taskbar_created_msg_ = 0;
   UINT activate_instance_msg_ = 0;
