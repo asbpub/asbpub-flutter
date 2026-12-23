@@ -236,14 +236,14 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
               padding: EdgeInsets.fromLTRB(
                 asbCenteredHorizontalPadding(
                   MediaQuery.sizeOf(context).width,
-                  maxWidth: 860,
-                  minPadding: 16,
+                  maxWidth: 900,
+                  minPadding: MediaQuery.sizeOf(context).width >= 768 ? 20 : 16,
                 ),
                 asbPageTopPadding(context, mobile: 72, desktop: 72),
                 asbCenteredHorizontalPadding(
                   MediaQuery.sizeOf(context).width,
-                  maxWidth: 860,
-                  minPadding: 16,
+                  maxWidth: 900,
+                  minPadding: MediaQuery.sizeOf(context).width >= 768 ? 20 : 16,
                 ),
                 AsbSpacing.screenBottomClearance,
               ),
@@ -344,14 +344,14 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
             padding: EdgeInsets.fromLTRB(
               asbCenteredHorizontalPadding(
                 MediaQuery.sizeOf(context).width,
-                maxWidth: 860,
-                minPadding: 16,
+                maxWidth: 900,
+                minPadding: MediaQuery.sizeOf(context).width >= 768 ? 20 : 16,
               ),
               asbPageTopPadding(context, mobile: 16, desktop: 40),
               asbCenteredHorizontalPadding(
                 MediaQuery.sizeOf(context).width,
-                maxWidth: 860,
-                minPadding: 16,
+                maxWidth: 900,
+                minPadding: MediaQuery.sizeOf(context).width >= 768 ? 20 : 16,
               ),
               bottomInset,
             ),

@@ -221,10 +221,11 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
     );
 
     if (!auth.isLoggedIn) {
+      final guestScreenW = MediaQuery.sizeOf(context).width;
       final guestHPad = asbCenteredHorizontalPadding(
-        MediaQuery.sizeOf(context).width,
-        maxWidth: 900,
-        minPadding: 16,
+        guestScreenW,
+        maxWidth: 1300,
+        minPadding: guestScreenW >= 768 ? 20 : 16,
       );
       return AsbPullToRefresh(
         onRefresh: () => ref.read(catalogProvider.notifier).refresh(),
@@ -315,14 +316,11 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
       }
     });
 
-    final isCompactSubView = _view == LibraryView.notebook ||
-        _view == LibraryView.stats ||
-        _view == LibraryView.gifts ||
-        _view == LibraryView.offline;
+    final screenW = MediaQuery.sizeOf(context).width;
     final hPad = asbCenteredHorizontalPadding(
-      MediaQuery.sizeOf(context).width,
-      maxWidth: isCompactSubView ? 900 : 1120,
-      minPadding: 16,
+      screenW,
+      maxWidth: 1300,
+      minPadding: screenW >= 768 ? 20 : 16,
     );
 
     return AsbPullToRefresh(
@@ -787,6 +785,7 @@ class _DesktopInProgressStrip extends StatefulWidget {
 
 class _DesktopInProgressStripState extends State<_DesktopInProgressStrip> {
   final ScrollController _controller = ScrollController();
+  bool _isScrollable = false;
   bool _canScrollStart = false;
   bool _canScrollEnd = false;
 
@@ -813,10 +812,14 @@ class _DesktopInProgressStripState extends State<_DesktopInProgressStrip> {
   void _updateArrows() {
     if (!mounted || !_controller.hasClients) return;
     final pos = _controller.position;
+    final nextScrollable = pos.maxScrollExtent > 4.0;
     final nextStart = pos.pixels > 4.0;
     final nextEnd = pos.maxScrollExtent - pos.pixels > 4.0;
-    if (nextStart != _canScrollStart || nextEnd != _canScrollEnd) {
+    if (nextScrollable != _isScrollable ||
+        nextStart != _canScrollStart ||
+        nextEnd != _canScrollEnd) {
       setState(() {
+        _isScrollable = nextScrollable;
         _canScrollStart = nextStart;
         _canScrollEnd = nextEnd;
       });
@@ -839,52 +842,64 @@ class _DesktopInProgressStripState extends State<_DesktopInProgressStrip> {
     return ClipRect(
       child: SizedBox(
         height: 104,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            NotificationListener<ScrollMetricsNotification>(
-              onNotification: (_) {
-                _updateArrows();
-                return false;
-              },
-              child: NotificationListener<ScrollNotification>(
-                onNotification: (_) {
-                  _updateArrows();
-                  return false;
-                },
-                child: ListView.separated(
-                  controller: _controller,
-                  scrollDirection: Axis.horizontal,
-                  clipBehavior: Clip.hardEdge,
-                  itemCount: widget.items.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 12),
-                  itemBuilder: (ctx, idx) {
-                    final row = widget.items[idx];
-                    final work = widget.bookBySlug[row.slug];
-                    return _DesktopReadingCard(row: row, work: work);
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final cardW = ((constraints.maxWidth - 48.0) / 5.25)
+                .clamp(216.0, 248.0);
+            return Stack(
+              alignment: Alignment.center,
+              children: [
+                NotificationListener<ScrollMetricsNotification>(
+                  onNotification: (_) {
+                    _updateArrows();
+                    return false;
                   },
+                  child: NotificationListener<ScrollNotification>(
+                    onNotification: (_) {
+                      _updateArrows();
+                      return false;
+                    },
+                    child: ListView.separated(
+                      controller: _controller,
+                      scrollDirection: Axis.horizontal,
+                      clipBehavior: Clip.hardEdge,
+                      itemCount: widget.items.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 12),
+                      itemBuilder: (ctx, idx) {
+                        final row = widget.items[idx];
+                        final work = widget.bookBySlug[row.slug];
+                        return _DesktopReadingCard(
+                          row: row,
+                          work: work,
+                          width: cardW,
+                        );
+                      },
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            if (_canScrollStart)
-              PositionedDirectional(
-                start: 6,
-                child: _StripArrowButton(
-                  icon: Icons.chevron_right_rounded,
-                  tooltip: 'آثار قبلی',
-                  onTap: () => _scrollBy(-520.0),
-                ),
-              ),
-            if (_canScrollEnd)
-              PositionedDirectional(
-                end: 6,
-                child: _StripArrowButton(
-                  icon: Icons.chevron_left_rounded,
-                  tooltip: 'آثار بعدی',
-                  onTap: () => _scrollBy(520.0),
-                ),
-              ),
-          ],
+                if (_isScrollable)
+                  PositionedDirectional(
+                    start: 4,
+                    child: _StripArrowButton(
+                      isNext: false,
+                      enabled: _canScrollStart,
+                      tooltip: 'آثار قبلی',
+                      onTap: () => _scrollBy(-520.0),
+                    ),
+                  ),
+                if (_isScrollable)
+                  PositionedDirectional(
+                    end: 4,
+                    child: _StripArrowButton(
+                      isNext: true,
+                      enabled: _canScrollEnd,
+                      tooltip: 'آثار بعدی',
+                      onTap: () => _scrollBy(520.0),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -893,14 +908,29 @@ class _DesktopInProgressStripState extends State<_DesktopInProgressStrip> {
 
 class _StripArrowButton extends StatefulWidget {
   const _StripArrowButton({
-    required this.icon,
+    required this.isNext,
+    required this.enabled,
     required this.tooltip,
     required this.onTap,
   });
 
-  final IconData icon;
+  /// `false` = previous (`>` pointing right on right edge);
+  /// `true` = next (`<` pointing left on left edge).
+  /// Matches `.carousel-nav` (`asbpub/templates/library_template.html:103-111`).
+  final bool isNext;
+  final bool enabled;
   final String tooltip;
   final VoidCallback onTap;
+
+  static const String _prevChevronSvg =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M9 4 L17 12 L9 20"/>'
+      '</svg>';
+
+  static const String _nextChevronSvg =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M15 4 L7 12 L15 20"/>'
+      '</svg>';
 
   @override
   State<_StripArrowButton> createState() => _StripArrowButtonState();
@@ -912,38 +942,52 @@ class _StripArrowButtonState extends State<_StripArrowButton> {
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    return Tooltip(
-      message: widget.tooltip,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 140),
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: palette.surface.withValues(alpha: 0.92),
-              border: Border.all(
-                color: _hovered ? AsbColors.ochre : palette.border,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.22),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final activeHover = _hovered && widget.enabled;
+    final restFg = isDark ? AsbColors.ochre : AsbColors.ochreHover;
+    final borderColor = AsbColors.ochre.withValues(alpha: 0.45);
+
+    return AnimatedOpacity(
+      duration: const Duration(milliseconds: 160),
+      opacity: widget.enabled ? 0.92 : 0.25,
+      child: Tooltip(
+        message: widget.tooltip,
+        child: MouseRegion(
+          cursor: widget.enabled
+              ? SystemMouseCursors.click
+              : SystemMouseCursors.basic,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.enabled ? widget.onTap : () {},
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                color: activeHover ? AsbColors.ochre : palette.surface,
+                border: Border.all(
+                  color: activeHover ? AsbColors.ochre : borderColor,
                 ),
-              ],
-            ),
-            alignment: Alignment.center,
-            child: Icon(
-              widget.icon,
-              size: 20,
-              color: _hovered ? AsbColors.ochre : palette.textPrimary,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black
+                        .withValues(alpha: isDark ? 0.35 : 0.10),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              alignment: Alignment.center,
+              child: AsbSvgIcon(
+                widget.isNext
+                    ? _StripArrowButton._nextChevronSvg
+                    : _StripArrowButton._prevChevronSvg,
+                size: 18,
+                color: activeHover ? const Color(0xFF1A1408) : restFg,
+              ),
             ),
           ),
         ),
@@ -956,10 +1000,12 @@ class _DesktopReadingCard extends StatefulWidget {
   const _DesktopReadingCard({
     required this.row,
     required this.work,
+    required this.width,
   });
 
   final LibraryProgressItem row;
   final WorkSummary? work;
+  final double width;
 
   @override
   State<_DesktopReadingCard> createState() => _DesktopReadingCardState();
@@ -989,7 +1035,7 @@ class _DesktopReadingCardState extends State<_DesktopReadingCard> {
           onTap: () => context.push('/reader/${row.slug}', extra: work),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 140),
-            width: 248,
+            width: widget.width,
             height: 104,
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(

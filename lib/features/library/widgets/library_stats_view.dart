@@ -530,6 +530,41 @@ class _LibraryStatsViewState extends State<LibraryStatsView> {
     final visibleEvents =
         _timelineExpanded ? allEvents : allEvents.take(6).toList(growable: false);
 
+    // Current Jalali month summary sentence (`stats-summary` on website)
+    var monthStudyDays = 0;
+    counts.forEach((key, _) {
+      final dt = DateTime.tryParse(key);
+      if (dt == null) return;
+      final j = PersianUtils.toJalali(dt);
+      if (j.year == nowJ.year && j.month == nowJ.month) {
+        monthStudyDays += 1;
+      }
+    });
+    final monthFinishedSlugs = <String>{};
+    for (final ev in allEvents) {
+      if (ev.type == 'read' && ev.percentage >= 100) {
+        final dt = PersianUtils.parseTehranDate(ev.dateIso);
+        if (dt == null) continue;
+        final j = PersianUtils.toJalali(dt);
+        if (j.year == nowJ.year && j.month == nowJ.month) {
+          monthFinishedSlugs.add(ev.slug);
+        }
+      }
+    }
+    final monthFinishedCount = monthFinishedSlugs.length;
+
+    // Group visible activities sequentially by relative day label (`امروز`, `۴ روز پیش`)
+    final eventGroups = <({String label, List<LibraryActivityEvent> items})>[];
+    for (final ev in visibleEvents) {
+      final rel = PersianUtils.formatRelativePersian(ev.dateIso).trim();
+      final label = rel.isNotEmpty ? rel : 'تازه';
+      if (eventGroups.isEmpty || eventGroups.last.label != label) {
+        eventGroups.add((label: label, items: <LibraryActivityEvent>[ev]));
+      } else {
+        eventGroups.last.items.add(ev);
+      }
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -540,7 +575,49 @@ class _LibraryStatsViewState extends State<LibraryStatsView> {
           counts: counts,
           onTapDay: (iso, dt) => _openDayDetail(iso, dt, allEvents),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
+        // 1b. Monthly summary sentence (`stats-summary` on website)
+        if (monthStudyDays > 0)
+          Text.rich(
+            TextSpan(
+              style: TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontSize: 13.5,
+                height: 1.7,
+                color: palette.textSecondary,
+              ),
+              children: [
+                const TextSpan(text: 'در این ماه '),
+                TextSpan(
+                  text: '${PersianUtils.toPersianDigits(monthStudyDays)} روز',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: AsbColors.ochre,
+                  ),
+                ),
+                const TextSpan(text: ' مطالعه کرده‌اید و '),
+                TextSpan(
+                  text: '${PersianUtils.toPersianDigits(monthFinishedCount)} اثر',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: AsbColors.ochre,
+                  ),
+                ),
+                const TextSpan(text: ' را به پایان رسانده‌اید.'),
+              ],
+            ),
+          )
+        else
+          Text(
+            'در این ماه هنوز مطالعه‌ای ثبت نشده‌است.',
+            style: TextStyle(
+              fontFamily: AsbFonts.ui,
+              fontSize: 13.5,
+              height: 1.7,
+              color: palette.textSecondary,
+            ),
+          ),
+        const SizedBox(height: 14),
 
         // 2. Daily / Weekly / Monthly Reading Trend Card
         _ReadingTrendCard(
@@ -609,34 +686,16 @@ class _LibraryStatsViewState extends State<LibraryStatsView> {
         const SizedBox(height: 18),
 
         // 4. Recent Activities Timeline ("فعالیت‌های تازه")
-        Row(
-          children: [
-            Text(
-              'فعالیت‌های تازه',
-              style: TextStyle(
-                fontFamily: AsbFonts.display,
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: palette.textPrimary,
-              ),
-            ),
-            const Spacer(),
-            if (allEvents.length > 6)
-              TextButton(
-                onPressed: () =>
-                    setState(() => _timelineExpanded = !_timelineExpanded),
-                child: Text(
-                  _timelineExpanded ? 'نمایش کم‌تر' : 'مشاهده‌ی همه',
-                  style: TextStyle(
-                    fontFamily: AsbFonts.ui,
-                    fontSize: 12.5,
-                    color: palette.accentHover,
-                  ),
-                ),
-              ),
-          ],
+        Text(
+          'فعالیت‌های تازه',
+          style: TextStyle(
+            fontFamily: AsbFonts.display,
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            color: palette.textPrimary,
+          ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
         if (visibleEvents.isEmpty)
           Container(
             padding: const EdgeInsets.all(20),
@@ -656,15 +715,77 @@ class _LibraryStatsViewState extends State<LibraryStatsView> {
               ),
             ),
           )
-        else
-          for (var i = 0; i < visibleEvents.length; i++) ...[
-            _ActivityEventRow(
-              event: visibleEvents[i],
-              work: widget.bookBySlug[visibleEvents[i].slug],
-              onTap: () => context.push('/work/${visibleEvents[i].slug}'),
+        else ...[
+          for (var g = 0; g < eventGroups.length; g++) ...[
+            if (g > 0) const SizedBox(height: 14),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                eventGroups[g].label,
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: palette.textMuted,
+                ),
+              ),
             ),
-            if (i != visibleEvents.length - 1) const SizedBox(height: 8),
+            for (var i = 0; i < eventGroups[g].items.length; i++) ...[
+              _ActivityEventRow(
+                event: eventGroups[g].items[i],
+                work: widget.bookBySlug[eventGroups[g].items[i].slug],
+                onTap: () =>
+                    context.push('/work/${eventGroups[g].items[i].slug}'),
+              ),
+              if (i != eventGroups[g].items.length - 1)
+                const SizedBox(height: 8),
+            ],
           ],
+          if (allEvents.length > 6) ...[
+            const SizedBox(height: 16),
+            Center(
+              child: OutlinedButton(
+                onPressed: () =>
+                    setState(() => _timelineExpanded = !_timelineExpanded),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AsbColors.ochre,
+                  side: BorderSide(
+                    color: AsbColors.ochre.withValues(alpha: 0.45),
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 10,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _timelineExpanded
+                          ? 'نمایش کم‌تر'
+                          : 'مشاهده‌ی فعالیت‌های پیشین',
+                      style: const TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Icon(
+                      _timelineExpanded
+                          ? Icons.keyboard_arrow_up_rounded
+                          : Icons.keyboard_arrow_down_rounded,
+                      size: 18,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
       ],
     );
   }
@@ -692,8 +813,171 @@ class _HeroLampBanner extends StatelessWidget {
       today.day - narrative.todayWeekIndex,
     );
 
+    final mainBlock = Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        AsbReadingLamp(
+          illumination: narrative.illumination,
+          streakDays: narrative.streakDays,
+          isNewPeak: narrative.isNewPeak,
+          size: 84,
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    narrative.heading,
+                    style: TextStyle(
+                      fontFamily: AsbFonts.display,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      color: palette.textPrimary,
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: narrative.isNewPeak
+                          ? AsbColors.ochre.withValues(alpha: 0.18)
+                          : AsbColors.ochre.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: AsbColors.ochre.withValues(
+                          alpha: narrative.isNewPeak ? 0.55 : 0.3,
+                        ),
+                      ),
+                    ),
+                    child: Text(
+                      narrative.badge,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: narrative.isNewPeak
+                            ? AsbColors.ochre
+                            : palette.accentHover,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                narrative.subtitle,
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 12.5,
+                  height: 1.65,
+                  color: palette.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    final dayPills = List<Widget>.generate(7, (i) {
+      final dt = DateTime(
+        saturday.year,
+        saturday.month,
+        saturday.day + i,
+      );
+      final k =
+          '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+      final done = (counts[k] ?? 0) > 0;
+      final isToday = i == narrative.todayWeekIndex;
+      final jDay = PersianUtils.toJalali(dt).day;
+      final pill = Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: done
+                  ? AsbColors.ochre
+                  : palette.surfaceAlt.withValues(alpha: 0.7),
+              border: Border.all(
+                color: isToday
+                    ? AsbColors.ochre
+                    : (done ? AsbColors.ochre : palette.border),
+                width: isToday && !done ? 1.8 : 1,
+              ),
+              boxShadow: done
+                  ? [
+                      BoxShadow(
+                        color: AsbColors.ochre.withValues(alpha: 0.25),
+                        blurRadius: 8,
+                      ),
+                    ]
+                  : null,
+            ),
+            alignment: Alignment.center,
+            child: done
+                ? const Text(
+                    '✓',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF17140E),
+                      height: 1.0,
+                    ),
+                  )
+                : Text(
+                    PersianUtils.toPersianDigits(jDay),
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: isToday
+                          ? AsbColors.ochre
+                          : palette.textSecondary,
+                    ),
+                  ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            PersianUtils.jalaliWeekdayShorts[i],
+            style: TextStyle(
+              fontFamily: AsbFonts.ui,
+              fontSize: 11,
+              fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
+              color: isToday ? AsbColors.ochre : palette.textSecondary,
+            ),
+          ),
+        ],
+      );
+
+      return done
+          ? InkWell(
+              mouseCursor: SystemMouseCursors.click,
+              onTap: () => onTapDay(k, dt),
+              borderRadius: BorderRadius.circular(10),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: pill,
+              ),
+            )
+          : Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: pill,
+            );
+    });
+
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
       decoration: BoxDecoration(
         color: palette.surface,
         borderRadius: BorderRadius.circular(16),
@@ -703,176 +987,39 @@ class _HeroLampBanner extends StatelessWidget {
               : AsbColors.ochre.withValues(alpha: 0.28),
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              AsbReadingLamp(
-                illumination: narrative.illumination,
-                streakDays: narrative.streakDays,
-                isNewPeak: narrative.isNewPeak,
-                size: 84,
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth >= 680) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(child: mainBlock),
+                const SizedBox(width: 16),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          narrative.heading,
-                          style: TextStyle(
-                            fontFamily: AsbFonts.display,
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                            color: palette.textPrimary,
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: narrative.isNewPeak
-                                ? AsbColors.ochre.withValues(alpha: 0.18)
-                                : AsbColors.ochre.withValues(alpha: 0.10),
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(
-                              color: AsbColors.ochre.withValues(
-                                alpha: narrative.isNewPeak ? 0.55 : 0.3,
-                              ),
-                            ),
-                          ),
-                          child: Text(
-                            narrative.badge,
-                            style: TextStyle(
-                              fontFamily: AsbFonts.ui,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: narrative.isNewPeak
-                                  ? AsbColors.ochre
-                                  : palette.accentHover,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      narrative.subtitle,
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        fontSize: 12.5,
-                        height: 1.65,
-                        color: palette.textSecondary,
-                      ),
-                    ),
+                    for (var i = 0; i < dayPills.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 8),
+                      dayPills[i],
+                    ],
                   ],
                 ),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              mainBlock,
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  for (final p in dayPills) Expanded(child: p),
+                ],
               ),
             ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: List.generate(7, (i) {
-              final dt = DateTime(
-                saturday.year,
-                saturday.month,
-                saturday.day + i,
-              );
-              final k =
-                  '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
-              final done = (counts[k] ?? 0) > 0;
-              final isToday = i == narrative.todayWeekIndex;
-              final jDay = PersianUtils.toJalali(dt).day;
-              final pill = Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: done
-                          ? AsbColors.ochre
-                          : palette.surfaceAlt.withValues(alpha: 0.7),
-                      border: Border.all(
-                        color: isToday
-                            ? AsbColors.ochre
-                            : (done ? AsbColors.ochre : palette.border),
-                        width: isToday && !done ? 1.8 : 1,
-                      ),
-                      boxShadow: done
-                          ? [
-                              BoxShadow(
-                                color: AsbColors.ochre.withValues(alpha: 0.25),
-                                blurRadius: 8,
-                              ),
-                            ]
-                          : null,
-                    ),
-                    alignment: Alignment.center,
-                    child: done
-                        ? const Text(
-                            '✓',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF17140E),
-                              height: 1.0,
-                            ),
-                          )
-                        : Text(
-                            PersianUtils.toPersianDigits(jDay),
-                            style: TextStyle(
-                              fontFamily: AsbFonts.ui,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: isToday
-                                  ? AsbColors.ochre
-                                  : palette.textSecondary,
-                            ),
-                          ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    PersianUtils.jalaliWeekdayShorts[i],
-                    style: TextStyle(
-                      fontFamily: AsbFonts.ui,
-                      fontSize: 11,
-                      fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
-                      color: isToday ? AsbColors.ochre : palette.textSecondary,
-                    ),
-                  ),
-                ],
-              );
-
-              return Expanded(
-                child: done
-                    ? InkWell(
-                        mouseCursor: SystemMouseCursors.click,
-                        onTap: () => onTapDay(k, dt),
-                        borderRadius: BorderRadius.circular(10),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: pill,
-                        ),
-                      )
-                    : Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 2),
-                        child: pill,
-                      ),
-              );
-            }),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -964,18 +1111,322 @@ class _ReadingTrendCard extends StatelessWidget {
       _TrendRange.monthly => 'ماه',
     };
 
+    final hintText = range == _TrendRange.daily
+        ? 'روی نقطه‌ی هر روز کلیک کنید تا آثار و دقیقه‌های همان روز باز شود.'
+        : 'خلاصه‌ی زمان مطالعه بر حسب دقیقه در بازه‌ی انتخاب‌شده.';
+
+    final segSwitcher = Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: palette.surfaceAlt,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: palette.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _TrendTabButton(
+            label: 'روزانه',
+            selected: range == _TrendRange.daily,
+            onTap: () => onRangeChanged(_TrendRange.daily),
+          ),
+          _TrendTabButton(
+            label: 'هفتگی',
+            selected: range == _TrendRange.weekly,
+            onTap: () => onRangeChanged(_TrendRange.weekly),
+          ),
+          _TrendTabButton(
+            label: 'ماهانه',
+            selected: range == _TrendRange.monthly,
+            onTap: () => onRangeChanged(_TrendRange.monthly),
+          ),
+        ],
+      ),
+    );
+
+    final summaryBox = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: palette.surfaceAlt,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: palette.border),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              summaryLabel,
+              style: TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontSize: 12.5,
+                color: palette.textSecondary,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            summaryValue,
+            style: const TextStyle(
+              fontFamily: AsbFonts.display,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: AsbColors.ochre,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final chartStage = SizedBox(
+      height: 204,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final w = constraints.maxWidth;
+          const h = 204.0;
+          const padL = 16.0;
+          const padR = 44.0;
+          final plotRight = math.max(padL + 40.0, w - padR - 14.0);
+          const padT = 20.0;
+          const padB = 34.0;
+          final plotW = math.max(40.0, plotRight - padL);
+          const plotH = h - padT - padB;
+          const baseY = padT + plotH;
+
+          final rawMax = points.fold<double>(
+            10.0,
+            (m, p) => p.valMin > m ? p.valMin : m,
+          );
+          final minTop = rawMax * 1.15;
+          var stepVal = 50;
+          var foundStep = false;
+          for (final candidate in _niceSteps) {
+            if (candidate * 3 >= minTop) {
+              stepVal = candidate;
+              foundStep = true;
+              break;
+            }
+          }
+          if (!foundStep) {
+            stepVal = (((minTop / 3) / 50).ceil()) * 50;
+          }
+          final maxMin = (stepVal * 3).toDouble();
+
+          final offsets = List<Offset>.generate(points.length, (i) {
+            final frac = points.length > 1 ? i / (points.length - 1) : 0.5;
+            final x = plotRight - frac * plotW;
+            final y = baseY - (points[i].valMin / maxMin) * plotH;
+            return Offset(x, y);
+          });
+
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapUp: (details) {
+              if (offsets.isEmpty) return;
+              var bestIdx = 0;
+              var bestDist = double.infinity;
+              for (var i = 0; i < offsets.length; i++) {
+                final dx = (details.localPosition.dx - offsets[i].dx).abs();
+                final dy = (details.localPosition.dy - offsets[i].dy).abs();
+                final dist = dx + dy * 0.5;
+                if (dist < bestDist) {
+                  bestDist = dist;
+                  bestIdx = i;
+                }
+              }
+              if (bestDist <= 38) {
+                onTapPoint(bestIdx, points[bestIdx]);
+              }
+            },
+            child: CustomPaint(
+              size: Size(w, h),
+              painter: _ReadingTrendPainter(
+                points: points,
+                offsets: offsets,
+                stepVal: stepVal,
+                maxMin: maxMin,
+                peakIndex: peakIndex,
+                selectedIndex: selectedIndex,
+                cardBg: palette.surface,
+                hairlineColor: palette.border,
+                labelColor: palette.textSecondary,
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    final periodNav = Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        _SquareNavBtn(
+          tooltip: 'بازه‌ی قبلی',
+          icon: Icons.chevron_right_rounded,
+          enabled: offset < 12,
+          onTap: onPrev,
+        ),
+        const SizedBox(width: 12),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 145),
+          child: Text(
+            periodTitle,
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: AsbFonts.ui,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: palette.textPrimary,
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        _SquareNavBtn(
+          tooltip: 'بازه‌ی بعدی',
+          icon: Icons.chevron_left_rounded,
+          enabled: offset > 0,
+          onTap: onNext,
+        ),
+      ],
+    );
+
+    final insightFooter = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Divider(height: 1, color: palette.border.withValues(alpha: 0.7)),
+        const SizedBox(height: 10),
+        if (peakPt != null)
+          Text.rich(
+            textAlign: TextAlign.start,
+            TextSpan(
+              style: TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontSize: 12,
+                height: 1.65,
+                color: palette.textSecondary,
+              ),
+              children: [
+                TextSpan(
+                  text: 'پُرمطالعه‌ترین $peakUnitLabel این بازه: ',
+                ),
+                TextSpan(
+                  text: peakPt.fullLabel,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: palette.textPrimary,
+                  ),
+                ),
+                const TextSpan(text: ' با '),
+                TextSpan(
+                  text: formatDuration(peakPt.seconds),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: AsbColors.ochre,
+                  ),
+                ),
+                const TextSpan(text: '.'),
+              ],
+            ),
+          )
+        else
+          Text(
+            'در این بازه هنوز دقیقه‌ای ثبت نشده‌است؛ با چند دقیقه مطالعه نمودار جان می‌گیرد.',
+            textAlign: TextAlign.start,
+            style: TextStyle(
+              fontFamily: AsbFonts.ui,
+              fontSize: 12,
+              height: 1.65,
+              color: palette.textSecondary,
+            ),
+          ),
+      ],
+    );
+
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
       decoration: BoxDecoration(
         color: palette.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: palette.border),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isDesktop = constraints.maxWidth >= 680;
+          if (isDesktop) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'روند مطالعه‌ی من',
+                            style: TextStyle(
+                              fontFamily: AsbFonts.display,
+                              fontSize: 16.5,
+                              fontWeight: FontWeight.w700,
+                              color: palette.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            hintText,
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 12,
+                              color: palette.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    segSwitcher,
+                  ],
+                ),
+                const SizedBox(height: 12),
+                summaryBox,
+                if (selectedPt != null) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: palette.surfaceAlt,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: AsbColors.ochre.withValues(alpha: 0.42),
+                      ),
+                    ),
+                    child: Text(
+                      '${selectedPt.fullLabel}: ${formatDuration(selectedPt.seconds)}',
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                chartStage,
+                const SizedBox(height: 8),
+                periodNav,
+                const SizedBox(height: 12),
+                insightFooter,
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
                 'روند مطالعه‌ی من',
@@ -989,239 +1440,52 @@ class _ReadingTrendCard extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                '$summaryLabel: $summaryValue',
+                hintText,
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontFamily: AsbFonts.ui,
-                  fontSize: 12,
-                  color: palette.accentHover,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  color: palette.surfaceAlt,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: palette.border),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _TrendTabButton(
-                      label: 'روزانه',
-                      selected: range == _TrendRange.daily,
-                      onTap: () => onRangeChanged(_TrendRange.daily),
-                    ),
-                    _TrendTabButton(
-                      label: 'هفتگی',
-                      selected: range == _TrendRange.weekly,
-                      onTap: () => onRangeChanged(_TrendRange.weekly),
-                    ),
-                    _TrendTabButton(
-                      label: 'ماهانه',
-                      selected: range == _TrendRange.monthly,
-                      onTap: () => onRangeChanged(_TrendRange.monthly),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  periodTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: AsbFonts.ui,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: palette.textSecondary,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              _SquareNavBtn(
-                tooltip: 'بازه‌ی قبلی',
-                icon: Icons.chevron_right_rounded,
-                enabled: offset < 12,
-                onTap: onPrev,
-              ),
-              const SizedBox(width: 6),
-              _SquareNavBtn(
-                tooltip: 'بازه‌ی بعدی',
-                icon: Icons.chevron_left_rounded,
-                enabled: offset > 0,
-                onTap: onNext,
-              ),
-            ],
-          ),
-          if (selectedPt != null) ...[
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: palette.surfaceAlt,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: AsbColors.ochre.withValues(alpha: 0.42),
-                ),
-              ),
-              child: Text(
-                '${selectedPt.fullLabel}: ${formatDuration(selectedPt.seconds)}',
-                style: TextStyle(
-                  fontFamily: AsbFonts.ui,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: palette.textPrimary,
-                ),
-              ),
-            ),
-          ],
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 204,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final w = constraints.maxWidth;
-                const h = 204.0;
-                const padL = 16.0;
-                const padR = 44.0;
-                final plotRight = math.max(padL + 40.0, w - padR - 14.0);
-                const padT = 20.0;
-                const padB = 34.0;
-                final plotW = math.max(40.0, plotRight - padL);
-                const plotH = h - padT - padB;
-                const baseY = padT + plotH;
-
-                final rawMax = points.fold<double>(
-                  10.0,
-                  (m, p) => p.valMin > m ? p.valMin : m,
-                );
-                final minTop = rawMax * 1.15;
-                var stepVal = 50;
-                var foundStep = false;
-                for (final candidate in _niceSteps) {
-                  if (candidate * 3 >= minTop) {
-                    stepVal = candidate;
-                    foundStep = true;
-                    break;
-                  }
-                }
-                if (!foundStep) {
-                  stepVal = (((minTop / 3) / 50).ceil()) * 50;
-                }
-                final maxMin = (stepVal * 3).toDouble();
-
-                final offsets = List<Offset>.generate(points.length, (i) {
-                  final frac =
-                      points.length > 1 ? i / (points.length - 1) : 0.5;
-                  final x = plotRight - frac * plotW;
-                  final y = baseY - (points[i].valMin / maxMin) * plotH;
-                  return Offset(x, y);
-                });
-
-                return GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTapUp: (details) {
-                    if (offsets.isEmpty) return;
-                    var bestIdx = 0;
-                    var bestDist = double.infinity;
-                    for (var i = 0; i < offsets.length; i++) {
-                      final dx = (details.localPosition.dx - offsets[i].dx).abs();
-                      final dy = (details.localPosition.dy - offsets[i].dy).abs();
-                      final dist = dx + dy * 0.5;
-                      if (dist < bestDist) {
-                        bestDist = dist;
-                        bestIdx = i;
-                      }
-                    }
-                    if (bestDist <= 38) {
-                      onTapPoint(bestIdx, points[bestIdx]);
-                    }
-                  },
-                  child: CustomPaint(
-                    size: Size(w, h),
-                    painter: _ReadingTrendPainter(
-                      points: points,
-                      offsets: offsets,
-                      stepVal: stepVal,
-                      maxMin: maxMin,
-                      peakIndex: peakIndex,
-                      selectedIndex: selectedIndex,
-                      cardBg: palette.surface,
-                      hairlineColor: palette.border,
-                      labelColor: palette.textSecondary,
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            range == _TrendRange.daily
-                ? 'روی نقطه‌ی هر روز ضربه بزنید تا آثار و دقیقه‌های همان روز باز شود.'
-                : 'خلاصه‌ی زمان مطالعه بر حسب دقیقه در بازه‌ی انتخاب‌شده.',
-            textAlign: TextAlign.start,
-            style: TextStyle(
-              fontFamily: AsbFonts.ui,
-              fontSize: 11.5,
-              color: palette.textSecondary,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Divider(height: 1, color: palette.border.withValues(alpha: 0.7)),
-          const SizedBox(height: 10),
-          if (peakPt != null)
-            Text.rich(
-              textAlign: TextAlign.start,
-              TextSpan(
-                style: TextStyle(
-                  fontFamily: AsbFonts.ui,
-                  fontSize: 12,
-                  height: 1.65,
+                  fontSize: 11.5,
                   color: palette.textSecondary,
                 ),
-                children: [
-                  TextSpan(
-                    text: 'پُرمطالعه‌ترین $peakUnitLabel این بازه: ',
+              ),
+              const SizedBox(height: 10),
+              summaryBox,
+              const SizedBox(height: 12),
+              Center(child: segSwitcher),
+              if (selectedPt != null) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
                   ),
-                  TextSpan(
-                    text: peakPt.fullLabel,
+                  decoration: BoxDecoration(
+                    color: palette.surfaceAlt,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: AsbColors.ochre.withValues(alpha: 0.42),
+                    ),
+                  ),
+                  child: Text(
+                    '${selectedPt.fullLabel}: ${formatDuration(selectedPt.seconds)}',
                     style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 12,
                       fontWeight: FontWeight.w600,
                       color: palette.textPrimary,
                     ),
                   ),
-                  const TextSpan(text: ' با '),
-                  TextSpan(
-                    text: formatDuration(peakPt.seconds),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: AsbColors.ochre,
-                    ),
-                  ),
-                  const TextSpan(text: '.'),
-                ],
-              ),
-            )
-          else
-            Text(
-              'در این بازه هنوز دقیقه‌ای ثبت نشده‌است؛ با چند دقیقه مطالعه نمودار جان می‌گیرد.',
-              textAlign: TextAlign.start,
-              style: TextStyle(
-                fontFamily: AsbFonts.ui,
-                fontSize: 12,
-                height: 1.65,
-                color: palette.textSecondary,
-              ),
-            ),
-        ],
+                ),
+              ],
+              const SizedBox(height: 12),
+              chartStage,
+              const SizedBox(height: 8),
+              periodNav,
+              const SizedBox(height: 12),
+              insightFooter,
+            ],
+          );
+        },
       ),
     );
   }
@@ -1241,28 +1505,26 @@ class _TrendTabButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return InkWell(
       mouseCursor: SystemMouseCursors.click,
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: selected ? palette.surface : Colors.transparent,
+          color: selected ? AsbColors.ochre : Colors.transparent,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: selected
-                ? AsbColors.ochre.withValues(alpha: 0.45)
-                : Colors.transparent,
-          ),
         ),
         child: Text(
           label,
           style: TextStyle(
             fontFamily: AsbFonts.ui,
-            fontSize: 12,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected ? palette.textPrimary : palette.textSecondary,
+            fontSize: 12.2,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+            color: selected
+                ? (isDark ? const Color(0xFF151515) : Colors.white)
+                : palette.textSecondary,
           ),
         ),
       ),
@@ -2122,7 +2384,7 @@ class _ActivityEventRow extends StatelessWidget {
               height: 34,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: AsbColors.ochre.withValues(alpha: 0.1),
+                color: AsbColors.ochre.withValues(alpha: 0.14),
               ),
               alignment: Alignment.center,
               child: AsbSvgIcon(iconSvg, size: 16, color: AsbColors.ochre),
@@ -2154,6 +2416,20 @@ class _ActivityEventRow extends StatelessWidget {
                       color: palette.textSecondary,
                     ),
                   ),
+                  if (event.type == 'read' &&
+                      event.percentage > 0 &&
+                      event.percentage < 100) ...[
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(2),
+                      child: LinearProgressIndicator(
+                        value: (event.percentage / 100.0).clamp(0.01, 0.99),
+                        minHeight: 4,
+                        backgroundColor: palette.border.withValues(alpha: 0.7),
+                        color: AsbColors.ochre,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -2161,8 +2437,8 @@ class _ActivityEventRow extends StatelessWidget {
             ClipRRect(
               borderRadius: BorderRadius.circular(4),
               child: SizedBox(
-                width: 32,
-                height: 44,
+                width: 34,
+                height: 48,
                 child: work != null && work!.fullCoverUrl.isNotEmpty
                     ? CachedNetworkImage(
                         cacheManager: AsbImageCacheManager.instance,

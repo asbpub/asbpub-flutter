@@ -853,7 +853,7 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
       });
     }
 
-    final isWideBar = MediaQuery.sizeOf(context).width >= 600;
+    final isWideBar = MediaQuery.sizeOf(context).width >= 560;
     final sortLabel =
         _sort == _BooksSortMode.title ? 'نام اثر' : 'تاریخ افزودن';
 
@@ -951,13 +951,13 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
               InkWell(
                 mouseCursor: SystemMouseCursors.click,
                 onTap: _openSortSheet,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(999),
                 child: Container(
                   height: 44,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
                   decoration: BoxDecoration(
                     color: palette.surface,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(999),
                     border: Border.all(color: palette.border),
                   ),
                   alignment: Alignment.center,
@@ -993,13 +993,13 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
               InkWell(
                 mouseCursor: SystemMouseCursors.click,
                 onTap: _openSortSheet,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(999),
                 child: Container(
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
                     color: palette.surface,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(999),
                     border: Border.all(color: palette.border),
                   ),
                   alignment: Alignment.center,

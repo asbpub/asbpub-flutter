@@ -2,7 +2,7 @@
   #define BuildDir "..\..\build\windows\x64\runner\Release"
 #endif
 #ifndef AppVer
-  #define AppVer "0.2.5"
+  #define AppVer "0.2.6"
 #endif
 
 [Setup]

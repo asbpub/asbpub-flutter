@@ -1029,12 +1029,27 @@ void main() {
     expect(sortRect.left, greaterThanOrEqualTo(100.0));
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
-  test('library removes duplicate back button and uses clipped reading strip', () {
+  test('library matches website width, removes duplicate back, and fixes carousel arrows', () {
     final src = File('lib/features/library/library_tab_screen.dart')
         .readAsStringSync();
     expect(src.contains('بازگشت به کتاب‌خانه'), isFalse);
     expect(src.contains('Clip.none'), isFalse);
     expect(src.contains('_DesktopInProgressStrip'), isTrue);
+    expect(src.contains('maxWidth: 1300'), isTrue);
+    expect(src.contains('M9 4 L17 12 L9 20'), isTrue);
+    expect(src.contains('M15 4 L7 12 L15 20'), isTrue);
+    expect(src.contains('BorderRadius.circular(8)'), isTrue);
+    expect(src.contains('Icons.chevron_right_rounded'), isFalse);
+    expect(src.contains('Icons.chevron_left_rounded'), isFalse);
+
+    final profileSrc = File('lib/features/profile/profile_tab_screen.dart')
+        .readAsStringSync();
+    expect(profileSrc.contains('maxWidth: 900'), isTrue);
+
+    final statsSrc = File('lib/features/library/widgets/library_stats_view.dart')
+        .readAsStringSync();
+    expect(statsSrc.contains('در این ماه '), isTrue);
+    expect(statsSrc.contains('مشاهده‌ی فعالیت‌های پیشین'), isTrue);
   });
 
   test('desktop release workflow targets macos-15-intel runner pool', () {
