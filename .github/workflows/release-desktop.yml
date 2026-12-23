@@ -2,10 +2,22 @@ name: Release Desktop (Windows & macOS)
 
 on:
   workflow_dispatch:
+    inputs:
+      platform:
+        description: 'Platform to build'
+        required: true
+        default: 'windows'
+        type: choice
+        options:
+          - windows
+          - macos
+          - both
   push:
     tags:
       - 'v*'
       - 'desktop-v*'
+      - 'windows-v*'
+      - 'macos-v*'
 
 permissions:
   contents: write
@@ -37,6 +49,9 @@ jobs:
   build-windows:
     name: Build Windows (x64)
     needs: test
+    if: >-
+      !startsWith(github.ref, 'refs/tags/macos-v') &&
+      (github.event_name != 'workflow_dispatch' || inputs.platform != 'macos')
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -117,7 +132,7 @@ jobs:
             dist/release-meta-windows.json
 
       - name: Attach Windows release asset on tag
-        if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/desktop-v')
+        if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/desktop-v') || startsWith(github.ref, 'refs/tags/windows-v')
         uses: softprops/action-gh-release@v2
         with:
           body_path: release_notes.md
@@ -129,6 +144,9 @@ jobs:
   build-macos:
     name: Build macOS (dmg)
     needs: test
+    if: >-
+      !startsWith(github.ref, 'refs/tags/windows-v') &&
+      (github.event_name != 'workflow_dispatch' || inputs.platform != 'windows')
     runs-on: macos-latest
     steps:
       - name: Checkout repository
@@ -192,7 +210,7 @@ jobs:
             dist/release-meta-macos.json
 
       - name: Attach macOS release asset on tag
-        if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/desktop-v')
+        if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/desktop-v') || startsWith(github.ref, 'refs/tags/macos-v')
         uses: softprops/action-gh-release@v2
         with:
           body_path: release_notes.md
@@ -203,7 +221,14 @@ jobs:
   notify-site:
     name: Trigger site Chabokan sync
     needs: [build-windows, build-macos]
-    if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/desktop-v')
+    if: >-
+      always() &&
+      (needs.build-windows.result == 'success' || needs.build-macos.result == 'success') &&
+      needs.build-windows.result != 'failure' &&
+      needs.build-macos.result != 'failure' &&
+      needs.build-windows.result != 'cancelled' &&
+      needs.build-macos.result != 'cancelled' &&
+      (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/desktop-v') || startsWith(github.ref, 'refs/tags/windows-v') || startsWith(github.ref, 'refs/tags/macos-v'))
     runs-on: ubuntu-latest
     steps:
       - name: Dispatch daily-build.yml on asbpub/asbpub
