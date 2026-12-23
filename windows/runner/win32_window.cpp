@@ -2,6 +2,7 @@
 
 #include <dwmapi.h>
 #include <flutter_windows.h>
+#include <shellapi.h>
 #include <windowsx.h>
 
 #include "resource.h"
@@ -52,6 +53,76 @@ void EnableFullDpiSupportIfAvailable(HWND hwnd) {
     enable_non_client_dpi_scaling(hwnd);
   }
   FreeLibrary(user32_module);
+}
+
+constexpr int kAutoHideTaskbarThicknessPx = 2;
+
+// Shrinks a maximized window's client rect by 2px along any monitor edge that
+// hosts an auto-hidden Windows taskbar so hovering at that screen edge still
+// wakes Explorer's taskbar instead of being swallowed by our custom frame.
+void AdjustMaximizedRectForAutoHideTaskbar(HMONITOR monitor,
+                                           const MONITORINFO& mi,
+                                           RECT& rect) {
+  APPBARDATA state_abd{};
+  state_abd.cbSize = sizeof(state_abd);
+  const UINT_PTR state = SHAppBarMessage(ABM_GETSTATE, &state_abd);
+  if ((state & ABS_AUTOHIDE) == 0) {
+    return;
+  }
+
+  auto has_autohide_bar = [&mi](UINT edge) -> bool {
+    APPBARDATA abd{};
+    abd.cbSize = sizeof(abd);
+    abd.uEdge = edge;
+    abd.rc = mi.rcMonitor;
+    return SHAppBarMessage(ABM_GETAUTOHIDEBAREX, &abd) != 0;
+  };
+
+  bool on_bottom = has_autohide_bar(ABE_BOTTOM);
+  bool on_top = has_autohide_bar(ABE_TOP);
+  bool on_left = has_autohide_bar(ABE_LEFT);
+  bool on_right = has_autohide_bar(ABE_RIGHT);
+
+  // Fallback for secondary monitors where ABM_GETAUTOHIDEBAREX does not always
+  // report Shell_SecondaryTrayWnd on Windows 10/11.
+  if (!on_bottom && !on_top && !on_left && !on_right) {
+    HWND sec = nullptr;
+    while ((sec = FindWindowExW(nullptr, sec, L"Shell_SecondaryTrayWnd",
+                                nullptr)) != nullptr) {
+      if (MonitorFromWindow(sec, MONITOR_DEFAULTTONEAREST) == monitor) {
+        RECT tr{};
+        if (GetWindowRect(sec, &tr)) {
+          if ((tr.right - tr.left) >= (tr.bottom - tr.top)) {
+            if ((tr.top - mi.rcMonitor.top) < (mi.rcMonitor.bottom - tr.bottom)) {
+              on_top = true;
+            } else {
+              on_bottom = true;
+            }
+          } else {
+            if ((tr.left - mi.rcMonitor.left) < (mi.rcMonitor.right - tr.right)) {
+              on_left = true;
+            } else {
+              on_right = true;
+            }
+          }
+        }
+        break;
+      }
+    }
+  }
+
+  if (on_bottom && rect.bottom == mi.rcMonitor.bottom) {
+    rect.bottom -= kAutoHideTaskbarThicknessPx;
+  }
+  if (on_top && rect.top == mi.rcMonitor.top) {
+    rect.top += kAutoHideTaskbarThicknessPx;
+  }
+  if (on_left && rect.left == mi.rcMonitor.left) {
+    rect.left += kAutoHideTaskbarThicknessPx;
+  }
+  if (on_right && rect.right == mi.rcMonitor.right) {
+    rect.right -= kAutoHideTaskbarThicknessPx;
+  }
 }
 
 }  // namespace
@@ -242,6 +313,7 @@ Win32Window::MessageHandler(HWND hwnd,
           mi.cbSize = sizeof(mi);
           if (GetMonitorInfoW(monitor, &mi)) {
             params->rgrc[0] = mi.rcWork;
+            AdjustMaximizedRectForAutoHideTaskbar(monitor, mi, params->rgrc[0]);
           }
         }
         return 0;
@@ -310,6 +382,22 @@ Win32Window::MessageHandler(HWND hwnd,
         SetFocus(child_content_);
       }
       return 0;
+
+    case WM_SETTINGCHANGE:
+      if (wparam == SPI_SETWORKAREA && ::IsZoomed(hwnd) && !is_fullscreen_) {
+        SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
+                     SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE |
+                         SWP_NOZORDER | SWP_NOACTIVATE);
+      }
+      break;
+
+    case WM_DISPLAYCHANGE:
+      if (::IsZoomed(hwnd) && !is_fullscreen_) {
+        SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
+                     SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE |
+                         SWP_NOZORDER | SWP_NOACTIVATE);
+      }
+      break;
 
     case WM_DWMCOLORIZATIONCOLORCHANGED:
       UpdateTheme(hwnd);

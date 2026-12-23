@@ -22,6 +22,7 @@ class MainFlutterWindow: NSWindow {
     self.styleMask.insert(.fullSizeContentView)
     self.titlebarAppearsTransparent = true
     self.titleVisibility = .hidden
+    self.collectionBehavior.insert(.fullScreenPrimary)
     self.center()
 
     let channel = FlutterMethodChannel(
