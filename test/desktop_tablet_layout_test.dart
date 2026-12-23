@@ -917,4 +917,30 @@ void main() {
     expect(outsideInset, 0.0);
     expect(insideInset, 188.0);
   });
+
+  test('macOS entitlements enable outbound network and disable App Sandbox',
+      () {
+    final networkClient = RegExp(
+      r'<key>com\.apple\.security\.network\.client</key>\s*<true/>',
+    );
+    final sandboxDisabled = RegExp(
+      r'<key>com\.apple\.security\.app-sandbox</key>\s*<false/>',
+    );
+    for (final path in const [
+      'macos/Runner/Release.entitlements',
+      'macos/Runner/DebugProfile.entitlements',
+    ]) {
+      final xml = File(path).readAsStringSync();
+      expect(
+        networkClient.hasMatch(xml),
+        isTrue,
+        reason: '$path must allow outbound network requests',
+      );
+      expect(
+        sandboxDisabled.hasMatch(xml),
+        isTrue,
+        reason: '$path must disable App Sandbox for direct DMG distribution',
+      );
+    }
+  });
 }
