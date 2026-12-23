@@ -18,6 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config/app_config.dart';
+import '../../core/models/landing_model.dart';
 import '../../core/models/work_detail.dart';
 import '../../core/models/work_summary.dart';
 import '../../core/network/asb_image_cache.dart';
@@ -38,6 +39,7 @@ import '../../shared/widgets/asb_confirm_dialog.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_footnote_popover.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_landing_blocks_view.dart';
 import '../../shared/widgets/asb_text_context_menu.dart';
 import '../../shared/widgets/asb_desktop_share_helper.dart';
 import '../../shared/widgets/asb_toast.dart';
@@ -65,6 +67,7 @@ import '../reader/reader_overlays.dart';
 import '../reader/reader_selectable_paragraph.dart';
 import '../reader/reader_sync_service.dart';
 import '../reader/reader_touch_selection.dart';
+import 'custom_landing_screen.dart';
 import 'excerpt_deck.dart';
 import 'work_share_card.dart';
 
@@ -84,12 +87,14 @@ class WorkDetailScreen extends ConsumerStatefulWidget {
     this.initialWork,
     this.initialDetailOverride,
     this.scrollToComments = false,
+    this.bypassCustomLanding = false,
   });
 
   final String slug;
   final WorkSummary? initialWork;
   final WorkDetail? initialDetailOverride;
   final bool scrollToComments;
+  final bool bypassCustomLanding;
 
   @override
   ConsumerState<WorkDetailScreen> createState() => _WorkDetailScreenState();
@@ -2469,6 +2474,31 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
     final shareUrl = detail?.canonicalUrl.isNotEmpty == true
         ? detail!.canonicalUrl
         : AppConfig.resolveSiteUrl(summary?.url ?? '/${widget.slug}');
+    final customLandingUrl = detail?.customLandingUrl.isNotEmpty == true
+        ? detail!.customLandingUrl
+        : (summary?.customLandingUrl ?? '');
+    if (!widget.bypassCustomLanding &&
+        !widget.scrollToComments &&
+        AsbLandingUrlPolicy.isTrustedUrl(customLandingUrl)) {
+      return CustomLandingScreen(
+        args: AsbCustomLandingArgs(
+          url: customLandingUrl,
+          title: title,
+          fallbackRoute: '/work/${Uri.encodeComponent(widget.slug)}',
+          slug: widget.slug,
+          price: price,
+          specialPrice: specialPrice,
+          hasPaypal: detail?.paypal ?? summary?.paypal ?? false,
+          paypalPrice: detail?.paypalPrice ?? summary?.paypalPrice,
+          specialPaypalPrice: detail?.specialPaypalPrice,
+          isPreorder: isUpcoming,
+          releaseIso: detail?.releaseIso ?? summary?.releaseIso ?? '',
+        ),
+        onShowStandardView: () => context.pushReplacement(
+          '/work/${Uri.encodeComponent(widget.slug)}?standard=1',
+        ),
+      );
+    }
     final isMagazine = category.toLowerCase().startsWith('magazine') ||
         category == 'article' ||
         category == 'مجله' ||
@@ -3356,6 +3386,58 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
             AsbExcerptDeck(
               workTitle: title,
               items: excerptItems,
+            ),
+          ],
+
+          if (detail != null && detail.landingBlocks.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            AsbLandingBlocksView(
+              blocks: detail.landingBlocks,
+              workTitle: title,
+              defaultReleaseIso: detail.releaseIso,
+              onAction: (action) {
+                switch (action.action) {
+                  case 'buy':
+                  case 'preorder':
+                    _openCheckout(
+                      title: title,
+                      price: price,
+                      specialPrice: specialPrice,
+                      hasPaypal: detail.paypal,
+                      paypalPrice: detail.paypalPrice,
+                      specialPaypalPrice: detail.specialPaypalPrice,
+                    );
+                    break;
+                  case 'read':
+                    final s =
+                        action.slug.isNotEmpty ? action.slug : widget.slug;
+                    context.push('/reader/${Uri.encodeComponent(s)}');
+                    break;
+                  case 'open_work':
+                    if (action.slug.isNotEmpty) {
+                      context.push(
+                        '/work/${Uri.encodeComponent(action.slug)}',
+                      );
+                    }
+                    break;
+                  case 'open_series':
+                    if (action.slug.isNotEmpty) {
+                      context.push(
+                        '/series/${Uri.encodeComponent(action.slug)}',
+                      );
+                    }
+                    break;
+                  case 'open_url':
+                    final uri = Uri.tryParse(action.url);
+                    if (uri != null &&
+                        (uri.scheme == 'https' || uri.scheme == 'http')) {
+                      unawaited(
+                        launchUrl(uri, mode: LaunchMode.externalApplication),
+                      );
+                    }
+                    break;
+                }
+              },
             ),
           ],
 

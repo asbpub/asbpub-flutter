@@ -1,4 +1,5 @@
 import '../config/app_config.dart';
+import 'landing_model.dart';
 import 'work_detail.dart';
 import 'work_summary.dart';
 
@@ -89,6 +90,8 @@ class PreorderItem {
     required this.why,
     required this.faq,
     required this.theme,
+    this.customLandingUrl = '',
+    this.landingBlocks = const <AsbLandingBlock>[],
   });
 
   final String bookId;
@@ -122,6 +125,8 @@ class PreorderItem {
   final List<Map<String, String>> why;
   final List<Map<String, String>> faq;
   final Map<String, String> theme;
+  final String customLandingUrl;
+  final List<AsbLandingBlock> landingBlocks;
 
   String get displayTitle => homeTitle.isNotEmpty ? homeTitle : title;
   String get fullCoverUrl => AppConfig.resolveSiteUrl(cover);
@@ -154,6 +159,8 @@ class PreorderItem {
         releaseIso: releaseIso,
         formattedRelease: formattedRelease,
         landing: landing,
+        customLandingUrl: customLandingUrl,
+        hasLandingBlocks: landingBlocks.isNotEmpty,
         homeTitle: homeTitle,
         teaser: teaser,
         paypal: paypal,
@@ -193,6 +200,8 @@ class PreorderItem {
         why: const [],
         faq: const [],
         theme: const {},
+        customLandingUrl: work.customLandingUrl,
+        landingBlocks: const <AsbLandingBlock>[],
       );
 
   factory PreorderItem.fromJson(Map<String, dynamic> json) {
@@ -283,6 +292,8 @@ class PreorderItem {
       why: mapList(json['why']),
       faq: mapList(json['faq']),
       theme: themeMap,
+      customLandingUrl: (json['custom_landing_url'] ?? '').toString().trim(),
+      landingBlocks: AsbLandingBlock.parseList(json['landing_blocks']),
     );
   }
 
@@ -320,6 +331,9 @@ class PreorderItem {
         'why': why,
         'faq': faq,
         'theme': theme,
+        if (customLandingUrl.isNotEmpty) 'custom_landing_url': customLandingUrl,
+        if (landingBlocks.isNotEmpty)
+          'landing_blocks': [for (final b in landingBlocks) b.toJson()],
       };
 }
 

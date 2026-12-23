@@ -16,6 +16,7 @@ import '../../features/reader/reader_screen.dart';
 import '../../features/search/search_screen.dart';
 import '../../features/shell/desktop_top_bar.dart';
 import '../../features/shell/main_shell.dart';
+import '../../features/work/custom_landing_screen.dart';
 import '../../features/work/preorder_screen.dart';
 import '../../features/work/work_detail_screen.dart';
 import '../../core/models/preorder_model.dart';
@@ -147,6 +148,8 @@ GoRouter createAsbRouter({String initialLocation = '/'}) {
             parentNavigatorKey: _shellNavigatorKey,
             builder: (context, state) => SeriesScreen(
               seriesSlug: state.pathParameters['slug'] ?? '',
+              bypassCustomLanding:
+                  state.uri.queryParameters['standard'] == '1',
             ),
           ),
           GoRoute(
@@ -203,6 +206,22 @@ GoRouter createAsbRouter({String initialLocation = '/'}) {
             ),
           ),
           GoRoute(
+            path: '/landing',
+            parentNavigatorKey: _shellNavigatorKey,
+            builder: (context, state) {
+              final args = state.extra is AsbCustomLandingArgs
+                  ? state.extra as AsbCustomLandingArgs
+                  : AsbCustomLandingArgs(
+                      url: state.uri.queryParameters['url'] ?? '',
+                      title: state.uri.queryParameters['title'] ?? '',
+                      fallbackRoute:
+                          state.uri.queryParameters['fallback'] ?? '',
+                      slug: state.uri.queryParameters['slug'] ?? '',
+                    );
+              return CustomLandingScreen(args: args);
+            },
+          ),
+          GoRoute(
             path: '/preorder/:slug',
             parentNavigatorKey: _shellNavigatorKey,
             builder: (context, state) => PreorderScreen(
@@ -210,6 +229,8 @@ GoRouter createAsbRouter({String initialLocation = '/'}) {
               initialItem: state.extra is PreorderItem
                   ? state.extra as PreorderItem
                   : null,
+              bypassCustomLanding:
+                  state.uri.queryParameters['standard'] == '1',
             ),
           ),
           GoRoute(
@@ -227,6 +248,8 @@ GoRouter createAsbRouter({String initialLocation = '/'}) {
                     ? state.extra as WorkSummary
                     : null,
                 scrollToComments: scrollToComments,
+                bypassCustomLanding:
+                    state.uri.queryParameters['standard'] == '1',
               );
             },
           ),
@@ -243,6 +266,8 @@ GoRouter createAsbRouter({String initialLocation = '/'}) {
                 key: ValueKey('work-$slug'),
                 slug: slug,
                 scrollToComments: scrollToComments,
+                bypassCustomLanding:
+                    state.uri.queryParameters['standard'] == '1',
               );
             },
           ),

@@ -1,4 +1,5 @@
 import '../config/app_config.dart';
+import 'landing_model.dart';
 
 class SeriesWorkItem {
   const SeriesWorkItem({
@@ -81,6 +82,12 @@ class SeriesModel {
     required this.translatorSlug,
     required this.translatorCount,
     required this.works,
+    this.tagline = '',
+    this.description = '',
+    this.cover = '',
+    this.theme = const <String, String>{},
+    this.customLandingUrl = '',
+    this.landingBlocks = const <AsbLandingBlock>[],
   });
 
   final String slug;
@@ -92,6 +99,14 @@ class SeriesModel {
   final String translatorSlug;
   final int translatorCount;
   final List<SeriesWorkItem> works;
+  final String tagline;
+  final String description;
+  final String cover;
+  final Map<String, String> theme;
+  final String customLandingUrl;
+  final List<AsbLandingBlock> landingBlocks;
+
+  String get fullCoverUrl => AppConfig.resolveSiteUrl(cover);
 
   Map<String, dynamic> toJson() => {
         'slug': slug,
@@ -103,9 +118,23 @@ class SeriesModel {
         'translator_slug': translatorSlug,
         'translator_count': translatorCount,
         'works': [for (final w in works) w.toJson()],
+        if (tagline.isNotEmpty) 'tagline': tagline,
+        if (description.isNotEmpty) 'description': description,
+        if (cover.isNotEmpty) 'cover': cover,
+        if (theme.isNotEmpty) 'theme': theme,
+        if (customLandingUrl.isNotEmpty) 'custom_landing_url': customLandingUrl,
+        if (landingBlocks.isNotEmpty)
+          'landing_blocks': [for (final b in landingBlocks) b.toJson()],
       };
 
   factory SeriesModel.fromJson(Map<String, dynamic> json) {
+    final themeMap = <String, String>{};
+    if (json['theme'] is Map) {
+      (json['theme'] as Map).forEach((k, v) {
+        final s = (v ?? '').toString().trim();
+        if (s.isNotEmpty) themeMap[k.toString()] = s;
+      });
+    }
     return SeriesModel(
       slug: (json['slug'] ?? '').toString(),
       name: (json['name'] ?? '').toString(),
@@ -122,6 +151,12 @@ class SeriesModel {
           .whereType<Map<String, dynamic>>()
           .map(SeriesWorkItem.fromJson)
           .toList(growable: false),
+      tagline: (json['tagline'] ?? '').toString().trim(),
+      description: (json['description'] ?? '').toString().trim(),
+      cover: (json['cover'] ?? '').toString().trim(),
+      theme: themeMap,
+      customLandingUrl: (json['custom_landing_url'] ?? '').toString().trim(),
+      landingBlocks: AsbLandingBlock.parseList(json['landing_blocks']),
     );
   }
 }

@@ -1,5 +1,6 @@
 import '../config/app_config.dart';
 import '../utils/persian_utils.dart';
+import 'landing_model.dart';
 import 'work_summary.dart';
 
 class WorkExcerpt {
@@ -98,6 +99,9 @@ class WorkDetail {
     required this.isReaderEnabled,
     required this.hasSoftPaywall,
     required this.landing,
+    this.customLandingUrl = '',
+    this.landingBlocks = const <AsbLandingBlock>[],
+    this.themeMap = const <String, String>{},
     required this.theme,
     required this.introHtml,
     required this.excerptHtml,
@@ -173,6 +177,9 @@ class WorkDetail {
   final bool isReaderEnabled;
   final bool hasSoftPaywall;
   final bool landing;
+  final String customLandingUrl;
+  final List<AsbLandingBlock> landingBlocks;
+  final Map<String, String> themeMap;
   final String theme;
   final String introHtml;
   final String excerptHtml;
@@ -271,6 +278,9 @@ class WorkDetail {
       isReaderEnabled: json['is_reader_enabled'] == true,
       hasSoftPaywall: json['has_soft_paywall'] == true,
       landing: json['landing'] == true,
+      customLandingUrl: _str(json['custom_landing_url']).trim(),
+      landingBlocks: AsbLandingBlock.parseList(json['landing_blocks']),
+      themeMap: _strMap(json['theme_map']),
       theme: _str(json['theme']),
       introHtml: _str(json['intro_html']),
       excerptHtml: _str(json['excerpt_html']),
@@ -350,6 +360,10 @@ class WorkDetail {
         'is_reader_enabled': isReaderEnabled,
         'has_soft_paywall': hasSoftPaywall,
         'landing': landing,
+        if (customLandingUrl.isNotEmpty) 'custom_landing_url': customLandingUrl,
+        if (landingBlocks.isNotEmpty)
+          'landing_blocks': [for (final b in landingBlocks) b.toJson()],
+        if (themeMap.isNotEmpty) 'theme_map': themeMap,
         'theme': theme,
         'intro_html': introHtml,
         'excerpt_html': excerptHtml,
@@ -427,7 +441,10 @@ class WorkDetail {
         creatorShare: null,
         isReaderEnabled: summary.isReaderEnabled,
         hasSoftPaywall: false,
-        landing: false,
+        landing: summary.landing,
+        customLandingUrl: summary.customLandingUrl,
+        landingBlocks: const <AsbLandingBlock>[],
+        themeMap: const <String, String>{},
         theme: '',
         introHtml: '',
         excerptHtml: '',
@@ -444,6 +461,16 @@ List<String> _strList(Object? v) {
     return v.map((e) => e.toString()).toList(growable: false);
   }
   return const [];
+}
+
+Map<String, String> _strMap(Object? v) {
+  if (v is! Map) return const <String, String>{};
+  final out = <String, String>{};
+  v.forEach((k, val) {
+    final s = (val ?? '').toString().trim();
+    if (s.isNotEmpty) out[k.toString()] = s;
+  });
+  return out;
 }
 
 final _attrBlockRe = RegExp(r'\{:\s*[^}]*\}');

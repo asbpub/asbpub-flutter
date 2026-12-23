@@ -4,6 +4,7 @@ import '../shell/desktop_top_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/models/landing_model.dart';
 import '../../core/models/series_model.dart';
 import '../../core/models/work_summary.dart';
 import '../../core/network/asb_image_cache.dart';
@@ -13,13 +14,20 @@ import '../../core/utils/persian_utils.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_landing_blocks_view.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
+import '../work/custom_landing_screen.dart';
 
 /// 1:1 mirror of `asbpub/templates/series_template.html` and `css/src/47-series.css`.
 class SeriesScreen extends ConsumerWidget {
-  const SeriesScreen({super.key, required this.seriesSlug});
+  const SeriesScreen({
+    super.key,
+    required this.seriesSlug,
+    this.bypassCustomLanding = false,
+  });
 
   final String seriesSlug;
+  final bool bypassCustomLanding;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -38,6 +46,23 @@ class SeriesScreen extends ConsumerWidget {
         series = s;
         break;
       }
+    }
+
+    if (!bypassCustomLanding &&
+        series != null &&
+        AsbLandingUrlPolicy.isTrustedUrl(series.customLandingUrl)) {
+      final targetSeries = series;
+      return CustomLandingScreen(
+        args: AsbCustomLandingArgs(
+          url: targetSeries.customLandingUrl,
+          title: targetSeries.name,
+          fallbackRoute: '/series/${Uri.encodeComponent(targetSeries.slug)}',
+          slug: targetSeries.slug,
+        ),
+        onShowStandardView: () => context.pushReplacement(
+          '/series/${Uri.encodeComponent(targetSeries.slug)}?standard=1',
+        ),
+      );
     }
 
     final booksBySlug = {for (final b in catalog.books) b.slug: b};
@@ -90,6 +115,13 @@ class SeriesScreen extends ConsumerWidget {
                     series: series,
                     isMobile: isMobile,
                   ),
+                  if (series.landingBlocks.isNotEmpty) ...[
+                    SizedBox(height: isMobile ? 16 : 22),
+                    AsbLandingBlocksView(
+                      blocks: series.landingBlocks,
+                      workTitle: series.name,
+                    ),
+                  ],
                   SizedBox(height: isMobile ? 20 : 28),
                   if (series.works.isEmpty)
                     Padding(
@@ -227,6 +259,32 @@ class _SeriesHeader extends StatelessWidget {
               color: palette.textPrimary,
             ),
           ),
+          if (series.tagline.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              series.tagline,
+              textAlign: isMobile ? TextAlign.center : TextAlign.start,
+              style: TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontSize: isMobile ? 13.5 : 15,
+                fontWeight: FontWeight.w600,
+                color: palette.foldForeground,
+              ),
+            ),
+          ],
+          if (series.description.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              series.description,
+              textAlign: isMobile ? TextAlign.center : TextAlign.start,
+              style: TextStyle(
+                fontFamily: AsbFonts.primary,
+                fontSize: isMobile ? 13.5 : 14.5,
+                height: 1.85,
+                color: palette.textSecondary,
+              ),
+            ),
+          ],
           const SizedBox(height: 9),
           if (isMobile)
             Column(

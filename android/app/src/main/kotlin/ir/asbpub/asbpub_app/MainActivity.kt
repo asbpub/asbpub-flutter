@@ -72,8 +72,13 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.StandardMessageCodec
+import io.flutter.plugin.platform.PlatformView
+import io.flutter.plugin.platform.PlatformViewFactory
+import org.json.JSONObject
 
 class MainActivity : FlutterActivity() {
     companion object {
@@ -455,6 +460,11 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+
+        flutterEngine.platformViewsController.registry.registerViewFactory(
+            "ir.asbpub.app/landing_webview",
+            AsbLandingWebViewFactory(this, flutterEngine.dartExecutor.binaryMessenger),
+        )
     }
 
     private fun startSmsConsentListener() {
@@ -1924,6 +1934,175 @@ class MainActivity : FlutterActivity() {
             true
         } catch (_: Throwable) {
             false
+        }
+    }
+}
+
+private val TRUSTED_LANDING_HOSTS = setOf(
+    "www.asbpub.org",
+    "asbpub.org",
+    "www.asbpub.ir",
+    "asbpub.ir",
+)
+
+private fun isTrustedLandingUri(uri: Uri?): Boolean {
+    if (uri == null) return false
+    val scheme = uri.scheme?.lowercase() ?: return false
+    val host = uri.host?.lowercase() ?: return false
+    return scheme == "https" && host in TRUSTED_LANDING_HOSTS
+}
+
+private class AsbLandingWebViewFactory(
+    private val fallbackContext: Context,
+    private val messenger: BinaryMessenger,
+) : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
+    override fun create(context: Context?, viewId: Int, args: Any?): PlatformView {
+        @Suppress("UNCHECKED_CAST")
+        val params = args as? Map<String, Any?>
+        return AsbLandingPlatformView(context ?: fallbackContext, messenger, viewId, params)
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+private class AsbLandingPlatformView(
+    context: Context,
+    messenger: BinaryMessenger,
+    viewId: Int,
+    params: Map<String, Any?>?,
+) : PlatformView {
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val channel = MethodChannel(messenger, "ir.asbpub.app/landing_webview_$viewId")
+    private val webView = WebView(context)
+    private var lastLoadedUrl: String? = null
+
+    init {
+        val isDark = params?.get("dark") as? Boolean ?: false
+        val initialUrl = (params?.get("url") as? String)?.trim() ?: ""
+
+        webView.setBackgroundColor(
+            if (isDark) Color.parseColor("#121212") else Color.parseColor("#F3EFE3"),
+        )
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            allowFileAccess = false
+            allowContentAccess = false
+        }
+        CookieManager.getInstance().setAcceptCookie(true)
+        webView.addJavascriptInterface(BridgeInterface(), "AsbAppBridgeNative")
+        webView.webChromeClient = WebChromeClient()
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?,
+            ): Boolean {
+                val uri = request?.url ?: return true
+                if (isTrustedLandingUri(uri)) {
+                    return false
+                }
+                val scheme = uri.scheme?.lowercase() ?: ""
+                if (scheme == "https" || scheme == "http") {
+                    val payload = JSONObject()
+                        .put("action", "open_url")
+                        .put("url", uri.toString())
+                        .toString()
+                    mainHandler.post {
+                        channel.invokeMethod("onAction", payload)
+                    }
+                }
+                return true
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                mainHandler.post {
+                    channel.invokeMethod("onLoaded", url)
+                }
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?,
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true) {
+                    mainHandler.post {
+                        channel.invokeMethod("onLoadError", error?.description?.toString() ?: "error")
+                    }
+                }
+            }
+        }
+
+        channel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "loadUrl" -> {
+                    val nextUrl = (call.argument<String>("url") ?: "").trim()
+                    val parsed = Uri.parse(nextUrl)
+                    if (isTrustedLandingUri(parsed)) {
+                        lastLoadedUrl = nextUrl
+                        webView.loadUrl(nextUrl)
+                        result.success(true)
+                    } else {
+                        result.error("UNTRUSTED_URL", "Untrusted landing URL", null)
+                    }
+                }
+                "setTheme" -> {
+                    val dark = call.argument<Boolean>("dark") ?: false
+                    webView.setBackgroundColor(
+                        if (dark) Color.parseColor("#121212") else Color.parseColor("#F3EFE3"),
+                    )
+                    webView.evaluateJavascript(
+                        "window.asbSetEmbedTheme && window.asbSetEmbedTheme(${if (dark) "true" else "false"});",
+                        null,
+                    )
+                    result.success(true)
+                }
+                "reload" -> {
+                    val url = lastLoadedUrl
+                    if (!url.isNullOrEmpty()) {
+                        webView.loadUrl(url)
+                    } else {
+                        webView.reload()
+                    }
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        val initialUri = if (initialUrl.isNotEmpty()) Uri.parse(initialUrl) else null
+        if (isTrustedLandingUri(initialUri)) {
+            lastLoadedUrl = initialUrl
+            webView.loadUrl(initialUrl)
+        } else {
+            mainHandler.post {
+                channel.invokeMethod("onLoadError", "Untrusted landing URL")
+            }
+        }
+    }
+
+    override fun getView(): View = webView
+
+    override fun dispose() {
+        channel.setMethodCallHandler(null)
+        webView.removeJavascriptInterface("AsbAppBridgeNative")
+        webView.stopLoading()
+        webView.destroy()
+    }
+
+    private inner class BridgeInterface {
+        @JavascriptInterface
+        fun postMessage(raw: String?) {
+            val trimmed = raw?.trim().orEmpty()
+            if (trimmed.isEmpty()) return
+            mainHandler.post {
+                channel.invokeMethod("onAction", trimmed)
+            }
         }
     }
 }

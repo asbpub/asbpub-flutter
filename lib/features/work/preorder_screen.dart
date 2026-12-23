@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/models/landing_model.dart';
 import '../../core/models/preorder_model.dart';
 import '../../core/network/asb_image_cache.dart';
 import '../../core/providers/catalog_providers.dart';
@@ -13,12 +14,14 @@ import '../../core/utils/persian_utils.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../shared/widgets/asb_adaptive_sheet.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
+import '../../shared/widgets/asb_landing_blocks_view.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../../shared/widgets/asb_rounded_frame.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
 import '../shell/desktop_top_bar.dart';
 import '../commerce/checkout_sheet.dart';
+import 'custom_landing_screen.dart';
 import 'excerpt_deck.dart';
 
 Color _parseHexColor(String? raw, Color fallback) {
@@ -179,10 +182,12 @@ class PreorderScreen extends ConsumerWidget {
     super.key,
     required this.slug,
     this.initialItem,
+    this.bypassCustomLanding = false,
   });
 
   final String slug;
   final PreorderItem? initialItem;
+  final bool bypassCustomLanding;
 
   Future<void> _openPreorderCheckout(
     BuildContext context,
@@ -217,6 +222,27 @@ class PreorderScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final preorderAsync = ref.watch(preorderProvider);
     final item = preorderAsync.valueOrNull?.bySlug(slug) ?? initialItem;
+
+    if (!bypassCustomLanding &&
+        item != null &&
+        AsbLandingUrlPolicy.isTrustedUrl(item.customLandingUrl)) {
+      return CustomLandingScreen(
+        args: AsbCustomLandingArgs(
+          url: item.customLandingUrl,
+          title: item.title,
+          fallbackRoute: '/preorder/${Uri.encodeComponent(item.slug)}',
+          slug: item.slug,
+          price: item.effectivePreorderPrice,
+          hasPaypal: item.paypal,
+          paypalPrice: item.paypalPrice,
+          isPreorder: true,
+          releaseIso: item.releaseIso,
+        ),
+        onShowStandardView: () => context.pushReplacement(
+          '/preorder/${Uri.encodeComponent(item.slug)}?standard=1',
+        ),
+      );
+    }
 
     if (item == null) {
       return Scaffold(
@@ -554,6 +580,38 @@ class PreorderScreen extends ConsumerWidget {
           if (item.excerpts.isNotEmpty) ...[
             const SizedBox(height: 20),
             AsbExcerptDeck(workTitle: item.title, items: item.excerpts),
+          ],
+          if (item.landingBlocks.isNotEmpty) ...[
+            const SizedBox(height: 24),
+            AsbLandingBlocksView(
+              blocks: item.landingBlocks,
+              workTitle: item.title,
+              defaultReleaseIso: item.releaseIso,
+              accentColor: gold,
+              darkCanvas: true,
+              onAction: (action) {
+                switch (action.action) {
+                  case 'buy':
+                  case 'preorder':
+                    _openPreorderCheckout(context, ref, item);
+                    break;
+                  case 'read':
+                    final s = action.slug.isNotEmpty ? action.slug : item.slug;
+                    context.push('/reader/${Uri.encodeComponent(s)}');
+                    break;
+                  case 'open_work':
+                    if (action.slug.isNotEmpty) {
+                      context.push('/work/${Uri.encodeComponent(action.slug)}');
+                    }
+                    break;
+                  case 'open_series':
+                    if (action.slug.isNotEmpty) {
+                      context.push('/series/${Uri.encodeComponent(action.slug)}');
+                    }
+                    break;
+                }
+              },
+            ),
           ],
         ],
         ),

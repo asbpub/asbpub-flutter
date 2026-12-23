@@ -159,6 +159,12 @@ class MainFlutterWindow: NSWindow {
     }
     self.pushChannel = notifChannel
 
+    let landingRegistrar = flutterViewController.registrar(forPlugin: "AsbLandingWebViewPlugin")
+    landingRegistrar.register(
+      AsbMacLandingWebViewFactory(messenger: flutterViewController.engine.binaryMessenger),
+      withId: "ir.asbpub.app/landing_webview"
+    )
+
     RegisterGeneratedPlugins(registry: flutterViewController)
 
     super.awakeFromNib()
@@ -554,5 +560,218 @@ private final class AsbMacTrayController: NSObject {
 
   @objc private func quitApp() {
     NSApp.terminate(nil)
+  }
+}
+
+private let kAsbTrustedLandingHosts: Set<String> = [
+  "www.asbpub.org",
+  "asbpub.org",
+  "www.asbpub.ir",
+  "asbpub.ir",
+]
+
+private func asbIsTrustedLandingURL(_ url: URL?) -> Bool {
+  guard let url = url,
+        let scheme = url.scheme?.lowercased(),
+        let host = url.host?.lowercased() else {
+    return false
+  }
+  return scheme == "https" && kAsbTrustedLandingHosts.contains(host)
+}
+
+private class AsbMacLandingScriptProxy: NSObject, WKScriptMessageHandler {
+  weak var owner: AsbMacLandingWebView?
+
+  init(owner: AsbMacLandingWebView? = nil) {
+    self.owner = owner
+    super.init()
+  }
+
+  func userContentController(
+    _ userContentController: WKUserContentController,
+    didReceive message: WKScriptMessage
+  ) {
+    owner?.handleScriptMessage(message)
+  }
+}
+
+private class AsbMacLandingWebViewFactory: NSObject, FlutterPlatformViewFactory {
+  private let messenger: FlutterBinaryMessenger
+
+  init(messenger: FlutterBinaryMessenger) {
+    self.messenger = messenger
+    super.init()
+  }
+
+  func createArgsCodec() -> FlutterMessageCodec & NSObjectProtocol {
+    return FlutterStandardMessageCodec.sharedInstance()
+  }
+
+  func create(withViewIdentifier viewId: Int64, arguments args: Any?) -> NSView {
+    return AsbMacLandingWebView(viewId: viewId, arguments: args, messenger: messenger)
+  }
+}
+
+private class AsbMacLandingWebView: NSView, WKNavigationDelegate {
+  private let channel: FlutterMethodChannel
+  private let webView: WKWebView
+  private let scriptProxy: AsbMacLandingScriptProxy
+  private var lastLoadedUrl: String?
+
+  init(viewId: Int64, arguments args: Any?, messenger: FlutterBinaryMessenger) {
+    self.channel = FlutterMethodChannel(
+      name: "ir.asbpub.app/landing_webview_\(viewId)",
+      binaryMessenger: messenger
+    )
+    let config = WKWebViewConfiguration()
+    let ucc = WKUserContentController()
+    config.userContentController = ucc
+    self.webView = WKWebView(frame: .zero, configuration: config)
+    self.scriptProxy = AsbMacLandingScriptProxy(owner: nil)
+
+    super.init(frame: .zero)
+    self.scriptProxy.owner = self
+    ucc.add(self.scriptProxy, name: "AsbAppBridge")
+
+    let params = args as? [String: Any]
+    let isDark = params?["dark"] as? Bool ?? false
+    let initialUrl = (params?["url"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+
+    wantsLayer = true
+    applySurfaceColor(isDark: isDark)
+
+    webView.navigationDelegate = self
+    webView.translatesAutoresizingMaskIntoConstraints = false
+    webView.setValue(false, forKey: "drawsBackground")
+    addSubview(webView)
+    NSLayoutConstraint.activate([
+      webView.topAnchor.constraint(equalTo: topAnchor),
+      webView.bottomAnchor.constraint(equalTo: bottomAnchor),
+      webView.leadingAnchor.constraint(equalTo: leadingAnchor),
+      webView.trailingAnchor.constraint(equalTo: trailingAnchor),
+    ])
+
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self = self else {
+        result(nil)
+        return
+      }
+      let callArgs = call.arguments as? [String: Any]
+      switch call.method {
+      case "loadUrl":
+        let raw = (callArgs?["url"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if let url = URL(string: raw), asbIsTrustedLandingURL(url) {
+          self.lastLoadedUrl = raw
+          self.webView.load(URLRequest(url: url))
+          result(true)
+        } else {
+          result(FlutterError(code: "UNTRUSTED_URL", message: "Untrusted landing URL", details: nil))
+        }
+      case "setTheme":
+        let dark = callArgs?["dark"] as? Bool ?? false
+        self.applySurfaceColor(isDark: dark)
+        self.webView.evaluateJavaScript(
+          "window.asbSetEmbedTheme && window.asbSetEmbedTheme(\(dark ? "true" : "false"));",
+          completionHandler: nil
+        )
+        result(true)
+      case "reload":
+        if let raw = self.lastLoadedUrl, let url = URL(string: raw) {
+          self.webView.load(URLRequest(url: url))
+        } else {
+          self.webView.reload()
+        }
+        result(true)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+
+    if let url = URL(string: initialUrl), asbIsTrustedLandingURL(url) {
+      lastLoadedUrl = initialUrl
+      webView.load(URLRequest(url: url))
+    } else {
+      DispatchQueue.main.async { [weak self] in
+        self?.channel.invokeMethod("onLoadError", arguments: "Untrusted landing URL")
+      }
+    }
+  }
+
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+
+  deinit {
+    channel.setMethodCallHandler(nil)
+    webView.configuration.userContentController.removeScriptMessageHandler(forName: "AsbAppBridge")
+    webView.navigationDelegate = nil
+    webView.stopLoading()
+  }
+
+  private func applySurfaceColor(isDark: Bool) {
+    let color = isDark
+      ? NSColor(calibratedRed: 0.071, green: 0.071, blue: 0.071, alpha: 1.0)
+      : NSColor(calibratedRed: 0.953, green: 0.937, blue: 0.890, alpha: 1.0)
+    layer?.backgroundColor = color.cgColor
+  }
+
+  fileprivate func handleScriptMessage(_ message: WKScriptMessage) {
+    guard message.name == "AsbAppBridge" else { return }
+    let payload: String?
+    if let s = message.body as? String {
+      payload = s
+    } else if let obj = message.body as? [String: Any],
+              let data = try? JSONSerialization.data(withJSONObject: obj),
+              let json = String(data: data, encoding: .utf8) {
+      payload = json
+    } else {
+      payload = nil
+    }
+    guard let jsonString = payload, !jsonString.isEmpty else { return }
+    DispatchQueue.main.async { [weak self] in
+      self?.channel.invokeMethod("onAction", arguments: jsonString)
+    }
+  }
+
+  func webView(
+    _ webView: WKWebView,
+    decidePolicyFor navigationAction: WKNavigationAction,
+    decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+  ) {
+    guard let url = navigationAction.request.url else {
+      decisionHandler(.cancel)
+      return
+    }
+    if asbIsTrustedLandingURL(url) {
+      decisionHandler(.allow)
+      return
+    }
+    let scheme = url.scheme?.lowercased() ?? ""
+    if scheme == "https" || scheme == "http" {
+      let dict: [String: String] = ["action": "open_url", "url": url.absoluteString]
+      if let data = try? JSONSerialization.data(withJSONObject: dict),
+         let json = String(data: data, encoding: .utf8) {
+        DispatchQueue.main.async { [weak self] in
+          self?.channel.invokeMethod("onAction", arguments: json)
+        }
+      }
+    }
+    decisionHandler(.cancel)
+  }
+
+  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    DispatchQueue.main.async { [weak self] in
+      self?.channel.invokeMethod("onLoaded", arguments: webView.url?.absoluteString)
+    }
+  }
+
+  func webView(
+    _ webView: WKWebView,
+    didFailProvisionalNavigation navigation: WKNavigation!,
+    withError error: Error
+  ) {
+    DispatchQueue.main.async { [weak self] in
+      self?.channel.invokeMethod("onLoadError", arguments: error.localizedDescription)
+    }
   }
 }

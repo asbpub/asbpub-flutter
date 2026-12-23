@@ -22,6 +22,8 @@ class WorkSummary {
     this.releaseIso = '',
     this.formattedRelease = '',
     this.landing = false,
+    this.customLandingUrl = '',
+    this.hasLandingBlocks = false,
     this.homeTitle = '',
     this.teaser = '',
     this.paypal = false,
@@ -47,6 +49,8 @@ class WorkSummary {
   final String releaseIso;
   final String formattedRelease;
   final bool landing;
+  final String customLandingUrl;
+  final bool hasLandingBlocks;
   final String homeTitle;
   final String teaser;
   final bool paypal;
@@ -89,6 +93,8 @@ class WorkSummary {
       releaseIso: (json['release_iso'] ?? '').toString(),
       formattedRelease: (json['formatted_release'] ?? '').toString(),
       landing: json['landing'] == true,
+      customLandingUrl: (json['custom_landing_url'] ?? '').toString().trim(),
+      hasLandingBlocks: json['has_landing_blocks'] == true,
       homeTitle: (json['home_title'] ?? '').toString(),
       teaser: (json['teaser'] ?? '').toString(),
       paypal: json['paypal'] == true,
@@ -116,6 +122,8 @@ class WorkSummary {
         if (releaseIso.isNotEmpty) 'release_iso': releaseIso,
         if (formattedRelease.isNotEmpty) 'formatted_release': formattedRelease,
         if (landing) 'landing': true,
+        if (customLandingUrl.isNotEmpty) 'custom_landing_url': customLandingUrl,
+        if (hasLandingBlocks) 'has_landing_blocks': true,
         if (homeTitle.isNotEmpty) 'home_title': homeTitle,
         if (teaser.isNotEmpty) 'teaser': teaser,
         if (paypal) 'paypal': true,
