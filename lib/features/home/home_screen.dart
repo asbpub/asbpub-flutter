@@ -1714,7 +1714,6 @@ class _DesktopHorizontalShelfState extends State<_DesktopHorizontalShelf> {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.asb;
     final paddedHeight = widget.height + 20.0;
 
     if (!widget.isWide) {
@@ -1798,61 +1797,6 @@ class _DesktopHorizontalShelfState extends State<_DesktopHorizontalShelf> {
                           separatorBuilder: (_, _) =>
                               SizedBox(width: widget.gap),
                           itemBuilder: widget.itemBuilder,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                // Smooth cover tail fade ("دُم جلد") on overflow edges behind the arrows
-                Positioned(
-                  right: 0,
-                  top: 0,
-                  bottom: 0,
-                  width: 52,
-                  child: IgnorePointer(
-                    child: AnimatedOpacity(
-                      duration: const Duration(milliseconds: 180),
-                      opacity: _canPrev ? 1.0 : 0.0,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.centerRight,
-                            end: Alignment.centerLeft,
-                            stops: const [0.0, 0.28, 0.65, 1.0],
-                            colors: [
-                              palette.body,
-                              palette.body.withValues(alpha: 0.78),
-                              palette.body.withValues(alpha: 0.26),
-                              palette.body.withValues(alpha: 0.0),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  bottom: 0,
-                  width: 52,
-                  child: IgnorePointer(
-                    child: AnimatedOpacity(
-                      duration: const Duration(milliseconds: 180),
-                      opacity: _canNext ? 1.0 : 0.0,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.centerLeft,
-                            end: Alignment.centerRight,
-                            stops: const [0.0, 0.28, 0.65, 1.0],
-                            colors: [
-                              palette.body,
-                              palette.body.withValues(alpha: 0.78),
-                              palette.body.withValues(alpha: 0.26),
-                              palette.body.withValues(alpha: 0.0),
-                            ],
-                          ),
                         ),
                       ),
                     ),
