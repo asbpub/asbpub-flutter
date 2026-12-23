@@ -1,8 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -112,6 +110,7 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    HardwareKeyboard.instance.addHandler(_handleDesktopHardwareKey);
     _desktopSearchFocusNode.addListener(_onDesktopSearchFocus);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -280,6 +279,7 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    HardwareKeyboard.instance.removeHandler(_handleDesktopHardwareKey);
     _routerDelegate?.removeListener(_onRouteChangedForUpdate);
     _updateTimer?.cancel();
     _updatePollTimer?.cancel();
@@ -376,6 +376,58 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell>
     } finally {
       _checkingIncomingGifts = false;
     }
+  }
+
+  void _performDesktopBack() {
+    if (_desktopSearchFocusNode.hasFocus) {
+      _desktopSearchFocusNode.unfocus();
+    }
+    if (_searchOpen) {
+      setState(() => _searchOpen = false);
+      return;
+    }
+    final inLibrarySubView = widget.location.startsWith('/library') &&
+        ref.read(libraryActiveSubViewProvider);
+    if (inLibrarySubView) {
+      ref.read(libraryResetToHomeTickProvider.notifier).state++;
+      return;
+    }
+    final nav = Navigator.of(context);
+    if (nav.canPop()) {
+      nav.pop();
+    } else if (context.canPop()) {
+      context.pop();
+    } else if (widget.location != '/' && widget.location.isNotEmpty) {
+      context.go('/');
+    }
+  }
+
+  bool _handleDesktopHardwareKey(KeyEvent event) {
+    if (!isDesktopNative || !mounted) return false;
+    if (event is! KeyDownEvent) return false;
+    if (event.logicalKey != LogicalKeyboardKey.backspace) return false;
+    if (HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isAltPressed ||
+        HardwareKeyboard.instance.isMetaPressed ||
+        HardwareKeyboard.instance.isShiftPressed) {
+      return false;
+    }
+    if (_isInReaderOrHidden ||
+        AsbAuthModalBox.isOpen.value ||
+        _exitDialogOpen) {
+      return false;
+    }
+    if (_desktopSearchFocusNode.hasFocus || isAsbTextInputFocused()) {
+      return false;
+    }
+    final inLibrarySubView = widget.location.startsWith('/library') &&
+        ref.read(libraryActiveSubViewProvider);
+    final canGoBack = _searchOpen ||
+        inLibrarySubView ||
+        (widget.location != '/' && widget.location.isNotEmpty);
+    if (!canGoBack) return false;
+    _performDesktopBack();
+    return true;
   }
 
   Future<void> _confirmExitApp() async {
@@ -739,10 +791,9 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell>
                   backgroundColor: palette.body,
                   body: Builder(
                     builder: (context) {
-                      final showWinBar = !kIsWeb &&
-                          (defaultTargetPlatform == TargetPlatform.windows ||
-                              defaultTargetPlatform == TargetPlatform.linux);
-                      final topHeaderHeight = showWinBar ? 200.0 : 152.0;
+                      final topHeaderHeight = isDesktopNative
+                          ? kAsbDesktopTotalHeaderHeight
+                          : 152.0;
                       return Stack(
                         children: [
                           Positioned.fill(
@@ -774,30 +825,7 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell>
                                   isDark: isDark,
                                   hideHeaderBands: hidden,
                                   searchFocusNode: _desktopSearchFocusNode,
-                                  onBackTap: () {
-                                    if (_desktopSearchFocusNode.hasFocus) {
-                                      _desktopSearchFocusNode.unfocus();
-                                    }
-                                    if (_searchOpen) {
-                                      setState(() => _searchOpen = false);
-                                      return;
-                                    }
-                                    if (inLibrarySubView) {
-                                      ref
-                                          .read(libraryResetToHomeTickProvider
-                                              .notifier)
-                                          .state++;
-                                      return;
-                                    }
-                                    final nav = Navigator.of(context);
-                                    if (nav.canPop()) {
-                                      nav.pop();
-                                    } else if (context.canPop()) {
-                                      context.pop();
-                                    } else {
-                                      context.go('/');
-                                    }
-                                  },
+                                  onBackTap: _performDesktopBack,
                                   onHomeTap: () => _goRoute('/'),
                                   onNavigateRoute: (route) {
                                     if (_desktopSearchFocusNode.hasFocus) {

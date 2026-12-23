@@ -8,6 +8,7 @@ import 'package:asbpub_app/core/services/install_telemetry_service.dart';
 import 'package:asbpub_app/core/services/update_service.dart';
 import 'package:asbpub_app/core/theme/asb_scroll_behavior.dart';
 import 'package:asbpub_app/core/theme/asb_theme.dart';
+import 'package:asbpub_app/core/theme/asb_tokens.dart';
 import 'package:asbpub_app/core/utils/platform_utils.dart';
 import 'package:asbpub_app/core/utils/screen_security.dart';
 import 'package:asbpub_app/features/auth/turnstile_service.dart';
@@ -690,45 +691,131 @@ void main() {
   });
 
   testWidgets(
-      'AsbDesktopTopBar places window capsule on physical left and back pill on physical right',
+      'AsbDesktopTopBar renders 36px branded strip with Windows controls on physical right and non-circular بازگشت button beside search',
       (tester) async {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(
-      ProviderScope(
-        child: MaterialApp(
-          theme: AsbTheme.light(),
-          home: Directionality(
-            textDirection: TextDirection.rtl,
-            child: MediaQuery(
-              data: const MediaQueryData(size: Size(1440, 900)),
-              child: Scaffold(
-                body: AsbDesktopTopBar(
-                  location: '/work/sample',
-                  isLoggedIn: false,
-                  isDark: false,
-                  onBackTap: () {},
-                  onHomeTap: () {},
-                  onNavigateRoute: (_) {},
-                  onLibraryTap: () {},
-                  onProfileTap: () {},
-                  onToggleTheme: () {},
-                  onOpenWork: (_) {},
+    var backTapped = 0;
+
+    Widget buildBar(String location) => ProviderScope(
+          child: MaterialApp(
+            theme: AsbTheme.light(),
+            home: Directionality(
+              textDirection: TextDirection.rtl,
+              child: MediaQuery(
+                data: const MediaQueryData(size: Size(1440, 900)),
+                child: Scaffold(
+                  body: AsbDesktopTopBar(
+                    location: location,
+                    isLoggedIn: false,
+                    isDark: false,
+                    onBackTap: () => backTapped++,
+                    onHomeTap: () {},
+                    onNavigateRoute: (_) {},
+                    onLibraryTap: () {},
+                    onProfileTap: () {},
+                    onToggleTheme: () {},
+                    onOpenWork: (_) {},
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-      ),
-    );
+        );
+
+    await tester.pumpWidget(buildBar('/work/sample'));
     await tester.pumpAndSettle();
 
+    // 36px branded title strip with flat Windows controls on physical right.
+    final stripFinder = find.byType(AsbDesktopTitleStrip);
+    expect(stripFinder, findsOneWidget);
+    expect(
+      tester.getSize(stripFinder).height,
+      kAsbDesktopTitleStripHeight,
+    );
+    final closeCenter = tester.getCenter(find.byTooltip('بستن'));
+    final minCenter = tester.getCenter(find.byTooltip('کوچک‌نمایی'));
+    expect(closeCenter.dx, greaterThan(1350.0));
+    expect(minCenter.dx, lessThan(closeCenter.dx));
+
+    // Wordmark sits mathematically centered inside the 36px title strip.
+    final wordmarkFinder = find.descendant(
+      of: stripFinder,
+      matching: find.bySemanticsLabel('نشر اسب'),
+    );
+    expect(wordmarkFinder, findsOneWidget);
+    expect((tester.getCenter(wordmarkFinder).dx - 720.0).abs(), lessThan(24.0));
+
+    // Non-circular rounded-rect «بازگشت» button sits beside search in Band 1.
     final backFinder = find.text('بازگشت');
     expect(backFinder, findsOneWidget);
     final backCenter = tester.getCenter(backFinder);
-    expect(backCenter.dx, greaterThan(1100.0));
+    expect(backCenter.dy, greaterThan(kAsbDesktopTitleStripHeight));
+    expect(backCenter.dx, greaterThan(1000.0));
+
+    final backContainer = tester.widget<AnimatedContainer>(
+      find.ancestor(
+        of: backFinder,
+        matching: find.byType(AnimatedContainer),
+      ).first,
+    );
+    final backDecoration = backContainer.decoration! as BoxDecoration;
+    expect(backDecoration.shape, BoxShape.rectangle);
+    expect(
+      backDecoration.borderRadius,
+      BorderRadius.circular(AsbSpacing.radiusMd),
+    );
+
+    await tester.tap(backFinder);
+    await tester.pump();
+    expect(backTapped, 1);
+
+    // Search bar must not shift on Home where «بازگشت» stays in its fixed slot (disabled).
+    final searchRectOnWork = tester.getRect(find.byType(TextField));
+    await tester.pumpWidget(buildBar('/'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('بازگشت'), findsOneWidget);
+    expect(tester.getRect(find.byType(TextField)), searchRectOnWork);
+    await tester.tap(find.text('بازگشت'), warnIfMissed: false);
+    await tester.pump();
+    expect(backTapped, 1);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets(
+      'isAsbTextInputFocused tracks EditableText focus for desktop Backspace safety',
+      (tester) async {
+    final nonTextFocus = FocusNode();
+    addTearDown(nonTextFocus.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              Focus(
+                focusNode: nonTextFocus,
+                autofocus: true,
+                child: const SizedBox(width: 40, height: 40),
+              ),
+              const TextField(),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(isAsbTextInputFocused(), isFalse);
+
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
+    expect(isAsbTextInputFocused(), isTrue);
+
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
+    expect(isAsbTextInputFocused(), isFalse);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets(

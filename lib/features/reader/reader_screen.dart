@@ -44,6 +44,7 @@ import '../commerce/paywall_tier_picker.dart';
 import '../commerce/tip_sheet.dart';
 import '../home/widgets/free_week_widgets.dart';
 import '../library/library_service.dart';
+import '../shell/desktop_top_bar.dart';
 import 'quote_card_sheet.dart';
 import 'reader_html_parser.dart';
 import 'reader_models.dart';
@@ -658,6 +659,19 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       } else if (mounted) {
         setState(() => _chromeVisible = !_chromeVisible);
       }
+      return KeyEventResult.handled;
+    }
+
+    if (isDesktopNative &&
+        key == LogicalKeyboardKey.backspace &&
+        event is KeyDownEvent &&
+        !ctrlOrMeta &&
+        !HardwareKeyboard.instance.isAltPressed &&
+        !HardwareKeyboard.instance.isShiftPressed &&
+        !_sheetOpen &&
+        !isAsbTextInputFocused() &&
+        (ModalRoute.of(context)?.isCurrent ?? true)) {
+      _exitReader();
       return KeyEventResult.handled;
     }
 
@@ -2679,6 +2693,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     } finally {
       if (mounted) {
         setState(() => _sheetOpen = false);
+        if (isDesktopNative) {
+          _readerFocusNode.requestFocus();
+        }
       }
     }
   }
@@ -3031,7 +3048,47 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         child: Scaffold(
           backgroundColor: t.background,
           resizeToAvoidBottomInset: false,
-          body: Listener(
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (isDesktopNative)
+                ClipRect(
+                  child: AnimatedAlign(
+                    alignment: Alignment.topCenter,
+                    heightFactor: _isDesktopFullscreen ? 0.0 : 1.0,
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    child: AnimatedOpacity(
+                      opacity: _isDesktopFullscreen ? 0.0 : 1.0,
+                      duration: const Duration(milliseconds: 160),
+                      child: IgnorePointer(
+                        ignoring: _isDesktopFullscreen,
+                        child: AsbDesktopTitleStrip(
+                          isDark: t == ReaderThemeKind.dark,
+                          backgroundColor: switch (t) {
+                            ReaderThemeKind.light => const Color(0xFFEAE4D4),
+                            ReaderThemeKind.sepia => const Color(0xFFE0D4B7),
+                            ReaderThemeKind.dark => const Color(0xFF171717),
+                          },
+                          borderColor: t.border,
+                          foregroundColor: t == ReaderThemeKind.dark
+                              ? AsbColors.brandCream
+                              : t.textPrimary,
+                          controlColor: t == ReaderThemeKind.dark
+                              ? const Color(0xFFA8A296)
+                              : t.textSecondary,
+                          onBrandTap: null,
+                          onRequestClose: () {
+                            _persistProgressNow();
+                            unawaited(DesktopWindowControls.hideToTray());
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              Expanded(
+                child: Listener(
             behavior: HitTestBehavior.translucent,
             onPointerDown: (_) => _keepAwake.touch(),
             onPointerSignal: _handleReaderCtrlWheel,
@@ -3522,6 +3579,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
               ),
             ],
           ),
+          ),
+              ),
+            ],
           ),
         ),
       ),

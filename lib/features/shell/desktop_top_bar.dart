@@ -46,14 +46,283 @@ class AsbDesktopHeaderInset extends InheritedWidget {
 double asbDesktopHeaderTopInset(BuildContext context) =>
     AsbDesktopHeaderInset.of(context);
 
-/// Two-band desktop header mirroring `asbpub.org` (`_header.html`,
-/// `01-tokens.css`, `03-header-nav.css`, `05-search.css`,
-/// `46-header-footer-fit.css`) 1:1 on Windows & macOS:
+/// Height of the frameless branded desktop title strip (`[Horse] [نشر اسب] [— □ ×]`).
+const double kAsbDesktopTitleStripHeight = 36.0;
+
+/// Height of desktop header Band 1 (Back + Search + Account + Theme) when the
+/// brand lives inside [AsbDesktopTitleStrip].
+const double kAsbDesktopHeaderBand1Height = 72.0;
+
+/// Height of desktop header Band 2 (9 direct section links).
+const double kAsbDesktopHeaderBand2Height = 56.0;
+
+/// Combined height of all 3 desktop header bands (`36 + 72 + 56 = 164`).
+const double kAsbDesktopTotalHeaderHeight = kAsbDesktopTitleStripHeight +
+    kAsbDesktopHeaderBand1Height +
+    kAsbDesktopHeaderBand2Height;
+
+/// Returns `true` when focus currently sits inside an [EditableText] (including
+/// any `TextField` / `TextFormField`), so desktop `Backspace` navigation never
+/// steals keystrokes while the user is typing.
+bool isAsbTextInputFocused() {
+  final ctx = FocusManager.instance.primaryFocus?.context;
+  if (ctx == null) return false;
+  return ctx.widget is EditableText ||
+      ctx.findAncestorWidgetOfExactType<EditableText>() != null;
+}
+
+/// Reusable 36px frameless branded window title strip for desktop native
+/// windows (Windows, Linux, macOS).
 ///
-/// - Optional native-style 32px frameless caption strip on Windows/Linux with
-///   `— □ ×` strictly pinned to the physical top-right corner.
-/// - Band 1 (`.header-top`): Brand logo + inline centered smart search box with
-///   anchored results dropdown + Account button + Theme toggle.
+/// Uses a symmetrical physical-LTR 3-layer stack so `typo_part1.svg` stays
+/// mathematically dead-center, the Asb horse silhouette anchors to the physical
+/// left (beside native traffic lights on macOS), and flat native-style
+/// `— □ ×` controls sit flush against the physical top-right corner on
+/// Windows/Linux.
+class AsbDesktopTitleStrip extends StatefulWidget {
+  const AsbDesktopTitleStrip({
+    super.key,
+    required this.isDark,
+    this.onBrandTap,
+    this.onRequestClose,
+    this.backgroundColor,
+    this.borderColor,
+    this.foregroundColor,
+    this.controlColor,
+  });
+
+  final bool isDark;
+  final VoidCallback? onBrandTap;
+  final VoidCallback? onRequestClose;
+  final Color? backgroundColor;
+  final Color? borderColor;
+  final Color? foregroundColor;
+  final Color? controlColor;
+
+  @override
+  State<AsbDesktopTitleStrip> createState() => _AsbDesktopTitleStripState();
+}
+
+class _AsbDesktopTitleStripState extends State<AsbDesktopTitleStrip> {
+  bool _isMaximized = false;
+  bool _horseHovered = false;
+  bool _wordmarkHovered = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (isDesktopNative) {
+      unawaited(_syncMaximizedState());
+    }
+  }
+
+  Future<void> _syncMaximizedState() async {
+    final maximized = await DesktopWindowControls.isMaximized();
+    if (mounted && maximized != _isMaximized) {
+      setState(() => _isMaximized = maximized);
+    }
+  }
+
+  Future<void> _handleToggleMaximize() async {
+    final next = await DesktopWindowControls.toggleMaximize();
+    if (mounted) {
+      setState(() => _isMaximized = next);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = widget.backgroundColor ??
+        (widget.isDark ? const Color(0xFF171717) : const Color(0xFFEAE4D4));
+    final border = widget.borderColor ??
+        (widget.isDark ? const Color(0xFF2B2B2B) : const Color(0xFFDCD3BC));
+    final fg = widget.foregroundColor ??
+        (widget.isDark ? const Color(0xFFF3EFE3) : const Color(0xFF1A1A1A));
+    final ctrl = widget.controlColor ??
+        (widget.isDark ? const Color(0xFFA8A296) : const Color(0xFF544F45));
+    final hoverBg =
+        widget.isDark ? const Color(0x17FFFFFF) : const Color(0x141A1A1A);
+    final showWindowsControls = !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.windows ||
+            defaultTargetPlatform == TargetPlatform.linux);
+    final reserveMacTrafficLights =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
+    final closeAction =
+        widget.onRequestClose ?? () => unawaited(DesktopWindowControls.close());
+
+    final horseSvg = SvgPicture.string(
+      AsbIcons.brandHorse,
+      width: 17,
+      height: 20,
+      fit: BoxFit.contain,
+      colorFilter: ColorFilter.mode(fg, BlendMode.srcIn),
+    );
+
+    final wordmarkSvg = Semantics(
+      label: 'نشر اسب',
+      container: true,
+      child: SvgPicture.asset(
+        'assets/images/typo_part1.svg',
+        height: 19,
+        fit: BoxFit.contain,
+        colorFilter: ColorFilter.mode(fg, BlendMode.srcIn),
+      ),
+    );
+
+    return Container(
+      height: kAsbDesktopTitleStripHeight,
+      decoration: BoxDecoration(
+        color: bg,
+        border: Border(
+          bottom: BorderSide(color: border, width: 1),
+        ),
+      ),
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // Layer 0: Full-strip drag & double-click maximize
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onPanStart: (_) => unawaited(DesktopWindowControls.startDrag()),
+                onDoubleTap: () => unawaited(_handleToggleMaximize()),
+              ),
+            ),
+
+            // Layer 1: Physical left — Asb horse silhouette (beside macOS lights on macOS)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(width: reserveMacTrafficLights ? 74 : 10),
+                  if (widget.onBrandTap != null)
+                    Tooltip(
+                      message: 'نشر اسب — خانه',
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        onEnter: (_) => setState(() => _horseHovered = true),
+                        onExit: (_) => setState(() => _horseHovered = false),
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: widget.onBrandTap,
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 120),
+                            width: 28,
+                            height: 28,
+                            decoration: BoxDecoration(
+                              color:
+                                  _horseHovered ? hoverBg : Colors.transparent,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Center(child: horseSvg),
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    IgnorePointer(
+                      child: SizedBox(
+                        width: 28,
+                        height: 28,
+                        child: Center(child: horseSvg),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+
+            // Layer 2: Mathematically dead-center real wordmark SVG
+            Center(
+              child: widget.onBrandTap != null
+                  ? MouseRegion(
+                      cursor: SystemMouseCursors.click,
+                      onEnter: (_) => setState(() => _wordmarkHovered = true),
+                      onExit: (_) => setState(() => _wordmarkHovered = false),
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: widget.onBrandTap,
+                        child: AnimatedOpacity(
+                          duration: const Duration(milliseconds: 130),
+                          opacity: _wordmarkHovered ? 0.76 : 1.0,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            child: wordmarkSvg,
+                          ),
+                        ),
+                      ),
+                    )
+                  : IgnorePointer(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        child: wordmarkSvg,
+                      ),
+                    ),
+            ),
+
+            // Layer 3: Physical right — flat native Windows/Linux controls
+            if (showWindowsControls)
+              Align(
+                alignment: Alignment.centerRight,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _WindowControlButton(
+                      textColor: ctrl,
+                      hoverBg: hoverBg,
+                      hoverForegroundColor: fg,
+                      tooltip: 'کوچک‌نمایی',
+                      onTap: () => unawaited(DesktopWindowControls.minimize()),
+                      icon: _WindowControlIcon.minimize,
+                    ),
+                    _WindowControlButton(
+                      textColor: ctrl,
+                      hoverBg: hoverBg,
+                      hoverForegroundColor: fg,
+                      tooltip: _isMaximized ? 'بازگردانی' : 'بزرگ‌نمایی',
+                      onTap: () => unawaited(_handleToggleMaximize()),
+                      icon: _isMaximized
+                          ? _WindowControlIcon.restore
+                          : _WindowControlIcon.maximize,
+                    ),
+                    _WindowControlButton(
+                      textColor: ctrl,
+                      hoverBg: hoverBg,
+                      hoverForegroundColor: fg,
+                      isClose: true,
+                      tooltip: 'بستن',
+                      onTap: closeAction,
+                      icon: _WindowControlIcon.close,
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Three-band desktop header mirroring `asbpub.org` (`_header.html`,
+/// `01-tokens.css`, `03-header-nav.css`, `05-search.css`,
+/// `46-header-footer-fit.css`) on Windows & macOS:
+///
+/// - 36px branded frameless strip (`AsbDesktopTitleStrip`) on desktop native
+///   with horse on physical left, centered `typo_part1.svg`, and flat `— □ ×`
+///   controls flush on the physical top-right corner on Windows/Linux.
+/// - Band 1 (`.header-top`): Non-circular rounded-rect `→ بازگشت` button in a
+///   permanent fixed slot + inline smart search box with anchored results
+///   dropdown + Account button + Theme toggle (retains inline brand logo on
+///   wide tablets without a desktop window strip).
 /// - Band 2 (`.desktop-nav-wrapper`): Full row of 9 direct section links with
 ///   icons matching the website (`خانه · داستان برق‌آسا · داستان کوتاه · داستان
 ///   بلند · رمان · ناداستان · مجله‌ی اسب · کتاب‌خانه · حمایت`).
@@ -138,7 +407,6 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
   FocusNode? _ownedFocusNode;
   OverlayEntry? _searchOverlay;
   String _query = '';
-  bool _isMaximized = false;
   bool _searchFocused = false;
 
   FocusNode get _focusNode => widget.searchFocusNode ?? _ownedFocusNode!;
@@ -150,9 +418,6 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
       _ownedFocusNode = FocusNode();
     }
     _focusNode.addListener(_onSearchFocusChanged);
-    if (isDesktopNative) {
-      unawaited(_syncMaximizedState());
-    }
   }
 
   @override
@@ -327,20 +592,6 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
     );
   }
 
-  Future<void> _syncMaximizedState() async {
-    final maximized = await DesktopWindowControls.isMaximized();
-    if (mounted && maximized != _isMaximized) {
-      setState(() => _isMaximized = maximized);
-    }
-  }
-
-  Future<void> _handleToggleMaximize() async {
-    final next = await DesktopWindowControls.toggleMaximize();
-    if (mounted) {
-      setState(() => _isMaximized = next);
-    }
-  }
-
   bool _isActive(String key) {
     final path = widget.location.isEmpty ? '/' : widget.location;
     switch (key) {
@@ -382,205 +633,215 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
 
     final hp = _AsbHeaderPalette.resolve(isDark: widget.isDark);
     final width = MediaQuery.sizeOf(context).width;
-    final showWindowsControls = !kIsWeb &&
-        (defaultTargetPlatform == TargetPlatform.windows ||
-            defaultTargetPlatform == TargetPlatform.linux);
-    final reserveMacTrafficLights =
-        !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
+    final showDesktopStrip = isDesktopNative;
     final canGoBack = widget.location != '/' && widget.location.isNotEmpty;
     final closeAction =
         widget.onRequestClose ?? () => unawaited(DesktopWindowControls.close());
     final compactNav = width < 1080;
 
+    final searchBoxField = TapRegion(
+      groupId: _kSearchTapRegionGroup,
+      child: CompositedTransformTarget(
+        link: _searchLayerLink,
+        child: SizedBox(
+          key: _searchFieldKey,
+          height: showDesktopStrip ? 46 : 48,
+          child: CallbackShortcuts(
+            bindings: <ShortcutActivator, VoidCallback>{
+              const SingleActivator(
+                LogicalKeyboardKey.escape,
+              ): () => _dismissSearchDropdown(unfocus: true),
+            },
+            child: TextField(
+              controller: _searchController,
+              focusNode: _focusNode,
+              contextMenuBuilder: buildAsbTextContextMenu,
+              onChanged: _onQueryChanged,
+              onTap: () {
+                if (_query.trim().isNotEmpty) {
+                  _showOrUpdateSearchOverlay();
+                }
+              },
+              textInputAction: TextInputAction.search,
+              style: TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontSize: 15.2,
+                color: hp.text,
+              ),
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: 'جست‌وجو در نشر اسب…',
+                hintStyle: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 15.2,
+                  color: hp.textMuted,
+                ),
+                filled: true,
+                fillColor: _searchFocused ? hp.bg : hp.surfaceHover,
+                contentPadding: const EdgeInsetsDirectional.fromSTEB(
+                  16,
+                  12,
+                  12,
+                  12,
+                ),
+                suffixIcon: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_query.isNotEmpty)
+                      IconButton(
+                        tooltip: 'پاک کردن',
+                        splashRadius: 16,
+                        onPressed: _clearSearch,
+                        icon: AsbSvgIcon(
+                          AsbIcons.close,
+                          size: 18,
+                          color: hp.textMuted,
+                        ),
+                      ),
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                        end: 16,
+                        start: 4,
+                      ),
+                      child: Icon(
+                        Icons.search_rounded,
+                        size: 20,
+                        color: hp.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+                suffixIconConstraints: const BoxConstraints(
+                  minHeight: 44,
+                  minWidth: 44,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(
+                    color: hp.border,
+                    width: 1.5,
+                  ),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(
+                    color: hp.border,
+                    width: 1.5,
+                  ),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(
+                    color: AsbColors.ochre,
+                    width: 1.5,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
     final headerTopRow = SizedBox(
-      height: 96,
+      height: showDesktopStrip ? kAsbDesktopHeaderBand1Height : 96,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Positioned.fill(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onPanStart: (_) => unawaited(DesktopWindowControls.startDrag()),
-              onDoubleTap: () => unawaited(_handleToggleMaximize()),
+          if (showDesktopStrip)
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onPanStart: (_) => unawaited(DesktopWindowControls.startDrag()),
+                onDoubleTap: () =>
+                    unawaited(DesktopWindowControls.toggleMaximize()),
+              ),
             ),
-          ),
           Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1300),
               child: Padding(
-                padding: const EdgeInsetsDirectional.only(
-                  start: 20,
-                  end: 20,
-                  top: 14,
-                  bottom: 14,
-                ),
+                padding: showDesktopStrip
+                    ? const EdgeInsets.symmetric(horizontal: 20, vertical: 12)
+                    : const EdgeInsetsDirectional.only(
+                        start: 20,
+                        end: 20,
+                        top: 14,
+                        bottom: 14,
+                      ),
                 child: Row(
                   children: [
-                    // Brand logo (`.brand` — exact website visible horse silhouette & wordmark)
-                    Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        mouseCursor: SystemMouseCursors.click,
-                        borderRadius: BorderRadius.circular(10),
-                        hoverColor: hp.surfaceHover,
-                        onTap: widget.onHomeTap,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 2,
-                          ),
-                          child: Semantics(
-                            label: 'نشر اسب',
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                SvgPicture.string(
-                                  AsbIcons.brandHorse,
-                                  width: 35,
-                                  height: 40,
-                                  fit: BoxFit.contain,
-                                  colorFilter: ColorFilter.mode(
-                                    hp.logo,
-                                    BlendMode.srcIn,
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                SvgPicture.asset(
-                                  'assets/images/typo_part1.svg',
-                                  width: 90,
-                                  height: 25,
-                                  fit: BoxFit.contain,
-                                  colorFilter: ColorFilter.mode(
-                                    hp.logo,
-                                    BlendMode.srcIn,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
+                    if (showDesktopStrip) ...[
+                      // Permanent fixed-slot Back button beside search so search never shifts.
+                      _HeaderBackButton(
+                        hp: hp,
+                        enabled: canGoBack,
+                        onTap: widget.onBackTap,
                       ),
-                    ),
-
-                    // Center inline smart search (`.search-container` — full flex width like website)
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 32),
-                        child: TapRegion(
-                          groupId: _kSearchTapRegionGroup,
-                          child: CompositedTransformTarget(
-                            link: _searchLayerLink,
-                            child: SizedBox(
-                              key: _searchFieldKey,
-                              height: 48,
-                              child: CallbackShortcuts(
-                                bindings: <ShortcutActivator, VoidCallback>{
-                                  const SingleActivator(
-                                    LogicalKeyboardKey.escape,
-                                  ): () =>
-                                      _dismissSearchDropdown(unfocus: true),
-                                },
-                                child: TextField(
-                                  controller: _searchController,
-                                  focusNode: _focusNode,
-                                  contextMenuBuilder:
-                                      buildAsbTextContextMenu,
-                                  onChanged: _onQueryChanged,
-                                  onTap: () {
-                                    if (_query.trim().isNotEmpty) {
-                                      _showOrUpdateSearchOverlay();
-                                    }
-                                  },
-                                  textInputAction: TextInputAction.search,
-                                  style: TextStyle(
-                                    fontFamily: AsbFonts.ui,
-                                    fontSize: 15.2,
-                                    color: hp.text,
-                                  ),
-                                  decoration: InputDecoration(
-                                    isDense: true,
-                                    hintText: 'جست‌وجو در نشر اسب…',
-                                    hintStyle: TextStyle(
-                                      fontFamily: AsbFonts.ui,
-                                      fontSize: 15.2,
-                                      color: hp.textMuted,
-                                    ),
-                                    filled: true,
-                                    fillColor: _searchFocused
-                                        ? hp.bg
-                                        : hp.surfaceHover,
-                                    contentPadding:
-                                        const EdgeInsetsDirectional.fromSTEB(
-                                      16,
-                                      12,
-                                      12,
-                                      12,
-                                    ),
-                                    suffixIcon: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        if (_query.isNotEmpty)
-                                          IconButton(
-                                            tooltip: 'پاک کردن',
-                                            splashRadius: 16,
-                                            onPressed: _clearSearch,
-                                            icon: AsbSvgIcon(
-                                              AsbIcons.close,
-                                              size: 18,
-                                              color: hp.textMuted,
-                                            ),
-                                          ),
-                                        Padding(
-                                          padding:
-                                              const EdgeInsetsDirectional.only(
-                                            end: 16,
-                                            start: 4,
-                                          ),
-                                          child: Icon(
-                                            Icons.search_rounded,
-                                            size: 20,
-                                            color: hp.textMuted,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    suffixIconConstraints:
-                                        const BoxConstraints(
-                                      minHeight: 44,
-                                      minWidth: 44,
-                                    ),
-                                    border: OutlineInputBorder(
-                                      borderRadius:
-                                          BorderRadius.circular(12),
-                                      borderSide: BorderSide(
-                                        color: hp.border,
-                                        width: 1.5,
-                                      ),
-                                    ),
-                                    enabledBorder: OutlineInputBorder(
-                                      borderRadius:
-                                          BorderRadius.circular(12),
-                                      borderSide: BorderSide(
-                                        color: hp.border,
-                                        width: 1.5,
-                                      ),
-                                    ),
-                                    focusedBorder: OutlineInputBorder(
-                                      borderRadius:
-                                          BorderRadius.circular(12),
-                                      borderSide: const BorderSide(
-                                        color: AsbColors.ochre,
-                                        width: 1.5,
-                                      ),
+                      const SizedBox(width: 12),
+                      Expanded(child: searchBoxField),
+                      const SizedBox(width: 14),
+                    ] else ...[
+                      // Wide tablet / web retains brand logo inside Band 1.
+                      Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          mouseCursor: SystemMouseCursors.click,
+                          borderRadius: BorderRadius.circular(10),
+                          hoverColor: hp.surfaceHover,
+                          onTap: widget.onHomeTap,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 2,
+                            ),
+                            child: Semantics(
+                              label: 'نشر اسب',
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  SvgPicture.string(
+                                    AsbIcons.brandHorse,
+                                    width: 35,
+                                    height: 40,
+                                    fit: BoxFit.contain,
+                                    colorFilter: ColorFilter.mode(
+                                      hp.logo,
+                                      BlendMode.srcIn,
                                     ),
                                   ),
-                                ),
+                                  const SizedBox(width: 10),
+                                  SvgPicture.asset(
+                                    'assets/images/typo_part1.svg',
+                                    width: 90,
+                                    height: 25,
+                                    fit: BoxFit.contain,
+                                    colorFilter: ColorFilter.mode(
+                                      hp.logo,
+                                      BlendMode.srcIn,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
                         ),
                       ),
-                    ),
+                      if (canGoBack) ...[
+                        const SizedBox(width: 12),
+                        _HeaderBackButton(
+                          hp: hp,
+                          enabled: true,
+                          onTap: widget.onBackTap,
+                        ),
+                      ],
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          child: searchBoxField,
+                        ),
+                      ),
+                    ],
 
                     // Far left (RTL end): Account + Theme toggle (`.header-actions`)
                     _AccountPillButton(
@@ -724,119 +985,11 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (showWindowsControls || reserveMacTrafficLights || canGoBack)
-              SizedBox(
-                height: showWindowsControls ? 48 : 40,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Positioned.fill(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onPanStart: (_) =>
-                            unawaited(DesktopWindowControls.startDrag()),
-                        onDoubleTap: () => unawaited(_handleToggleMaximize()),
-                      ),
-                    ),
-                    Directionality(
-                      textDirection: TextDirection.ltr,
-                      child: Padding(
-                        padding: showWindowsControls
-                            ? const EdgeInsets.fromLTRB(14, 10, 14, 6)
-                            : EdgeInsets.fromLTRB(
-                                reserveMacTrafficLights ? 76 : 14,
-                                6,
-                                14,
-                                6,
-                              ),
-                        child: Row(
-                          children: [
-                            if (showWindowsControls)
-                              Container(
-                                height: 28,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 3,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: widget.isDark
-                                      ? const Color(0xFF222222)
-                                      : const Color(0xFFFBF8F0),
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(color: hp.border, width: 1),
-                                  boxShadow: const [
-                                    BoxShadow(
-                                      color: Color(0x10000000),
-                                      blurRadius: 6,
-                                      offset: Offset(0, 1),
-                                    ),
-                                  ],
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    _WindowControlButton(
-                                      isDark: widget.isDark,
-                                      textColor: hp.textMuted,
-                                      isClose: true,
-                                      tooltip: 'بستن',
-                                      onTap: closeAction,
-                                      icon: _WindowControlIcon.close,
-                                    ),
-                                    Container(
-                                      width: 1,
-                                      height: 12,
-                                      color: hp.border.withValues(alpha: 0.7),
-                                    ),
-                                    _WindowControlButton(
-                                      isDark: widget.isDark,
-                                      textColor: hp.textMuted,
-                                      tooltip: _isMaximized
-                                          ? 'بازگردانی'
-                                          : 'بزرگ‌نمایی',
-                                      onTap: () =>
-                                          unawaited(_handleToggleMaximize()),
-                                      icon: _isMaximized
-                                          ? _WindowControlIcon.restore
-                                          : _WindowControlIcon.maximize,
-                                    ),
-                                    Container(
-                                      width: 1,
-                                      height: 12,
-                                      color: hp.border.withValues(alpha: 0.7),
-                                    ),
-                                    _WindowControlButton(
-                                      isDark: widget.isDark,
-                                      textColor: hp.textMuted,
-                                      tooltip: 'کوچک‌نمایی',
-                                      onTap: () => unawaited(
-                                        DesktopWindowControls.minimize(),
-                                      ),
-                                      icon: _WindowControlIcon.minimize,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            const Spacer(),
-                            AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 160),
-                              child: canGoBack
-                                  ? _TitlebarBackPill(
-                                      key: const ValueKey('back-pill'),
-                                      hp: hp,
-                                      isDark: widget.isDark,
-                                      onTap: widget.onBackTap,
-                                    )
-                                  : const SizedBox.shrink(
-                                      key: ValueKey('no-back'),
-                                    ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+            if (showDesktopStrip)
+              AsbDesktopTitleStrip(
+                isDark: widget.isDark,
+                onBrandTap: widget.onHomeTap,
+                onRequestClose: closeAction,
               ),
             ClipRect(
               child: AnimatedAlign(
@@ -1119,88 +1272,100 @@ class _TopBarIconButton extends StatelessWidget {
   }
 }
 
-class _TitlebarBackPill extends StatefulWidget {
-  const _TitlebarBackPill({
-    super.key,
+class _HeaderBackButton extends StatefulWidget {
+  const _HeaderBackButton({
     required this.hp,
-    required this.isDark,
+    required this.enabled,
     required this.onTap,
   });
 
   final _AsbHeaderPalette hp;
-  final bool isDark;
+  final bool enabled;
   final VoidCallback onTap;
 
   @override
-  State<_TitlebarBackPill> createState() => _TitlebarBackPillState();
+  State<_HeaderBackButton> createState() => _HeaderBackButtonState();
 }
 
-class _TitlebarBackPillState extends State<_TitlebarBackPill> {
+class _HeaderBackButtonState extends State<_HeaderBackButton> {
   bool _hovered = false;
 
   @override
+  void didUpdateWidget(covariant _HeaderBackButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled && _hovered) {
+      _hovered = false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final fg = _hovered ? AsbColors.ochre : widget.hp.text;
-    final capsuleBg = widget.isDark
-        ? const Color(0xFF222222)
-        : const Color(0xFFFBF8F0);
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: Directionality(
-          textDirection: TextDirection.rtl,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 140),
-            height: 28,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(
-              color: _hovered
-                  ? AsbColors.ochre.withValues(alpha: 0.14)
-                  : capsuleBg,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(
-                color: _hovered
-                    ? AsbColors.ochre.withValues(alpha: 0.55)
-                    : widget.hp.border,
-                width: 1,
+    final activeHover = widget.enabled && _hovered;
+    final fg = activeHover ? AsbColors.ochre : widget.hp.text;
+
+    final button = AnimatedOpacity(
+      opacity: widget.enabled ? 1.0 : 0.30,
+      duration: const Duration(milliseconds: 150),
+      child: IgnorePointer(
+        ignoring: !widget.enabled,
+        child: MouseRegion(
+          cursor: widget.enabled
+              ? SystemMouseCursors.click
+              : SystemMouseCursors.basic,
+          onEnter: (_) {
+            if (widget.enabled) setState(() => _hovered = true);
+          },
+          onExit: (_) {
+            if (_hovered) setState(() => _hovered = false);
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.enabled ? widget.onTap : null,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 140),
+              height: 44,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(
+                color: activeHover
+                    ? AsbColors.ochre.withValues(alpha: 0.12)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
+                border: Border.all(
+                  color: activeHover ? AsbColors.ochre : widget.hp.border,
+                ),
               ),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x10000000),
-                  blurRadius: 6,
-                  offset: Offset(0, 1),
-                ),
-              ],
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AsbSvgIcon(
-                  AsbIcons.backArrow,
-                  size: 14,
-                  color: fg,
-                ),
-                const SizedBox(width: 5),
-                Text(
-                  'بازگشت',
-                  style: TextStyle(
-                    fontFamily: AsbFonts.ui,
-                    fontSize: 12,
-                    height: 1.0,
-                    fontWeight: FontWeight.w600,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AsbSvgIcon(
+                    AsbIcons.backArrow,
+                    size: 17,
                     color: fg,
                   ),
-                ),
-              ],
+                  const SizedBox(width: 6),
+                  Text(
+                    'بازگشت',
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 14.0,
+                      fontWeight: FontWeight.w600,
+                      color: fg,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
+
+    if (widget.enabled) {
+      return Tooltip(message: 'بازگشت', child: button);
+    }
+    return button;
   }
 }
 
@@ -1215,16 +1380,18 @@ class _WindowControlButton extends StatefulWidget {
   const _WindowControlButton({
     required this.onTap,
     required this.icon,
-    required this.isDark,
     required this.textColor,
+    required this.hoverBg,
+    required this.hoverForegroundColor,
     this.isClose = false,
     this.tooltip,
   });
 
   final VoidCallback onTap;
   final _WindowControlIcon icon;
-  final bool isDark;
   final Color textColor;
+  final Color hoverBg;
+  final Color hoverForegroundColor;
   final bool isClose;
   final String? tooltip;
 
@@ -1238,12 +1405,10 @@ class _WindowControlButtonState extends State<_WindowControlButton> {
   @override
   Widget build(BuildContext context) {
     final bg = _hovered
-        ? (widget.isClose
-            ? const Color(0xFFC93B3B)
-            : AsbColors.ochre.withValues(alpha: 0.16))
+        ? (widget.isClose ? const Color(0xFFC42B1C) : widget.hoverBg)
         : Colors.transparent;
     final fg = _hovered
-        ? (widget.isClose ? Colors.white : AsbColors.ochre)
+        ? (widget.isClose ? Colors.white : widget.hoverForegroundColor)
         : widget.textColor;
 
     final btn = MouseRegion(
@@ -1255,15 +1420,15 @@ class _WindowControlButtonState extends State<_WindowControlButton> {
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),
-          width: 36,
-          height: 24,
+          width: 46,
+          height: kAsbDesktopTitleStripHeight,
           decoration: BoxDecoration(
             color: bg,
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: BorderRadius.zero,
           ),
           child: Center(
             child: CustomPaint(
-              size: const Size(12.5, 12.5),
+              size: const Size(11.0, 11.0),
               painter: _WindowControlGlyphPainter(
                 icon: widget.icon,
                 color: fg,
@@ -1293,50 +1458,44 @@ class _WindowControlGlyphPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
       ..color = color
-      ..strokeWidth = 1.45
+      ..strokeWidth = 1.25
       ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
+      ..strokeCap = StrokeCap.square
+      ..strokeJoin = StrokeJoin.miter;
 
     switch (icon) {
       case _WindowControlIcon.minimize:
         canvas.drawLine(
-          Offset(1.0, size.height * 0.56),
-          Offset(size.width - 1.0, size.height * 0.56),
+          Offset(0.5, size.height * 0.52),
+          Offset(size.width - 0.5, size.height * 0.52),
           paint,
         );
       case _WindowControlIcon.maximize:
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromLTWH(1.0, 1.0, size.width - 2.0, size.height - 2.0),
-            const Radius.circular(2.2),
-          ),
+        canvas.drawRect(
+          Rect.fromLTWH(0.8, 0.8, size.width - 1.6, size.height - 1.6),
           paint,
         );
       case _WindowControlIcon.restore:
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromLTWH(0.8, 3.0, size.width - 3.8, size.height - 3.8),
-            const Radius.circular(1.8),
-          ),
+        canvas.drawRect(
+          Rect.fromLTWH(0.6, 2.6, size.width - 3.2, size.height - 3.2),
           paint,
         );
         final backPath = Path()
-          ..moveTo(3.0, 2.8)
-          ..lineTo(3.0, 1.0)
-          ..lineTo(size.width - 1.0, 1.0)
-          ..lineTo(size.width - 1.0, size.height - 3.0)
-          ..lineTo(size.width - 2.8, size.height - 3.0);
+          ..moveTo(2.6, 2.6)
+          ..lineTo(2.6, 0.6)
+          ..lineTo(size.width - 0.6, 0.6)
+          ..lineTo(size.width - 0.6, size.height - 2.6)
+          ..lineTo(size.width - 2.6, size.height - 2.6);
         canvas.drawPath(backPath, paint);
       case _WindowControlIcon.close:
         canvas.drawLine(
-          const Offset(1.5, 1.5),
-          Offset(size.width - 1.5, size.height - 1.5),
+          const Offset(1.0, 1.0),
+          Offset(size.width - 1.0, size.height - 1.0),
           paint,
         );
         canvas.drawLine(
-          Offset(size.width - 1.5, 1.5),
-          Offset(1.5, size.height - 1.5),
+          Offset(size.width - 1.0, 1.0),
+          Offset(1.0, size.height - 1.0),
           paint,
         );
     }
