@@ -780,7 +780,7 @@ void main() {
     expect(find.text('بازگشت'), findsOneWidget);
     expect(tester.getRect(find.byType(TextField)), searchRectOnWork);
     await tester.tap(find.text('بازگشت'), warnIfMissed: false);
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
     expect(backTapped, 1);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
