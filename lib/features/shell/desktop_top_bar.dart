@@ -724,7 +724,7 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (showWindowsControls || reserveMacTrafficLights)
+            if (showWindowsControls || reserveMacTrafficLights || canGoBack)
               SizedBox(
                 height: showWindowsControls ? 48 : 40,
                 child: Stack(
@@ -743,7 +743,12 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
                       child: Padding(
                         padding: showWindowsControls
                             ? const EdgeInsets.fromLTRB(14, 10, 14, 6)
-                            : const EdgeInsets.fromLTRB(76, 6, 14, 6),
+                            : EdgeInsets.fromLTRB(
+                                reserveMacTrafficLights ? 76 : 14,
+                                6,
+                                14,
+                                6,
+                              ),
                         child: Row(
                           children: [
                             if (showWindowsControls)

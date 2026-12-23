@@ -2,6 +2,7 @@ import 'package:asbpub_app/core/database/app_database.dart';
 import 'package:asbpub_app/core/models/preorder_model.dart';
 import 'package:asbpub_app/core/models/work_summary.dart';
 import 'package:asbpub_app/core/providers/catalog_providers.dart';
+import 'package:asbpub_app/core/services/update_service.dart';
 import 'package:asbpub_app/core/theme/asb_theme.dart';
 import 'package:asbpub_app/core/theme/asb_tokens.dart';
 import 'package:asbpub_app/features/auth/auth_provider.dart';
@@ -143,7 +144,7 @@ void main() {
     expect(find.text('حمایت'), findsOneWidget);
     expect(find.text('ارتباط با ما'), findsOneWidget);
     expect(find.text('حریم خصوصی'), findsOneWidget);
-    expect(find.textContaining('نسخه‌ی ۱.۰'), findsOneWidget);
+    expect(find.textContaining('نسخه‌ی $kCurrentAppVersionLabel'), findsOneWidget);
     expect(find.text('طراح و توسعه‌دهنده: امیرمحمد شیرازیان'), findsOneWidget);
     expect(find.text('خبرنامه'), findsOneWidget);
     expect(find.text('شما عضو خبرنامه نیستید.'), findsOneWidget);

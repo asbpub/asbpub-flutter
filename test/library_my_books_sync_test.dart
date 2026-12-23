@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:asbpub_app/core/database/app_database.dart';
 import 'package:asbpub_app/core/services/update_service.dart';
+import 'package:asbpub_app/core/utils/persian_utils.dart';
 import 'package:asbpub_app/features/library/library_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -9,13 +10,15 @@ void main() {
   test('kCurrentAppVersionCode matches pubspec.yaml build number', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
     final match = RegExp(
-      r'^version:\s*[^\s+]+\+(\d+)',
+      r'^version:\s*([^\s+]+)\+(\d+)',
       multiLine: true,
     ).firstMatch(pubspec);
     expect(match, isNotNull);
-    final buildNumber = int.parse(match!.group(1)!);
+    final versionName = match!.group(1)!;
+    final buildNumber = int.parse(match.group(2)!);
     expect(kCurrentAppVersionCode, buildNumber);
-    expect(kCurrentAppVersionLabel, '۱.۰');
+    expect(kCurrentAppVersionName, versionName);
+    expect(kCurrentAppVersionLabel, PersianUtils.toPersianDigits(versionName));
   });
 
   test('LibrarySnapshot.allLibrarySlugs matches website by excluding raw offlineWorks', () {

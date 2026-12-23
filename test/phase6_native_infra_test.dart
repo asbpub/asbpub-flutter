@@ -114,7 +114,10 @@ void main() {
       'url': '/download/asbpub-1.0.apk',
     });
     expect(olderOrSame.isNewer, isFalse);
-    expect(kCurrentAppVersionLabel, '۱.۰');
+    expect(
+      kCurrentAppVersionLabel,
+      PersianUtils.toPersianDigits(kCurrentAppVersionName),
+    );
 
     final newer = AppUpdateInfo.fromJson({
       'versionCode': kCurrentAppVersionCode + 1,
