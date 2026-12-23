@@ -6,12 +6,13 @@ import 'package:flutter/foundation.dart'
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../network/api_client.dart';
+import 'update_service.dart';
 
 /// Reports a fresh app install once per device to `/api/app-installed`.
 abstract final class InstallTelemetryService {
   static const String _noticedKey = 'asb_install_noticed_v1';
   static const String _deviceIdKey = 'asb_device_id';
-  static const String appVersion = '1.0';
+  static String get appVersion => kCurrentAppVersionName;
 
   /// Returns the backend telemetry platform key for the current/supplied target.
   static String platformKind([TargetPlatform? platform]) {
