@@ -47,7 +47,7 @@ double asbDesktopHeaderTopInset(BuildContext context) =>
     AsbDesktopHeaderInset.of(context);
 
 /// Height of the frameless branded desktop title strip (`[Horse] [نشر اسب] [— □ ×]`).
-const double kAsbDesktopTitleStripHeight = 36.0;
+const double kAsbDesktopTitleStripHeight = 44.0;
 
 /// Height of desktop header Band 1 (Back + Search + Account + Theme) when the
 /// brand lives inside [AsbDesktopTitleStrip].
@@ -56,7 +56,7 @@ const double kAsbDesktopHeaderBand1Height = 72.0;
 /// Height of desktop header Band 2 (9 direct section links).
 const double kAsbDesktopHeaderBand2Height = 56.0;
 
-/// Combined height of all 3 desktop header bands (`36 + 72 + 56 = 164`).
+/// Combined height of all 3 desktop header bands (`44 + 72 + 56 = 172`).
 const double kAsbDesktopTotalHeaderHeight = kAsbDesktopTitleStripHeight +
     kAsbDesktopHeaderBand1Height +
     kAsbDesktopHeaderBand2Height;
@@ -71,7 +71,7 @@ bool isAsbTextInputFocused() {
       ctx.findAncestorWidgetOfExactType<EditableText>() != null;
 }
 
-/// Reusable 36px frameless branded window title strip for desktop native
+/// Reusable 44px frameless branded window title strip for desktop native
 /// windows (Windows, Linux, macOS).
 ///
 /// Uses a symmetrical physical-LTR 3-layer stack so `typo_part1.svg` stays
@@ -150,10 +150,10 @@ class _AsbDesktopTitleStripState extends State<AsbDesktopTitleStrip> {
     final closeAction =
         widget.onRequestClose ?? () => unawaited(DesktopWindowControls.close());
 
-    final horseSvg = SvgPicture.string(
-      AsbIcons.brandHorse,
-      width: 17,
-      height: 20,
+    final horseSvg = SvgPicture.asset(
+      'assets/images/favicon.svg',
+      width: 24,
+      height: 24,
       fit: BoxFit.contain,
       colorFilter: ColorFilter.mode(fg, BlendMode.srcIn),
     );
@@ -163,21 +163,37 @@ class _AsbDesktopTitleStripState extends State<AsbDesktopTitleStrip> {
       container: true,
       child: SvgPicture.asset(
         'assets/images/typo_part1.svg',
-        width: 69,
-        height: 19,
+        width: 78,
+        height: 22,
         fit: BoxFit.contain,
         colorFilter: ColorFilter.mode(fg, BlendMode.srcIn),
       ),
     );
 
+    final isCustomSurface = widget.backgroundColor != null;
+    final stripDecoration = BoxDecoration(
+      color: isCustomSurface ? bg : null,
+      gradient: isCustomSurface
+          ? null
+          : LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: widget.isDark
+                  ? const [Color(0xFF121212), Color(0xFF171717)]
+                  : const [Color(0xFFE7E0CE), Color(0xFFECE6D6)],
+            ),
+      border: Border(
+        bottom: BorderSide(color: border, width: 1),
+      ),
+    );
+    final horseIdleBg =
+        widget.isDark ? const Color(0x0DFFFFFF) : const Color(0x0A1A1A1A);
+    final horseIdleBorder =
+        widget.isDark ? const Color(0x18FFFFFF) : const Color(0x181A1A1A);
+
     return Container(
       height: kAsbDesktopTitleStripHeight,
-      decoration: BoxDecoration(
-        color: bg,
-        border: Border(
-          bottom: BorderSide(color: border, width: 1),
-        ),
-      ),
+      decoration: stripDecoration,
       child: Directionality(
         textDirection: TextDirection.ltr,
         child: Stack(
@@ -192,13 +208,37 @@ class _AsbDesktopTitleStripState extends State<AsbDesktopTitleStrip> {
               ),
             ),
 
-            // Layer 1: Physical left — Asb horse silhouette (beside macOS lights on macOS)
+            // Subtle golden-ochre center hairline glow along bottom edge on main shell
+            if (!isCustomSurface)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: 1,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          Colors.transparent,
+                          AsbColors.ochre
+                              .withValues(alpha: widget.isDark ? 0.34 : 0.42),
+                          Colors.transparent,
+                        ],
+                        stops: const [0.18, 0.5, 0.82],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+            // Layer 1: Physical left — Asb horse emblem (beside macOS lights on macOS)
             Align(
               alignment: Alignment.centerLeft,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  SizedBox(width: reserveMacTrafficLights ? 74 : 10),
+                  SizedBox(width: reserveMacTrafficLights ? 76 : 12),
                   if (widget.onBrandTap != null)
                     Tooltip(
                       message: 'نشر اسب — خانه',
@@ -210,13 +250,21 @@ class _AsbDesktopTitleStripState extends State<AsbDesktopTitleStrip> {
                           behavior: HitTestBehavior.opaque,
                           onTap: widget.onBrandTap,
                           child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 120),
-                            width: 28,
-                            height: 28,
+                            duration: const Duration(milliseconds: 140),
+                            width: 32,
+                            height: 32,
                             decoration: BoxDecoration(
-                              color:
-                                  _horseHovered ? hoverBg : Colors.transparent,
-                              borderRadius: BorderRadius.circular(6),
+                              color: _horseHovered
+                                  ? AsbColors.ochre.withValues(
+                                      alpha: widget.isDark ? 0.16 : 0.14,
+                                    )
+                                  : horseIdleBg,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: _horseHovered
+                                    ? AsbColors.ochre.withValues(alpha: 0.45)
+                                    : horseIdleBorder,
+                              ),
                             ),
                             child: Center(child: horseSvg),
                           ),
@@ -226,8 +274,8 @@ class _AsbDesktopTitleStripState extends State<AsbDesktopTitleStrip> {
                   else
                     IgnorePointer(
                       child: SizedBox(
-                        width: 28,
-                        height: 28,
+                        width: 32,
+                        height: 32,
                         child: Center(child: horseSvg),
                       ),
                     ),
@@ -235,38 +283,41 @@ class _AsbDesktopTitleStripState extends State<AsbDesktopTitleStrip> {
               ),
             ),
 
-            // Layer 2: Mathematically dead-center real wordmark SVG
+            // Layer 2: Mathematically dead-center real wordmark SVG (optically nudged +5px)
             Center(
-              child: widget.onBrandTap != null
-                  ? MouseRegion(
-                      cursor: SystemMouseCursors.click,
-                      onEnter: (_) => setState(() => _wordmarkHovered = true),
-                      onExit: (_) => setState(() => _wordmarkHovered = false),
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: widget.onBrandTap,
-                        child: AnimatedOpacity(
-                          duration: const Duration(milliseconds: 130),
-                          opacity: _wordmarkHovered ? 0.76 : 1.0,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 5.0),
+                child: widget.onBrandTap != null
+                    ? MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        onEnter: (_) => setState(() => _wordmarkHovered = true),
+                        onExit: (_) => setState(() => _wordmarkHovered = false),
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: widget.onBrandTap,
+                          child: AnimatedOpacity(
+                            duration: const Duration(milliseconds: 130),
+                            opacity: _wordmarkHovered ? 0.76 : 1.0,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 3,
+                              ),
+                              child: wordmarkSvg,
                             ),
-                            child: wordmarkSvg,
                           ),
                         ),
-                      ),
-                    )
-                  : IgnorePointer(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
+                      )
+                    : IgnorePointer(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 3,
+                          ),
+                          child: wordmarkSvg,
                         ),
-                        child: wordmarkSvg,
                       ),
-                    ),
+              ),
             ),
 
             // Layer 3: Physical right — flat native Windows/Linux controls
@@ -1302,10 +1353,19 @@ class _HeaderBackButtonState extends State<_HeaderBackButton> {
   @override
   Widget build(BuildContext context) {
     final activeHover = widget.enabled && _hovered;
-    final fg = activeHover ? AsbColors.ochre : widget.hp.text;
+    final fg = !widget.enabled
+        ? widget.hp.textMuted
+        : (activeHover
+            ? AsbColors.ochre
+            : widget.hp.text.withValues(alpha: 0.85));
+    final borderColor = !widget.enabled
+        ? widget.hp.border.withValues(alpha: 0.40)
+        : (activeHover
+            ? AsbColors.ochre
+            : widget.hp.border.withValues(alpha: 0.75));
 
     final button = AnimatedOpacity(
-      opacity: widget.enabled ? 1.0 : 0.30,
+      opacity: widget.enabled ? 1.0 : 0.14,
       duration: const Duration(milliseconds: 150),
       child: IgnorePointer(
         ignoring: !widget.enabled,
@@ -1332,7 +1392,7 @@ class _HeaderBackButtonState extends State<_HeaderBackButton> {
                     : Colors.transparent,
                 borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
                 border: Border.all(
-                  color: activeHover ? AsbColors.ochre : widget.hp.border,
+                  color: borderColor,
                 ),
               ),
               child: Row(
@@ -1429,7 +1489,7 @@ class _WindowControlButtonState extends State<_WindowControlButton> {
           ),
           child: Center(
             child: CustomPaint(
-              size: const Size(11.0, 11.0),
+              size: const Size(10.5, 10.5),
               painter: _WindowControlGlyphPainter(
                 icon: widget.icon,
                 color: fg,
@@ -1459,7 +1519,7 @@ class _WindowControlGlyphPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
       ..color = color
-      ..strokeWidth = 1.25
+      ..strokeWidth = 1.1
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.square
       ..strokeJoin = StrokeJoin.miter;
