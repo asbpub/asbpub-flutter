@@ -406,6 +406,7 @@ class _CustomLandingScreenState extends ConsumerState<CustomLandingScreen> {
                 color: palette.surface.withValues(alpha: 0.92),
                 borderRadius: BorderRadius.circular(999),
                 child: InkWell(
+                  mouseCursor: SystemMouseCursors.click,
                   onTap: _openStandardView,
                   borderRadius: BorderRadius.circular(999),
                   child: Container(

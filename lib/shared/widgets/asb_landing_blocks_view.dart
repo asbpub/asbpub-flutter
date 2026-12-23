@@ -720,30 +720,33 @@ class AsbLandingBlocksView extends ConsumerWidget {
     required Color borderCol,
     required Widget child,
   }) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: cardBg,
+    return Material(
+      color: cardBg,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: borderCol),
+        side: BorderSide(color: borderCol),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (title.isNotEmpty) ...[
-            Text(
-              title,
-              style: TextStyle(
-                fontFamily: AsbFonts.ui,
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: accent,
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (title.isNotEmpty) ...[
+              Text(
+                title,
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: accent,
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
+              const SizedBox(height: 12),
+            ],
+            child,
           ],
-          child,
-        ],
+        ),
       ),
     );
   }
