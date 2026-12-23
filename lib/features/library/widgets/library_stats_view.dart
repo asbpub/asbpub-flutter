@@ -1266,18 +1266,20 @@ class _ReadingTrendCard extends StatelessWidget {
           onTap: onPrev,
         ),
         const SizedBox(width: 12),
-        ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 145),
-          child: Text(
-            periodTitle,
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontFamily: AsbFonts.ui,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: palette.textPrimary,
+        Flexible(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 145),
+            child: Text(
+              periodTitle,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: palette.textPrimary,
+              ),
             ),
           ),
         ),
