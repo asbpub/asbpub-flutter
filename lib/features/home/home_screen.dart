@@ -1343,7 +1343,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             gap: isWide ? 24 : 16,
                             arrowCenterY: (shelfCardW /
                                     AsbSpacing.bookCoverAspectRatio) *
-                                0.76,
+                                0.50,
                             itemBuilder: (context, index) => WorkCard(
                               work: items[index],
                               width: shelfCardW,
@@ -1714,6 +1714,7 @@ class _DesktopHorizontalShelfState extends State<_DesktopHorizontalShelf> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.asb;
     final paddedHeight = widget.height + 20.0;
 
     if (!widget.isWide) {
@@ -1802,6 +1803,61 @@ class _DesktopHorizontalShelfState extends State<_DesktopHorizontalShelf> {
                     ),
                   ),
                 ),
+                // Smooth cover tail fade ("دُم جلد") on overflow edges behind the arrows
+                Positioned(
+                  right: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: 52,
+                  child: IgnorePointer(
+                    child: AnimatedOpacity(
+                      duration: const Duration(milliseconds: 180),
+                      opacity: _canPrev ? 1.0 : 0.0,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.centerRight,
+                            end: Alignment.centerLeft,
+                            stops: const [0.0, 0.28, 0.65, 1.0],
+                            colors: [
+                              palette.body,
+                              palette.body.withValues(alpha: 0.78),
+                              palette.body.withValues(alpha: 0.26),
+                              palette.body.withValues(alpha: 0.0),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: 52,
+                  child: IgnorePointer(
+                    child: AnimatedOpacity(
+                      duration: const Duration(milliseconds: 180),
+                      opacity: _canNext ? 1.0 : 0.0,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.centerLeft,
+                            end: Alignment.centerRight,
+                            stops: const [0.0, 0.28, 0.65, 1.0],
+                            colors: [
+                              palette.body,
+                              palette.body.withValues(alpha: 0.78),
+                              palette.body.withValues(alpha: 0.26),
+                              palette.body.withValues(alpha: 0.0),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
                 Positioned(
                   right: -6,
                   top: arrowTop,
@@ -1876,36 +1932,23 @@ class _HeroObsidianSlide extends ConsumerWidget {
         cursor: SystemMouseCursors.click,
         child: GestureDetector(
           onTap: onReadTap,
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(isWide ? 8 : 10),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x80000000),
-                  blurRadius: 28,
-                  spreadRadius: -4,
-                  offset: Offset(0, 18),
-                ),
-              ],
+          child: AsbRoundedFrame(
+            width: coverWidth,
+            height: coverHeight,
+            radius: isWide ? 8 : 10,
+            backgroundColor: const Color(0xFF202020),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.14),
             ),
-            child: AsbRoundedFrame(
-              width: coverWidth,
-              height: coverHeight,
-              radius: isWide ? 8 : 10,
-              backgroundColor: const Color(0xFF202020),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.14),
-              ),
-              child: work.fullCoverUrl.isNotEmpty
-                  ? CachedNetworkImage(
-                      cacheManager: AsbImageCacheManager.instance,
-                      imageUrl: work.fullCoverUrl,
-                      memCacheWidth: isWide ? 480 : 300,
-                      fit: BoxFit.cover,
-                      filterQuality: FilterQuality.medium,
-                    )
-                  : const ColoredBox(color: Color(0xFF262626)),
-            ),
+            child: work.fullCoverUrl.isNotEmpty
+                ? CachedNetworkImage(
+                    cacheManager: AsbImageCacheManager.instance,
+                    imageUrl: work.fullCoverUrl,
+                    memCacheWidth: isWide ? 480 : 300,
+                    fit: BoxFit.cover,
+                    filterQuality: FilterQuality.medium,
+                  )
+                : const ColoredBox(color: Color(0xFF262626)),
           ),
         ),
       ),
