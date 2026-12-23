@@ -1672,8 +1672,10 @@ class _FreeWeekDialogState extends ConsumerState<_FreeWeekDialog> {
 
     return Dialog(
       backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
-      child: _AsbPreorderSurfaceCard(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: _AsbPreorderSurfaceCard(
         accentColor: gold,
         borderRadius: 20,
         padding: const EdgeInsets.fromLTRB(22, 14, 22, 18),
@@ -1839,6 +1841,7 @@ class _FreeWeekDialogState extends ConsumerState<_FreeWeekDialog> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

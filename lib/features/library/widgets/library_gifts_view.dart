@@ -718,9 +718,19 @@ class _RedeemGiftDialogState extends ConsumerState<_RedeemGiftDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.asb;
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: AlertDialog(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 468),
+          child: AlertDialog(
+        backgroundColor: palette.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: palette.border),
+        ),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
         title: const Text(
           'دریافت هدیه',
           style: TextStyle(fontFamily: AsbFonts.display, fontSize: 19),
@@ -805,6 +815,8 @@ class _RedeemGiftDialogState extends ConsumerState<_RedeemGiftDialog> {
             child: Text(_busy ? 'در حال دریافت…' : 'ثبت کد هدیه'),
           ),
         ],
+          ),
+        ),
       ),
     );
   }
@@ -845,7 +857,16 @@ class _EditGiftDialogState extends ConsumerState<_EditGiftDialog> {
     final palette = context.asb;
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: AlertDialog(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 488),
+          child: AlertDialog(
+        backgroundColor: palette.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: palette.border),
+        ),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
         title: const Text(
           'ویرایش کارت هدیه',
           style: TextStyle(fontFamily: AsbFonts.display, fontSize: 19),
@@ -953,6 +974,8 @@ class _EditGiftDialogState extends ConsumerState<_EditGiftDialog> {
             child: Text(_saving ? 'در حال ذخیره…' : 'ذخیره'),
           ),
         ],
+          ),
+        ),
       ),
     );
   }

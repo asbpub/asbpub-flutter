@@ -403,23 +403,15 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1300),
               child: Padding(
-                padding: EdgeInsetsDirectional.only(
+                padding: const EdgeInsetsDirectional.only(
                   start: 20,
-                  end: reserveMacTrafficLights ? 76 : 20,
+                  end: 20,
                   top: 14,
                   bottom: 14,
                 ),
                 child: Row(
                   children: [
-                    if (canGoBack) ...[
-                      _TitlebarBackPill(
-                        hp: hp,
-                        isDark: widget.isDark,
-                        onTap: widget.onBackTap,
-                      ),
-                      const SizedBox(width: 12),
-                    ],
-                    // Brand logo (`.brand` — exact website 64px emblem & 94×26 wordmark)
+                    // Brand logo (`.brand` — exact website visible horse silhouette & wordmark)
                     Material(
                       color: Colors.transparent,
                       child: InkWell(
@@ -437,21 +429,21 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                SvgPicture.asset(
-                                  'assets/images/favicon.svg',
-                                  width: 56,
-                                  height: 64,
+                                SvgPicture.string(
+                                  AsbIcons.brandHorse,
+                                  width: 35,
+                                  height: 40,
                                   fit: BoxFit.contain,
                                   colorFilter: ColorFilter.mode(
                                     hp.logo,
                                     BlendMode.srcIn,
                                   ),
                                 ),
-                                const SizedBox(width: 12),
+                                const SizedBox(width: 10),
                                 SvgPicture.asset(
                                   'assets/images/typo_part1.svg',
-                                  width: 94,
-                                  height: 26,
+                                  width: 90,
+                                  height: 25,
                                   fit: BoxFit.contain,
                                   colorFilter: ColorFilter.mode(
                                     hp.logo,
@@ -718,131 +710,146 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
       ),
     );
 
-    return ColoredBox(
-      color: hp.bg,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (showWindowsControls)
-            SizedBox(
-              height: 48,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Positioned.fill(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onPanStart: (_) =>
-                          unawaited(DesktopWindowControls.startDrag()),
-                      onDoubleTap: () => unawaited(_handleToggleMaximize()),
-                    ),
-                  ),
-                  Directionality(
-                    textDirection: TextDirection.ltr,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
-                      child: Row(
-                        children: [
-                          Container(
-                            height: 28,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 3,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: widget.isDark
-                                  ? const Color(0xFF222222)
-                                  : const Color(0xFFFBF8F0),
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(color: hp.border, width: 1),
-                              boxShadow: const [
-                                BoxShadow(
-                                  color: Color(0x10000000),
-                                  blurRadius: 6,
-                                  offset: Offset(0, 1),
-                                ),
-                              ],
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                _WindowControlButton(
-                                  isDark: widget.isDark,
-                                  textColor: hp.textMuted,
-                                  isClose: true,
-                                  tooltip: 'بستن',
-                                  onTap: closeAction,
-                                  icon: _WindowControlIcon.close,
-                                ),
-                                Container(
-                                  width: 1,
-                                  height: 12,
-                                  color: hp.border.withValues(alpha: 0.7),
-                                ),
-                                _WindowControlButton(
-                                  isDark: widget.isDark,
-                                  textColor: hp.textMuted,
-                                  tooltip:
-                                      _isMaximized ? 'بازگردانی' : 'بزرگ‌نمایی',
-                                  onTap: () =>
-                                      unawaited(_handleToggleMaximize()),
-                                  icon: _isMaximized
-                                      ? _WindowControlIcon.restore
-                                      : _WindowControlIcon.maximize,
-                                ),
-                                Container(
-                                  width: 1,
-                                  height: 12,
-                                  color: hp.border.withValues(alpha: 0.7),
-                                ),
-                                _WindowControlButton(
-                                  isDark: widget.isDark,
-                                  textColor: hp.textMuted,
-                                  tooltip: 'کوچک‌نمایی',
-                                  onTap: () => unawaited(
-                                    DesktopWindowControls.minimize(),
-                                  ),
-                                  icon: _WindowControlIcon.minimize,
-                                ),
-                              ],
-                            ),
-                          ),
-                          const Spacer(),
-                          if (canGoBack && widget.hideHeaderBands)
-                            _TitlebarBackPill(
-                              hp: hp,
-                              isDark: widget.isDark,
-                              onTap: widget.onBackTap,
-                            ),
-                        ],
+    return MediaQuery.withClampedTextScaling(
+      minScaleFactor: 0.92,
+      maxScaleFactor: 1.08,
+      child: ColoredBox(
+        color: hp.bg,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (showWindowsControls || reserveMacTrafficLights)
+              SizedBox(
+                height: showWindowsControls ? 48 : 40,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Positioned.fill(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onPanStart: (_) =>
+                            unawaited(DesktopWindowControls.startDrag()),
+                        onDoubleTap: () => unawaited(_handleToggleMaximize()),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-          ClipRect(
-            child: AnimatedAlign(
-              alignment: Alignment.bottomCenter,
-              heightFactor: widget.hideHeaderBands ? 0.0 : 1.0,
-              duration: const Duration(milliseconds: 280),
-              curve: Curves.easeOutCubic,
-              child: AnimatedOpacity(
-                opacity: widget.hideHeaderBands ? 0.0 : 1.0,
-                duration: const Duration(milliseconds: 220),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    headerTopRow,
-                    navBarBand,
+                    Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Padding(
+                        padding: showWindowsControls
+                            ? const EdgeInsets.fromLTRB(14, 10, 14, 6)
+                            : const EdgeInsets.fromLTRB(76, 6, 14, 6),
+                        child: Row(
+                          children: [
+                            if (showWindowsControls)
+                              Container(
+                                height: 28,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 3,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: widget.isDark
+                                      ? const Color(0xFF222222)
+                                      : const Color(0xFFFBF8F0),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(color: hp.border, width: 1),
+                                  boxShadow: const [
+                                    BoxShadow(
+                                      color: Color(0x10000000),
+                                      blurRadius: 6,
+                                      offset: Offset(0, 1),
+                                    ),
+                                  ],
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _WindowControlButton(
+                                      isDark: widget.isDark,
+                                      textColor: hp.textMuted,
+                                      isClose: true,
+                                      tooltip: 'بستن',
+                                      onTap: closeAction,
+                                      icon: _WindowControlIcon.close,
+                                    ),
+                                    Container(
+                                      width: 1,
+                                      height: 12,
+                                      color: hp.border.withValues(alpha: 0.7),
+                                    ),
+                                    _WindowControlButton(
+                                      isDark: widget.isDark,
+                                      textColor: hp.textMuted,
+                                      tooltip: _isMaximized
+                                          ? 'بازگردانی'
+                                          : 'بزرگ‌نمایی',
+                                      onTap: () =>
+                                          unawaited(_handleToggleMaximize()),
+                                      icon: _isMaximized
+                                          ? _WindowControlIcon.restore
+                                          : _WindowControlIcon.maximize,
+                                    ),
+                                    Container(
+                                      width: 1,
+                                      height: 12,
+                                      color: hp.border.withValues(alpha: 0.7),
+                                    ),
+                                    _WindowControlButton(
+                                      isDark: widget.isDark,
+                                      textColor: hp.textMuted,
+                                      tooltip: 'کوچک‌نمایی',
+                                      onTap: () => unawaited(
+                                        DesktopWindowControls.minimize(),
+                                      ),
+                                      icon: _WindowControlIcon.minimize,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            const Spacer(),
+                            AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 160),
+                              child: canGoBack
+                                  ? _TitlebarBackPill(
+                                      key: const ValueKey('back-pill'),
+                                      hp: hp,
+                                      isDark: widget.isDark,
+                                      onTap: widget.onBackTap,
+                                    )
+                                  : const SizedBox.shrink(
+                                      key: ValueKey('no-back'),
+                                    ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
+            ClipRect(
+              child: AnimatedAlign(
+                alignment: Alignment.bottomCenter,
+                heightFactor: widget.hideHeaderBands ? 0.0 : 1.0,
+                duration: const Duration(milliseconds: 280),
+                curve: Curves.easeOutCubic,
+                child: AnimatedOpacity(
+                  opacity: widget.hideHeaderBands ? 0.0 : 1.0,
+                  duration: const Duration(milliseconds: 220),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      headerTopRow,
+                      navBarBand,
+                    ],
+                  ),
+                ),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1104,6 +1111,7 @@ class _TopBarIconButton extends StatelessWidget {
 
 class _TitlebarBackPill extends StatefulWidget {
   const _TitlebarBackPill({
+    super.key,
     required this.hp,
     required this.isDark,
     required this.onTap,
@@ -1137,8 +1145,8 @@ class _TitlebarBackPillState extends State<_TitlebarBackPill> {
           textDirection: TextDirection.rtl,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 140),
-            height: 32,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
+            height: 28,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(
               color: _hovered
                   ? AsbColors.ochre.withValues(alpha: 0.14)
@@ -1163,15 +1171,16 @@ class _TitlebarBackPillState extends State<_TitlebarBackPill> {
               children: [
                 AsbSvgIcon(
                   AsbIcons.backArrow,
-                  size: 15,
+                  size: 14,
                   color: fg,
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 5),
                 Text(
                   'بازگشت',
                   style: TextStyle(
                     fontFamily: AsbFonts.ui,
-                    fontSize: 12.5,
+                    fontSize: 12,
+                    height: 1.0,
                     fontWeight: FontWeight.w600,
                     color: fg,
                   ),

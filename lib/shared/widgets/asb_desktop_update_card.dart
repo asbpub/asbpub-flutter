@@ -63,7 +63,7 @@ Future<bool?> showAsbDesktopUpdateDialog(
                       alignment: Alignment.center,
                       child: const AsbSvgIcon(
                         AsbIcons.brandHorse,
-                        size: 22,
+                        size: 30,
                         color: AsbColors.charcoalMain,
                       ),
                     ),
@@ -123,34 +123,10 @@ Future<bool?> showAsbDesktopUpdateDialog(
                 ),
                 if (notes.isNotEmpty) ...[
                   const SizedBox(height: 14),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 150),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isDark
-                            ? AsbColors.darkSurface
-                            : AsbColors.lightBody,
-                        borderRadius: BorderRadius.circular(10),
-                        border: const Border(
-                          right: BorderSide(color: AsbColors.ochre, width: 3),
-                        ),
-                      ),
-                      child: SingleChildScrollView(
-                        child: Text(
-                          notes,
-                          style: TextStyle(
-                            fontFamily: AsbFonts.primary,
-                            fontSize: 13.0,
-                            height: 1.7,
-                            color: palette.textPrimary,
-                          ),
-                        ),
-                      ),
-                    ),
+                  _AsbReleaseNotesBox(
+                    notes: notes,
+                    maxHeight: 156,
+                    isDesktop: true,
                   ),
                 ],
                 const SizedBox(height: 22),
@@ -220,6 +196,134 @@ List<String> _parseReleaseNoteItems(String raw) {
     }
   }
   return out;
+}
+
+class _AsbReleaseNotesBox extends StatefulWidget {
+  const _AsbReleaseNotesBox({
+    required this.notes,
+    required this.maxHeight,
+    required this.isDesktop,
+  });
+
+  final String notes;
+  final double maxHeight;
+  final bool isDesktop;
+
+  @override
+  State<_AsbReleaseNotesBox> createState() => _AsbReleaseNotesBoxState();
+}
+
+class _AsbReleaseNotesBoxState extends State<_AsbReleaseNotesBox> {
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = _parseReleaseNoteItems(widget.notes);
+    if (items.isEmpty) return const SizedBox.shrink();
+
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = context.asb;
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: widget.maxHeight),
+      child: Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: isDark ? AsbColors.darkSurface : AsbColors.lightBody,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: palette.border),
+        ),
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+          child: RawScrollbar(
+            controller: _scrollController,
+            thumbVisibility: false,
+            interactive: true,
+            radius: const Radius.circular(999),
+            thickness: 4.5,
+            crossAxisMargin: 4,
+            mainAxisMargin: 12,
+            thumbColor: AsbColors.ochre.withValues(alpha: 0.45),
+            child: SingleChildScrollView(
+              controller: _scrollController,
+              padding: EdgeInsetsDirectional.fromSTEB(
+                widget.isDesktop ? 14 : 12,
+                11,
+                widget.isDesktop ? 14 : 12,
+                11,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'تغییرات این نسخه',
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 11.6,
+                      fontWeight: FontWeight.w700,
+                      color: AsbColors.ochre,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  if (items.length == 1)
+                    Text(
+                      items.first,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.primary,
+                        fontSize: widget.isDesktop ? 12.8 : 12.2,
+                        height: 1.72,
+                        color: palette.textPrimary,
+                      ),
+                    )
+                  else
+                    for (var i = 0; i < items.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 6),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: EdgeInsets.only(
+                              top: widget.isDesktop ? 8.5 : 7.8,
+                            ),
+                            child: Container(
+                              width: 5,
+                              height: 5,
+                              decoration: const BoxDecoration(
+                                color: AsbColors.ochre,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              items[i],
+                              style: TextStyle(
+                                fontFamily: AsbFonts.primary,
+                                fontSize: widget.isDesktop ? 12.8 : 12.2,
+                                height: 1.72,
+                                color: palette.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Non-blocking, calm floating update mini-modal used on both phone and desktop.
@@ -315,7 +419,7 @@ class AsbGentleUpdateBanner extends StatelessWidget {
                             alignment: Alignment.center,
                             child: AsbSvgIcon(
                               AsbIcons.brandHorse,
-                              size: isDesktop ? 20 : 18,
+                              size: isDesktop ? 27 : 24,
                               color: AsbColors.charcoalMain,
                             ),
                           ),
@@ -411,80 +515,10 @@ class AsbGentleUpdateBanner extends StatelessWidget {
                       ),
                       if (noteItems.isNotEmpty) ...[
                         const SizedBox(height: 12),
-                        ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxHeight: isDesktop ? 168 : 132,
-                          ),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 10,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isDark
-                                  ? AsbColors.darkSurface
-                                  : AsbColors.lightBody,
-                              borderRadius: BorderRadius.circular(12),
-                              border: const Border(
-                                right: BorderSide(
-                                  color: AsbColors.ochre,
-                                  width: 3,
-                                ),
-                              ),
-                            ),
-                            child: SingleChildScrollView(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  const Text(
-                                    'تغییرات این نسخه',
-                                    style: TextStyle(
-                                      fontFamily: AsbFonts.ui,
-                                      fontSize: 11.6,
-                                      fontWeight: FontWeight.w700,
-                                      color: AsbColors.ochre,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 7),
-                                  for (var i = 0; i < noteItems.length; i++) ...[
-                                    if (i > 0) const SizedBox(height: 6),
-                                    Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Padding(
-                                          padding: EdgeInsets.only(
-                                            top: isDesktop ? 8.5 : 7.8,
-                                          ),
-                                          child: Container(
-                                            width: 5,
-                                            height: 5,
-                                            decoration: const BoxDecoration(
-                                              color: AsbColors.ochre,
-                                              shape: BoxShape.circle,
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: Text(
-                                            noteItems[i],
-                                            style: TextStyle(
-                                              fontFamily: AsbFonts.primary,
-                                              fontSize:
-                                                  isDesktop ? 12.8 : 12.2,
-                                              height: 1.72,
-                                              color: palette.textPrimary,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ),
+                        _AsbReleaseNotesBox(
+                          notes: activeInfo.notes,
+                          maxHeight: isDesktop ? 168 : 136,
+                          isDesktop: isDesktop,
                         ),
                       ],
                       const SizedBox(height: 12),
@@ -745,7 +779,7 @@ class _AsbDesktopUpdateCardContentState
                         )
                       : const AsbSvgIcon(
                           AsbIcons.brandHorse,
-                          size: 18,
+                          size: 24,
                           color: AsbColors.charcoalMain,
                         ),
                 ),

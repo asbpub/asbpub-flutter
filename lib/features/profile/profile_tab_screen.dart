@@ -3106,8 +3106,10 @@ class _DeleteAccountConfirmDialogState
           borderRadius: BorderRadius.circular(16),
           side: BorderSide(color: palette.border),
         ),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-        child: Padding(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -3226,6 +3228,7 @@ class _DeleteAccountConfirmDialogState
               ),
             ],
           ),
+        ),
         ),
       ),
     );

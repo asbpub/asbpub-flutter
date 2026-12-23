@@ -146,6 +146,11 @@ class ReaderSettingsNotifier extends Notifier<ReaderSettings> {
     await _persist();
   }
 
+  Future<void> resetFontSize() async {
+    state = state.copyWith(fontSize: 18.4);
+    await _persist();
+  }
+
   Future<void> setLineHeight(double value) async {
     state = state.copyWith(lineHeight: value.clamp(0.85, 1.35));
     await _persist();

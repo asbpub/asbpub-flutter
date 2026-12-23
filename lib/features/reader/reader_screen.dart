@@ -578,11 +578,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     );
   }
 
-  Future<void> _applyReaderZoom(Future<double> op) async {
-    final next = await op;
+  Future<void> _applyReaderFontZoom(Future<void> op) async {
+    await op;
     if (!mounted) return;
-    final pct = PersianUtils.toPersianDigits((next * 100).round());
-    _showToast('بزرگ‌نمایی: $pct٪', durationMs: 1400);
+    final sz = ref.read(readerSettingsProvider).fontSize.round();
+    _showToast(
+      'اندازه‌ی قلم: ${PersianUtils.toPersianDigits(sz)}',
+      durationMs: 1200,
+    );
   }
 
   void _handleReaderCtrlWheel(PointerSignalEvent event) {
@@ -592,11 +595,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     if (!ctrl) return;
     final dy = event.scrollDelta.dy;
     if (dy == 0) return;
-    final notifier = ref.read(desktopZoomProvider.notifier);
+    final notifier = ref.read(readerSettingsProvider.notifier);
     if (dy < 0) {
-      unawaited(_applyReaderZoom(notifier.zoomIn()));
+      unawaited(_applyReaderFontZoom(notifier.increaseFontSize()));
     } else {
-      unawaited(_applyReaderZoom(notifier.zoomOut()));
+      unawaited(_applyReaderFontZoom(notifier.decreaseFontSize()));
     }
   }
 
@@ -621,21 +624,21 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     final ctrlOrMeta = HardwareKeyboard.instance.isControlPressed ||
         HardwareKeyboard.instance.isMetaPressed;
     if (isDesktopNative && ctrlOrMeta) {
-      final zoomNotifier = ref.read(desktopZoomProvider.notifier);
+      final fontNotifier = ref.read(readerSettingsProvider.notifier);
       if (key == LogicalKeyboardKey.equal ||
           key == LogicalKeyboardKey.numpadAdd ||
           key == LogicalKeyboardKey.add) {
-        unawaited(_applyReaderZoom(zoomNotifier.zoomIn()));
+        unawaited(_applyReaderFontZoom(fontNotifier.increaseFontSize()));
         return KeyEventResult.handled;
       }
       if (key == LogicalKeyboardKey.minus ||
           key == LogicalKeyboardKey.numpadSubtract) {
-        unawaited(_applyReaderZoom(zoomNotifier.zoomOut()));
+        unawaited(_applyReaderFontZoom(fontNotifier.decreaseFontSize()));
         return KeyEventResult.handled;
       }
       if (key == LogicalKeyboardKey.digit0 ||
           key == LogicalKeyboardKey.numpad0) {
-        unawaited(_applyReaderZoom(zoomNotifier.reset()));
+        unawaited(_applyReaderFontZoom(fontNotifier.resetFontSize()));
         return KeyEventResult.handled;
       }
     }
@@ -3221,16 +3224,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                       onPointerCancel: _handleMousePointerEnd,
                       child: Builder(
                         builder: (context) {
-                          final desktopZoom = isDesktopNative
-                              ? ref.watch(desktopZoomProvider)
-                              : 1.0;
                           final baseDesktopW = settings.widthKind.maxWidth;
-                          final zoomFactor = desktopZoom > 1.0
-                              ? (1.0 + (desktopZoom - 1.0) * 0.65)
+                          final fontScale = settings.fontSize > 22.0
+                              ? (1.0 + ((settings.fontSize - 22.0) / 18.4) * 0.35)
                               : 1.0;
                           final maxProseW = isMobile
                               ? 700.0
-                              : (baseDesktopW * zoomFactor).clamp(
+                              : (baseDesktopW * fontScale).clamp(
                                   620.0,
                                   math.max(660.0, media.size.width - 64.0),
                                 );

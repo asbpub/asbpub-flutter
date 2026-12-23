@@ -97,9 +97,9 @@ final readerImmersiveProvider =
 const _desktopZoomPrefsKey = 'asb_desktop_zoom';
 
 class DesktopZoomNotifier extends Notifier<double> {
-  static const double minZoom = 0.80;
-  static const double maxZoom = 2.00;
-  static const double step = 0.1;
+  static const double minZoom = 0.90;
+  static const double maxZoom = 1.15;
+  static const double step = 0.05;
 
   @override
   double build() {
@@ -111,8 +111,12 @@ class DesktopZoomNotifier extends Notifier<double> {
     try {
       final prefs = await SharedPreferences.getInstance();
       final saved = prefs.getDouble(_desktopZoomPrefsKey);
-      if (saved != null && saved >= minZoom && saved <= maxZoom) {
-        state = saved;
+      if (saved != null) {
+        final clamped = saved.clamp(minZoom, maxZoom).toDouble();
+        state = clamped;
+        if ((clamped - saved).abs() > 0.001) {
+          await prefs.setDouble(_desktopZoomPrefsKey, clamped);
+        }
       }
     } catch (_) {}
   }

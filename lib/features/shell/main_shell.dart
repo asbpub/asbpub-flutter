@@ -597,8 +597,13 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell>
         context: context,
         builder: (ctx) {
           final palette = ctx.asb;
-          return AlertDialog(
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 468),
+              child: AlertDialog(
             backgroundColor: palette.surface,
+            insetPadding:
+                const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(18),
               side: BorderSide(color: palette.border),
@@ -650,6 +655,8 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell>
                 ),
               ),
             ],
+              ),
+            ),
           );
         },
       );

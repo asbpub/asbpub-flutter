@@ -910,8 +910,12 @@ class _CreateShelfDialogState extends State<_CreateShelfDialog> {
     final palette = context.asb;
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: AlertDialog(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 448),
+          child: AlertDialog(
         backgroundColor: palette.surface,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
           side: BorderSide(color: palette.border),
@@ -1001,6 +1005,8 @@ class _CreateShelfDialogState extends State<_CreateShelfDialog> {
             child: const Text('ایجاد قفسه'),
           ),
         ],
+          ),
+        ),
       ),
     );
   }
