@@ -88,7 +88,10 @@ class AsbUpdateProgressBarContent extends StatelessWidget {
       return 'بررسی امضا و یکپارچگی بسته';
     }
     if (state.phase == AsbUpdatePhase.installing) {
-      return 'آماده‌ی نصب بر روی دستگاه';
+      final ver = state.versionName.trim();
+      return ver.isEmpty
+          ? 'آماده‌ی نصب بر روی دستگاه'
+          : 'آماده‌ی نصب نسخه‌ی ${PersianUtils.toPersianDigits(ver)}';
     }
     if (state.totalBytes > 0) {
       final got = AsbUpdateProgressBar.formatMegabytes(state.receivedBytes);

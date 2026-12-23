@@ -70,7 +70,7 @@ jobs:
             $verCode = "35"
           }
           Write-Host "Building Windows $verName with ASB_VERSION_CODE=$verCode"
-          flutter build windows --release --dart-define=ASB_VERSION_CODE=$verCode --dart-define=ASB_VERSION_NAME=$verName
+          flutter build windows --release --build-name=$verName --build-number=$verCode --dart-define=ASB_VERSION_CODE=$verCode --dart-define=ASB_VERSION_NAME=$verName
 
       - name: Package installer (Inno Setup), zip & sha256
         shell: pwsh
@@ -152,7 +152,7 @@ jobs:
           VER_NAME=$(python3 -c 'import re,pathlib; m=re.search(r"^version:\s*([^\s+]+)\+(\d+)", pathlib.Path("pubspec.yaml").read_text("utf-8"), re.M); print(m.group(1) if m else "0.1.0")')
           VER_CODE=$(python3 -c 'import re,pathlib; m=re.search(r"^version:\s*([^\s+]+)\+(\d+)", pathlib.Path("pubspec.yaml").read_text("utf-8"), re.M); print(m.group(2) if m else "35")')
           echo "Building macOS $VER_NAME with ASB_VERSION_CODE=$VER_CODE"
-          flutter build macos --release --dart-define=ASB_VERSION_CODE=$VER_CODE --dart-define=ASB_VERSION_NAME=$VER_NAME
+          flutter build macos --release --build-name=$VER_NAME --build-number=$VER_CODE --dart-define=ASB_VERSION_CODE=$VER_CODE --dart-define=ASB_VERSION_NAME=$VER_NAME
 
       - name: Package branded Retina dmg & sha256
         run: |

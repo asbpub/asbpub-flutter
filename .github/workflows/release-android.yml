@@ -76,9 +76,9 @@ jobs:
           VER_NAME=$(python3 -c 'import re,pathlib; m=re.search(r"^version:\s*([^\s+]+)\+(\d+)", pathlib.Path("pubspec.yaml").read_text("utf-8"), re.M); print(m.group(1) if m else "0.1.0")')
           VER_CODE=$(python3 -c 'import re,pathlib; m=re.search(r"^version:\s*([^\s+]+)\+(\d+)", pathlib.Path("pubspec.yaml").read_text("utf-8"), re.M); print(m.group(2) if m else "35")')
           echo "Building Android $VER_NAME with ASB_VERSION_CODE=$VER_CODE"
-          flutter build apk --release --dart-define=ASB_VERSION_CODE=$VER_CODE --dart-define=ASB_VERSION_NAME=$VER_NAME
+          flutter build apk --release --build-name=$VER_NAME --build-number=$VER_CODE --dart-define=ASB_VERSION_CODE=$VER_CODE --dart-define=ASB_VERSION_NAME=$VER_NAME
           cp build/app/outputs/flutter-apk/app-release.apk dist/asbpub.apk
-          flutter build apk --release --split-per-abi --dart-define=ASB_VERSION_CODE=$VER_CODE --dart-define=ASB_VERSION_NAME=$VER_NAME
+          flutter build apk --release --split-per-abi --build-name=$VER_NAME --build-number=$VER_CODE --dart-define=ASB_VERSION_CODE=$VER_CODE --dart-define=ASB_VERSION_NAME=$VER_NAME
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/asbpub-arm64-v8a.apk
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dist/asbpub-armeabi-v7a.apk
           cd dist

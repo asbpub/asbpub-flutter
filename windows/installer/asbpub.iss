@@ -262,6 +262,22 @@ begin
   PlaceFooterItem(CurX, BtnMid, WebLabel, WebIcon);
 end;
 
+function ToPersianDigits(const S: String): String;
+var
+  I: Integer;
+  Ch: Char;
+begin
+  Result := '';
+  for I := 1 to Length(S) do
+  begin
+    Ch := S[I];
+    if (Ch >= '0') and (Ch <= '9') then
+      Result := Result + Chr($06F0 + (Ord(Ch) - Ord('0')))
+    else
+      Result := Result + Ch;
+  end;
+end;
+
 procedure InitializeWizard();
 begin
   if AradFontsLoaded then
@@ -289,6 +305,9 @@ begin
   WizardForm.WelcomeLabel2.Font.Color := AsbBrandInk;
   WizardForm.FinishedLabel.Font.Color := AsbBrandInk;
   WizardForm.PageNameLabel.Font.Color := AsbBrandInk;
+  WizardForm.WelcomeLabel2.Caption :=
+    'این برنامه «نشر اسب» (نسخه‌ی ' + #$200E + ToPersianDigits('{#AppVer}') + #$200E + ') را روی رایانه‌ی شما نصب می‌کند.' + #13#10#13#10 +
+    'برای تجربه‌ای بهتر، پیش از ادامه سایر پنجره‌های باز برنامه را ببندید.';
 
   WebIcon  := CreateSocialIcon('social_website.bmp',   'وبگاه نشر اسب (asbpub.org)', @AsbWebsiteClick);
   WebLabel := CreateSocialLabel('وبگاه',               'وبگاه نشر اسب (asbpub.org)', @AsbWebsiteClick);

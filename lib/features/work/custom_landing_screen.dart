@@ -13,6 +13,7 @@ import '../../core/models/landing_model.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../shared/widgets/asb_adaptive_sheet.dart';
+import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
 import '../commerce/checkout_sheet.dart';
