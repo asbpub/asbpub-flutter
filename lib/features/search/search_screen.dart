@@ -60,13 +60,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final palette = context.asb;
     final results = filterWorksByQuery(catalog.books, _query);
 
+    final hPad = asbCenteredHorizontalPadding(MediaQuery.sizeOf(context).width);
+
     return Column(
       children: [
         Padding(
           padding: EdgeInsets.fromLTRB(
-            16,
-            14 + asbDesktopHeaderTopInset(context),
-            16,
+            hPad,
+            asbPageTopPadding(context, mobile: 14, desktop: 36),
+            hPad,
             10,
           ),
           child: TextField(

@@ -216,20 +216,29 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
               ),
             ),
           ),
+          if (_view != LibraryView.home) ...[
+            const SizedBox(width: 10),
+            _LibrarySubBackButton(onTap: _goHome),
+          ],
         ],
       ),
     );
 
     if (!auth.isLoggedIn) {
+      final guestHPad = asbCenteredHorizontalPadding(
+        MediaQuery.sizeOf(context).width,
+        maxWidth: 900,
+        minPadding: 16,
+      );
       return AsbPullToRefresh(
         onRefresh: () => ref.read(catalogProvider.notifier).refresh(),
         child: ListView(
           controller: _scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(
-            asbCenteredHorizontalPadding(MediaQuery.sizeOf(context).width),
-            18 + asbDesktopHeaderTopInset(context),
-            asbCenteredHorizontalPadding(MediaQuery.sizeOf(context).width),
+            guestHPad,
+            asbPageTopPadding(context, mobile: 18, desktop: 40),
+            guestHPad,
             AsbSpacing.screenBottomClearance,
           ),
           children: [
@@ -310,6 +319,16 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
       }
     });
 
+    final isCompactSubView = _view == LibraryView.notebook ||
+        _view == LibraryView.stats ||
+        _view == LibraryView.gifts ||
+        _view == LibraryView.offline;
+    final hPad = asbCenteredHorizontalPadding(
+      MediaQuery.sizeOf(context).width,
+      maxWidth: isCompactSubView ? 900 : 1120,
+      minPadding: 16,
+    );
+
     return AsbPullToRefresh(
       onRefresh: () async {
         await Future.wait<void>([
@@ -321,9 +340,9 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
         controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(
-          asbCenteredHorizontalPadding(MediaQuery.sizeOf(context).width),
-          18 + asbDesktopHeaderTopInset(context),
-          asbCenteredHorizontalPadding(MediaQuery.sizeOf(context).width),
+          hPad,
+          asbPageTopPadding(context, mobile: 18, desktop: 40),
+          hPad,
           AsbSpacing.screenBottomClearance,
         ),
         children: [
@@ -584,53 +603,60 @@ class _LibraryHomeBody extends StatelessWidget {
           const SizedBox(height: 18),
         ],
 
-        // 2. Exact 3x2 Tiles Grid (`کتاب‌های من`, `دفترچه`, `کارنامه`, `هدیه‌ها`, `آفلاین`, `مطالعه‌شده`)
-        GridView.count(
-          crossAxisCount: 3,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          childAspectRatio: 1.28,
-          children: [
-            _LibHomeTile(
-              svgIcon: AsbIcons.libTileBooks,
-              label: 'کتاب‌های من',
-              onTap: () => onOpenView(LibraryView.books),
-            ),
-            _LibHomeTile(
-              svgIcon: AsbIcons.notebook,
-              label: 'دفترچه',
-              onTap: () => onOpenView(
-                LibraryView.notebook,
-                nbFilter: NotebookFilter.all,
+        // 2. Tiles Grid (6x1 on desktop matching website, 3x2 on mobile)
+        LayoutBuilder(
+          builder: (ctx, constraints) {
+            final isWideTiles = constraints.maxWidth >= 760;
+            return GridView(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: isWideTiles ? 6 : 3,
+                mainAxisSpacing: 10,
+                crossAxisSpacing: 10,
+                mainAxisExtent: isWideTiles ? 88.0 : 86.0,
               ),
-            ),
-            _LibHomeTile(
-              svgIcon: AsbIcons.libTileStats,
-              label: 'کارنامه',
-              onTap: () => onOpenView(LibraryView.stats),
-            ),
-            _LibHomeTile(
-              svgIcon: AsbIcons.libTileGifts,
-              label: 'هدیه‌ها',
-              onTap: () => onOpenView(LibraryView.gifts),
-            ),
-            _LibHomeTile(
-              svgIcon: AsbIcons.libTileOffline,
-              label: 'آفلاین',
-              onTap: () => onOpenView(LibraryView.offline),
-            ),
-            _LibHomeTile(
-              svgIcon: AsbIcons.libTileRead,
-              label: 'مطالعه‌شده',
-              onTap: () => onOpenView(LibraryView.read),
-            ),
-          ],
+              children: [
+                _LibHomeTile(
+                  svgIcon: AsbIcons.libTileBooks,
+                  label: 'کتاب‌های من',
+                  onTap: () => onOpenView(LibraryView.books),
+                ),
+                _LibHomeTile(
+                  svgIcon: AsbIcons.notebook,
+                  label: 'دفترچه',
+                  onTap: () => onOpenView(
+                    LibraryView.notebook,
+                    nbFilter: NotebookFilter.all,
+                  ),
+                ),
+                _LibHomeTile(
+                  svgIcon: AsbIcons.libTileStats,
+                  label: 'کارنامه',
+                  onTap: () => onOpenView(LibraryView.stats),
+                ),
+                _LibHomeTile(
+                  svgIcon: AsbIcons.libTileGifts,
+                  label: 'هدیه‌ها',
+                  onTap: () => onOpenView(LibraryView.gifts),
+                ),
+                _LibHomeTile(
+                  svgIcon: AsbIcons.libTileOffline,
+                  label: 'آفلاین',
+                  onTap: () => onOpenView(LibraryView.offline),
+                ),
+                _LibHomeTile(
+                  svgIcon: AsbIcons.libTileRead,
+                  label: 'مطالعه‌شده',
+                  onTap: () => onOpenView(LibraryView.read),
+                ),
+              ],
+            );
+          },
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 24),
 
-        // 3. `قفسه‌های من` header + `+ قفسه‌ی جدید` + full-width shelf cards (`step_25_shot_1.png`)
+        // 3. `قفسه‌های من` header + `+ قفسه‌ی جدید` + shelf cards (2-col on desktop)
         Row(
           children: [
             Expanded(
@@ -665,48 +691,138 @@ class _LibraryHomeBody extends StatelessWidget {
         ),
         const SizedBox(height: 12),
 
-        _ShelfCardRow(
-          title: 'مطالعه‌شده‌ها',
-          slugs: snapshot.finishedSlugs,
-          bookBySlug: bookBySlug,
-          emptyIconSvg: AsbIcons.libTileRead,
-          onTap: () => onOpenView(LibraryView.read),
+        Builder(
+          builder: (ctx) {
+            final shelfCards = <Widget>[
+              _ShelfCardRow(
+                title: 'مطالعه‌شده‌ها',
+                slugs: snapshot.finishedSlugs,
+                bookBySlug: bookBySlug,
+                emptyIconSvg: AsbIcons.libTileRead,
+                onTap: () => onOpenView(LibraryView.read),
+              ),
+              _ShelfCardRow(
+                title: 'آن‌چه می‌خواهم مطالعه کنم',
+                slugs: snapshot.wantSlugs,
+                bookBySlug: bookBySlug,
+                emptyIconSvg: AsbIcons.bookmarkPlus,
+                onTap: () => onOpenView(LibraryView.want),
+              ),
+              _ShelfCardRow(
+                title: 'آثاری که خریده‌ام',
+                slugs: snapshot.purchasedSlugs,
+                bookBySlug: bookBySlug,
+                emptyIconSvg: AsbIcons.purchasedBag,
+                onTap: () => onOpenView(LibraryView.purchased),
+              ),
+              for (final shelf in snapshot.customShelves)
+                _ShelfCardRow(
+                  title: shelf.name,
+                  slugs: shelf.bookSlugs,
+                  bookBySlug: bookBySlug,
+                  emptyIconSvg: AsbIcons.shelfBooks,
+                  onTap: () => onOpenView(
+                    LibraryView.customShelf,
+                    shelfId: shelf.id,
+                  ),
+                ),
+            ];
+            return LayoutBuilder(
+              builder: (ctx, constraints) {
+                if (constraints.maxWidth >= 760) {
+                  return GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      crossAxisSpacing: 12,
+                      mainAxisSpacing: 12,
+                      mainAxisExtent: 82,
+                    ),
+                    itemCount: shelfCards.length,
+                    itemBuilder: (_, idx) => shelfCards[idx],
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < shelfCards.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 10),
+                      shelfCards[i],
+                    ],
+                  ],
+                );
+              },
+            );
+          },
         ),
-        const SizedBox(height: 10),
-        _ShelfCardRow(
-          title: 'آن‌چه می‌خواهم مطالعه کنم',
-          slugs: snapshot.wantSlugs,
-          bookBySlug: bookBySlug,
-          emptyIconSvg: AsbIcons.bookmarkPlus,
-          onTap: () => onOpenView(LibraryView.want),
-        ),
-        const SizedBox(height: 10),
-        _ShelfCardRow(
-          title: 'آثاری که خریده‌ام',
-          slugs: snapshot.purchasedSlugs,
-          bookBySlug: bookBySlug,
-          emptyIconSvg: AsbIcons.purchasedBag,
-          onTap: () => onOpenView(LibraryView.purchased),
-        ),
-        for (final shelf in snapshot.customShelves) ...[
-          const SizedBox(height: 10),
-          _ShelfCardRow(
-            title: shelf.name,
-            slugs: shelf.bookSlugs,
-            bookBySlug: bookBySlug,
-            emptyIconSvg: AsbIcons.shelfBooks,
-            onTap: () => onOpenView(
-              LibraryView.customShelf,
-              shelfId: shelf.id,
-            ),
-          ),
-        ],
       ],
     );
   }
 }
 
-class _LibHomeTile extends StatelessWidget {
+class _LibrarySubBackButton extends StatefulWidget {
+  const _LibrarySubBackButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  State<_LibrarySubBackButton> createState() => _LibrarySubBackButtonState();
+}
+
+class _LibrarySubBackButtonState extends State<_LibrarySubBackButton> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    final fg = _hovered ? AsbColors.ochre : palette.textPrimary;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: _hovered
+                ? AsbColors.ochre.withValues(alpha: 0.12)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
+            border: Border.all(
+              color: _hovered ? AsbColors.ochre : palette.border,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AsbSvgIcon(AsbIcons.backArrow, size: 15, color: fg),
+              const SizedBox(width: 6),
+              Text(
+                'بازگشت به کتاب‌خانه',
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: fg,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LibHomeTile extends StatefulWidget {
   const _LibHomeTile({
     required this.svgIcon,
     required this.label,
@@ -718,38 +834,53 @@ class _LibHomeTile extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_LibHomeTile> createState() => _LibHomeTileState();
+}
+
+class _LibHomeTileState extends State<_LibHomeTile> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    return Material(
-      color: palette.surface,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        mouseCursor: SystemMouseCursors.click,
-        onTap: onTap,
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Material(
+        color: palette.surface,
         borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: palette.border),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              AsbSvgIcon(svgIcon, size: 22, color: AsbColors.ochre),
-              const SizedBox(height: 7),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: AsbFonts.ui,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
-                  color: palette.textPrimary,
-                ),
+        child: InkWell(
+          mouseCursor: SystemMouseCursors.click,
+          onTap: widget.onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: _hovered ? AsbColors.ochre : palette.border,
               ),
-            ],
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                AsbSvgIcon(widget.svgIcon, size: 22, color: AsbColors.ochre),
+                const SizedBox(height: 7),
+                Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                    color: palette.textPrimary,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -757,7 +888,7 @@ class _LibHomeTile extends StatelessWidget {
   }
 }
 
-class _ShelfCardRow extends StatelessWidget {
+class _ShelfCardRow extends StatefulWidget {
   const _ShelfCardRow({
     required this.title,
     required this.slugs,
@@ -773,115 +904,134 @@ class _ShelfCardRow extends StatelessWidget {
   final String emptyIconSvg;
 
   @override
+  State<_ShelfCardRow> createState() => _ShelfCardRowState();
+}
+
+class _ShelfCardRowState extends State<_ShelfCardRow> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    final previewSlugs = slugs.take(3).toList(growable: false);
+    final previewSlugs = widget.slugs.take(3).toList(growable: false);
 
-    return Material(
-      color: palette.surface,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        mouseCursor: SystemMouseCursors.click,
-        onTap: onTap,
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Material(
+        color: palette.surface,
         borderRadius: BorderRadius.circular(16),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 74),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: palette.border),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: AsbFonts.display,
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                        color: palette.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '${PersianUtils.toPersianDigits(slugs.length)} اثر',
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        fontSize: 12,
-                        color: palette.textMuted,
-                      ),
-                    ),
-                  ],
-                ),
+        child: InkWell(
+          mouseCursor: SystemMouseCursors.click,
+          onTap: widget.onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            constraints: const BoxConstraints(minHeight: 74),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: _hovered ? AsbColors.ochre : palette.border,
               ),
-              const SizedBox(width: 12),
-              if (previewSlugs.isEmpty)
-                Container(
-                  width: 40,
-                  height: 54,
-                  decoration: BoxDecoration(
-                    color: palette.body.withValues(alpha: 0.6),
-                    borderRadius: BorderRadius.circular(5),
-                    border: Border.all(color: palette.border),
-                  ),
-                  alignment: Alignment.center,
-                  child: AsbSvgIcon(
-                    emptyIconSvg,
-                    size: 16,
-                    color: palette.textMuted,
-                  ),
-                )
-              else
-                SizedBox(
-                  width: 40.0 + (previewSlugs.length - 1) * 24.0,
-                  height: 54,
-                  child: Stack(
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      for (var i = previewSlugs.length - 1; i >= 0; i--)
-                        PositionedDirectional(
-                          end: i * 24.0,
-                          top: 0,
-                          bottom: 0,
-                          width: 40,
-                          child: AsbRoundedFrame(
-                            radius: 4,
-                            backgroundColor: palette.surfaceAlt,
-                            border: Border.all(color: palette.surface, width: 1.5),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.2),
-                                blurRadius: 4,
-                                offset: const Offset(-1, 1),
-                              ),
-                            ],
-                            child: bookBySlug[previewSlugs[i]] != null &&
-                                    bookBySlug[previewSlugs[i]]!
-                                        .fullCoverUrl
-                                        .isNotEmpty
-                                ? CachedNetworkImage(
-                                    cacheManager: AsbImageCacheManager.instance,
-                                    imageUrl: bookBySlug[previewSlugs[i]]!
-                                        .fullCoverUrl,
-                                    fit: BoxFit.cover,
-                                  )
-                                : Icon(
-                                    Icons.menu_book_rounded,
-                                    size: 14,
-                                    color: palette.textMuted,
-                                  ),
-                          ),
+                      Text(
+                        widget.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.display,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: palette.textPrimary,
                         ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${PersianUtils.toPersianDigits(widget.slugs.length)} اثر',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 12,
+                          color: palette.textMuted,
+                        ),
+                      ),
                     ],
                   ),
                 ),
-            ],
+                const SizedBox(width: 12),
+                if (previewSlugs.isEmpty)
+                  Container(
+                    width: 40,
+                    height: 54,
+                    decoration: BoxDecoration(
+                      color: palette.body.withValues(alpha: 0.6),
+                      borderRadius: BorderRadius.circular(5),
+                      border: Border.all(color: palette.border),
+                    ),
+                    alignment: Alignment.center,
+                    child: AsbSvgIcon(
+                      widget.emptyIconSvg,
+                      size: 16,
+                      color: palette.textMuted,
+                    ),
+                  )
+                else
+                  SizedBox(
+                    width: 40.0 + (previewSlugs.length - 1) * 24.0,
+                    height: 54,
+                    child: Stack(
+                      children: [
+                        for (var i = previewSlugs.length - 1; i >= 0; i--)
+                          PositionedDirectional(
+                            end: i * 24.0,
+                            top: 0,
+                            bottom: 0,
+                            width: 40,
+                            child: AsbRoundedFrame(
+                              radius: 4,
+                              backgroundColor: palette.surfaceAlt,
+                              border:
+                                  Border.all(color: palette.surface, width: 1.5),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.2),
+                                  blurRadius: 4,
+                                  offset: const Offset(-1, 1),
+                                ),
+                              ],
+                              child: widget.bookBySlug[previewSlugs[i]] !=
+                                          null &&
+                                      widget.bookBySlug[previewSlugs[i]]!
+                                          .fullCoverUrl
+                                          .isNotEmpty
+                                  ? CachedNetworkImage(
+                                      cacheManager:
+                                          AsbImageCacheManager.instance,
+                                      imageUrl: widget
+                                          .bookBySlug[previewSlugs[i]]!
+                                          .fullCoverUrl,
+                                      fit: BoxFit.cover,
+                                    )
+                                  : Icon(
+                                      Icons.menu_book_rounded,
+                                      size: 14,
+                                      color: palette.textMuted,
+                                    ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

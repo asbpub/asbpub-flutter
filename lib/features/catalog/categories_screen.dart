@@ -19,7 +19,11 @@ class CategoriesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final catalog = ref.watch(catalogProvider);
     final palette = context.asb;
-    final hPad = asbCenteredHorizontalPadding(MediaQuery.sizeOf(context).width);
+    final hPad = asbCenteredHorizontalPadding(
+      MediaQuery.sizeOf(context).width,
+      maxWidth: 860,
+      minPadding: 16,
+    );
 
     return AsbPullToRefresh(
       onRefresh: () => ref.read(catalogProvider.notifier).refresh(),
@@ -30,7 +34,7 @@ class CategoriesScreen extends ConsumerWidget {
         Padding(
           padding: EdgeInsets.fromLTRB(
             hPad,
-            16 + asbDesktopHeaderTopInset(context),
+            asbPageTopPadding(context, mobile: 16, desktop: 40),
             hPad,
             AsbSpacing.screenBottomClearance,
           ),

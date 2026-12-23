@@ -102,7 +102,9 @@ class SeriesScreen extends ConsumerWidget {
                     maxWidth: 820,
                     minPadding: isMobile ? 16 : 24,
                   ),
-                  (isMobile ? 18 : 24) + asbDesktopHeaderTopInset(context),
+                  (isMobile
+                      ? asbPageTopPadding(context, mobile: 18, desktop: 40)
+                      : asbPageTopPadding(context, mobile: 24, desktop: 40)),
                   asbCenteredHorizontalPadding(
                     MediaQuery.sizeOf(context).width,
                     maxWidth: 820,

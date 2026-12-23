@@ -12,6 +12,7 @@ import 'package:asbpub_app/core/theme/asb_tokens.dart';
 import 'package:asbpub_app/core/utils/platform_utils.dart';
 import 'package:asbpub_app/core/utils/screen_security.dart';
 import 'package:asbpub_app/features/auth/turnstile_service.dart';
+import 'package:asbpub_app/features/catalog/category_archive_screen.dart';
 import 'package:asbpub_app/features/reader/reader_overlays.dart';
 import 'package:asbpub_app/features/shell/desktop_horizon_preloader.dart';
 import 'package:asbpub_app/features/shell/desktop_top_bar.dart';
@@ -943,4 +944,88 @@ void main() {
       );
     }
   });
+
+  testWidgets(
+      'asbPageTopPadding adds 40px desktop breathing room below header and preserves mobile spacing',
+      (tester) async {
+    double mobileTop = -1;
+    double desktopTop = -1;
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.rtl,
+        child: Column(
+          children: [
+            Builder(builder: (ctx) {
+              mobileTop = asbPageTopPadding(ctx, mobile: 18, desktop: 40);
+              return const SizedBox.shrink();
+            }),
+            AsbDesktopHeaderInset(
+              topInset: 172,
+              child: Builder(builder: (ctx) {
+                desktopTop = asbPageTopPadding(ctx, mobile: 18, desktop: 40);
+                return const SizedBox.shrink();
+              }),
+            ),
+          ],
+        ),
+      ),
+    );
+    expect(mobileTop, 18.0);
+    expect(desktopTop, 212.0);
+  });
+
+  testWidgets(
+      'CategoryArchiveScreen aligns controls bar inside centered desktop column at 1440px',
+      (tester) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final books = List<WorkSummary>.generate(
+      4,
+      (i) => WorkSummary(
+        bookId: 'ff-$i',
+        slug: 'flash-$i',
+        title: 'داستان برق‌آسا $i',
+        author: 'نویسنده',
+        translator: '',
+        url: '/main/flash-fiction/single/test/flash-$i/',
+        key: 'flash-$i',
+        cover: '',
+        category: 'flash-fiction/single',
+        isPremium: false,
+        price: 0,
+        isReaderEnabled: false,
+        isUpcoming: false,
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          catalogProvider.overrideWith(() => _StaticCatalogNotifier(books)),
+        ],
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: const Directionality(
+            textDirection: TextDirection.rtl,
+            child: AsbDesktopHeaderInset(
+              topInset: 172,
+              child: CategoryArchiveScreen(categorySlug: 'flash-fiction'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final headingTop = tester.getTopLeft(find.text('داستان برق‌آسا')).dy;
+    expect(headingTop, greaterThanOrEqualTo(205.0));
+
+    final sortRect = tester.getRect(
+      find.byKey(const ValueKey<String>('archive_sort_picker_btn')),
+    );
+    // Centered inside 1200px column at 1440px viewport => left >= 100px (not stuck at 16px).
+    expect(sortRect.left, greaterThanOrEqualTo(100.0));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }

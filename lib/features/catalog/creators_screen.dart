@@ -302,7 +302,7 @@ class _CreatorsDirectoryScreenState
                   asbCenteredHorizontalPadding(
                     MediaQuery.sizeOf(context).width,
                   ),
-                  18 + asbDesktopHeaderTopInset(context),
+                  asbPageTopPadding(context, mobile: 18, desktop: 40),
                   asbCenteredHorizontalPadding(
                     MediaQuery.sizeOf(context).width,
                   ),
@@ -709,7 +709,7 @@ class _CreatorProfileScreenState extends ConsumerState<CreatorProfileScreen> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(
               horizontalPad,
-              (isPhoneHero ? 18 : 32) + asbDesktopHeaderTopInset(context),
+              asbPageTopPadding(context, mobile: 18, desktop: 40),
               horizontalPad,
               AsbSpacing.screenBottomClearance,
             ),

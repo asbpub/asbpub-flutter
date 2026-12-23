@@ -377,7 +377,7 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: EdgeInsets.fromLTRB(
                       18,
-                      22 + asbDesktopHeaderTopInset(context),
+                      asbPageTopPadding(context, mobile: 22, desktop: 40),
                       18,
                       AsbSpacing.screenBottomClearance,
                     ),

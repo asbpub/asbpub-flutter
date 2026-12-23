@@ -46,6 +46,17 @@ class AsbDesktopHeaderInset extends InheritedWidget {
 double asbDesktopHeaderTopInset(BuildContext context) =>
     AsbDesktopHeaderInset.of(context);
 
+/// Returns top content padding matching website `.page-shell` / `.library-container`
+/// (`margin-top: 40px` below the desktop header, compact on mobile).
+double asbPageTopPadding(
+  BuildContext context, {
+  double mobile = 18.0,
+  double desktop = 40.0,
+}) {
+  final topInset = asbDesktopHeaderTopInset(context);
+  return (topInset > 0 ? desktop : mobile) + topInset;
+}
+
 /// Height of the frameless branded desktop title strip (`[Horse] [نشر اسب] [— □ ×]`).
 const double kAsbDesktopTitleStripHeight = 44.0;
 

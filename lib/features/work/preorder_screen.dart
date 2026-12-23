@@ -292,7 +292,7 @@ class PreorderScreen extends ConsumerWidget {
               MediaQuery.sizeOf(context).width,
               maxWidth: 920,
             ),
-            20 + asbDesktopHeaderTopInset(context),
+            asbPageTopPadding(context, mobile: 20, desktop: 40),
             asbCenteredHorizontalPadding(
               MediaQuery.sizeOf(context).width,
               maxWidth: 920,

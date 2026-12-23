@@ -52,37 +52,43 @@ class _LibraryOfflineViewState extends ConsumerState<LibraryOfflineView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          height: 46,
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: palette.border),
-          ),
-          alignment: Alignment.center,
-          child: TextField(
-            controller: _searchCtrl,
-            contextMenuBuilder: buildAsbTextContextMenu,
-            onChanged: (v) => setState(() => _query = v),
-            style: TextStyle(
-              fontFamily: AsbFonts.ui,
-              fontSize: 13.5,
-              color: palette.textPrimary,
-            ),
-            decoration: InputDecoration(
-              hintText: 'جست‌وجو در آثار بارگیری‌شده',
-              hintStyle: TextStyle(
-                fontFamily: AsbFonts.ui,
-                fontSize: 13,
-                color: palette.textMuted,
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Container(
+              height: 46,
+              decoration: BoxDecoration(
+                color: palette.surface,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: palette.border),
               ),
-              prefixIcon: Icon(
-                Icons.search_rounded,
-                size: 20,
-                color: palette.textMuted,
+              alignment: Alignment.center,
+              child: TextField(
+                controller: _searchCtrl,
+                contextMenuBuilder: buildAsbTextContextMenu,
+                onChanged: (v) => setState(() => _query = v),
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 13.5,
+                  color: palette.textPrimary,
+                ),
+                decoration: InputDecoration(
+                  hintText: 'جست‌وجو در آثار بارگیری‌شده',
+                  hintStyle: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 13,
+                    color: palette.textMuted,
+                  ),
+                  prefixIcon: Icon(
+                    Icons.search_rounded,
+                    size: 20,
+                    color: palette.textMuted,
+                  ),
+                  border: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 11),
+                ),
               ),
-              border: InputBorder.none,
-              contentPadding: const EdgeInsets.symmetric(vertical: 11),
             ),
           ),
         ),
@@ -190,10 +196,79 @@ class _LibraryOfflineViewState extends ConsumerState<LibraryOfflineView> {
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: palette.border),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
+                  child: LayoutBuilder(
+                    builder: (context, cardConstraints) {
+                      final isWideCard = cardConstraints.maxWidth >= 640;
+                      final readBtn = FilledButton.icon(
+                        onPressed: () => context.push(
+                          '/reader/${w.slug}',
+                          extra: summary,
+                        ),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AsbColors.ochre,
+                          foregroundColor: const Color(0xFF100F0D),
+                          padding: isWideCard
+                              ? const EdgeInsets.symmetric(
+                                  horizontal: 18,
+                                  vertical: 10,
+                                )
+                              : null,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        icon: const AsbSvgIcon(
+                          AsbIcons.glasses,
+                          size: 17,
+                          color: Color(0xFF100F0D),
+                        ),
+                        label: const Text(
+                          'مطالعه',
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      );
+                      final deleteBtn = OutlinedButton.icon(
+                        onPressed: () async {
+                          await ref
+                              .read(readerSyncServiceProvider)
+                              .removeOffline(w.slug);
+                          await ref
+                              .read(librarySnapshotProvider.notifier)
+                              .refresh();
+                          if (context.mounted) {
+                            showAsbToast(
+                              context,
+                              'نسخه‌ی آفلاین این اثر از دستگاه حذف شد.',
+                            );
+                          }
+                        },
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AsbColors.danger,
+                          side: BorderSide(
+                            color: AsbColors.danger.withValues(alpha: 0.45),
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        icon: const AsbSvgIcon(
+                          AsbIcons.privacyTrash,
+                          size: 16,
+                          color: AsbColors.danger,
+                        ),
+                        label: const Text(
+                          'حذف',
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      );
+                      final coverAndInfo = Row(
                         children: [
                           AsbRoundedFrame(
                             width: 48,
@@ -261,79 +336,35 @@ class _LibraryOfflineViewState extends ConsumerState<LibraryOfflineView> {
                             ),
                           ),
                         ],
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
+                      );
+
+                      if (isWideCard) {
+                        return Row(
+                          children: [
+                            Expanded(child: coverAndInfo),
+                            const SizedBox(width: 16),
+                            readBtn,
+                            const SizedBox(width: 8),
+                            deleteBtn,
+                          ],
+                        );
+                      }
+
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Expanded(
-                            child: FilledButton.icon(
-                              onPressed: () => context.push(
-                                '/reader/${w.slug}',
-                                extra: summary,
-                              ),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: AsbColors.ochre,
-                                foregroundColor: const Color(0xFF100F0D),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                              icon: const AsbSvgIcon(
-                                AsbIcons.glasses,
-                                size: 17,
-                                color: Color(0xFF100F0D),
-                              ),
-                              label: const Text(
-                                'مطالعه',
-                                style: TextStyle(
-                                  fontFamily: AsbFonts.ui,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          OutlinedButton.icon(
-                            onPressed: () async {
-                              await ref
-                                  .read(readerSyncServiceProvider)
-                                  .removeOffline(w.slug);
-                              await ref
-                                  .read(librarySnapshotProvider.notifier)
-                                  .refresh();
-                              if (context.mounted) {
-                                showAsbToast(
-                                  context,
-                                  'نسخه‌ی آفلاین این اثر از دستگاه حذف شد.',
-                                );
-                              }
-                            },
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: AsbColors.danger,
-                              side: BorderSide(
-                                color: AsbColors.danger.withValues(alpha: 0.45),
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            icon: const AsbSvgIcon(
-                              AsbIcons.privacyTrash,
-                              size: 16,
-                              color: AsbColors.danger,
-                            ),
-                            label: const Text(
-                              'حذف',
-                              style: TextStyle(
-                                fontFamily: AsbFonts.ui,
-                                fontSize: 12.5,
-                              ),
-                            ),
+                          coverAndInfo,
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(child: readBtn),
+                              const SizedBox(width: 8),
+                              deleteBtn,
+                            ],
                           ),
                         ],
-                      ),
-                    ],
+                      );
+                    },
                   ),
                 );
               },

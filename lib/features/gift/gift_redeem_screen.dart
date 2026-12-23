@@ -145,7 +145,7 @@ class _GiftRedeemScreenState extends ConsumerState<GiftRedeemScreen> {
                 maxWidth: 720,
                 minPadding: 20,
               ),
-              20 + asbDesktopHeaderTopInset(context),
+              asbPageTopPadding(context, mobile: 20, desktop: 40),
               asbCenteredHorizontalPadding(
                 MediaQuery.sizeOf(context).width,
                 maxWidth: 720,

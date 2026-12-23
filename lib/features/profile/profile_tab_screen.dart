@@ -234,9 +234,17 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
           children: [
             Padding(
               padding: EdgeInsets.fromLTRB(
-                24,
-                72 + asbDesktopHeaderTopInset(context),
-                24,
+                asbCenteredHorizontalPadding(
+                  MediaQuery.sizeOf(context).width,
+                  maxWidth: 860,
+                  minPadding: 16,
+                ),
+                asbPageTopPadding(context, mobile: 72, desktop: 72),
+                asbCenteredHorizontalPadding(
+                  MediaQuery.sizeOf(context).width,
+                  maxWidth: 860,
+                  minPadding: 16,
+                ),
                 AsbSpacing.screenBottomClearance,
               ),
               child: Column(
@@ -334,9 +342,17 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
         children: [
           Padding(
             padding: EdgeInsets.fromLTRB(
-              asbCenteredHorizontalPadding(MediaQuery.sizeOf(context).width),
-              16 + asbDesktopHeaderTopInset(context),
-              asbCenteredHorizontalPadding(MediaQuery.sizeOf(context).width),
+              asbCenteredHorizontalPadding(
+                MediaQuery.sizeOf(context).width,
+                maxWidth: 860,
+                minPadding: 16,
+              ),
+              asbPageTopPadding(context, mobile: 16, desktop: 40),
+              asbCenteredHorizontalPadding(
+                MediaQuery.sizeOf(context).width,
+                maxWidth: 860,
+                minPadding: 16,
+              ),
               bottomInset,
             ),
             child: Column(
@@ -441,78 +457,101 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            // 2x2 Stats Grid (flex rows immune to text-scale overflow)
-                            // Stats 2x2 grid
-                            IntrinsicHeight(
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Expanded(
-                                    child: _ProfileStatBox(
-                                      svgIcon: AsbIcons.libTileBooks,
-                                      value: PersianUtils.toPersianDigits(
-                                        snapshot.ownedSlugs.length,
-                                      ),
-                                      label: 'کتاب‌های من',
-                                      onTap: () => _openLibraryView(
-                                        LibraryView.books,
-                                        route: '/library?view=books',
-                                      ),
+                            // Stats grid: 4-col row on desktop, 2x2 on mobile
+                            LayoutBuilder(
+                              builder: (context, statsConstraints) {
+                                final statBoxes = <Widget>[
+                                  _ProfileStatBox(
+                                    svgIcon: AsbIcons.libTileBooks,
+                                    value: PersianUtils.toPersianDigits(
+                                      snapshot.ownedSlugs.length,
+                                    ),
+                                    label: 'کتاب‌های من',
+                                    onTap: () => _openLibraryView(
+                                      LibraryView.books,
+                                      route: '/library?view=books',
                                     ),
                                   ),
-                                  const SizedBox(width: 8.8),
-                                  Expanded(
-                                    child: _ProfileStatBox(
-                                      svgIcon: AsbIcons.notebook,
-                                      value: PersianUtils.toPersianDigits(
-                                        snapshot.totalMarksCount,
-                                      ),
-                                      label: 'یادداشت و برجسته‌ها',
-                                      onTap: () => _openLibraryView(
-                                        LibraryView.notebook,
-                                        filter: NotebookFilter.all,
-                                        route: '/library?view=notebook',
-                                      ),
+                                  _ProfileStatBox(
+                                    svgIcon: AsbIcons.notebook,
+                                    value: PersianUtils.toPersianDigits(
+                                      snapshot.totalMarksCount,
+                                    ),
+                                    label: 'یادداشت و برجسته‌ها',
+                                    onTap: () => _openLibraryView(
+                                      LibraryView.notebook,
+                                      filter: NotebookFilter.all,
+                                      route: '/library?view=notebook',
                                     ),
                                   ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 8.8),
-                            IntrinsicHeight(
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Expanded(
-                                    child: _ProfileStatBox(
-                                      svgIcon: AsbIcons.libTileGifts,
-                                      value: PersianUtils.toPersianDigits(
-                                        snapshot.totalGiftCount,
-                                      ),
-                                      label: 'هدیه‌ها',
-                                      onTap: () => _openLibraryView(
-                                        LibraryView.gifts,
-                                        route: '/library?view=gifts',
-                                      ),
+                                  _ProfileStatBox(
+                                    svgIcon: AsbIcons.libTileGifts,
+                                    value: PersianUtils.toPersianDigits(
+                                      snapshot.totalGiftCount,
+                                    ),
+                                    label: 'هدیه‌ها',
+                                    onTap: () => _openLibraryView(
+                                      LibraryView.gifts,
+                                      route: '/library?view=gifts',
                                     ),
                                   ),
-                                  const SizedBox(width: 8.8),
-                                  Expanded(
-                                    child: _ProfileStatBox(
-                                      svgIcon: AsbIcons.commentBubble,
-                                      value: PersianUtils.toPersianDigits(
-                                        snapshot.myComments.length,
-                                      ),
-                                      label: 'دیدگاه‌ها',
-                                      onTap: () => _openLibraryView(
-                                        LibraryView.notebook,
-                                        filter: NotebookFilter.comments,
-                                        route: '/library?view=comments',
-                                      ),
+                                  _ProfileStatBox(
+                                    svgIcon: AsbIcons.commentBubble,
+                                    value: PersianUtils.toPersianDigits(
+                                      snapshot.myComments.length,
+                                    ),
+                                    label: 'دیدگاه‌ها',
+                                    onTap: () => _openLibraryView(
+                                      LibraryView.notebook,
+                                      filter: NotebookFilter.comments,
+                                      route: '/library?view=comments',
                                     ),
                                   ),
-                                ],
-                              ),
+                                ];
+                                if (statsConstraints.maxWidth >= 680) {
+                                  return IntrinsicHeight(
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        for (var i = 0;
+                                            i < statBoxes.length;
+                                            i++) ...[
+                                          if (i > 0) const SizedBox(width: 10),
+                                          Expanded(child: statBoxes[i]),
+                                        ],
+                                      ],
+                                    ),
+                                  );
+                                }
+                                return Column(
+                                  children: [
+                                    IntrinsicHeight(
+                                      child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          Expanded(child: statBoxes[0]),
+                                          const SizedBox(width: 8.8),
+                                          Expanded(child: statBoxes[1]),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8.8),
+                                    IntrinsicHeight(
+                                      child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          Expanded(child: statBoxes[2]),
+                                          const SizedBox(width: 8.8),
+                                          Expanded(child: statBoxes[3]),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              },
                             ),
                             const SizedBox(height: 12),
 

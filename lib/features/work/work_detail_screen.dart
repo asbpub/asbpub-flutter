@@ -2763,7 +2763,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                   MediaQuery.sizeOf(context).width,
                   maxWidth: isMagazine ? 760 : 640,
                 ),
-                16 + asbDesktopHeaderTopInset(context),
+                asbPageTopPadding(context, mobile: 16, desktop: 36),
                 asbCenteredHorizontalPadding(
                   MediaQuery.sizeOf(context).width,
                   maxWidth: isMagazine ? 760 : 640,

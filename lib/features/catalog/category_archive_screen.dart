@@ -499,7 +499,7 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
             child: Padding(
               padding: EdgeInsets.fromLTRB(
                 hPad,
-                18 + asbDesktopHeaderTopInset(context),
+                asbPageTopPadding(context, mobile: 18, desktop: 40),
                 hPad,
                 10,
               ),
@@ -547,7 +547,7 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
           if (showControls)
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
+                padding: EdgeInsets.fromLTRB(hPad, 2, hPad, 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [

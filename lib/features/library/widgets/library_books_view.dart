@@ -185,7 +185,12 @@ class _LibraryReadingPathViewState extends State<LibraryReadingPathView> {
         const SizedBox(height: 14),
         LayoutBuilder(
           builder: (ctx, constraints) {
-            final colW = (constraints.maxWidth - 12) / 2;
+            final maxW = constraints.maxWidth;
+            final cols = maxW < 560
+                ? 2
+                : ((maxW + 16) ~/ (172 + 16)).clamp(3, 6);
+            final gap = maxW < 560 ? 12.0 : 16.0;
+            final colW = (maxW - gap * (cols - 1)) / cols;
             final coverH = (colW - 20) / AsbSpacing.bookCoverAspectRatio;
             final textScale =
                 MediaQuery.textScalerOf(ctx).scale(1.0).clamp(1.0, 1.3);
@@ -195,9 +200,9 @@ class _LibraryReadingPathViewState extends State<LibraryReadingPathView> {
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 14,
+                crossAxisCount: cols,
+                crossAxisSpacing: gap,
+                mainAxisSpacing: maxW < 560 ? 14 : 18,
                 mainAxisExtent: mainAxisExtent,
               ),
               itemCount: items.length,
@@ -851,8 +856,12 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Search pill + 40x40 sort button (`step_35_shot_5_read_tab.png`)
-        Row(
+        // Search pill + 40x40 sort button (clamped to 520px on wide desktop)
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Row(
           children: [
             Expanded(
               child: Container(
@@ -912,6 +921,8 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
               ),
             ),
           ],
+            ),
+          ),
         ),
         const SizedBox(height: 16),
         Row(
@@ -950,7 +961,12 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
         else
           LayoutBuilder(
             builder: (ctx, constraints) {
-              final colW = (constraints.maxWidth - 24) / 3;
+              final maxW = constraints.maxWidth;
+              final cols = maxW < 560
+                  ? 3
+                  : ((maxW + 18) ~/ (162 + 18)).clamp(4, 6);
+              final gap = maxW < 560 ? 12.0 : 18.0;
+              final colW = (maxW - gap * (cols - 1)) / cols;
               final coverH = colW / AsbSpacing.bookCoverAspectRatio;
               final textScale =
                   MediaQuery.textScalerOf(ctx).scale(1.0).clamp(1.0, 1.3);
@@ -960,9 +976,9 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 3,
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 18,
+                  crossAxisCount: cols,
+                  crossAxisSpacing: gap,
+                  mainAxisSpacing: maxW < 560 ? 18 : 22,
                   mainAxisExtent: mainAxisExtent,
                 ),
                 itemCount: filtered.length,
