@@ -62,35 +62,37 @@ jobs:
         shell: pwsh
         run: |
           $pubspec = Get-Content "pubspec.yaml" -Raw
-          if ($pubspec -match '(?m)^version:\s*[^\s+]+\+(\d+)') {
-            $verCode = $Matches[1]
+          if ($pubspec -match '(?m)^version:\s*([^\s+]+)\+(\d+)') {
+            $verName = $Matches[1]
+            $verCode = $Matches[2]
           } else {
-            $verCode = "26"
+            $verName = "0.1.0"
+            $verCode = "35"
           }
-          Write-Host "Building Windows with ASB_VERSION_CODE=$verCode"
-          flutter build windows --release --dart-define=ASB_VERSION_CODE=$verCode
+          Write-Host "Building Windows $verName with ASB_VERSION_CODE=$verCode"
+          flutter build windows --release --dart-define=ASB_VERSION_CODE=$verCode --dart-define=ASB_VERSION_NAME=$verName
 
       - name: Package installer (Inno Setup), zip & sha256
         shell: pwsh
         run: |
+          $pubspec = Get-Content "pubspec.yaml" -Raw
+          if ($pubspec -match '(?m)^version:\s*([^\s+]+)\+(\d+)') {
+            $verName = $Matches[1]
+            $verCode = [int]$Matches[2]
+          } else {
+            $verName = "0.1.0"
+            $verCode = 35
+          }
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "dist/asbpub-windows-x64.zip" -Force
           $hash = (Get-FileHash "dist/asbpub-windows-x64.zip" -Algorithm SHA256).Hash.ToLower()
           "$hash  asbpub-windows-x64.zip" | Set-Content -Path "dist/asbpub-windows-x64.zip.sha256" -Encoding ASCII
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { $iscc = (Get-Command iscc -ErrorAction Stop).Source }
-          & $iscc "windows\installer\asbpub.iss"
+          & $iscc "/DAppVer=$verName" "windows\installer\asbpub.iss"
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
           $exeHash = (Get-FileHash "dist/AsbPub-Setup-1.0.exe" -Algorithm SHA256).Hash.ToLower()
           "$exeHash  AsbPub-Setup-1.0.exe" | Set-Content -Path "dist/AsbPub-Setup-1.0.exe.sha256" -Encoding ASCII
-          $pubspec = Get-Content "pubspec.yaml" -Raw
-          if ($pubspec -match '(?m)^version:\s*([^\s+]+)\+(\d+)') {
-            $verName = $Matches[1]
-            $verCode = [int]$Matches[2]
-          } else {
-            $verName = "1.0"
-            $verCode = 0
-          }
           $notes = ""
           if (Test-Path "release_notes.md") {
             $notes = (Get-Content "release_notes.md" -Raw -Encoding UTF8).Trim()
@@ -147,9 +149,10 @@ jobs:
 
       - name: Build macOS release
         run: |
-          VER_CODE=$(python3 -c 'import re,pathlib; m=re.search(r"^version:\s*[^\s+]+\+(\d+)", pathlib.Path("pubspec.yaml").read_text("utf-8"), re.M); print(m.group(1) if m else 26)')
-          echo "Building macOS with ASB_VERSION_CODE=$VER_CODE"
-          flutter build macos --release --dart-define=ASB_VERSION_CODE=$VER_CODE
+          VER_NAME=$(python3 -c 'import re,pathlib; m=re.search(r"^version:\s*([^\s+]+)\+(\d+)", pathlib.Path("pubspec.yaml").read_text("utf-8"), re.M); print(m.group(1) if m else "0.1.0")')
+          VER_CODE=$(python3 -c 'import re,pathlib; m=re.search(r"^version:\s*([^\s+]+)\+(\d+)", pathlib.Path("pubspec.yaml").read_text("utf-8"), re.M); print(m.group(2) if m else "35")')
+          echo "Building macOS $VER_NAME with ASB_VERSION_CODE=$VER_CODE"
+          flutter build macos --release --dart-define=ASB_VERSION_CODE=$VER_CODE --dart-define=ASB_VERSION_NAME=$VER_NAME
 
       - name: Package branded Retina dmg & sha256
         run: |

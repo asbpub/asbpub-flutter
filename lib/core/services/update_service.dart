@@ -14,15 +14,22 @@ import 'package:url_launcher/url_launcher.dart';
 import '../config/app_config.dart';
 import '../network/api_client.dart';
 import '../providers/core_providers.dart';
+import '../utils/persian_utils.dart';
 import '../utils/platform_utils.dart';
 
 /// Current native app build number & version (`pubspec.yaml`), injected at
-/// release build time via `--dart-define=ASB_VERSION_CODE=<N>`.
+/// release build time via `--dart-define=ASB_VERSION_CODE=<N>` and
+/// `--dart-define=ASB_VERSION_NAME=<X.Y.Z>`.
 const int kCurrentAppVersionCode = int.fromEnvironment(
   'ASB_VERSION_CODE',
-  defaultValue: 34,
+  defaultValue: 35,
 );
-const String kCurrentAppVersionLabel = '۱.۰';
+const String kCurrentAppVersionName = String.fromEnvironment(
+  'ASB_VERSION_NAME',
+  defaultValue: '0.1.0',
+);
+String get kCurrentAppVersionLabel =>
+    PersianUtils.toPersianDigits(kCurrentAppVersionName);
 
 enum AsbUpdatePhase {
   idle,

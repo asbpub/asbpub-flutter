@@ -1,11 +1,14 @@
 ﻿#ifndef BuildDir
   #define BuildDir "..\..\build\windows\x64\runner\Release"
 #endif
+#ifndef AppVer
+  #define AppVer "0.1.0"
+#endif
 
 [Setup]
 AppId={{B9F2E4D1-7A63-4C8B-9F2E-5A18D3C7E901}}
 AppName=نشر اسب
-AppVersion=1.0
+AppVersion={#AppVer}
 AppPublisher=نشر اسب (asbpub.org)
 AppPublisherURL=https://www.asbpub.org/
 AppSupportURL=https://www.asbpub.org/

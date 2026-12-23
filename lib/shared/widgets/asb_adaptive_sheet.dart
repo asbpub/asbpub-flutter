@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/theme/asb_theme.dart';
 import '../../core/utils/platform_utils.dart';
 
 /// Shows a bottom sheet on phones/tablets and a centered rounded dialog on
@@ -54,7 +55,10 @@ Future<T?> showAsbAdaptiveSheet<T>({
                 borderRadius: BorderRadius.circular(20),
                 child: Material(
                   type: MaterialType.transparency,
-                  child: builder(dlgCtx),
+                  child: AsbRoundedScrollbarScope(
+                    radius: 20,
+                    child: builder(dlgCtx),
+                  ),
                 ),
               ),
             ),

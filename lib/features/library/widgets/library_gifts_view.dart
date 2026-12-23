@@ -10,6 +10,7 @@ import '../../../core/config/app_config.dart';
 import '../../../core/models/work_summary.dart';
 import '../../../core/network/asb_image_cache.dart';
 import '../../../core/providers/catalog_providers.dart';
+import '../../../core/theme/asb_theme.dart';
 import '../../../core/theme/asb_tokens.dart';
 import '../../../core/utils/persian_utils.dart';
 import '../../../shared/widgets/asb_confirm_dialog.dart';
@@ -871,7 +872,9 @@ class _EditGiftDialogState extends ConsumerState<_EditGiftDialog> {
           'ویرایش کارت هدیه',
           style: TextStyle(fontFamily: AsbFonts.display, fontSize: 19),
         ),
-        content: SingleChildScrollView(
+        content: AsbRoundedScrollbarScope(
+          radius: 18,
+          child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -941,6 +944,7 @@ class _EditGiftDialogState extends ConsumerState<_EditGiftDialog> {
                 onSelected: (id) => setState(() => _theme = id),
               ),
             ],
+          ),
           ),
         ),
         actions: [

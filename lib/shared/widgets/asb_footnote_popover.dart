@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../features/reader/reader_models.dart';
@@ -373,32 +374,36 @@ class _AsbFootnoteOverlayState extends State<_AsbFootnoteOverlay>
                             // Body (`.fn-card-body`)
                             ConstrainedBox(
                               constraints: const BoxConstraints(maxHeight: 132),
-                              child: SingleChildScrollView(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14.4,
-                                  vertical: 12.8,
-                                ),
-                                child: Directionality(
-                                  textDirection: isRtl
-                                      ? TextDirection.rtl
-                                      : TextDirection.ltr,
-                                  child: Text.rich(
-                                    TextSpan(
-                                      children: buildAsbFootnoteSpans(
-                                        note: widget.note,
-                                        baseStyle: TextStyle(
-                                          fontFamily: AsbFonts.primary,
-                                          fontSize: 13.92,
-                                          height: 2.05,
-                                          color: cardTextPrimary,
+                              child: AsbRoundedScrollbarScope(
+                                radius: 14,
+                                crossAxisMargin: 3.5,
+                                child: SingleChildScrollView(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14.4,
+                                    vertical: 12.8,
+                                  ),
+                                  child: Directionality(
+                                    textDirection: isRtl
+                                        ? TextDirection.rtl
+                                        : TextDirection.ltr,
+                                    child: Text.rich(
+                                      TextSpan(
+                                        children: buildAsbFootnoteSpans(
+                                          note: widget.note,
+                                          baseStyle: TextStyle(
+                                            fontFamily: AsbFonts.primary,
+                                            fontSize: 13.92,
+                                            height: 2.05,
+                                            color: cardTextPrimary,
+                                          ),
+                                          recognizers: _recognizers,
+                                          onOpenHref: widget.onOpenHref,
                                         ),
-                                        recognizers: _recognizers,
-                                        onOpenHref: widget.onOpenHref,
                                       ),
+                                      textAlign: isRtl
+                                          ? TextAlign.justify
+                                          : TextAlign.left,
                                     ),
-                                    textAlign: isRtl
-                                        ? TextAlign.justify
-                                        : TextAlign.left,
                                   ),
                                 ),
                               ),

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/utils/platform_utils.dart';
@@ -533,7 +534,9 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
           ),
           child: Stack(
             children: [
-              SingleChildScrollView(
+              AsbRoundedScrollbarScope(
+                radius: 16,
+                child: SingleChildScrollView(
                 child: Padding(
                   padding: EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),
                   child: Column(
@@ -798,6 +801,7 @@ class _AsbAuthModalBoxState extends ConsumerState<AsbAuthModalBox> {
                     ],
                   ],
                 ),
+              ),
               ),
               ),
               Positioned(

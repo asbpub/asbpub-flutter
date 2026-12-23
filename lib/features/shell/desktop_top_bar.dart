@@ -9,6 +9,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/models/work_summary.dart';
 import '../../core/providers/catalog_providers.dart';
+import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/desktop_window_controls.dart';
 import '../../core/utils/persian_utils.dart';
@@ -270,50 +271,54 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
               elevation: 10,
               shadowColor: const Color(0x2E000000),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(10),
                 side: BorderSide(color: palette.border),
               ),
               clipBehavior: Clip.antiAlias,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 350),
-                child: results.isEmpty
-                    ? Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 16,
-                        ),
-                        child: Text(
-                          'متأسفانه نتیجه‌ای یافت نشد.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontFamily: AsbFonts.ui,
-                            fontSize: 13.5,
-                            color: palette.textSecondary,
+                child: AsbRoundedScrollbarScope(
+                  radius: 10,
+                  crossAxisMargin: 3.5,
+                  child: results.isEmpty
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 16,
                           ),
+                          child: Text(
+                            'متأسفانه نتیجه‌ای یافت نشد.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 13.5,
+                              color: palette.textSecondary,
+                            ),
+                          ),
+                        )
+                      : ListView.separated(
+                          shrinkWrap: true,
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          itemCount: results.length,
+                          separatorBuilder: (_, _) => Divider(
+                            height: 1,
+                            thickness: 1,
+                            color: palette.border,
+                          ),
+                          itemBuilder: (_, index) {
+                            final work = results[index];
+                            return _DesktopSearchResultRow(
+                              work: work,
+                              onTap: () {
+                                _searchController.clear();
+                                setState(() => _query = '');
+                                _dismissSearchDropdown(unfocus: true);
+                                widget.onOpenWork(work);
+                              },
+                            );
+                          },
                         ),
-                      )
-                    : ListView.separated(
-                        shrinkWrap: true,
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        itemCount: results.length,
-                        separatorBuilder: (_, _) => Divider(
-                          height: 1,
-                          thickness: 1,
-                          color: palette.border,
-                        ),
-                        itemBuilder: (_, index) {
-                          final work = results[index];
-                          return _DesktopSearchResultRow(
-                            work: work,
-                            onTap: () {
-                              _searchController.clear();
-                              setState(() => _query = '');
-                              _dismissSearchDropdown(unfocus: true);
-                              widget.onOpenWork(work);
-                            },
-                          );
-                        },
-                      ),
+                ),
               ),
             ),
           ),

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/models/work_summary.dart';
 import '../../core/providers/catalog_providers.dart';
+import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../shared/widgets/asb_icons.dart';
@@ -158,44 +159,48 @@ class _AsbSlideDownSearchState extends ConsumerState<AsbSlideDownSearch> {
                     clipBehavior: Clip.antiAlias,
                     child: ConstrainedBox(
                       constraints: BoxConstraints(maxHeight: dropdownMaxH),
-                      child: works.isEmpty
-                          ? Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 18,
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                'متأسفانه نتیجه‌ای یافت نشد.',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontFamily: AsbFonts.ui,
-                                  fontSize: 13.5,
-                                  color: palette.textSecondary,
+                      child: AsbRoundedScrollbarScope(
+                        radius: 12,
+                        crossAxisMargin: 3.5,
+                        child: works.isEmpty
+                            ? Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 18,
                                 ),
+                                alignment: Alignment.center,
+                                child: Text(
+                                  'متأسفانه نتیجه‌ای یافت نشد.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontFamily: AsbFonts.ui,
+                                    fontSize: 13.5,
+                                    color: palette.textSecondary,
+                                  ),
+                                ),
+                              )
+                            : ListView.separated(
+                                shrinkWrap: true,
+                                padding: const EdgeInsets.symmetric(vertical: 6),
+                                itemCount: works.length,
+                                separatorBuilder: (_, _) => Divider(
+                                  height: 1,
+                                  thickness: 1,
+                                  color: palette.border,
+                                ),
+                                itemBuilder: (_, index) {
+                                  final w = works[index];
+                                  return _WorkResultTile(
+                                    work: w,
+                                    onTap: () {
+                                      widget.onClose();
+                                      context.push('/work/${w.slug}', extra: w);
+                                    },
+                                  );
+                                },
                               ),
-                            )
-                          : ListView.separated(
-                              shrinkWrap: true,
-                              padding: const EdgeInsets.symmetric(vertical: 6),
-                              itemCount: works.length,
-                              separatorBuilder: (_, _) => Divider(
-                                height: 1,
-                                thickness: 1,
-                                color: palette.border,
-                              ),
-                              itemBuilder: (_, index) {
-                                final w = works[index];
-                                return _WorkResultTile(
-                                  work: w,
-                                  onTap: () {
-                                    widget.onClose();
-                                    context.push('/work/${w.slug}', extra: w);
-                                  },
-                                );
-                              },
-                            ),
+                      ),
                     ),
                   ),
                 ),

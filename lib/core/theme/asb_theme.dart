@@ -485,6 +485,56 @@ extension AsbThemeContext on BuildContext {
       Theme.of(this).extension<AsbPalette>() ?? AsbPalette.light;
 }
 
+/// Keeps desktop vertical scrollbars strictly tangent to a rounded container's
+/// corners by setting `mainAxisMargin` equal to the corner [radius].
+class AsbRoundedScrollbarScope extends StatelessWidget {
+  const AsbRoundedScrollbarScope({
+    super.key,
+    required this.radius,
+    required this.child,
+    this.crossAxisMargin = 4.5,
+  });
+
+  final double radius;
+  final double crossAxisMargin;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final baseTheme = Theme.of(context);
+    final isDark = baseTheme.brightness == Brightness.dark;
+    return Theme(
+      data: baseTheme.copyWith(
+        scrollbarTheme: baseTheme.scrollbarTheme.copyWith(
+          thickness: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.hovered) ||
+                states.contains(WidgetState.dragged)) {
+              return 6.5;
+            }
+            return 4.5;
+          }),
+          radius: const Radius.circular(999),
+          crossAxisMargin: crossAxisMargin,
+          mainAxisMargin: radius,
+          trackVisibility: const WidgetStatePropertyAll<bool>(false),
+          thumbColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.dragged)) {
+              return AsbColors.ochre.withValues(alpha: 0.90);
+            }
+            if (states.contains(WidgetState.hovered)) {
+              return AsbColors.ochre.withValues(alpha: 0.72);
+            }
+            return isDark
+                ? const Color(0xFFB88A1E).withValues(alpha: 0.45)
+                : AsbColors.ochreHover.withValues(alpha: 0.40);
+          }),
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
 class _AsbDesktopPageTransitionsBuilder extends PageTransitionsBuilder {
   const _AsbDesktopPageTransitionsBuilder();
 

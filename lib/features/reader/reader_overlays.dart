@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/utils/platform_utils.dart';
@@ -662,15 +663,19 @@ class ReaderNoteFloatingCard extends StatelessWidget {
                   Expanded(
                     child: ConstrainedBox(
                       constraints: BoxConstraints(maxHeight: size.height * 0.30),
-                      child: SingleChildScrollView(
-                        child: Text(
-                          note.noteText,
-                          textAlign: TextAlign.right,
-                          style: TextStyle(
-                            fontFamily: AsbFonts.primary,
-                            fontSize: 14.4,
-                            height: 1.9,
-                            color: theme.textPrimary,
+                      child: AsbRoundedScrollbarScope(
+                        radius: 12,
+                        crossAxisMargin: 3.5,
+                        child: SingleChildScrollView(
+                          child: Text(
+                            note.noteText,
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                              fontFamily: AsbFonts.primary,
+                              fontSize: 14.4,
+                              height: 1.9,
+                              color: theme.textPrimary,
+                            ),
                           ),
                         ),
                       ),
@@ -788,25 +793,27 @@ class _SheetFrame extends StatelessWidget {
         child: SafeArea(
           top: false,
           bottom: !isDesktop,
-          child: Column(
-            mainAxisSize:
-                fixedHeight != null ? MainAxisSize.max : MainAxisSize.min,
-            children: [
-              if (isDesktop)
-                const SizedBox(height: 10)
-              else ...[
-                const SizedBox(height: 10),
-                Center(
-                  child: Container(
-                    width: 44,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: theme.border,
-                      borderRadius: BorderRadius.circular(99),
+          child: AsbRoundedScrollbarScope(
+            radius: 20,
+            child: Column(
+              mainAxisSize:
+                  fixedHeight != null ? MainAxisSize.max : MainAxisSize.min,
+              children: [
+                if (isDesktop)
+                  const SizedBox(height: 10)
+                else ...[
+                  const SizedBox(height: 10),
+                  Center(
+                    child: Container(
+                      width: 44,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: theme.border,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
                 if (fixedHeight != null)
                   Expanded(child: child)
                 else
@@ -814,6 +821,7 @@ class _SheetFrame extends StatelessWidget {
               ],
             ),
           ),
+        ),
         ),
       ),
     );
