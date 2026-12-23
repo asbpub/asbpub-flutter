@@ -21,26 +21,26 @@ ConfirmTitle=تأیید
 ErrorTitle=خطا
 
 ; *** Startup messages
-SetupAlreadyRunning=نصب‌کننده هم‌اکنون در حال اجرا است.
-SetupAppRunningError=برنامه‌ی %1 هم‌اکنون در حال اجرا است.%n%nلطفاً ابتدا همه‌ی پنجره‌های آن را ببندید و سپس «تأیید» را بزنید تا نصب ادامه یابد.
-UninstallAppRunningError=برنامه‌ی %1 هم‌اکنون در حال اجرا است.%n%nلطفاً ابتدا همه‌ی پنجره‌های آن را ببندید و سپس «تأیید» را بزنید تا حذف ادامه یابد.
+SetupAlreadyRunning=نصب‌کننده هم‌اکنون در حال اجراست.
+SetupAppRunningError=برنامه‌ی %1 هم‌اکنون در حال اجراست.%n%nلطفاً ابتدا همه‌ی پنجره‌های آن را ببندید و سپس «تأیید» را بزنید تا نصب ادامه یابد.
+UninstallAppRunningError=برنامه‌ی %1 هم‌اکنون در حال اجراست.%n%nلطفاً ابتدا همه‌ی پنجره‌های آن را ببندید و سپس «تأیید» را بزنید تا حذف ادامه یابد.
 
 ; *** Setup common messages
 ExitSetupTitle=خروج از نصب
-ExitSetupMessage=نصب هنوز به پایان نرسیده‌است. اگر همین حالا خارج شوید، برنامه نصب نمی‌شود.%n%nمی‌توانید بعداً دوباره نصب‌کننده را اجرا کنید.%n%nآیا می‌خواهید خارج شوید؟
+ExitSetupMessage=نصب هنوز به پایان نرسیده است. اگر همین حالا خارج شوید، برنامه نصب نمی‌شود.%n%nمی‌توانید بعداً دوباره نصب‌کننده را اجرا کنید.%n%nآیا می‌خواهید خارج شوید؟
 
 ; *** Buttons
-ButtonBack=< &قبلی
-ButtonNext=&بعدی >
-ButtonInstall=&نصب
+ButtonBack=قبلی
+ButtonNext=بعدی
+ButtonInstall=نصب
 ButtonOK=تأیید
 ButtonCancel=انصراف
-ButtonYes=&بله
-ButtonNo=&خیر
-ButtonFinish=&پایان
-ButtonBrowse=&انتخاب مسیر...
-ButtonWizardBrowse=&انتخاب مسیر...
-ButtonNewFolder=&پوشه‌ی جدید
+ButtonYes=بله
+ButtonNo=خیر
+ButtonFinish=پایان
+ButtonBrowse=انتخاب مسیر...
+ButtonWizardBrowse=انتخاب مسیر...
+ButtonNewFolder=پوشه‌ی جدید
 
 ; *** Common wizard text
 ClickNext=برای ادامه «بعدی» یا برای خروج «انصراف» را بزنید.
@@ -71,7 +71,7 @@ SelectTasksLabel2=گزینه‌های مورد نظرتان را برای نصب
 
 ; *** Ready to Install page
 WizardReady=آماده‌ی نصب
-ReadyLabel1=نصب‌کننده آماده‌ی نصب [name] روی رایانه‌ی شما است.
+ReadyLabel1=نصب‌کننده آماده‌ی نصب [name] روی رایانه‌ی شماست.
 ReadyLabel2a=برای شروع نصب، «نصب» را بزنید یا برای بازبینی تنظیمات به مرحله‌ی قبل برگردید.
 ReadyLabel2b=برای شروع نصب، «نصب» را بزنید.
 ReadyMemoDir=محل نصب:
@@ -80,10 +80,10 @@ ReadyMemoTasks=تنظیمات اضافی:
 ; *** Preparing to Install page
 WizardPreparing=آماده‌سازی برای نصب
 PreparingDesc=در حال آماده‌سازی برای نصب [name] روی رایانه‌ی شما.
-ApplicationsFound=برنامه‌های زیر از فایل‌هایی استفاده می‌کنند که باید به‌روز شوند. پیشنهاد می‌شود اجازه دهید نصب‌کننده آن‌ها را به‌طور خودکار ببندد.
-ApplicationsFound2=برنامه‌های زیر از فایل‌هایی استفاده می‌کنند که باید به‌روز شوند. پیشنهاد می‌شود اجازه دهید نصب‌کننده آن‌ها را به‌طور خودکار ببندد.
-CloseApplications=&بستن خودکار برنامه‌ها
-DontCloseApplications=&بسته نشوند
+ApplicationsFound=برنامه‌های زیر از فایل‌هایی استفاده می‌کنند که باید به‌روز شوند. پیشنهاد می‌شود اجازه دهید نصب‌کننده آن‌ها را به طور خودکار ببندد.
+ApplicationsFound2=برنامه‌های زیر از فایل‌هایی استفاده می‌کنند که باید به‌روز شوند. پیشنهاد می‌شود اجازه دهید نصب‌کننده آن‌ها را به طور خودکار ببندد.
+CloseApplications=بستن خودکار برنامه‌ها
+DontCloseApplications=بسته نشوند
 
 ; *** Installing page
 WizardInstalling=در حال نصب
