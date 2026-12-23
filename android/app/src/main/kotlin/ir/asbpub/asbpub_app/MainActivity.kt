@@ -426,9 +426,9 @@ class MainActivity : FlutterActivity() {
                     }
                     "setBadgeCount" -> {
                         val count = (call.argument<Number>("count")?.toInt() ?: 0).coerceAtLeast(0)
-                        AsbFirebaseMessagingService.setUnreadCount(this, count)
+                        AsbFirebaseMessagingService.setUnreadCount(this@MainActivity, count)
                         if (count == 0) {
-                            androidx.core.app.NotificationManagerCompat.from(this).cancelAll()
+                            androidx.core.app.NotificationManagerCompat.from(this@MainActivity).cancelAll()
                         }
                         result.success(null)
                     }
