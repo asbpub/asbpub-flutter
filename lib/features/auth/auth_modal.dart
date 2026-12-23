@@ -969,6 +969,20 @@ class _AuthModalField extends StatelessWidget {
   }
 }
 
+/// Extracts a 6-digit OTP code from pasted or typed text, converting
+/// Persian/Arabic numerals and tolerating spaces, hyphens, or surrounding text.
+String extractAsbOtpCode(String raw) {
+  final latin = PersianUtils.toLatinDigits(raw);
+  final grouped = RegExp(
+    r'(?<!\d)(\d[\s\-]?\d[\s\-]?\d[\s\-]?\d[\s\-]?\d[\s\-]?\d)(?!\d)',
+  ).firstMatch(latin);
+  if (grouped != null) {
+    return grouped.group(1)!.replaceAll(RegExp(r'[^0-9]'), '');
+  }
+  final digitsOnly = latin.replaceAll(RegExp(r'[^0-9]'), '');
+  return digitsOnly.length > 6 ? digitsOnly.substring(0, 6) : digitsOnly;
+}
+
 class _OtpDigitsFormatter extends TextInputFormatter {
   const _OtpDigitsFormatter();
 
@@ -977,9 +991,7 @@ class _OtpDigitsFormatter extends TextInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    final normalized = PersianUtils.toLatinDigits(newValue.text)
-        .replaceAll(RegExp(r'[^0-9]'), '');
-    final clean = normalized.length > 6 ? normalized.substring(0, 6) : normalized;
+    final clean = extractAsbOtpCode(newValue.text);
     return TextEditingValue(
       text: clean,
       selection: TextSelection.collapsed(offset: clean.length),
@@ -998,6 +1010,105 @@ class _OtpSixBoxGrid extends StatelessWidget {
   final FocusNode focusNode;
   final VoidCallback onCompleted;
 
+  Future<void> _pasteFromClipboard() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final clean = extractAsbOtpCode(data?.text ?? '');
+    if (clean.isEmpty) return;
+    focusNode.requestFocus();
+    controller.value = TextEditingValue(
+      text: clean,
+      selection: TextSelection.collapsed(offset: clean.length),
+    );
+    if (clean.length == 6) {
+      onCompleted();
+    }
+  }
+
+  Future<void> _showPasteMenu(BuildContext context, Offset globalPos) async {
+    final palette = context.asb;
+    final overlayBox =
+        Overlay.of(context).context.findRenderObject() as RenderBox?;
+    final overlaySize = overlayBox?.size ?? Size.zero;
+    final selected = await showMenu<String>(
+      context: context,
+      color: palette.surface,
+      elevation: 6,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: palette.border),
+      ),
+      position: RelativeRect.fromLTRB(
+        globalPos.dx,
+        globalPos.dy,
+        overlaySize.width - globalPos.dx,
+        overlaySize.height - globalPos.dy,
+      ),
+      items: [
+        PopupMenuItem<String>(
+          value: 'paste',
+          height: 38,
+          child: Directionality(
+            textDirection: TextDirection.rtl,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.content_paste_rounded,
+                  size: 17,
+                  color: AsbColors.ochre,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'جای‌گذاری',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                    color: palette.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (controller.text.isNotEmpty)
+          PopupMenuItem<String>(
+            value: 'clear',
+            height: 38,
+            child: Directionality(
+              textDirection: TextDirection.rtl,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.backspace_outlined,
+                    size: 17,
+                    color: palette.textSecondary,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'پاک کردن',
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w500,
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+    if (selected == 'paste') {
+      await _pasteFromClipboard();
+    } else if (selected == 'clear') {
+      controller.clear();
+      focusNode.requestFocus();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
@@ -1006,144 +1117,157 @@ class _OtpSixBoxGrid extends StatelessWidget {
     final activeIdx = digits.length.clamp(0, 5);
     final hasFocus = focusNode.hasFocus;
 
-    return Directionality(
-      textDirection: TextDirection.ltr,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: List.generate(6, (i) {
-              final hasChar = i < digits.length;
-              final isActive = hasFocus &&
-                  (digits.length < 6 ? i == activeIdx : i == 5);
-              return Flexible(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: i == 0 || i == 5 ? 2 : 5),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 52),
-                    child: Container(
-                      height: 60,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: hasChar ? palette.body : palette.surface,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: isActive
-                              ? AsbColors.ochre
-                              : (hasChar
-                                  ? AsbColors.ochre.withValues(alpha: 0.45)
-                                  : palette.border),
-                          width: isActive ? 2 : 1.5,
-                        ),
-                        boxShadow: isActive
-                            ? [
-                                BoxShadow(
-                                  color: AsbColors.ochre.withValues(alpha: 0.22),
-                                  blurRadius: 0,
-                                  spreadRadius: 3,
-                                ),
-                              ]
-                            : null,
-                      ),
-                      child: hasChar
-                          ? Text(
-                              PersianUtils.toPersianDigits(digits[i]),
-                              style: TextStyle(
-                                fontFamily: AsbFonts.ui,
-                                fontSize: 24,
-                                fontWeight: FontWeight.w500,
-                                color: palette.textPrimary,
-                              ),
-                            )
-                          : (isActive
-                              ? Container(
-                                  width: 2,
-                                  height: 24,
-                                  decoration: BoxDecoration(
-                                    color: AsbColors.ochre,
-                                    borderRadius: BorderRadius.circular(1),
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.keyV, control: true): () =>
+            unawaited(_pasteFromClipboard()),
+        const SingleActivator(LogicalKeyboardKey.keyV, meta: true): () =>
+            unawaited(_pasteFromClipboard()),
+        const SingleActivator(LogicalKeyboardKey.insert, shift: true): () =>
+            unawaited(_pasteFromClipboard()),
+      },
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(6, (i) {
+                final hasChar = i < digits.length;
+                final isActive = hasFocus &&
+                    (digits.length < 6 ? i == activeIdx : i == 5);
+                return Flexible(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: i == 0 || i == 5 ? 2 : 5),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 52),
+                      child: Container(
+                        height: 60,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: hasChar ? palette.body : palette.surface,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: isActive
+                                ? AsbColors.ochre
+                                : (hasChar
+                                    ? AsbColors.ochre.withValues(alpha: 0.45)
+                                    : palette.border),
+                            width: isActive ? 2 : 1.5,
+                          ),
+                          boxShadow: isActive
+                              ? [
+                                  BoxShadow(
+                                    color: AsbColors.ochre.withValues(alpha: 0.22),
+                                    blurRadius: 0,
+                                    spreadRadius: 3,
                                   ),
-                                )
-                              : const SizedBox.shrink()),
+                                ]
+                              : null,
+                        ),
+                        child: hasChar
+                            ? Text(
+                                PersianUtils.toPersianDigits(digits[i]),
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w500,
+                                  color: palette.textPrimary,
+                                ),
+                              )
+                            : (isActive
+                                ? Container(
+                                    width: 2,
+                                    height: 24,
+                                    decoration: BoxDecoration(
+                                      color: AsbColors.ochre,
+                                      borderRadius: BorderRadius.circular(1),
+                                    ),
+                                  )
+                                : const SizedBox.shrink()),
+                      ),
                     ),
                   ),
-                ),
-              );
-            }),
-          ),
-          // Interactive field wrapped in IgnorePointer so Android touch never spawns
-          // the yellow teardrop selection handle; top GestureDetector handles focus/IME cleanly.
-          Positioned.fill(
-            child: IgnorePointer(
-              ignoring: true,
-              child: Theme(
-                data: Theme.of(context).copyWith(
-                  textSelectionTheme: const TextSelectionThemeData(
-                    cursorColor: Colors.transparent,
-                    selectionColor: Colors.transparent,
-                    selectionHandleColor: Colors.transparent,
-                  ),
-                ),
-                child: AutofillGroup(
-                  child: TextField(
-                    controller: controller,
-                    focusNode: focusNode,
-                    textDirection: TextDirection.ltr,
-                    keyboardType: TextInputType.number,
-                    autofillHints: const [AutofillHints.oneTimeCode],
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    enableIMEPersonalizedLearning: false,
-                    enableInteractiveSelection: false,
-                    magnifierConfiguration: TextMagnifierConfiguration.disabled,
-                    selectionControls: EmptyTextSelectionControls(),
-                    contextMenuBuilder: null,
-                    showCursor: false,
-                    cursorColor: Colors.transparent,
-                    cursorWidth: 0,
-                    maxLength: 6,
-                    style: const TextStyle(
-                      color: Colors.transparent,
-                      fontSize: 1,
-                      height: 1,
+                );
+              }),
+            ),
+            // Interactive field wrapped in IgnorePointer so Android touch never spawns
+            // the yellow teardrop selection handle; top GestureDetector handles focus/IME
+            // and paste menu cleanly on both desktop and mobile.
+            Positioned.fill(
+              child: IgnorePointer(
+                ignoring: true,
+                child: Theme(
+                  data: Theme.of(context).copyWith(
+                    textSelectionTheme: const TextSelectionThemeData(
+                      cursorColor: Colors.transparent,
+                      selectionColor: Colors.transparent,
+                      selectionHandleColor: Colors.transparent,
                     ),
-                    inputFormatters: const [
-                      _OtpDigitsFormatter(),
-                    ],
-                    onChanged: (v) {
-                      final clean = PersianUtils.toLatinDigits(v)
-                          .replaceAll(RegExp(r'[^0-9]'), '');
-                      if (clean.length == 6) {
-                        onCompleted();
-                      }
-                    },
-                    decoration: const InputDecoration(
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      fillColor: Colors.transparent,
-                      filled: true,
-                      counterText: '',
-                      contentPadding: EdgeInsets.zero,
+                  ),
+                  child: AutofillGroup(
+                    child: TextField(
+                      controller: controller,
+                      focusNode: focusNode,
+                      textDirection: TextDirection.ltr,
+                      keyboardType: TextInputType.number,
+                      autofillHints: const [AutofillHints.oneTimeCode],
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      enableIMEPersonalizedLearning: false,
+                      enableInteractiveSelection: false,
+                      magnifierConfiguration: TextMagnifierConfiguration.disabled,
+                      selectionControls: EmptyTextSelectionControls(),
+                      contextMenuBuilder: null,
+                      showCursor: false,
+                      cursorColor: Colors.transparent,
+                      cursorWidth: 0,
+                      style: const TextStyle(
+                        color: Colors.transparent,
+                        fontSize: 1,
+                        height: 1,
+                      ),
+                      inputFormatters: const [
+                        _OtpDigitsFormatter(),
+                      ],
+                      onChanged: (v) {
+                        final clean = extractAsbOtpCode(v);
+                        if (clean.length == 6) {
+                          onCompleted();
+                        }
+                      },
+                      decoration: const InputDecoration(
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        fillColor: Colors.transparent,
+                        filled: true,
+                        counterText: '',
+                        contentPadding: EdgeInsets.zero,
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-          Positioned.fill(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                focusNode.requestFocus();
-                final len = controller.text.length;
-                controller.selection = TextSelection.collapsed(offset: len);
-                SystemChannels.textInput.invokeMethod<void>('TextInput.show');
-              },
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  focusNode.requestFocus();
+                  final len = controller.text.length;
+                  controller.selection = TextSelection.collapsed(offset: len);
+                  SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+                },
+                onSecondaryTapDown: (details) =>
+                    unawaited(_showPasteMenu(context, details.globalPosition)),
+                onLongPressStart: (details) =>
+                    unawaited(_showPasteMenu(context, details.globalPosition)),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

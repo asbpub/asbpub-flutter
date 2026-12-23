@@ -11,6 +11,7 @@ import 'package:asbpub_app/core/theme/asb_theme.dart';
 import 'package:asbpub_app/core/theme/asb_tokens.dart';
 import 'package:asbpub_app/core/utils/platform_utils.dart';
 import 'package:asbpub_app/core/utils/screen_security.dart';
+import 'package:asbpub_app/features/auth/auth_modal.dart';
 import 'package:asbpub_app/features/auth/turnstile_service.dart';
 import 'package:asbpub_app/features/catalog/category_archive_screen.dart';
 import 'package:asbpub_app/features/reader/reader_overlays.dart';
@@ -1057,5 +1058,22 @@ void main() {
         File('.github/workflows/release-desktop.yml').readAsStringSync();
     expect(workflow.contains('runs-on: macos-15-intel'), isTrue);
     expect(workflow.contains('runs-on: macos-latest'), isFalse);
+  });
+
+  test('extractAsbOtpCode handles Latin/Persian digits, spaces, hyphens, and surrounding text', () {
+    expect(extractAsbOtpCode('482910'), '482910');
+    expect(extractAsbOtpCode('۴۸۲۹۱۰'), '482910');
+    expect(extractAsbOtpCode(' 482 910 '), '482910');
+    expect(extractAsbOtpCode('482-910'), '482910');
+    expect(extractAsbOtpCode('کد ۵ دقیقه‌ای ورود شما: ۴۸۲۹۱۰'), '482910');
+    expect(extractAsbOtpCode('482'), '482');
+    expect(extractAsbOtpCode('سلام'), '');
+
+    final authSrc = File('lib/features/auth/auth_modal.dart').readAsStringSync();
+    expect(authSrc.contains('LogicalKeyboardKey.keyV'), isTrue);
+    expect(authSrc.contains('Clipboard.getData'), isTrue);
+    expect(authSrc.contains('onSecondaryTapDown'), isTrue);
+    expect(authSrc.contains('onLongPressStart'), isTrue);
+    expect(authSrc.contains('maxLength: 6'), isFalse);
   });
 }
