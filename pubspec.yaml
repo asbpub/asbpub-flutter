@@ -1,7 +1,7 @@
 name: asbpub_app
 description: "نشر اسب — برنامه‌ی بومی مطالعه و کتاب‌خوان"
 publish_to: 'none'
-version: 0.1.0+35
+version: 0.1.1+36
 
 environment:
   sdk: ^3.13.5
