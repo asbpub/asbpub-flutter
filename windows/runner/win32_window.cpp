@@ -5,6 +5,8 @@
 #include <shellapi.h>
 #include <windowsx.h>
 
+#include <cwchar>
+
 #include "resource.h"
 
 namespace {
@@ -57,17 +59,17 @@ void EnableFullDpiSupportIfAvailable(HWND hwnd) {
 
 constexpr int kAutoHideTaskbarThicknessPx = 2;
 
-// Shrinks a maximized window's client rect by 2px along any monitor edge that
-// hosts an auto-hidden Windows taskbar so hovering at that screen edge still
-// wakes Explorer's taskbar instead of being swallowed by our custom frame.
-void AdjustMaximizedRectForAutoHideTaskbar(HMONITOR monitor,
-                                           const MONITORINFO& mi,
-                                           RECT& rect) {
+// Resolves the maximized window rect for |monitor|, shrinking any monitor edge
+// that hosts an auto-hidden Windows taskbar by 2px so hovering at that screen
+// edge still wakes Explorer's taskbar instead of being swallowed by our window.
+RECT ResolveMaximizedWorkRect(HMONITOR monitor, const MONITORINFO& mi) {
+  RECT rect = mi.rcWork;
+
   APPBARDATA state_abd{};
   state_abd.cbSize = sizeof(state_abd);
   const UINT_PTR state = SHAppBarMessage(ABM_GETSTATE, &state_abd);
   if ((state & ABS_AUTOHIDE) == 0) {
-    return;
+    return rect;
   }
 
   auto has_autohide_bar = [&mi](UINT edge) -> bool {
@@ -83,7 +85,60 @@ void AdjustMaximizedRectForAutoHideTaskbar(HMONITOR monitor,
   bool on_left = has_autohide_bar(ABE_LEFT);
   bool on_right = has_autohide_bar(ABE_RIGHT);
 
-  // Fallback for secondary monitors where ABM_GETAUTOHIDEBAREX does not always
+  auto mark_edge_from_rect = [&mi, &on_bottom, &on_top, &on_left,
+                              &on_right](const RECT& tr) {
+    if ((tr.right - tr.left) >= (tr.bottom - tr.top)) {
+      if ((tr.top - mi.rcMonitor.top) < (mi.rcMonitor.bottom - tr.bottom)) {
+        on_top = true;
+      } else {
+        on_bottom = true;
+      }
+    } else {
+      if ((tr.left - mi.rcMonitor.left) < (mi.rcMonitor.right - tr.right)) {
+        on_left = true;
+      } else {
+        on_right = true;
+      }
+    }
+  };
+
+  // Fallback 1: Primary monitor Shell_TrayWnd (Windows 10/11 can return 0
+  // from ABM_GETAUTOHIDEBAREX for the primary taskbar).
+  if (!on_bottom && !on_top && !on_left && !on_right) {
+    HWND primary_tray = FindWindowW(L"Shell_TrayWnd", nullptr);
+    if (primary_tray != nullptr &&
+        MonitorFromWindow(primary_tray, MONITOR_DEFAULTTONEAREST) == monitor) {
+      APPBARDATA pos_abd{};
+      pos_abd.cbSize = sizeof(pos_abd);
+      pos_abd.hWnd = primary_tray;
+      if (SHAppBarMessage(ABM_GETTASKBARPOS, &pos_abd) != 0) {
+        switch (pos_abd.uEdge) {
+          case ABE_TOP:
+            on_top = true;
+            break;
+          case ABE_BOTTOM:
+            on_bottom = true;
+            break;
+          case ABE_LEFT:
+            on_left = true;
+            break;
+          case ABE_RIGHT:
+            on_right = true;
+            break;
+          default:
+            break;
+        }
+      }
+      if (!on_bottom && !on_top && !on_left && !on_right) {
+        RECT tr{};
+        if (GetWindowRect(primary_tray, &tr)) {
+          mark_edge_from_rect(tr);
+        }
+      }
+    }
+  }
+
+  // Fallback 2: Secondary monitors where ABM_GETAUTOHIDEBAREX does not always
   // report Shell_SecondaryTrayWnd on Windows 10/11.
   if (!on_bottom && !on_top && !on_left && !on_right) {
     HWND sec = nullptr;
@@ -92,23 +147,18 @@ void AdjustMaximizedRectForAutoHideTaskbar(HMONITOR monitor,
       if (MonitorFromWindow(sec, MONITOR_DEFAULTTONEAREST) == monitor) {
         RECT tr{};
         if (GetWindowRect(sec, &tr)) {
-          if ((tr.right - tr.left) >= (tr.bottom - tr.top)) {
-            if ((tr.top - mi.rcMonitor.top) < (mi.rcMonitor.bottom - tr.bottom)) {
-              on_top = true;
-            } else {
-              on_bottom = true;
-            }
-          } else {
-            if ((tr.left - mi.rcMonitor.left) < (mi.rcMonitor.right - tr.right)) {
-              on_left = true;
-            } else {
-              on_right = true;
-            }
-          }
+          mark_edge_from_rect(tr);
         }
         break;
       }
     }
+  }
+
+  // Fallback 3: Windows 11 single-monitor XAML safety net when auto-hide is
+  // active and the work area equals the full monitor rect.
+  if (!on_bottom && !on_top && !on_left && !on_right &&
+      EqualRect(&mi.rcWork, &mi.rcMonitor)) {
+    on_bottom = true;
   }
 
   if (on_bottom && rect.bottom == mi.rcMonitor.bottom) {
@@ -123,6 +173,8 @@ void AdjustMaximizedRectForAutoHideTaskbar(HMONITOR monitor,
   if (on_right && rect.right == mi.rcMonitor.right) {
     rect.right -= kAutoHideTaskbarThicknessPx;
   }
+
+  return rect;
 }
 
 }  // namespace
@@ -297,6 +349,17 @@ Win32Window::MessageHandler(HWND hwnd,
       double scale_factor = dpi / 96.0;
       mmi->ptMinTrackSize.x = Scale(420, scale_factor);
       mmi->ptMinTrackSize.y = Scale(640, scale_factor);
+      if (!is_fullscreen_) {
+        MONITORINFO mi{};
+        mi.cbSize = sizeof(mi);
+        if (GetMonitorInfoW(monitor, &mi)) {
+          const RECT work = ResolveMaximizedWorkRect(monitor, mi);
+          mmi->ptMaxPosition.x = work.left - mi.rcMonitor.left;
+          mmi->ptMaxPosition.y = work.top - mi.rcMonitor.top;
+          mmi->ptMaxSize.x = work.right - work.left;
+          mmi->ptMaxSize.y = work.bottom - work.top;
+        }
+      }
       return 0;
     }
 
@@ -312,8 +375,7 @@ Win32Window::MessageHandler(HWND hwnd,
           MONITORINFO mi{};
           mi.cbSize = sizeof(mi);
           if (GetMonitorInfoW(monitor, &mi)) {
-            params->rgrc[0] = mi.rcWork;
-            AdjustMaximizedRectForAutoHideTaskbar(monitor, mi, params->rgrc[0]);
+            params->rgrc[0] = ResolveMaximizedWorkRect(monitor, mi);
           }
         }
         return 0;
@@ -383,19 +445,37 @@ Win32Window::MessageHandler(HWND hwnd,
       }
       return 0;
 
-    case WM_SETTINGCHANGE:
-      if (wparam == SPI_SETWORKAREA && ::IsZoomed(hwnd) && !is_fullscreen_) {
-        SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
-                     SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE |
-                         SWP_NOZORDER | SWP_NOACTIVATE);
+    case WM_SETTINGCHANGE: {
+      const bool is_tray_settings =
+          lparam != 0 &&
+          wcscmp(reinterpret_cast<const wchar_t*>(lparam), L"TraySettings") ==
+              0;
+      if ((wparam == SPI_SETWORKAREA || is_tray_settings) && ::IsZoomed(hwnd) &&
+          !is_fullscreen_) {
+        HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        MONITORINFO mi{};
+        mi.cbSize = sizeof(mi);
+        if (GetMonitorInfoW(monitor, &mi)) {
+          const RECT work = ResolveMaximizedWorkRect(monitor, mi);
+          SetWindowPos(hwnd, nullptr, work.left, work.top,
+                       work.right - work.left, work.bottom - work.top,
+                       SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE);
+        }
       }
       break;
+    }
 
     case WM_DISPLAYCHANGE:
       if (::IsZoomed(hwnd) && !is_fullscreen_) {
-        SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
-                     SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE |
-                         SWP_NOZORDER | SWP_NOACTIVATE);
+        HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        MONITORINFO mi{};
+        mi.cbSize = sizeof(mi);
+        if (GetMonitorInfoW(monitor, &mi)) {
+          const RECT work = ResolveMaximizedWorkRect(monitor, mi);
+          SetWindowPos(hwnd, nullptr, work.left, work.top,
+                       work.right - work.left, work.bottom - work.top,
+                       SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE);
+        }
       }
       break;
 

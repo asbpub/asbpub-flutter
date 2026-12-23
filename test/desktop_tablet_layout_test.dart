@@ -1076,4 +1076,14 @@ void main() {
     expect(authSrc.contains('onLongPressStart'), isTrue);
     expect(authSrc.contains('maxLength: 6'), isFalse);
   });
+
+  test('win32 maximized window constrains outer bounds for auto-hide taskbar', () {
+    final src = File('windows/runner/win32_window.cpp').readAsStringSync();
+    expect(src.contains('ResolveMaximizedWorkRect'), isTrue);
+    expect(src.contains('ptMaxPosition'), isTrue);
+    expect(src.contains('ptMaxSize'), isTrue);
+    expect(src.contains('Shell_TrayWnd'), isTrue);
+    expect(src.contains('ABM_GETTASKBARPOS'), isTrue);
+    expect(src.contains('TraySettings'), isTrue);
+  });
 }
