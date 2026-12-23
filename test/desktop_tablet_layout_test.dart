@@ -1028,4 +1028,19 @@ void main() {
     // Centered inside 1200px column at 1440px viewport => left >= 100px (not stuck at 16px).
     expect(sortRect.left, greaterThanOrEqualTo(100.0));
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  test('library removes duplicate back button and uses clipped reading strip', () {
+    final src = File('lib/features/library/library_tab_screen.dart')
+        .readAsStringSync();
+    expect(src.contains('بازگشت به کتاب‌خانه'), isFalse);
+    expect(src.contains('Clip.none'), isFalse);
+    expect(src.contains('_DesktopInProgressStrip'), isTrue);
+  });
+
+  test('desktop release workflow targets macos-15-intel runner pool', () {
+    final workflow =
+        File('.github/workflows/release-desktop.yml').readAsStringSync();
+    expect(workflow.contains('runs-on: macos-15-intel'), isTrue);
+    expect(workflow.contains('runs-on: macos-latest'), isFalse);
+  });
 }

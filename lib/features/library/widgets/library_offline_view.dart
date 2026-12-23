@@ -52,42 +52,83 @@ class _LibraryOfflineViewState extends ConsumerState<LibraryOfflineView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: Container(
-              height: 46,
-              decoration: BoxDecoration(
-                color: palette.surface,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: palette.border),
+        SizedBox(
+          height: 44,
+          child: TextField(
+            controller: _searchCtrl,
+            contextMenuBuilder: buildAsbTextContextMenu,
+            onChanged: (v) => setState(() => _query = v),
+            style: TextStyle(
+              fontFamily: AsbFonts.ui,
+              fontSize: 13.5,
+              color: palette.textPrimary,
+            ),
+            decoration: InputDecoration(
+              isDense: true,
+              filled: true,
+              fillColor: palette.surface,
+              hintText: 'جست‌وجو در آثار بارگیری‌شده',
+              hintStyle: TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontSize: 13,
+                color: palette.textMuted,
               ),
-              alignment: Alignment.center,
-              child: TextField(
-                controller: _searchCtrl,
-                contextMenuBuilder: buildAsbTextContextMenu,
-                onChanged: (v) => setState(() => _query = v),
-                style: TextStyle(
-                  fontFamily: AsbFonts.ui,
-                  fontSize: 13.5,
-                  color: palette.textPrimary,
-                ),
-                decoration: InputDecoration(
-                  hintText: 'جست‌وجو در آثار بارگیری‌شده',
-                  hintStyle: TextStyle(
-                    fontFamily: AsbFonts.ui,
-                    fontSize: 13,
-                    color: palette.textMuted,
+              contentPadding: const EdgeInsetsDirectional.fromSTEB(
+                16,
+                11,
+                12,
+                11,
+              ),
+              suffixIcon: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_query.isNotEmpty)
+                    IconButton(
+                      tooltip: 'پاک کردن',
+                      splashRadius: 16,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 32,
+                        minHeight: 32,
+                      ),
+                      onPressed: () {
+                        _searchCtrl.clear();
+                        setState(() => _query = '');
+                      },
+                      icon: Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                        color: palette.textMuted,
+                      ),
+                    ),
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(
+                      end: 14,
+                      start: 4,
+                    ),
+                    child: Icon(
+                      Icons.search_rounded,
+                      size: 19,
+                      color: palette.textMuted,
+                    ),
                   ),
-                  prefixIcon: Icon(
-                    Icons.search_rounded,
-                    size: 20,
-                    color: palette.textMuted,
-                  ),
-                  border: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 11),
-                ),
+                ],
+              ),
+              suffixIconConstraints: const BoxConstraints(
+                minHeight: 44,
+                minWidth: 40,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(999),
+                borderSide: BorderSide(color: palette.border),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(999),
+                borderSide: BorderSide(color: palette.border),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(999),
+                borderSide: const BorderSide(color: AsbColors.ochre),
               ),
             ),
           ),

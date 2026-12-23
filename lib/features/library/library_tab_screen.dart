@@ -216,10 +216,6 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
               ),
             ),
           ),
-          if (_view != LibraryView.home) ...[
-            const SizedBox(width: 10),
-            _LibrarySubBackButton(onTap: _goHome),
-          ],
         ],
       ),
     );
@@ -515,90 +511,103 @@ class _LibraryHomeBody extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          SizedBox(
-            height: 222,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              clipBehavior: Clip.none,
-              itemCount: inProgress.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 12),
-              itemBuilder: (ctx, idx) {
-                final row = inProgress[idx];
-                final work = bookBySlug[row.slug];
-                final pct = row.percentage.round().clamp(1, 99);
+          LayoutBuilder(
+            builder: (ctx, constraints) {
+              if (constraints.maxWidth >= 820) {
+                return _DesktopInProgressStrip(
+                  items: inProgress,
+                  bookBySlug: bookBySlug,
+                );
+              }
+              return SizedBox(
+                height: 222,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  clipBehavior: Clip.hardEdge,
+                  itemCount: inProgress.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 12),
+                  itemBuilder: (ctx, idx) {
+                    final row = inProgress[idx];
+                    final work = bookBySlug[row.slug];
+                    final pct = row.percentage.round().clamp(1, 99);
 
-                return InkWell(
-                  mouseCursor: SystemMouseCursors.click,
-                  onTap: () => context.push('/reader/${row.slug}', extra: work),
-                  borderRadius: BorderRadius.circular(8),
-                  child: SizedBox(
-                    width: 132,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        AspectRatio(
-                          aspectRatio: AsbSpacing.bookCoverAspectRatio,
-                          child: AsbRoundedFrame(
-                            radius: 8,
-                            backgroundColor: palette.surfaceAlt,
-                            border: Border.all(color: palette.border),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.08),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                            child: work != null && work.fullCoverUrl.isNotEmpty
-                                ? CachedNetworkImage(
-                                    cacheManager: AsbImageCacheManager.instance,
-                                    imageUrl: work.fullCoverUrl,
-                                    fit: BoxFit.cover,
-                                    errorWidget: (_, _, _) => Center(
-                                      child: Icon(
-                                        Icons.menu_book_rounded,
-                                        color: palette.textMuted,
-                                      ),
-                                    ),
-                                  )
-                                : Center(
-                                    child: Icon(
-                                      Icons.menu_book_rounded,
-                                      color: palette.textMuted,
-                                    ),
-                                  ),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(2),
-                          child: LinearProgressIndicator(
-                            value: pct / 100.0,
-                            minHeight: 4,
-                            backgroundColor: palette.border,
-                            color: AsbColors.ochre,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
+                    return InkWell(
+                      mouseCursor: SystemMouseCursors.click,
+                      onTap: () =>
+                          context.push('/reader/${row.slug}', extra: work),
+                      borderRadius: BorderRadius.circular(8),
+                      child: SizedBox(
+                        width: 132,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Text(
-                              '${PersianUtils.toPersianDigits(pct)}٪',
-                              style: TextStyle(
-                                fontFamily: AsbFonts.ui,
-                                fontSize: 11.8,
-                                color: palette.textSecondary,
+                            AspectRatio(
+                              aspectRatio: AsbSpacing.bookCoverAspectRatio,
+                              child: AsbRoundedFrame(
+                                radius: 8,
+                                backgroundColor: palette.surfaceAlt,
+                                border: Border.all(color: palette.border),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.08),
+                                    blurRadius: 8,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                ],
+                                child: work != null &&
+                                        work.fullCoverUrl.isNotEmpty
+                                    ? CachedNetworkImage(
+                                        cacheManager:
+                                            AsbImageCacheManager.instance,
+                                        imageUrl: work.fullCoverUrl,
+                                        fit: BoxFit.cover,
+                                        errorWidget: (_, _, _) => Center(
+                                          child: Icon(
+                                            Icons.menu_book_rounded,
+                                            color: palette.textMuted,
+                                          ),
+                                        ),
+                                      )
+                                    : Center(
+                                        child: Icon(
+                                          Icons.menu_book_rounded,
+                                          color: palette.textMuted,
+                                        ),
+                                      ),
                               ),
+                            ),
+                            const SizedBox(height: 8),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(2),
+                              child: LinearProgressIndicator(
+                                value: pct / 100.0,
+                                minHeight: 4,
+                                backgroundColor: palette.border,
+                                color: AsbColors.ochre,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                Text(
+                                  '${PersianUtils.toPersianDigits(pct)}٪',
+                                  style: TextStyle(
+                                    fontFamily: AsbFonts.ui,
+                                    fontSize: 11.8,
+                                    color: palette.textSecondary,
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
+                      ),
+                    );
+                  },
+                ),
+              );
+            },
           ),
           const SizedBox(height: 18),
         ],
@@ -762,59 +771,328 @@ class _LibraryHomeBody extends StatelessWidget {
   }
 }
 
-class _LibrarySubBackButton extends StatefulWidget {
-  const _LibrarySubBackButton({required this.onTap});
+class _DesktopInProgressStrip extends StatefulWidget {
+  const _DesktopInProgressStrip({
+    required this.items,
+    required this.bookBySlug,
+  });
 
+  final List<LibraryProgressItem> items;
+  final Map<String, WorkSummary> bookBySlug;
+
+  @override
+  State<_DesktopInProgressStrip> createState() =>
+      _DesktopInProgressStripState();
+}
+
+class _DesktopInProgressStripState extends State<_DesktopInProgressStrip> {
+  final ScrollController _controller = ScrollController();
+  bool _canScrollStart = false;
+  bool _canScrollEnd = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _updateArrows());
+  }
+
+  @override
+  void didUpdateWidget(covariant _DesktopInProgressStrip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.items.length != widget.items.length) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _updateArrows());
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _updateArrows() {
+    if (!mounted || !_controller.hasClients) return;
+    final pos = _controller.position;
+    final nextStart = pos.pixels > 4.0;
+    final nextEnd = pos.maxScrollExtent - pos.pixels > 4.0;
+    if (nextStart != _canScrollStart || nextEnd != _canScrollEnd) {
+      setState(() {
+        _canScrollStart = nextStart;
+        _canScrollEnd = nextEnd;
+      });
+    }
+  }
+
+  void _scrollBy(double delta) {
+    if (!_controller.hasClients) return;
+    final pos = _controller.position;
+    final target = (pos.pixels + delta).clamp(0.0, pos.maxScrollExtent);
+    _controller.animateTo(
+      target,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRect(
+      child: SizedBox(
+        height: 104,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            NotificationListener<ScrollMetricsNotification>(
+              onNotification: (_) {
+                _updateArrows();
+                return false;
+              },
+              child: NotificationListener<ScrollNotification>(
+                onNotification: (_) {
+                  _updateArrows();
+                  return false;
+                },
+                child: ListView.separated(
+                  controller: _controller,
+                  scrollDirection: Axis.horizontal,
+                  clipBehavior: Clip.hardEdge,
+                  itemCount: widget.items.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 12),
+                  itemBuilder: (ctx, idx) {
+                    final row = widget.items[idx];
+                    final work = widget.bookBySlug[row.slug];
+                    return _DesktopReadingCard(row: row, work: work);
+                  },
+                ),
+              ),
+            ),
+            if (_canScrollStart)
+              PositionedDirectional(
+                start: 6,
+                child: _StripArrowButton(
+                  icon: Icons.chevron_right_rounded,
+                  tooltip: 'آثار قبلی',
+                  onTap: () => _scrollBy(-520.0),
+                ),
+              ),
+            if (_canScrollEnd)
+              PositionedDirectional(
+                end: 6,
+                child: _StripArrowButton(
+                  icon: Icons.chevron_left_rounded,
+                  tooltip: 'آثار بعدی',
+                  onTap: () => _scrollBy(520.0),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StripArrowButton extends StatefulWidget {
+  const _StripArrowButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
   final VoidCallback onTap;
 
   @override
-  State<_LibrarySubBackButton> createState() => _LibrarySubBackButtonState();
+  State<_StripArrowButton> createState() => _StripArrowButtonState();
 }
 
-class _LibrarySubBackButtonState extends State<_LibrarySubBackButton> {
+class _StripArrowButtonState extends State<_StripArrowButton> {
   bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    final fg = _hovered ? AsbColors.ochre : palette.textPrimary;
+    return Tooltip(
+      message: widget.tooltip,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: palette.surface.withValues(alpha: 0.92),
+              border: Border.all(
+                color: _hovered ? AsbColors.ochre : palette.border,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.22),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              widget.icon,
+              size: 20,
+              color: _hovered ? AsbColors.ochre : palette.textPrimary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DesktopReadingCard extends StatefulWidget {
+  const _DesktopReadingCard({
+    required this.row,
+    required this.work,
+  });
+
+  final LibraryProgressItem row;
+  final WorkSummary? work;
+
+  @override
+  State<_DesktopReadingCard> createState() => _DesktopReadingCardState();
+}
+
+class _DesktopReadingCardState extends State<_DesktopReadingCard> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    final work = widget.work;
+    final row = widget.row;
+    final pct = row.percentage.round().clamp(1, 99);
+    final author = (work?.author ?? '').trim();
+
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
-          height: 36,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: _hovered
-                ? AsbColors.ochre.withValues(alpha: 0.12)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
-            border: Border.all(
-              color: _hovered ? AsbColors.ochre : palette.border,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AsbSvgIcon(AsbIcons.backArrow, size: 15, color: fg),
-              const SizedBox(width: 6),
-              Text(
-                'بازگشت به کتاب‌خانه',
-                maxLines: 1,
-                softWrap: false,
-                style: TextStyle(
-                  fontFamily: AsbFonts.ui,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: fg,
-                ),
+      child: Material(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          mouseCursor: SystemMouseCursors.click,
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => context.push('/reader/${row.slug}', extra: work),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            width: 248,
+            height: 104,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: _hovered ? AsbColors.ochre : palette.border,
               ),
-            ],
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: 60,
+                  child: AspectRatio(
+                    aspectRatio: AsbSpacing.bookCoverAspectRatio,
+                    child: AsbRoundedFrame(
+                      radius: 5,
+                      backgroundColor: palette.surfaceAlt,
+                      border: Border.all(color: palette.border),
+                      child: work != null && work.fullCoverUrl.isNotEmpty
+                          ? CachedNetworkImage(
+                              cacheManager: AsbImageCacheManager.instance,
+                              imageUrl: work.fullCoverUrl,
+                              fit: BoxFit.cover,
+                              errorWidget: (_, _, _) => Center(
+                                child: Icon(
+                                  Icons.menu_book_rounded,
+                                  size: 18,
+                                  color: palette.textMuted,
+                                ),
+                              ),
+                            )
+                          : Center(
+                              child: Icon(
+                                Icons.menu_book_rounded,
+                                size: 18,
+                                color: palette.textMuted,
+                              ),
+                            ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        work?.title ?? row.slug,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          height: 1.4,
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                      if (author.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          author,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 11.8,
+                            color: palette.textMuted,
+                          ),
+                        ),
+                      ],
+                      const Spacer(),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(2),
+                              child: LinearProgressIndicator(
+                                value: pct / 100.0,
+                                minHeight: 4,
+                                backgroundColor: palette.border,
+                                color: AsbColors.ochre,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '${PersianUtils.toPersianDigits(pct)}٪',
+                            style: const TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 11.8,
+                              fontWeight: FontWeight.w600,
+                              color: AsbColors.ochre,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

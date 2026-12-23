@@ -853,25 +853,19 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
       });
     }
 
+    final isWideBar = MediaQuery.sizeOf(context).width >= 600;
+    final sortLabel =
+        _sort == _BooksSortMode.title ? 'نام اثر' : 'تاریخ افزودن';
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Search pill + 40x40 sort button (clamped to 520px on wide desktop)
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: Row(
+        // Full-width search pill + sort trigger matching website `.lib-books-bar`
+        Row(
           children: [
             Expanded(
-              child: Container(
-                height: 46,
-                decoration: BoxDecoration(
-                  color: palette.surface,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: palette.border),
-                ),
-                alignment: Alignment.center,
+              child: SizedBox(
+                height: 44,
                 child: TextField(
                   controller: _searchCtrl,
                   contextMenuBuilder: buildAsbTextContextMenu,
@@ -882,47 +876,141 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
                     color: palette.textPrimary,
                   ),
                   decoration: InputDecoration(
+                    isDense: true,
+                    filled: true,
+                    fillColor: palette.surface,
                     hintText: 'جست‌وجوی اثر در کتاب‌خانه',
                     hintStyle: TextStyle(
                       fontFamily: AsbFonts.ui,
                       fontSize: 13,
                       color: palette.textMuted,
                     ),
-                    prefixIcon: Icon(
-                      Icons.search_rounded,
-                      size: 20,
-                      color: palette.textMuted,
+                    contentPadding: const EdgeInsetsDirectional.fromSTEB(
+                      16,
+                      11,
+                      12,
+                      11,
                     ),
-                    border: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 11),
+                    suffixIcon: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_query.isNotEmpty)
+                          IconButton(
+                            tooltip: 'پاک کردن',
+                            splashRadius: 16,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 32,
+                              minHeight: 32,
+                            ),
+                            onPressed: () {
+                              _searchCtrl.clear();
+                              setState(() => _query = '');
+                            },
+                            icon: Icon(
+                              Icons.close_rounded,
+                              size: 18,
+                              color: palette.textMuted,
+                            ),
+                          ),
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(
+                            end: 14,
+                            start: 4,
+                          ),
+                          child: Icon(
+                            Icons.search_rounded,
+                            size: 19,
+                            color: palette.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                    suffixIconConstraints: const BoxConstraints(
+                      minHeight: 44,
+                      minWidth: 40,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(999),
+                      borderSide: BorderSide(color: palette.border),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(999),
+                      borderSide: BorderSide(color: palette.border),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(999),
+                      borderSide: const BorderSide(color: AsbColors.ochre),
+                    ),
                   ),
                 ),
               ),
             ),
             const SizedBox(width: 10),
-            InkWell(
-              mouseCursor: SystemMouseCursors.click,
-              onTap: _openSortSheet,
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: palette.surface,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: palette.border),
+            if (isWideBar)
+              InkWell(
+                mouseCursor: SystemMouseCursors.click,
+                onTap: _openSortSheet,
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  height: 44,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(
+                    color: palette.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: palette.border),
+                  ),
+                  alignment: Alignment.center,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AsbSvgIcon(
+                        AsbIcons.sortLines,
+                        size: 16,
+                        color: palette.textSecondary,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        sortLabel,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 18,
+                        color: palette.textMuted,
+                      ),
+                    ],
+                  ),
                 ),
-                alignment: Alignment.center,
-                child: AsbSvgIcon(
-                  AsbIcons.sortLines,
-                  size: 18,
-                  color: palette.textPrimary,
+              )
+            else
+              InkWell(
+                mouseCursor: SystemMouseCursors.click,
+                onTap: _openSortSheet,
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: palette.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: palette.border),
+                  ),
+                  alignment: Alignment.center,
+                  child: AsbSvgIcon(
+                    AsbIcons.sortLines,
+                    size: 18,
+                    color: palette.textPrimary,
+                  ),
                 ),
               ),
-            ),
           ],
-            ),
-          ),
         ),
         const SizedBox(height: 16),
         Row(

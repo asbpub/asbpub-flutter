@@ -147,7 +147,7 @@ jobs:
     if: >-
       !startsWith(github.ref, 'refs/tags/windows-v') &&
       (github.event_name != 'workflow_dispatch' || inputs.platform != 'windows')
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -171,6 +171,7 @@ jobs:
           VER_CODE=$(python3 -c 'import re,pathlib; m=re.search(r"^version:\s*([^\s+]+)\+(\d+)", pathlib.Path("pubspec.yaml").read_text("utf-8"), re.M); print(m.group(2) if m else "35")')
           echo "Building macOS $VER_NAME with ASB_VERSION_CODE=$VER_CODE"
           flutter build macos --release --build-name=$VER_NAME --build-number=$VER_CODE --dart-define=ASB_VERSION_CODE=$VER_CODE --dart-define=ASB_VERSION_NAME=$VER_NAME
+          file build/macos/Build/Products/Release/asbpub_app.app/Contents/MacOS/asbpub_app || true
 
       - name: Package branded Retina dmg & sha256
         run: |
@@ -226,8 +227,6 @@ jobs:
       (needs.build-windows.result == 'success' || needs.build-macos.result == 'success') &&
       needs.build-windows.result != 'failure' &&
       needs.build-macos.result != 'failure' &&
-      needs.build-windows.result != 'cancelled' &&
-      needs.build-macos.result != 'cancelled' &&
       (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/desktop-v') || startsWith(github.ref, 'refs/tags/windows-v') || startsWith(github.ref, 'refs/tags/macos-v'))
     runs-on: ubuntu-latest
     steps:
