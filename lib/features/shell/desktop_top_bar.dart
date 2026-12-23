@@ -87,9 +87,9 @@ bool isAsbTextInputFocused() {
 ///
 /// Uses a symmetrical physical-LTR 3-layer stack so `typo_part1.svg` stays
 /// mathematically dead-center, the Asb horse silhouette anchors to the physical
-/// left (beside native traffic lights on macOS), and flat native-style
-/// `— □ ×` controls sit flush against the physical top-right corner on
-/// Windows/Linux.
+/// left on Windows/Linux (opposite flat native-style `— □ ×` controls flush
+/// against the physical top-right corner) and to the physical right on macOS
+/// (opposite native top-left traffic lights).
 class AsbDesktopTitleStrip extends StatefulWidget {
   const AsbDesktopTitleStrip({
     super.key,
@@ -243,54 +243,56 @@ class _AsbDesktopTitleStripState extends State<AsbDesktopTitleStrip> {
                 ),
               ),
 
-            // Layer 1: Physical left — Asb horse emblem (beside macOS lights on macOS)
+            // Layer 1: Asb horse emblem — physical left on Windows/Linux
+            // (opposite right-hand controls), physical right on macOS
+            // (opposite native top-left traffic lights).
             Align(
-              alignment: Alignment.centerLeft,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(width: reserveMacTrafficLights ? 76 : 12),
-                  if (widget.onBrandTap != null)
-                    Tooltip(
-                      message: 'نشر اسب — خانه',
-                      child: MouseRegion(
-                        cursor: SystemMouseCursors.click,
-                        onEnter: (_) => setState(() => _horseHovered = true),
-                        onExit: (_) => setState(() => _horseHovered = false),
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: widget.onBrandTap,
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 140),
-                            width: 32,
-                            height: 32,
-                            decoration: BoxDecoration(
-                              color: _horseHovered
-                                  ? AsbColors.ochre.withValues(
-                                      alpha: widget.isDark ? 0.16 : 0.14,
-                                    )
-                                  : horseIdleBg,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
+              alignment: reserveMacTrafficLights
+                  ? Alignment.centerRight
+                  : Alignment.centerLeft,
+              child: Padding(
+                padding: reserveMacTrafficLights
+                    ? const EdgeInsets.only(right: 12)
+                    : const EdgeInsets.only(left: 12),
+                child: widget.onBrandTap != null
+                    ? Tooltip(
+                        message: 'نشر اسب — خانه',
+                        child: MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          onEnter: (_) => setState(() => _horseHovered = true),
+                          onExit: (_) => setState(() => _horseHovered = false),
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: widget.onBrandTap,
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 140),
+                              width: 32,
+                              height: 32,
+                              decoration: BoxDecoration(
                                 color: _horseHovered
-                                    ? AsbColors.ochre.withValues(alpha: 0.45)
-                                    : horseIdleBorder,
+                                    ? AsbColors.ochre.withValues(
+                                        alpha: widget.isDark ? 0.16 : 0.14,
+                                      )
+                                    : horseIdleBg,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: _horseHovered
+                                      ? AsbColors.ochre.withValues(alpha: 0.45)
+                                      : horseIdleBorder,
+                                ),
                               ),
+                              child: Center(child: horseSvg),
                             ),
-                            child: Center(child: horseSvg),
                           ),
                         ),
+                      )
+                    : IgnorePointer(
+                        child: SizedBox(
+                          width: 32,
+                          height: 32,
+                          child: Center(child: horseSvg),
+                        ),
                       ),
-                    )
-                  else
-                    IgnorePointer(
-                      child: SizedBox(
-                        width: 32,
-                        height: 32,
-                        child: Center(child: horseSvg),
-                      ),
-                    ),
-                ],
               ),
             ),
 
@@ -379,9 +381,10 @@ class _AsbDesktopTitleStripState extends State<AsbDesktopTitleStrip> {
 /// `01-tokens.css`, `03-header-nav.css`, `05-search.css`,
 /// `46-header-footer-fit.css`) on Windows & macOS:
 ///
-/// - 36px branded frameless strip (`AsbDesktopTitleStrip`) on desktop native
-///   with horse on physical left, centered `typo_part1.svg`, and flat `— □ ×`
-///   controls flush on the physical top-right corner on Windows/Linux.
+/// - 44px branded frameless strip (`AsbDesktopTitleStrip`) on desktop native
+///   with centered `typo_part1.svg`, horse on physical left opposite flat
+///   `— □ ×` controls on Windows/Linux, and horse on physical right opposite
+///   native top-left traffic lights on macOS.
 /// - Band 1 (`.header-top`): Non-circular rounded-rect `→ بازگشت` button in a
 ///   permanent fixed slot + inline smart search box with anchored results
 ///   dropdown + Account button + Theme toggle (retains inline brand logo on

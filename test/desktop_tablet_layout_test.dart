@@ -741,6 +741,10 @@ void main() {
     final minCenter = tester.getCenter(find.byTooltip('کوچک‌نمایی'));
     expect(closeCenter.dx, greaterThan(1350.0));
     expect(minCenter.dx, lessThan(closeCenter.dx));
+    expect(
+      tester.getCenter(find.byTooltip('نشر اسب — خانه')).dx,
+      lessThan(60.0),
+    );
 
     // Wordmark sits mathematically centered inside the 36px title strip.
     final wordmarkFinder = find.descendant(
@@ -785,6 +789,44 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(backTapped, 1);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets(
+      'AsbDesktopTitleStrip places horse emblem on physical right opposite macOS traffic lights',
+      (tester) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AsbTheme.dark(),
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: MediaQuery(
+            data: const MediaQueryData(size: Size(1440, 900)),
+            child: Scaffold(
+              body: AsbDesktopTitleStrip(
+                isDark: true,
+                onBrandTap: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('بستن'), findsNothing);
+    expect(find.byTooltip('کوچک‌نمایی'), findsNothing);
+
+    final horseFinder = find.byTooltip('نشر اسب — خانه');
+    expect(horseFinder, findsOneWidget);
+    expect(tester.getCenter(horseFinder).dx, greaterThan(1350.0));
+
+    final wordmarkFinder = find.bySemanticsLabel('نشر اسب');
+    expect(wordmarkFinder, findsOneWidget);
+    expect((tester.getCenter(wordmarkFinder).dx - 720.0).abs(), lessThan(24.0));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets(
       'isAsbTextInputFocused tracks EditableText focus for desktop Backspace safety',
