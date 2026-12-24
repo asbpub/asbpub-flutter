@@ -88,8 +88,36 @@ class AsbAppLinkHandler {
   }
 
   static AsbAppLinkResult? resolveUri(Uri uri) {
-    final scheme = uri.scheme.toLowerCase();
-    final host = uri.host.toLowerCase();
+    var effectiveUri = uri;
+    var scheme = effectiveUri.scheme.toLowerCase();
+    if (scheme == 'asbpub') {
+      final rawHost = effectiveUri.host.trim();
+      final lowerHost = rawHost.toLowerCase();
+      final isWrapperHost = lowerHost.isEmpty ||
+          lowerHost == 'open' ||
+          lowerHost == 'app' ||
+          lowerHost == 'www.asbpub.org' ||
+          lowerHost == 'asbpub.org' ||
+          lowerHost == 'www.asbpub.ir' ||
+          lowerHost == 'asbpub.ir';
+      var normalizedPath = isWrapperHost
+          ? effectiveUri.path.trim()
+          : '/$rawHost${effectiveUri.path.trim()}';
+      if (normalizedPath.isEmpty) {
+        normalizedPath = '/';
+      } else if (!normalizedPath.startsWith('/')) {
+        normalizedPath = '/$normalizedPath';
+      }
+      effectiveUri = Uri(
+        scheme: 'https',
+        host: 'www.asbpub.org',
+        path: normalizedPath,
+        query: effectiveUri.hasQuery ? effectiveUri.query : null,
+        fragment: effectiveUri.fragment.isEmpty ? null : effectiveUri.fragment,
+      );
+      scheme = 'https';
+    }
+    final host = effectiveUri.host.toLowerCase();
     if (scheme != 'https' && scheme != 'http') return null;
     if (host != 'www.asbpub.org' &&
         host != 'asbpub.org' &&
@@ -97,10 +125,10 @@ class AsbAppLinkHandler {
         host != 'asbpub.ir') {
       return null;
     }
-    if (isExternalOnlyUri(uri)) return null;
+    if (isExternalOnlyUri(effectiveUri)) return null;
 
     // Normalize path: strip `.html`, optional `/main` prefix, and trailing `/` (except root).
-    var path = uri.path.trim();
+    var path = effectiveUri.path.trim();
     if (path.isEmpty) path = '/';
     if (path.endsWith('.html')) {
       path = path.substring(0, path.length - 5);
@@ -120,7 +148,7 @@ class AsbAppLinkHandler {
     }
 
     // Detect BitPay payment or tip return parameters.
-    final qp = uri.queryParameters;
+    final qp = effectiveUri.queryParameters;
     final paymentParam = (qp['payment'] ?? qp['status'] ?? '').toLowerCase();
     final tipParam = (qp['tip'] ?? '').toLowerCase();
     String? toastMessage;

@@ -303,6 +303,14 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
         await prefs.setString(kLastSignedInUserIdKey, currentUid);
       }
     } catch (_) {}
+    if (user != null) {
+      unawaited(
+        InstallTelemetryService.syncInstalledPlatformToAccount(
+          ref.read(supabaseClientProvider),
+          user,
+        ),
+      );
+    }
     if (!mounted) return;
     ref.invalidate(continueReadingProvider);
     ref.invalidate(librarySnapshotProvider);

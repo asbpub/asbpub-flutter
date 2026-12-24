@@ -106,8 +106,8 @@ jobs:
           if (-not (Test-Path $iscc)) { $iscc = (Get-Command iscc -ErrorAction Stop).Source }
           & $iscc "/DAppVer=$verName" "windows\installer\asbpub.iss"
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
-          $exeHash = (Get-FileHash "dist/AsbPub-Setup-1.0.exe" -Algorithm SHA256).Hash.ToLower()
-          "$exeHash  AsbPub-Setup-1.0.exe" | Set-Content -Path "dist/AsbPub-Setup-1.0.exe.sha256" -Encoding ASCII
+          $exeHash = (Get-FileHash "dist/AsbPub-Setup.exe" -Algorithm SHA256).Hash.ToLower()
+          "$exeHash  AsbPub-Setup.exe" | Set-Content -Path "dist/AsbPub-Setup.exe.sha256" -Encoding ASCII
           $notes = ""
           if (Test-Path "release_notes.md") {
             $notes = (Get-Content "release_notes.md" -Raw -Encoding UTF8).Trim()
@@ -116,7 +116,7 @@ jobs:
             versionCode = $verCode
             versionName = $verName
             releasedAt  = (Get-Date -Format "yyyy-MM-dd")
-            file        = "AsbPub-Setup-1.0.exe"
+            file        = "AsbPub-Setup.exe"
             sha256      = $exeHash
           }
           if ($notes) { $meta.notes = $notes }
@@ -127,7 +127,7 @@ jobs:
         with:
           name: asbpub-windows-x64
           path: |
-            dist/AsbPub-Setup-1.0.exe*
+            dist/AsbPub-Setup.exe*
             dist/asbpub-windows-x64.zip*
             dist/release-meta-windows.json
 
@@ -137,7 +137,7 @@ jobs:
         with:
           body_path: release_notes.md
           files: |
-            dist/AsbPub-Setup-1.0.exe*
+            dist/AsbPub-Setup.exe*
             dist/asbpub-windows-x64.zip*
             dist/release-meta-windows.json
 

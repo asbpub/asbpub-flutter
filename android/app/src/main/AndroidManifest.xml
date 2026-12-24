@@ -103,6 +103,12 @@
                 <data android:scheme="https" android:host="www.asbpub.org" android:pathPrefix="/main"/>
                 <data android:scheme="https" android:host="www.asbpub.org" android:path="/index.html"/>
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="asbpub"/>
+            </intent-filter>
         </activity>
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -1145,4 +1145,24 @@ void main() {
       isTrue,
     );
   });
+
+  test('asbpub:// scheme and clean AsbPub-Setup.exe naming are configured across desktop and Android', () {
+    final iss = File('windows/installer/asbpub.iss').readAsStringSync();
+    expect(iss.contains('OutputBaseFilename=AsbPub-Setup\n') || iss.contains('OutputBaseFilename=AsbPub-Setup\r\n'), isTrue);
+    expect(iss.contains('OutputBaseFilename=AsbPub-Setup-1.0'), isFalse);
+    expect(iss.contains(r'Software\Classes\asbpub'), isTrue);
+
+    final plist = File('macos/Runner/Info.plist').readAsStringSync();
+    expect(plist.contains('<key>CFBundleURLSchemes</key>'), isTrue);
+    expect(plist.contains('<string>asbpub</string>'), isTrue);
+
+    final manifest =
+        File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+    expect(manifest.contains('<data android:scheme="asbpub"/>'), isTrue);
+
+    final workflow =
+        File('.github/workflows/release-desktop.yml').readAsStringSync();
+    expect(workflow.contains('AsbPub-Setup.exe'), isTrue);
+    expect(workflow.contains('AsbPub-Setup-1.0.exe'), isFalse);
+  });
 }

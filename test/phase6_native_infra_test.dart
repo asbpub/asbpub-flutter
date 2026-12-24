@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:asbpub_app/core/providers/catalog_providers.dart';
 import 'package:asbpub_app/core/router/app_router.dart';
 import 'package:asbpub_app/core/services/app_link_handler.dart';
+import 'package:asbpub_app/core/services/install_telemetry_service.dart';
 import 'package:asbpub_app/core/services/update_service.dart';
 import 'package:asbpub_app/core/theme/asb_theme.dart';
 import 'package:asbpub_app/core/utils/persian_utils.dart';
@@ -345,6 +346,49 @@ void main() {
     expect(PersianUtils.toLocalIranPhone('989306477741'), '09306477741');
     expect(PersianUtils.toLocalIranPhone('00989306477741'), '09306477741');
     expect(PersianUtils.toLocalIranPhone('09306477741'), '09306477741');
+  });
+
+  test('AsbAppLinkHandler resolves asbpub:// deep links across platforms and blocks external-only paths', () {
+    final openWork = AsbAppLinkHandler.resolveUri(
+      Uri.parse('asbpub://open/short-story/philip-k-dick/small-town'),
+    );
+    expect(openWork?.routePath, '/short-story/philip-k-dick/small-town');
+
+    final openReader = AsbAppLinkHandler.resolveUri(
+      Uri.parse('asbpub://open/short-story/fredric-brown/dont-look-behind-you#reader'),
+    );
+    expect(openReader?.routePath, '/reader/dont-look-behind-you');
+
+    final directHost = AsbAppLinkHandler.resolveUri(
+      Uri.parse('asbpub://short-story/philip-k-dick/small-town'),
+    );
+    expect(directHost?.routePath, '/short-story/philip-k-dick/small-town');
+
+    final blockedDownload = AsbAppLinkHandler.resolveUri(
+      Uri.parse('asbpub://open/download/AsbPub-Setup.exe'),
+    );
+    expect(blockedDownload, isNull);
+  });
+
+  test('InstallTelemetryService.nextInstalledPlatforms merges cleanly without duplicates', () {
+    expect(
+      InstallTelemetryService.nextInstalledPlatforms(null, 'windows'),
+      ['windows'],
+    );
+    expect(
+      InstallTelemetryService.nextInstalledPlatforms(
+        {'asb_installed_platforms': ['windows']},
+        'windows',
+      ),
+      isNull,
+    );
+    expect(
+      InstallTelemetryService.nextInstalledPlatforms(
+        {'asb_installed_platforms': ['android', 'Windows']},
+        'macos',
+      ),
+      ['android', 'windows', 'macos'],
+    );
   });
 }
 

@@ -2,7 +2,7 @@
   #define BuildDir "..\..\build\windows\x64\runner\Release"
 #endif
 #ifndef AppVer
-  #define AppVer "0.2.9"
+  #define AppVer "0.2.10"
 #endif
 
 [Setup]
@@ -21,7 +21,7 @@ AllowNoIcons=yes
 ChangesAssociations=yes
 WizardSizePercent=122,104
 OutputDir=..\..\dist
-OutputBaseFilename=AsbPub-Setup-1.0
+OutputBaseFilename=AsbPub-Setup
 SetupIconFile=..\runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\asbpub_app.exe
 UninstallDisplayName=نشر اسب
