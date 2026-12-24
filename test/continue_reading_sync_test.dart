@@ -9,6 +9,7 @@ import 'package:asbpub_app/features/auth/auth_provider.dart';
 import 'package:asbpub_app/features/library/library_service.dart';
 import 'package:asbpub_app/features/reader/reader_screen.dart';
 import 'package:asbpub_app/features/reader/reader_sync_service.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -360,5 +361,35 @@ void main() {
     );
     final snap = LibrarySnapshot(progressItems: merged);
     expect(snap.inProgressItems.map((e) => e.slug), ['adams-task']);
+  });
+
+  test(
+      'continueReadingProvider returns empty list when logged out even if localProgress has rows',
+      () async {
+    SharedPreferences.setMockInitialValues(const {});
+    final db = AsbDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+
+    await db.upsertProgress(
+      LocalProgressCompanion.insert(
+        contentSlug: 'the-fight',
+        paragraphId: const Value('p-12'),
+        scrollPercent: const Value(38.0),
+        readingSeconds: const Value(120),
+        updatedAt: Value(DateTime.utc(2026, 12, 24, 18, 0)),
+        synced: const Value(false),
+      ),
+    );
+
+    final container = ProviderContainer(
+      overrides: [
+        appDatabaseProvider.overrideWithValue(db),
+        authProvider.overrideWith(_TestAuthNotifier.new),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final rows = await container.read(continueReadingProvider.future);
+    expect(rows, isEmpty);
   });
 }

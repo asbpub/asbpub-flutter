@@ -864,6 +864,9 @@ Future<void> upsertCloudProgressCacheEntry(
 /// offline SharedPreferences cache) and local Drift `LocalProgress`.
 final continueReadingProvider = FutureProvider<List<LocalProgressData>>((ref) async {
   final auth = ref.watch(authProvider);
+  if (!auth.isLoggedIn || auth.user == null) {
+    return const <LocalProgressData>[];
+  }
   final client = ref.watch(supabaseClientProvider);
   final books = ref.watch(catalogProvider.select((c) => c.books));
   final ownedSlugs =

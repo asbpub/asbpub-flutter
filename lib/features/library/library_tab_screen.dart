@@ -240,66 +240,73 @@ class _LibraryTabScreenState extends ConsumerState<LibraryTabScreen> {
           ),
           children: [
             header,
-            const SizedBox(height: 28),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 34),
-              decoration: BoxDecoration(
-                color: palette.surface,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: palette.border),
-              ),
-              child: Column(
-                children: [
-                  const AsbSvgIcon(
-                    AsbIcons.libraryBooks,
-                    size: 40,
-                    color: AsbColors.ochre,
+            SizedBox(height: guestScreenW >= 768 ? 44 : 28),
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: Container(
+                  width: double.infinity,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 28, vertical: 36),
+                  decoration: BoxDecoration(
+                    color: palette.surface,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: palette.border),
                   ),
-                  const SizedBox(height: 14),
-                  Text(
-                    'کتاب‌خانه‌ی شخصی شما',
-                    style: TextStyle(
-                      fontFamily: AsbFonts.display,
-                      fontSize: 19,
-                      fontWeight: FontWeight.w700,
-                      color: palette.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'برای دسترسی به قفسه‌ها، ادامه‌ی مطالعه، دفترچه، کارنامه، هدیه‌ها و آثار آفلاین وارد حساب کاربری خود شوید.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: AsbFonts.primary,
-                      fontSize: 13.5,
-                      height: 1.75,
-                      color: palette.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  FilledButton(
-                    onPressed: () => showAsbAuthModal(context),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AsbColors.ochre,
-                      foregroundColor: const Color(0xFF100F0D),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 28,
-                        vertical: 12,
+                  child: Column(
+                    children: [
+                      const AsbSvgIcon(
+                        AsbIcons.libraryBooks,
+                        size: 40,
+                        color: AsbColors.ochre,
                       ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
+                      const SizedBox(height: 14),
+                      Text(
+                        'کتاب‌خانه‌ی شخصی شما',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.display,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w700,
+                          color: palette.textPrimary,
+                        ),
                       ),
-                    ),
-                    child: const Text(
-                      'ورود | ثبت‌نام',
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
+                      const SizedBox(height: 8),
+                      Text(
+                        'برای دسترسی به قفسه‌ها، ادامه‌ی مطالعه، دفترچه، کارنامه، هدیه‌ها و آثار آفلاین وارد حساب کاربری خود شوید.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.primary,
+                          fontSize: 13.5,
+                          height: 1.75,
+                          color: palette.textSecondary,
+                        ),
                       ),
-                    ),
+                      const SizedBox(height: 20),
+                      FilledButton(
+                        onPressed: () => showAsbAuthModal(context),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AsbColors.ochre,
+                          foregroundColor: const Color(0xFF100F0D),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 28,
+                            vertical: 12,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: const Text(
+                          'ورود | ثبت‌نام',
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ],

@@ -24,6 +24,8 @@ import '../../shared/widgets/asb_rounded_frame.dart';
 import '../../shared/widgets/asb_site_footer.dart';
 import '../../shared/widgets/asb_tag_works_sheet.dart';
 import '../../shared/widgets/work_card.dart';
+import '../auth/auth_modal.dart';
+import '../auth/auth_provider.dart';
 import '../reader/reader_sync_service.dart';
 import '../shell/desktop_top_bar.dart';
 import '../shell/main_shell.dart';
@@ -174,6 +176,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     _startHeroTimer();
   }
 
+  Future<void> _openContinueLibrary(BuildContext context) async {
+    if (!ref.read(authProvider).isLoggedIn) {
+      final signedIn = await showAsbAuthModal(
+        context,
+        title: 'کتاب‌خانه‌ی شخصی شما',
+        description: 'برای استفاده از کتاب‌خانه لطفاً وارد شوید یا ثبت‌نام کنید.',
+      );
+      if (!mounted || !signedIn) return;
+    }
+    if (!context.mounted) return;
+    context.go('/library');
+  }
+
   @override
   void dispose() {
     _heroTimer?.cancel();
@@ -215,8 +230,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final ownedAccessTypes =
         ref.watch(ownedAccessTypesProvider).valueOrNull ??
             const <String, String>{};
-    final continueRows =
-        ref.watch(continueReadingProvider).valueOrNull ?? const [];
+    final isLoggedIn = ref.watch(authProvider.select((a) => a.isLoggedIn));
+    final continueRows = isLoggedIn
+        ? (ref.watch(continueReadingProvider).valueOrNull ?? const [])
+        : const [];
     final topStatsAsync = ref.watch(homeTopStatsProvider);
     final topStats = topStatsAsync.valueOrNull;
     final communityStats =
@@ -1026,7 +1043,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
 
               // 2. Continue Reading strip (`24-continue-reading.css`)
-              if (continueRows.isNotEmpty) ...[
+              if (isLoggedIn && continueRows.isNotEmpty) ...[
                 const SizedBox(height: 30),
                 desktopStage(
                   Column(
@@ -1065,7 +1082,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             if (isWide)
                               _ContinueSeeAllLink(
                                 label: 'مشاهده‌ی فهرست کامل',
-                                onTap: () => context.go('/library'),
+                                onTap: () => _openContinueLibrary(context),
                               )
                             else
                               AsbSeeAllButton(
@@ -1075,7 +1092,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   vertical: 4,
                                   horizontal: 2,
                                 ),
-                                onTap: () => context.go('/library'),
+                                onTap: () => _openContinueLibrary(context),
                               ),
                           ],
                         ),

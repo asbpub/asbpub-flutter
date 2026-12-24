@@ -1170,7 +1170,7 @@ void main() {
     expect(runnerRc.contains('BLOCK "040904b0"'), isTrue);
     expect(runnerRc.contains('VALUE "Translation", 0x409, 1200'), isTrue);
     expect(runnerRc.contains('VALUE "FileDescription", "نشر اسب"'), isTrue);
-    expect(runnerRc.contains('VALUE "ProductName", "نشر اسب"'), isTrue);
+    expect(runnerRc.contains('VALUE "ProductName", "AsbPub"'), isTrue);
     expect(runnerRc.contains('Asb Publishing Reader'), isFalse);
   });
 
