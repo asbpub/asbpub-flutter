@@ -15,6 +15,7 @@ import '../../core/utils/desktop_window_controls.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_notifications_inbox.dart';
 import '../../shared/widgets/asb_support_animations.dart';
 import '../../shared/widgets/asb_text_context_menu.dart';
 import '../search/search_screen.dart';
@@ -909,13 +910,21 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
                       ),
                     ],
 
-                    // Far left (RTL end): Account + Theme toggle (`.header-actions`)
+                    // Far left (RTL end): Account + Notifications Bell + Theme toggle (`.header-actions`)
                     _AccountPillButton(
                       hp: hp,
                       isLoggedIn: widget.isLoggedIn,
                       selected: widget.location.startsWith('/profile'),
                       onTap: widget.onProfileTap,
                     ),
+                    if (widget.isLoggedIn) ...[
+                      const SizedBox(width: 8),
+                      AsbNotificationBellButton(
+                        isDesktop: true,
+                        iconColor: hp.text,
+                        hoverColor: hp.surfaceHover,
+                      ),
+                    ],
                     const SizedBox(width: 8),
                     _TopBarIconButton(
                       tooltip: widget.isDark ? 'حالت روشن' : 'حالت تاریک',

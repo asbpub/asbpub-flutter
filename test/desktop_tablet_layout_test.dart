@@ -1173,4 +1173,31 @@ void main() {
     expect(runnerRc.contains('VALUE "ProductName", "نشر اسب"'), isTrue);
     expect(runnerRc.contains('Asb Publishing Reader'), isFalse);
   });
+
+  test('notifications inbox is wired on desktop and mobile headers with right-side scroll', () {
+    final inboxSrc =
+        File('lib/shared/widgets/asb_notifications_inbox.dart')
+            .readAsStringSync();
+    expect(inboxSrc.contains('ScrollbarOrientation.right'), isTrue);
+    expect(inboxSrc.contains('اعلان جدیدی ندارید.'), isTrue);
+    expect(inboxSrc.contains('showGeneralDialog'), isTrue);
+    expect(inboxSrc.contains('showModalBottomSheet'), isTrue);
+    expect(inboxSrc.contains('!auth.isLoggedIn'), isTrue);
+
+    final topBarSrc =
+        File('lib/features/shell/desktop_top_bar.dart').readAsStringSync();
+    expect(topBarSrc.contains('AsbNotificationBellButton'), isTrue);
+
+    final editorialSrc =
+        File('lib/shared/widgets/asb_editorial_widgets.dart')
+            .readAsStringSync();
+    expect(editorialSrc.contains('AsbNotificationBellButton'), isTrue);
+    expect(editorialSrc.contains('availableUpdateProvider'), isTrue);
+
+    final releaseNotes = File('release_notes.md').readAsStringSync().trim();
+    expect(
+      releaseNotes,
+      'افزوده شدن صندوق اعلان‌ها، روان‌تر شدن برنامه، رفع مشکلات جزئی و هماهنگی هرچه بیش‌تر با وبگاه.',
+    );
+  });
 }

@@ -49,6 +49,7 @@ class PushNotificationService {
   static const String _desktopSeenWorkKey = 'asb_desktop_seen_work_slug';
   static const String _desktopSeenPreorderKey = 'asb_desktop_seen_preorder_slug';
   static const String _desktopSeenReplyCountKey = 'asb_desktop_seen_reply_count';
+  static const String _desktopSeenInboxIdKey = 'asb_desktop_seen_inbox_id';
   static const String _desktopUnreadBadgeKey = 'asb_desktop_unread_badge';
 
   final ValueNotifier<NotificationPrefs?> _prefsNotifier =
@@ -354,6 +355,36 @@ class PushNotificationService {
           );
         } else if (replyCount < seenCount) {
           await prefs.setInt(_desktopSeenReplyCountKey, replyCount);
+        }
+      } catch (_) {}
+    }
+
+    if (_hasSignedInUser) {
+      try {
+        final res = await api.getApi('/notifications');
+        final rawItems = res['items'];
+        if (rawItems is List && rawItems.isNotEmpty) {
+          final firstRaw = rawItems.first;
+          if (firstRaw is Map) {
+            final newest = Map<String, dynamic>.from(firstRaw);
+            final newestId = (newest['id'] ?? '').toString().trim();
+            final seenId = prefs.getString(_desktopSeenInboxIdKey);
+            if (newestId.isNotEmpty) {
+              if (seenId == null || seenId.isEmpty) {
+                await prefs.setString(_desktopSeenInboxIdKey, newestId);
+              } else if (seenId != newestId) {
+                await prefs.setString(_desktopSeenInboxIdKey, newestId);
+                if (newest['read'] != true) {
+                  newEvents++;
+                  await _showDesktopNotification(
+                    title: (newest['title'] ?? 'نشر اسب').toString(),
+                    body: (newest['body'] ?? '').toString(),
+                    link: (newest['link'] ?? '/').toString(),
+                  );
+                }
+              }
+            }
+          }
         }
       } catch (_) {}
     }

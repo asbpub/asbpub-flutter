@@ -6,11 +6,15 @@ import 'package:go_router/go_router.dart';
 import '../../core/models/work_summary.dart';
 import '../../core/providers/currency_preference.dart';
 import '../../core/services/spotlight_service.dart';
+import '../../core/services/update_service.dart';
 import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/utils/platform_utils.dart';
+import '../../features/auth/auth_provider.dart';
+import 'asb_desktop_update_card.dart';
 import 'asb_icons.dart';
+import 'asb_notifications_inbox.dart';
 import 'asb_support_animations.dart';
 import '../../features/home/widgets/free_week_widgets.dart' show AsbSeeAllButton;
 
@@ -58,6 +62,82 @@ class AsbWordmarkHeader extends ConsumerWidget implements PreferredSizeWidget {
     final themeMode = ref.watch(themeModeProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark ||
         themeMode == ThemeMode.dark;
+    final isLoggedIn = !showBack && ref.watch(authProvider.select((s) => s.isLoggedIn));
+    final updateInfo = !showBack
+        ? ref.watch(availableUpdateProvider).valueOrNull
+        : null;
+    final hasBothLeading = isLoggedIn && updateInfo != null;
+
+    Widget buildLeading() {
+      if (showBack) {
+        return IconButton(
+          tooltip: 'بازگشت',
+          onPressed: onBack ??
+              () {
+                final nav = Navigator.of(context);
+                if (nav.canPop()) {
+                  nav.pop();
+                } else {
+                  GoRouter.maybeOf(context)?.go('/');
+                }
+              },
+          icon: AsbSvgIcon(
+            AsbIcons.backArrow,
+            size: 22,
+            color: palette.textPrimary,
+          ),
+        );
+      }
+      if (!isLoggedIn && updateInfo == null) {
+        return const SizedBox(width: 56);
+      }
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (isLoggedIn)
+            AsbNotificationBellButton(
+              isDesktop: false,
+              iconColor: palette.textPrimary,
+            ),
+          if (updateInfo != null)
+            IconButton(
+              tooltip: 'نسخه‌ی جدیدی در دسترس است.',
+              onPressed: () async {
+                final accept =
+                    await showAsbDesktopUpdateDialog(context, updateInfo);
+                if (accept == true && context.mounted) {
+                  ref
+                      .read(asbUpdateDownloadProvider.notifier)
+                      .startUpdate(updateInfo);
+                }
+              },
+              icon: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  const Icon(
+                    Icons.file_download_outlined,
+                    size: 22,
+                    color: AsbColors.ochre,
+                  ),
+                  Positioned(
+                    top: -2,
+                    left: -2,
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: AsbColors.ochre,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: palette.body, width: 1.5),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      );
+    }
 
     return AppBar(
       automaticallyImplyLeading: false,
@@ -72,26 +152,8 @@ class AsbWordmarkHeader extends ConsumerWidget implements PreferredSizeWidget {
         navBarColor: palette.surface,
         darkIcons: !isDark,
       ),
-      leadingWidth: 56,
-      leading: showBack
-          ? IconButton(
-              tooltip: 'بازگشت',
-              onPressed: onBack ??
-                  () {
-                    final nav = Navigator.of(context);
-                    if (nav.canPop()) {
-                      nav.pop();
-                    } else {
-                      GoRouter.maybeOf(context)?.go('/');
-                    }
-                  },
-              icon: AsbSvgIcon(
-                AsbIcons.backArrow,
-                size: 22,
-                color: palette.textPrimary,
-              ),
-            )
-          : const SizedBox(width: 56),
+      leadingWidth: hasBothLeading ? 96 : 56,
+      leading: buildLeading(),
       title: GestureDetector(
         onTap: onLogoTap,
         behavior: HitTestBehavior.opaque,
