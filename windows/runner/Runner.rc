@@ -87,21 +87,21 @@ VS_VERSION_INFO VERSIONINFO
 BEGIN
     BLOCK "StringFileInfo"
     BEGIN
-        BLOCK "040904e4"
+        BLOCK "040904b0"
         BEGIN
             VALUE "CompanyName", "Asb Publishing" "\0"
-            VALUE "FileDescription", "Asb Publishing Reader" "\0"
+            VALUE "FileDescription", "نشر اسب" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "asbpub_app" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 Asb Publishing. All rights reserved." "\0"
             VALUE "OriginalFilename", "asbpub_app.exe" "\0"
-            VALUE "ProductName", "AsbPub" "\0"
+            VALUE "ProductName", "نشر اسب" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END
     BLOCK "VarFileInfo"
     BEGIN
-        VALUE "Translation", 0x409, 1252
+        VALUE "Translation", 0x409, 1200
     END
 END
 

@@ -1164,5 +1164,13 @@ void main() {
         File('.github/workflows/release-desktop.yml').readAsStringSync();
     expect(workflow.contains('AsbPub-Setup.exe'), isTrue);
     expect(workflow.contains('AsbPub-Setup-1.0.exe'), isFalse);
+
+    final runnerRc = File('windows/runner/Runner.rc').readAsStringSync();
+    expect(runnerRc.contains('#pragma code_page(65001)'), isTrue);
+    expect(runnerRc.contains('BLOCK "040904b0"'), isTrue);
+    expect(runnerRc.contains('VALUE "Translation", 0x409, 1200'), isTrue);
+    expect(runnerRc.contains('VALUE "FileDescription", "نشر اسب"'), isTrue);
+    expect(runnerRc.contains('VALUE "ProductName", "نشر اسب"'), isTrue);
+    expect(runnerRc.contains('Asb Publishing Reader'), isFalse);
   });
 }
