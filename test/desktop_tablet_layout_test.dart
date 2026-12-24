@@ -1128,4 +1128,21 @@ void main() {
     expect(src.contains('ABM_GETTASKBARPOS'), isTrue);
     expect(src.contains('TraySettings'), isTrue);
   });
+
+  test('release notes and reader settings scrollbars anchor to the physical right', () {
+    final updateSrc =
+        File('lib/shared/widgets/asb_desktop_update_card.dart').readAsStringSync();
+    expect(
+      updateSrc.contains('scrollbarOrientation: ScrollbarOrientation.right'),
+      isTrue,
+    );
+
+    final readerOverlaysSrc =
+        File('lib/features/reader/reader_overlays.dart').readAsStringSync();
+    expect(
+      readerOverlaysSrc
+          .contains('scrollbarOrientation: ScrollbarOrientation.right'),
+      isTrue,
+    );
+  });
 }

@@ -243,6 +243,7 @@ class _AsbReleaseNotesBoxState extends State<_AsbReleaseNotesBox> {
           behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
           child: RawScrollbar(
             controller: _scrollController,
+            scrollbarOrientation: ScrollbarOrientation.right,
             thumbVisibility: false,
             interactive: true,
             radius: const Radius.circular(999),
