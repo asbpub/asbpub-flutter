@@ -823,14 +823,16 @@ void main() {
   testWidgets('Welcome modal displays website Persian copy and closes on button tap',
       (tester) async {
     await tester.pumpWidget(
-      MaterialApp(
-        theme: AsbTheme.light(),
-        home: Scaffold(
-          body: Builder(
-            builder: (ctx) => Center(
-              child: ElevatedButton(
-                onPressed: () => showAsbWelcomeModal(ctx, forceShow: true),
-                child: const Text('welcome'),
+      ProviderScope(
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => Center(
+                child: ElevatedButton(
+                  onPressed: () => showAsbWelcomeModal(ctx, forceShow: true),
+                  child: const Text('welcome'),
+                ),
               ),
             ),
           ),
@@ -841,8 +843,12 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 260));
     expect(find.textContaining('به نشر اسب خوش آمدید'), findsOneWidget);
+    expect(
+      find.textContaining('با حال‌وهوای آثار ما آشنا شوید'),
+      findsOneWidget,
+    );
+    expect(find.text('مشاهده‌ی داستان‌های برق‌آسا'), findsOneWidget);
     expect(find.text('بستن'), findsNothing);
-    expect(find.text('نقطه‌ی شروع'), findsOneWidget);
   });
 
   test('PaymentService.resolveBitpayLaunchUri routes direct BitPay gateway links via worker Referer bridge',

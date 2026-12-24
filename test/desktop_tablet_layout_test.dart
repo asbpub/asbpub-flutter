@@ -1195,9 +1195,6 @@ void main() {
     expect(editorialSrc.contains('availableUpdateProvider'), isTrue);
 
     final releaseNotes = File('release_notes.md').readAsStringSync().trim();
-    expect(
-      releaseNotes,
-      'افزوده شدن صندوق اعلان‌ها، روان‌تر شدن برنامه، رفع مشکلات جزئی و هماهنگی هرچه بیش‌تر با وبگاه.',
-    );
+    expect(releaseNotes, 'رفع مشکلات جزئی در طراحی');
   });
 }

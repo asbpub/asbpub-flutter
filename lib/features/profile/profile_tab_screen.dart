@@ -27,6 +27,7 @@ import '../../shared/widgets/asb_toast.dart';
 import '../../shared/widgets/persian_input_formatters.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
+import '../auth/onboarding_modals.dart';
 import '../home/widgets/free_week_widgets.dart';
 import '../library/library_service.dart';
 import '../library/library_tab_screen.dart';
@@ -42,6 +43,7 @@ class ProfileTabScreen extends ConsumerStatefulWidget {
 }
 
 class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
+  static final Set<String> _profilePromptedUsers = <String>{};
   final _scrollController = ScrollController();
   PushNotificationService? _pushService;
   NotificationPrefs _notifPrefs = const NotificationPrefs();
@@ -301,6 +303,26 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
     }
 
     final user = auth.user!;
+    if (!asbHasDisplayName(user.userMetadata) &&
+        !_profilePromptedUsers.contains(user.id) &&
+        !ref.read(asbOnboardingBusyProvider)) {
+      _profilePromptedUsers.add(user.id);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || ref.read(asbOnboardingBusyProvider)) return;
+        ref.read(asbOnboardingBusyProvider.notifier).state = true;
+        unawaited(
+          showFirstRunNameModal(
+            context,
+            ref,
+            currentLocation: '/profile',
+          ).whenComplete(() {
+            if (mounted) {
+              ref.read(asbOnboardingBusyProvider.notifier).state = false;
+            }
+          }),
+        );
+      });
+    }
     final snapshot =
         ref.watch(librarySnapshotProvider).valueOrNull ?? const LibrarySnapshot();
     final orders =

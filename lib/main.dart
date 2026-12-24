@@ -358,10 +358,17 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
         _onboardingActive = true;
         ref.read(asbOnboardingBusyProvider.notifier).state = true;
         try {
+          final currentPath = ref
+              .read(appRouterProvider)
+              .routerDelegate
+              .currentConfiguration
+              .uri
+              .path;
           await showFirstRunNameModal(
             navCtx,
             ref,
             messenger: _messengerKey.currentState,
+            currentLocation: currentPath,
           );
         } finally {
           _onboardingActive = false;

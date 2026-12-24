@@ -28,6 +28,7 @@ class WorkSummary {
     this.teaser = '',
     this.paypal = false,
     this.paypalPrice,
+    this.readingTime = '',
   });
 
   final String bookId;
@@ -55,6 +56,7 @@ class WorkSummary {
   final String teaser;
   final bool paypal;
   final double? paypalPrice;
+  final String readingTime;
 
   String get fullCoverUrl => AppConfig.resolveSiteUrl(cover);
   String get fullUrl => AppConfig.resolveSiteUrl(url);
@@ -99,6 +101,7 @@ class WorkSummary {
       teaser: (json['teaser'] ?? '').toString(),
       paypal: json['paypal'] == true,
       paypalPrice: paypalPrice,
+      readingTime: (json['reading_time'] ?? '').toString(),
     );
   }
 
@@ -128,6 +131,7 @@ class WorkSummary {
         if (teaser.isNotEmpty) 'teaser': teaser,
         if (paypal) 'paypal': true,
         if (paypalPrice != null) 'paypal_price': paypalPrice,
+        if (readingTime.isNotEmpty) 'reading_time': readingTime,
       };
 }
 
