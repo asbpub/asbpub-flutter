@@ -51,22 +51,53 @@ abstract final class InstallTelemetryService {
     return <String>[...existing, target];
   }
 
-  /// Best-effort sync of the current native OS into Supabase Auth user metadata
-  /// so the website knows which platforms this signed-in reader has installed.
+  /// Returns the updated `asb_app_versions` map when [version] for [platform]
+  /// differs from what is already stored, or `null` when it is unchanged.
+  static Map<String, String>? nextAppVersions(
+    Map<String, dynamic>? metadata,
+    String platform,
+    String version,
+  ) {
+    final target = platform.trim().toLowerCase();
+    final rawVer = version.trim();
+    if (target.isEmpty || rawVer.isEmpty) return null;
+    final ver = rawVer.length > 24 ? rawVer.substring(0, 24) : rawVer;
+    final existing = <String, String>{};
+    final raw = metadata?['asb_app_versions'];
+    if (raw is Map) {
+      raw.forEach((k, v) {
+        final key = k.toString().trim().toLowerCase();
+        final val = v.toString().trim();
+        if (key.isNotEmpty && val.isNotEmpty) {
+          existing[key] = val.length > 24 ? val.substring(0, 24) : val;
+        }
+      });
+    }
+    if (existing[target] == ver) return null;
+    return <String, String>{...existing, target: ver};
+  }
+
+  /// Best-effort sync of the current native OS and app version into Supabase
+  /// Auth user metadata so the website and Asb Office know which platform and
+  /// version this signed-in reader is running.
   static Future<void> syncInstalledPlatformToAccount(
     SupabaseClient? client,
     User? user,
   ) async {
     if (client == null || user == null) return;
     final platform = platformKind();
-    final next = nextInstalledPlatforms(user.userMetadata, platform);
-    if (next == null) return;
-    final guardKey = '${user.id}:$platform';
+    final version = appVersion;
+    final nextPlatforms = nextInstalledPlatforms(user.userMetadata, platform);
+    final nextVersions = nextAppVersions(user.userMetadata, platform, version);
+    if (nextPlatforms == null && nextVersions == null) return;
+    final guardKey = '${user.id}:$platform:$version';
     if (!_syncedPlatformKeys.add(guardKey)) return;
+    final data = <String, dynamic>{
+      if (nextPlatforms != null) 'asb_installed_platforms': nextPlatforms,
+      if (nextVersions != null) 'asb_app_versions': nextVersions,
+    };
     try {
-      await client.auth.updateUser(
-        UserAttributes(data: {'asb_installed_platforms': next}),
-      );
+      await client.auth.updateUser(UserAttributes(data: data));
     } catch (_) {
       _syncedPlatformKeys.remove(guardKey);
     }

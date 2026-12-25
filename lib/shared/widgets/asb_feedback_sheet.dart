@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/providers/core_providers.dart';
+import '../../core/services/update_service.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../features/auth/auth_provider.dart';
@@ -114,7 +115,7 @@ class _AsbFeedbackSheetState extends ConsumerState<AsbFeedbackSheet> {
           'message': msg,
           'contact': auth.isLoggedIn ? '' : _contactCtrl.text.trim(),
           'platform': _platformName(),
-          'appVersion': '0.2.14+52',
+          'appVersion': '$kCurrentAppVersionName+$kCurrentAppVersionCode',
           'route': widget.currentRoute ?? '',
         },
         options: Options(

@@ -390,6 +390,29 @@ void main() {
       ['android', 'windows', 'macos'],
     );
   });
+
+  test('InstallTelemetryService.nextAppVersions records and updates version per platform', () {
+    expect(
+      InstallTelemetryService.nextAppVersions(null, 'android', '0.2.15'),
+      {'android': '0.2.15'},
+    );
+    expect(
+      InstallTelemetryService.nextAppVersions(
+        {'asb_app_versions': {'android': '0.2.15'}},
+        'android',
+        '0.2.15',
+      ),
+      isNull,
+    );
+    expect(
+      InstallTelemetryService.nextAppVersions(
+        {'asb_app_versions': {'Android': '0.2.14', 'windows': '0.2.13'}},
+        'android',
+        '0.2.15',
+      ),
+      {'android': '0.2.15', 'windows': '0.2.13'},
+    );
+  });
 }
 
 class _EmptyCatalogNotifier extends CatalogNotifier {
