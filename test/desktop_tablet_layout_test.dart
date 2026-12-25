@@ -195,6 +195,89 @@ void main() {
     expect(find.text('دعوا'), findsNothing);
   });
 
+  testWidgets(
+      'tapping a desktop inline search dropdown row calls onOpenWork and closes dropdown',
+      (tester) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    WorkSummary? openedWork;
+    final sampleBooks = <WorkSummary>[
+      const WorkSummary(
+        bookId: 'b1',
+        slug: 'snow-ghoul',
+        title: 'غول برفی',
+        author: 'فردریک براون',
+        translator: 'حسین شهرابی',
+        url: '/main/flash-fiction/single/fredric-brown/abominable/',
+        key: 'snow-ghoul',
+        cover: '',
+        category: 'flash-fiction/single',
+        isPremium: false,
+        price: 0,
+        isReaderEnabled: false,
+      ),
+      const WorkSummary(
+        bookId: 'b2',
+        slug: 'small-town',
+        title: 'شهر کوچک',
+        author: 'فیلیپ کی. دیک',
+        translator: '',
+        url: '/main/short-story/single/philip-k-dick/small-town/',
+        key: 'small-town',
+        cover: '',
+        category: 'short-story/single',
+        isPremium: false,
+        price: 0,
+        isReaderEnabled: false,
+      ),
+    ];
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          catalogProvider.overrideWith(() => _StaticCatalogNotifier(sampleBooks)),
+        ],
+        child: MaterialApp(
+          theme: AsbTheme.dark(),
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: MediaQuery(
+              data: const MediaQueryData(size: Size(1440, 900)),
+              child: Scaffold(
+                body: AsbDesktopTopBar(
+                  location: '/',
+                  isLoggedIn: false,
+                  isDark: true,
+                  onBackTap: () {},
+                  onHomeTap: () {},
+                  onNavigateRoute: (_) {},
+                  onLibraryTap: () {},
+                  onProfileTap: () {},
+                  onToggleTheme: () {},
+                  onOpenWork: (work) => openedWork = work,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byType(TextField));
+    await tester.enterText(find.byType(TextField), 'فیلیپ');
+    await tester.pumpAndSettle();
+
+    expect(find.text('شهر کوچک'), findsOneWidget);
+    await tester.tap(find.text('شهر کوچک'));
+    await tester.pumpAndSettle();
+
+    expect(openedWork?.slug, 'small-town');
+    expect(find.text('شهر کوچک'), findsNothing);
+  });
+
   test('AsbScrollBehavior excludes mouse drag so desktop click-drag selects text',
       () {
     const behavior = AsbScrollBehavior();

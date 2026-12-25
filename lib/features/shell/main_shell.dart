@@ -1260,8 +1260,9 @@ class AsbRaisedHorseCircle extends StatefulWidget {
 }
 
 class _AsbRaisedHorseCircleState extends State<AsbRaisedHorseCircle>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final AnimationController _spinCtrl;
+  late final AnimationController _activateSpinCtrl;
 
   bool _needsSpin(AsbUpdateDownloadState s) =>
       s.phase == AsbUpdatePhase.verifying ||
@@ -1273,6 +1274,10 @@ class _AsbRaisedHorseCircleState extends State<AsbRaisedHorseCircle>
     _spinCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1100),
+    );
+    _activateSpinCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 500),
     );
     if (_needsSpin(widget.updateState)) {
       _spinCtrl.repeat();
@@ -1288,11 +1293,17 @@ class _AsbRaisedHorseCircleState extends State<AsbRaisedHorseCircle>
     } else if (!shouldSpin && _spinCtrl.isAnimating) {
       _spinCtrl.stop();
     }
+    if (!oldWidget.active &&
+        widget.active &&
+        widget.updateState.phase == AsbUpdatePhase.idle) {
+      _activateSpinCtrl.forward(from: 0);
+    }
   }
 
   @override
   void dispose() {
     _spinCtrl.dispose();
+    _activateSpinCtrl.dispose();
     super.dispose();
   }
 
@@ -1424,8 +1435,12 @@ class _AsbRaisedHorseCircleState extends State<AsbRaisedHorseCircle>
   @override
   Widget build(BuildContext context) {
     final st = widget.updateState;
+    final showFullCircle = widget.active && !st.isVisible;
     final circleBody = CustomPaint(
-      painter: _RaisedTopArcPainter(color: widget.arcColor),
+      painter: _RaisedTopArcPainter(
+        color: showFullCircle ? AsbColors.ochre : widget.arcColor,
+        fullCircle: showFullCircle,
+      ),
       child: Container(
         width: 56,
         height: 56,
@@ -1434,11 +1449,37 @@ class _AsbRaisedHorseCircleState extends State<AsbRaisedHorseCircle>
           shape: BoxShape.circle,
         ),
         alignment: Alignment.center,
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 220),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          child: _buildInner(st),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            if (st.phase == AsbUpdatePhase.idle)
+              IgnorePointer(
+                child: AnimatedBuilder(
+                  animation: _activateSpinCtrl,
+                  builder: (_, _) {
+                    final v = _activateSpinCtrl.value;
+                    if (v <= 0.0 || v >= 1.0) return const SizedBox.shrink();
+                    final curve = Curves.easeOut.transform(v);
+                    return Opacity(
+                      opacity: (1.0 - curve).clamp(0.0, 1.0),
+                      child: CustomPaint(
+                        size: const Size(46, 46),
+                        painter: _HorseActivateSpinPainter(
+                          color: AsbColors.ochre,
+                          angle: curve * (300.0 * math.pi / 180.0),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              child: _buildInner(st),
+            ),
+          ],
         ),
       ),
     );
@@ -1511,24 +1552,60 @@ const String kAsbBottomNavHorseSvg =
     '<path fill="currentColor" d="M378 172.1c-46.5 5.2-97.7 22.5-133.7 45.2-4.6 2.8-8.3 5.4-8.3 5.7s2.2 1.6 4.8 3.1c5.2 2.8 38.5 21.9 39.1 22.5.2.1-1.5 4.5-3.7 9.6-8.7 20.4-13.7 42.7-14.8 66.9-1.1 23.8 1.4 41.8 11.1 80.9 10.2 41.1 14.8 70.3 16.4 105.3 1.2 24.4 1.8 26 12.9 34.8 17.5 14 27.9 19.5 34.5 18.5 7.4-1.2 35.7-20.4 40.4-27.4 3-4.6 4.3-11.6 4.3-23.7 0-27.1 6-45.4 19.5-59.1 5.9-6.1 8.9-8.1 19.4-13.4 20.1-10 27.7-19.9 32.3-41.6 4.3-21.1 0-55.1-9.4-73.7-3.5-7-1.1-5 4.9 4 11.5 17.1 17.2 29.7 21.4 46.4 2 8 2.3 11.9 2.3 25.9 0 17.5-1.3 24.8-8 46.9-7.9 25.9-25.5 56.6-56.5 98.1-37.2 50-56.3 85.3-69.2 128-9.1 29.9-12 51.7-12.1 91l-.1 29.5 2.8 5.7c3.4 6.9 9.2 12 16.2 14.2 4.6 1.5 24.2 1.6 219 1.4l214-.3 5.1-2.7c5.3-2.8 10.1-7.6 13.1-13.1 1.6-2.9 1.8-6.4 1.7-34.7-.1-41.1-2.5-72.6-8.5-113.9-3.7-25.1-11.5-65.5-13.6-69.8-2.7-5.7-6.6-6.7-23.3-5.9-56.7 2.6-120.5 17.1-175.2 40-45.9 19.1-89.6 46.2-126.7 78.2-17.6 15.3-19.3 16.5-9.6 6.5 11.3-11.6 28.3-26.9 43.1-38.7C551 608.5 644.1 570.5 744.5 556c17.2-2.5 20.2-3.2 21.8-5.1.9-1.2 1.7-3 1.7-4 0-2.6-9.5-31.1-18.1-54-50.2-135-106.9-218-185.3-271.4-43.2-29.4-85.2-44.8-135.1-49.5-12.7-1.2-40.6-1.1-51.5.1"/>'
     '</svg>';
 
-/// Draws ONLY the upper 180-degree hairline arc (`box-shadow: 0 -1px 0 0`) so
-/// the raised circle merges cleanly into the bottom navigation bar.
+/// Draws the upper 180-degree hairline arc (`box-shadow: 0 -1px 0 0`) while
+/// idle so the raised circle merges into the bottom bar, and switches to a
+/// complete 360-degree ochre ring when active (`_searchOpen` / `/search`).
 class _RaisedTopArcPainter extends CustomPainter {
-  const _RaisedTopArcPainter({required this.color});
+  const _RaisedTopArcPainter({
+    required this.color,
+    this.fullCircle = false,
+  });
 
   final Color color;
+  final bool fullCircle;
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0;
-    final rect = Rect.fromLTWH(0, 0, size.width, size.height);
-    canvas.drawArc(rect, math.pi, math.pi, false, paint);
+      ..strokeWidth = fullCircle ? 1.4 : 1.0;
+    if (fullCircle) {
+      final center = Offset(size.width / 2, size.height / 2);
+      final radius = (math.min(size.width, size.height) / 2) - 0.5;
+      canvas.drawCircle(center, radius, paint);
+    } else {
+      final rect = Rect.fromLTWH(0, 0, size.width, size.height);
+      canvas.drawArc(rect, math.pi, math.pi, false, paint);
+    }
   }
 
   @override
   bool shouldRepaint(covariant _RaisedTopArcPainter oldDelegate) =>
-      oldDelegate.color != color;
+      oldDelegate.color != color || oldDelegate.fullCircle != fullCircle;
+}
+
+class _HorseActivateSpinPainter extends CustomPainter {
+  const _HorseActivateSpinPainter({
+    required this.color,
+    required this.angle,
+  });
+
+  final Color color;
+  final double angle;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round;
+    final rect = Rect.fromLTWH(1, 1, size.width - 2, size.height - 2);
+    canvas.drawArc(rect, -math.pi / 2 + angle, math.pi * 0.55, false, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _HorseActivateSpinPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.angle != angle;
 }

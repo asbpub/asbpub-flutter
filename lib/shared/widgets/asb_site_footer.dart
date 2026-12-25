@@ -9,7 +9,6 @@ import '../../core/config/app_config.dart';
 import '../../core/providers/core_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/platform_utils.dart';
-import 'asb_feedback_sheet.dart';
 import 'asb_icons.dart';
 import 'asb_support_animations.dart';
 import 'asb_text_context_menu.dart';
@@ -586,7 +585,7 @@ class _FooterBrandBlock extends StatelessWidget {
   }
 }
 
-class _FooterLinksCol extends ConsumerWidget {
+class _FooterLinksCol extends StatelessWidget {
   static const _links = <(String, String)>[
     ('داستان ما', '/about'),
     ('همکاری با ما', '/collab'),
@@ -595,7 +594,7 @@ class _FooterLinksCol extends ConsumerWidget {
   ];
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final leftLinks = <Widget>[];
     final rightLinks = <Widget>[];
     for (var i = 0; i < _links.length; i++) {
@@ -640,10 +639,6 @@ class _FooterLinksCol extends ConsumerWidget {
               children: leftLinks,
             ),
           ],
-        ),
-        _FooterHoverLink(
-          label: 'پیشنهاد شما و گزارش مشکل',
-          onTap: () => showAsbFeedbackSheet(context, ref),
         ),
       ],
     );

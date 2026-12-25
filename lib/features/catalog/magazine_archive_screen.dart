@@ -49,6 +49,7 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
   int _featuredCount = 0;
   bool _isPointerInside = false;
   bool _showSectionsTab = false;
+  bool _topicsExpanded = false;
   String? _activeTopic;
   String? _activeSection;
   Timer? _featureTimer;
@@ -359,107 +360,141 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
 
     Widget buildFilterCard() {
       final hasFilter = _activeTopic != null || _activeSection != null;
-      return Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: isCompactRow ? 16 : 22,
-          vertical: isCompactRow ? 16 : 18,
-        ),
-        decoration: BoxDecoration(
-          color: palette.surface,
-          borderRadius: BorderRadius.circular(AsbSpacing.radiusLg),
-          border: Border.all(color: palette.border),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              padding: const EdgeInsets.only(bottom: 14),
-              margin: const EdgeInsets.only(bottom: 14),
-              decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: palette.border)),
+      final canExpandTopics = magTopics.length > 8;
+      final visibleTopics = (!_topicsExpanded && canExpandTopics)
+          ? magTopics.take(8).toList(growable: false)
+          : magTopics;
+
+      final resetButton = hasFilter
+          ? OutlinedButton(
+              onPressed: () => setState(() {
+                _activeTopic = null;
+                _activeSection = null;
+              }),
+              style: OutlinedButton.styleFrom(
+                side: BorderSide(color: palette.border),
+                shape: const StadiumBorder(),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 6,
+                ),
+                minimumSize: const Size(0, 34),
               ),
-              child: Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _MagTabPill(
-                        label: 'موضوع‌ها',
-                        active: !_showSectionsTab,
-                        onTap: () => setState(() => _showSectionsTab = false),
-                      ),
-                      const SizedBox(width: 8),
-                      _MagTabPill(
-                        label: 'دسته‌بندی‌ها',
-                        active: _showSectionsTab,
-                        onTap: () => setState(() => _showSectionsTab = true),
-                      ),
-                    ],
-                  ),
-                  if (hasFilter)
-                    OutlinedButton(
-                      onPressed: () => setState(() {
-                        _activeTopic = null;
-                        _activeSection = null;
-                      }),
-                      style: OutlinedButton.styleFrom(
-                        side: BorderSide(color: palette.border),
-                        shape: const StadiumBorder(),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 6,
-                        ),
-                        minimumSize: const Size(0, 34),
-                      ),
-                      child: Text(
-                        'نمایش همه‌ی نوشته‌ها',
-                        style: TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 12.5,
-                          color: palette.textSecondary,
-                        ),
-                      ),
-                    ),
-                ],
+              child: Text(
+                'نمایش همه‌ی نوشته‌ها',
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 12.5,
+                  color: palette.textSecondary,
+                ),
               ),
-            ),
-            Stack(
-              alignment: AlignmentDirectional.topStart,
+            )
+          : null;
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (isCompactRow) ...[
+            Row(
               children: [
-                Visibility(
-                  visible: !_showSectionsTab,
-                  maintainSize: true,
-                  maintainAnimation: true,
-                  maintainState: true,
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final item in magTopics)
-                        _HoverTopicPill(
-                          label:
-                              '${item.name}: ${PersianUtils.toPersianDigits(item.count.toString())} اثر',
-                          active: _activeTopic == item.name,
-                          onTap: () => setState(() {
-                            _activeSection = null;
-                            _activeTopic = _activeTopic == item.name
-                                ? null
-                                : item.name;
-                          }),
-                        ),
-                    ],
+                Expanded(
+                  child: _MagTabPill(
+                    label: 'موضوع‌ها',
+                    active: !_showSectionsTab,
+                    onTap: () => setState(() => _showSectionsTab = false),
                   ),
                 ),
-                Visibility(
-                  visible: _showSectionsTab,
-                  maintainSize: true,
-                  maintainAnimation: true,
-                  maintainState: true,
-                  child: Wrap(
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _MagTabPill(
+                    label: 'دسته‌بندی‌ها',
+                    active: _showSectionsTab,
+                    onTap: () => setState(() => _showSectionsTab = true),
+                  ),
+                ),
+              ],
+            ),
+            if (resetButton != null) ...[
+              const SizedBox(height: 10),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: resetButton,
+              ),
+            ],
+          ] else
+            Row(
+              children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 120),
+                  child: _MagTabPill(
+                    label: 'موضوع‌ها',
+                    active: !_showSectionsTab,
+                    onTap: () => setState(() => _showSectionsTab = false),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 120),
+                  child: _MagTabPill(
+                    label: 'دسته‌بندی‌ها',
+                    active: _showSectionsTab,
+                    onTap: () => setState(() => _showSectionsTab = true),
+                  ),
+                ),
+                const Spacer(),
+                ?resetButton,
+              ],
+            ),
+          const SizedBox(height: 12),
+          Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: isCompactRow ? 16 : 22,
+              vertical: isCompactRow ? 16 : 18,
+            ),
+            decoration: BoxDecoration(
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(AsbSpacing.radiusLg),
+              border: Border.all(color: palette.border),
+            ),
+            child: !_showSectionsTab
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final item in visibleTopics)
+                            _HoverTopicPill(
+                              label:
+                                  '${item.name}: ${PersianUtils.toPersianDigits(item.count.toString())} اثر',
+                              active: _activeTopic == item.name,
+                              onTap: () => setState(() {
+                                _activeSection = null;
+                                _activeTopic = _activeTopic == item.name
+                                    ? null
+                                    : item.name;
+                              }),
+                            ),
+                        ],
+                      ),
+                      if (canExpandTopics) ...[
+                        const SizedBox(height: 14),
+                        Divider(height: 1, color: palette.border),
+                        const SizedBox(height: 10),
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: _MagTopicsMoreButton(
+                            expanded: _topicsExpanded,
+                            onTap: () => setState(
+                              () => _topicsExpanded = !_topicsExpanded,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  )
+                : Wrap(
                     spacing: 8,
                     runSpacing: 8,
                     children: [
@@ -477,11 +512,8 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
                         ),
                     ],
                   ),
-                ),
-              ],
-            ),
-          ],
-        ),
+          ),
+        ],
       );
     }
 
@@ -803,28 +835,91 @@ class _MagTabPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return InkWell(
+      mouseCursor: SystemMouseCursors.click,
       onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
         decoration: BoxDecoration(
           color: active
               ? AsbColors.ochre.withValues(alpha: 0.12)
               : Colors.transparent,
           borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: active ? AsbColors.ochre : Colors.transparent,
+            color: active ? AsbColors.ochre : palette.border,
           ),
         ),
+        alignment: Alignment.center,
         child: Text(
           label,
           style: TextStyle(
             fontFamily: AsbFonts.ui,
-            fontSize: 13.8,
+            fontSize: 13.5,
             fontWeight: FontWeight.w600,
             color: active ? AsbColors.ochre : palette.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MagTopicsMoreButton extends StatefulWidget {
+  const _MagTopicsMoreButton({
+    required this.expanded,
+    required this.onTap,
+  });
+
+  final bool expanded;
+  final VoidCallback onTap;
+
+  @override
+  State<_MagTopicsMoreButton> createState() => _MagTopicsMoreButtonState();
+}
+
+class _MagTopicsMoreButtonState extends State<_MagTopicsMoreButton> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    final fg = (widget.expanded || _hovered)
+        ? AsbColors.ochre
+        : palette.textSecondary;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                widget.expanded ? 'نمایش کم‌تر' : 'همه',
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: fg,
+                ),
+              ),
+              const SizedBox(width: 5),
+              AnimatedRotation(
+                turns: widget.expanded ? 0.25 : 0.0,
+                duration: const Duration(milliseconds: 180),
+                child: AsbSvgIcon(
+                  AsbIcons.viewAllArrow,
+                  size: 13,
+                  color: fg,
+                ),
+              ),
+            ],
           ),
         ),
       ),

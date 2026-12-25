@@ -157,6 +157,11 @@ class CategoriesScreen extends ConsumerWidget {
                   side: BorderSide(color: palette.border),
                 ),
                 child: ListTile(
+                  leading: const AsbSvgIcon(
+                    AsbIcons.topicsCompass,
+                    color: AsbColors.ochre,
+                    size: 22,
+                  ),
                   title: const Text(
                     'موضوع‌ها و جغرافیای ادبی',
                     style: TextStyle(

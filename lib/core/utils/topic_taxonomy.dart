@@ -129,7 +129,7 @@ List<AsbTopicItem> buildMagazineTopics(
   List<WorkSummary> magBooks,
   Map<String, List<String>> tagsBySlug,
   Set<String> creatorNames, {
-  int maxTopics = 12,
+  int maxTopics = 60,
 }) {
   final blocked = <String>{...creatorNames, ...kExcludedTopicTags};
   final counts = _countTags(magBooks, tagsBySlug);

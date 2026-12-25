@@ -722,12 +722,26 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
             child: TextField(
               controller: _searchController,
               focusNode: _focusNode,
+              groupId: _kSearchTapRegionGroup,
+              onTapOutside: (_) {},
               contextMenuBuilder: buildAsbTextContextMenu,
               onChanged: _onQueryChanged,
               onTap: () {
                 if (_query.trim().isNotEmpty) {
                   _showOrUpdateSearchOverlay();
                 }
+              },
+              onSubmitted: (value) {
+                final trimmed = value.trim();
+                if (trimmed.isEmpty) return;
+                final books = ref.read(catalogProvider).books;
+                final results = filterWorksByQuery(books, trimmed);
+                if (results.isEmpty) return;
+                final first = results.first;
+                _searchController.clear();
+                setState(() => _query = '');
+                _dismissSearchDropdown(unfocus: true);
+                widget.onOpenWork(first);
               },
               textInputAction: TextInputAction.search,
               style: TextStyle(

@@ -162,9 +162,14 @@ GoRouter createAsbRouter({String initialLocation = '/'}) {
           GoRoute(
             path: '/tags/:tag',
             parentNavigatorKey: _shellNavigatorKey,
-            builder: (context, state) => TagArchiveScreen(
-              tag: Uri.decodeComponent(state.pathParameters['tag'] ?? ''),
-            ),
+            builder: (context, state) {
+              final raw = state.pathParameters['tag'] ?? '';
+              var decoded = raw;
+              try {
+                decoded = Uri.decodeComponent(raw);
+              } catch (_) {}
+              return TagArchiveScreen(tag: decoded);
+            },
           ),
           GoRoute(
             path: '/creators',

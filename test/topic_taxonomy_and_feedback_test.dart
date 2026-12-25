@@ -1,9 +1,17 @@
 import 'dart:io';
 
 import 'package:asbpub_app/core/models/work_summary.dart';
+import 'package:asbpub_app/core/providers/catalog_providers.dart';
+import 'package:asbpub_app/core/theme/asb_theme.dart';
 import 'package:asbpub_app/core/utils/topic_taxonomy.dart';
 import 'package:asbpub_app/features/auth/auth_provider.dart';
+import 'package:asbpub_app/features/catalog/magazine_archive_screen.dart';
+import 'package:asbpub_app/features/catalog/tag_archive_screen.dart';
+import 'package:asbpub_app/features/catalog/tags_directory_screen.dart';
+import 'package:asbpub_app/features/shell/main_shell.dart';
 import 'package:asbpub_app/shared/widgets/asb_feedback_sheet.dart';
+import 'package:asbpub_app/shared/widgets/asb_icons.dart';
+import 'package:asbpub_app/shared/widgets/asb_site_footer.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +23,8 @@ WorkSummary _makeWork({
   String authorsPlain = '',
   String translator = '',
   String category = 'short-story/single',
+  bool isPremium = false,
+  int price = 0,
 }) {
   final url = '/$category/$slug';
   return WorkSummary(
@@ -28,8 +38,8 @@ WorkSummary _makeWork({
     url: url,
     key: url,
     cover: '/images/covers/$slug.webp',
-    isPremium: false,
-    price: 0,
+    isPremium: isPremium,
+    price: price,
     isReaderEnabled: true,
   );
 }
@@ -135,6 +145,240 @@ void main() {
       expect(find.textContaining('ارسال خودکار مشخصات فنی'), findsNothing);
     });
   });
+
+  group('TagArchiveScreen & TagsDirectoryScreen', () {
+    for (final viewport in const [Size(390, 844), Size(1440, 900)]) {
+      final label = '${viewport.width.toInt()}x${viewport.height.toInt()}';
+
+      testWidgets('TagArchiveScreen renders controls, filters, and sorts without crash on $label', (tester) async {
+        tester.view.physicalSize = viewport;
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final books = List.generate(
+          5,
+          (i) => _makeWork(
+            slug: 'sf-$i',
+            title: 'داستان علمی‌تخیلی $i',
+            author: 'فیلیپ کی. دیک',
+            category: i.isEven ? 'short-story/single' : 'novel',
+            isPremium: i.isOdd,
+            price: i.isOdd ? 50000 : 0,
+          ),
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              catalogProvider.overrideWith(() => _TestTagCatalogNotifier(books)),
+              searchIndexBySlugTagsProvider.overrideWith(
+                (_) async => {for (final b in books) b.slug: ['علمی‌تخیلی']},
+              ),
+              ownedSlugsProvider.overrideWith((_) async => const <String>{}),
+              ownedAccessTypesProvider.overrideWith((_) async => const <String, String>{}),
+            ],
+            child: MaterialApp(
+              theme: AsbTheme.dark(),
+              home: Directionality(
+                textDirection: TextDirection.rtl,
+                child: MediaQuery(
+                  data: MediaQueryData(size: viewport),
+                  child: const TagArchiveScreen(tag: 'علمی‌تخیلی'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('علمی‌تخیلی'), findsOneWidget);
+        expect(find.text('همه'), findsOneWidget);
+        expect(find.text('رایگان'), findsOneWidget);
+        expect(find.text('فروشی'), findsOneWidget);
+        await tester.tap(find.text('تازه‌ترین'));
+        await tester.pumpAndSettle();
+        expect(find.text('الفبایی (عنوان)'), findsOneWidget);
+        await tester.tap(find.text('الفبایی (عنوان)'));
+        await tester.pumpAndSettle();
+        expect(find.text('الفبایی (عنوان)'), findsOneWidget);
+      });
+
+      testWidgets('TagsDirectoryScreen renders compass masthead and centered live search on $label', (tester) async {
+        tester.view.physicalSize = viewport;
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final books = [
+          _makeWork(slug: 'w1', author: 'فیلیپ کی. دیک', category: 'short-story/single'),
+          _makeWork(slug: 'w2', author: 'محسن حامد', category: 'novel'),
+        ];
+        final tags = {
+          'w1': ['علمی‌تخیلی', 'ادبیات آمریکا'],
+          'w2': ['علمی‌تخیلی', 'درام'],
+        };
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              catalogProvider.overrideWith(() => _TestTagCatalogNotifier(books)),
+              searchIndexBySlugTagsProvider.overrideWith((_) async => tags),
+            ],
+            child: MaterialApp(
+              theme: AsbTheme.dark(),
+              home: Directionality(
+                textDirection: TextDirection.rtl,
+                child: MediaQuery(
+                  data: MediaQueryData(size: viewport),
+                  child: const TagsDirectoryScreen(),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('موضوع‌ها و جغرافیای ادبی'), findsOneWidget);
+        expect(
+          find.byWidgetPredicate(
+            (w) => w is AsbSvgIcon && w.svg == AsbIcons.topicsCompass,
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('جغرافیای ادبی'), findsOneWidget);
+
+        await tester.enterText(find.byType(TextField), 'آمریکا');
+        await tester.pumpAndSettle();
+        expect(find.text('ادبیات آمریکا: ۱ اثر'), findsOneWidget);
+        expect(find.textContaining('علمی‌تخیلی:'), findsNothing);
+
+        await tester.tap(find.byTooltip('پاک کردن'));
+        await tester.pumpAndSettle();
+        expect(find.text('علمی‌تخیلی: ۲ اثر'), findsOneWidget);
+      });
+    }
+  });
+
+  group('AsbRaisedHorseCircle & AsbSiteFooter & MagazineArchiveScreen', () {
+    testWidgets('AsbRaisedHorseCircle animates cleanly from inactive to active full ring', (tester) async {
+      final active = ValueNotifier<bool>(false);
+      addTearDown(active.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AsbTheme.dark(),
+          home: Scaffold(
+            body: Center(
+              child: ValueListenableBuilder<bool>(
+                valueListenable: active,
+                builder: (_, isActive, _) => AsbRaisedHorseCircle(
+                  active: isActive,
+                  surfaceColor: const Color(0xFF1F1F1F),
+                  arcColor: const Color(0xFFEBAC23),
+                  horseColor: isActive ? const Color(0xFFEBAC23) : Colors.grey,
+                  horseKey: const Key('horse-probe'),
+                  hideHorse: false,
+                  onTap: () => active.value = !active.value,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.byType(AsbRaisedHorseCircle));
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('AsbSiteFooter omits پیشنهاد شما و گزارش مشکل', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: AsbTheme.dark(),
+            home: const Directionality(
+              textDirection: TextDirection.rtl,
+              child: Scaffold(
+                body: SingleChildScrollView(child: AsbSiteFooter()),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('پیشنهاد شما و گزارش مشکل'), findsNothing);
+    });
+
+    testWidgets('MagazineArchiveScreen caps topics at 8 and expands via همه toggle', (tester) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final magPosts = List.generate(
+        10,
+        (i) => _makeWork(
+          slug: 'mag-$i',
+          title: 'یادداشت شماره‌ی $i',
+          category: 'magazine',
+        ),
+      );
+      final snippets = {
+        for (var i = 0; i < 10; i++)
+          'mag-$i': WorkSnippet(
+            summary: 'چکیده‌ی یادداشت $i',
+            section: i.isEven ? 'گفت‌وگو' : 'مقاله',
+            image: '',
+            tags: ['موضوع‌تست-$i'],
+          ),
+      };
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            catalogProvider.overrideWith(() => _TestTagCatalogNotifier(magPosts)),
+            ownedSlugsProvider.overrideWith((_) async => const <String>{}),
+            ownedAccessTypesProvider.overrideWith((_) async => const <String, String>{}),
+            for (final e in snippets.entries)
+              workSnippetProvider(e.key).overrideWith((_) async => e.value),
+          ],
+          child: MaterialApp(
+            theme: AsbTheme.dark(),
+            home: const Directionality(
+              textDirection: TextDirection.rtl,
+              child: MediaQuery(
+                data: MediaQueryData(size: Size(1440, 900)),
+                child: MagazineArchiveScreen(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('موضوع‌تست-0: ۱ اثر'), findsOneWidget);
+      expect(find.text('موضوع‌تست-7: ۱ اثر'), findsOneWidget);
+      expect(find.text('موضوع‌تست-8: ۱ اثر'), findsNothing);
+      expect(find.text('موضوع‌تست-9: ۱ اثر'), findsNothing);
+      expect(find.text('همه'), findsOneWidget);
+
+      await tester.tap(find.text('همه'));
+      await tester.pumpAndSettle();
+      expect(find.text('موضوع‌تست-8: ۱ اثر'), findsOneWidget);
+      expect(find.text('موضوع‌تست-9: ۱ اثر'), findsOneWidget);
+      expect(find.text('نمایش کم‌تر'), findsOneWidget);
+
+      await tester.tap(find.text('نمایش کم‌تر'));
+      await tester.pumpAndSettle();
+      expect(find.text('موضوع‌تست-9: ۱ اثر'), findsNothing);
+    });
+  });
+}
+
+class _TestTagCatalogNotifier extends CatalogNotifier {
+  _TestTagCatalogNotifier(this._books);
+  final List<WorkSummary> _books;
+
+  @override
+  CatalogState build() => CatalogState(books: _books);
 }
 
 class _FakeLoggedOutAuthNotifier extends AuthNotifier {

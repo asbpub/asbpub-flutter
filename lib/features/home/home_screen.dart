@@ -1096,6 +1096,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   _LatestStoryRow(
                                     work: latestWorks[i],
                                     isNewest: i == 0,
+                                    isWide: true,
                                     isUnlocked:
                                         ownedSlugs.contains(latestWorks[i].slug),
                                     accessType:
@@ -1739,14 +1740,16 @@ class _DesktopHorizontalShelfState extends State<_DesktopHorizontalShelf> {
                     right: 0,
                     top: 0,
                     bottom: 0,
-                    width: 34,
+                    width: 48,
                     child: IgnorePointer(
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             begin: Alignment.centerRight,
                             end: Alignment.centerLeft,
+                            stops: const [0.0, 0.25, 1.0],
                             colors: [
+                              palette.body,
                               palette.body,
                               palette.body.withValues(alpha: 0.0),
                             ],
@@ -1760,14 +1763,16 @@ class _DesktopHorizontalShelfState extends State<_DesktopHorizontalShelf> {
                     left: 0,
                     top: 0,
                     bottom: 0,
-                    width: 34,
+                    width: 48,
                     child: IgnorePointer(
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             begin: Alignment.centerLeft,
                             end: Alignment.centerRight,
+                            stops: const [0.0, 0.25, 1.0],
                             colors: [
+                              palette.body,
                               palette.body,
                               palette.body.withValues(alpha: 0.0),
                             ],
@@ -2587,41 +2592,6 @@ class _HomeTopicsCard extends StatefulWidget {
 class _HomeTopicsCardState extends State<_HomeTopicsCard> {
   bool _showGeography = false;
 
-  Widget _buildTab(String label, bool active, VoidCallback onTap) {
-    final palette = context.asb;
-    return Expanded(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            color: active
-                ? AsbColors.ochre.withValues(alpha: 0.1)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: active ? AsbColors.ochre : Colors.transparent,
-            ),
-          ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontFamily: AsbFonts.ui,
-              fontSize: 13.5,
-              fontWeight: FontWeight.w600,
-              color: active ? AsbColors.ochre : palette.textSecondary,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildChipWrap(List<AsbTopicItem> items) {
     return Wrap(
       spacing: 8,
@@ -2641,38 +2611,49 @@ class _HomeTopicsCardState extends State<_HomeTopicsCard> {
   Widget build(BuildContext context) {
     final palette = context.asb;
     final hasGeo = widget.geography.isNotEmpty;
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(AsbSpacing.radiusLg),
-        border: Border.all(color: palette.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            padding: const EdgeInsets.only(bottom: 12),
-            decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: palette.border)),
-            ),
-            child: hasGeo
-                ? Row(
-                    children: [
-                      _buildTab(
-                        'موضوع‌ها',
-                        !_showGeography,
-                        () => setState(() => _showGeography = false),
-                      ),
-                      const SizedBox(width: 8),
-                      _buildTab(
-                        'جغرافیای ادبی',
-                        _showGeography,
-                        () => setState(() => _showGeography = true),
-                      ),
-                    ],
-                  )
-                : Text(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (hasGeo) ...[
+          Row(
+            children: [
+              Expanded(
+                child: _RankTabButton(
+                  label: 'موضوع‌ها',
+                  selected: !_showGeography,
+                  onTap: () => setState(() => _showGeography = false),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _RankTabButton(
+                  label: 'جغرافیای ادبی',
+                  selected: _showGeography,
+                  onTap: () => setState(() => _showGeography = true),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+        ],
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: palette.surface,
+            borderRadius: BorderRadius.circular(AsbSpacing.radiusLg),
+            border: Border.all(color: palette.border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!hasGeo)
+                Container(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    border: Border(bottom: BorderSide(color: palette.border)),
+                  ),
+                  child: Text(
                     'موضوع‌ها',
                     style: TextStyle(
                       fontFamily: AsbFonts.display,
@@ -2681,46 +2662,47 @@ class _HomeTopicsCardState extends State<_HomeTopicsCard> {
                       color: palette.textPrimary,
                     ),
                   ),
-          ),
-          const SizedBox(height: 14),
-          if (hasGeo)
-            Stack(
-              alignment: AlignmentDirectional.topStart,
-              children: [
-                Visibility(
-                  visible: !_showGeography,
-                  maintainSize: true,
-                  maintainAnimation: true,
-                  maintainState: true,
-                  child: _buildChipWrap(widget.topics),
                 ),
-                Visibility(
-                  visible: _showGeography,
-                  maintainSize: true,
-                  maintainAnimation: true,
-                  maintainState: true,
-                  child: _buildChipWrap(widget.geography),
+              if (hasGeo)
+                Stack(
+                  alignment: AlignmentDirectional.topStart,
+                  children: [
+                    Visibility(
+                      visible: !_showGeography,
+                      maintainSize: true,
+                      maintainAnimation: true,
+                      maintainState: true,
+                      child: _buildChipWrap(widget.topics),
+                    ),
+                    Visibility(
+                      visible: _showGeography,
+                      maintainSize: true,
+                      maintainAnimation: true,
+                      maintainState: true,
+                      child: _buildChipWrap(widget.geography),
+                    ),
+                  ],
+                )
+              else
+                _buildChipWrap(widget.topics),
+              Container(
+                margin: const EdgeInsets.only(top: 14),
+                padding: const EdgeInsets.only(top: 10),
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: palette.border)),
                 ),
-              ],
-            )
-          else
-            _buildChipWrap(widget.topics),
-          Container(
-            margin: const EdgeInsets.only(top: 14),
-            padding: const EdgeInsets.only(top: 10),
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: palette.border)),
-            ),
-            child: Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: _ContinueSeeAllLink(
-                label: 'همه',
-                onTap: widget.onSeeAll,
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: _ContinueSeeAllLink(
+                    label: 'همه',
+                    onTap: widget.onSeeAll,
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -2923,6 +2905,7 @@ class _LatestStoryRow extends ConsumerStatefulWidget {
     required this.work,
     required this.isNewest,
     required this.isUnlocked,
+    this.isWide = false,
     this.accessType,
     required this.onTap,
   });
@@ -2930,6 +2913,7 @@ class _LatestStoryRow extends ConsumerStatefulWidget {
   final WorkSummary work;
   final bool isNewest;
   final bool isUnlocked;
+  final bool isWide;
   final String? accessType;
   final VoidCallback onTap;
 
@@ -2944,6 +2928,7 @@ class _LatestStoryRowState extends ConsumerState<_LatestStoryRow> {
   Widget build(BuildContext context) {
     final palette = context.asb;
     final work = widget.work;
+    final wide = widget.isWide;
     final snippet = ref.watch(workSnippetProvider(work.slug)).valueOrNull;
     final summary = snippet?.summary ?? '';
 
@@ -2951,8 +2936,8 @@ class _LatestStoryRowState extends ConsumerState<_LatestStoryRow> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         AsbRoundedFrame(
-          width: 78,
-          height: 104,
+          width: wide ? 104 : 78,
+          height: wide ? 139 : 104,
           radius: 3,
           backgroundColor: palette.surface,
           boxShadow: [
@@ -2971,7 +2956,7 @@ class _LatestStoryRowState extends ConsumerState<_LatestStoryRow> {
                 )
               : ColoredBox(color: palette.surfaceAlt),
         ),
-        const SizedBox(width: 16),
+        SizedBox(width: wide ? 22 : 16),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -2990,7 +2975,7 @@ class _LatestStoryRowState extends ConsumerState<_LatestStoryRow> {
                 duration: const Duration(milliseconds: 160),
                 style: TextStyle(
                   fontFamily: AsbFonts.display,
-                  fontSize: 19,
+                  fontSize: wide ? 24 : 19,
                   fontWeight: FontWeight.w600,
                   color: _hovered ? AsbColors.ochre : palette.textPrimary,
                   height: 1.35,
@@ -3023,7 +3008,7 @@ class _LatestStoryRowState extends ConsumerState<_LatestStoryRow> {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontFamily: AsbFonts.primary,
-                    fontSize: 13,
+                    fontSize: wide ? 13.5 : 13,
                     color: palette.textSecondary,
                   ),
                 ),
@@ -3035,7 +3020,7 @@ class _LatestStoryRowState extends ConsumerState<_LatestStoryRow> {
                   maxLines: 2,
                   style: TextStyle(
                     fontFamily: AsbFonts.primary,
-                    fontSize: 13.5,
+                    fontSize: wide ? 14.2 : 13.5,
                     color: palette.textSecondary,
                     height: 1.85,
                   ),
@@ -3064,7 +3049,10 @@ class _LatestStoryRowState extends ConsumerState<_LatestStoryRow> {
                 borderRadius: BorderRadius.circular(AsbSpacing.radiusLg),
                 border: Border.all(color: AsbColors.ochre, width: 1),
               ),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              padding: EdgeInsets.symmetric(
+                horizontal: wide ? 22 : 16,
+                vertical: wide ? 24 : 20,
+              ),
               child: inner,
             ),
           )
@@ -3072,7 +3060,7 @@ class _LatestStoryRowState extends ConsumerState<_LatestStoryRow> {
             duration: const Duration(milliseconds: 160),
             opacity: _hovered ? 0.84 : 1.0,
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 20),
+              padding: EdgeInsets.symmetric(vertical: wide ? 28 : 20),
               child: inner,
             ),
           );
