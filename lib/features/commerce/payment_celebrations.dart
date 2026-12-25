@@ -165,25 +165,33 @@ class _TipThanksVeilState extends State<_TipThanksVeil> {
   }
 }
 
+bool _purchaseThanksOpen = false;
+
 /// Matches `#pay-thanks-message` in `asbpub/js/src/16-premium-content-payments.js:990-1040`
 /// shown right after a paid work unlocks via BitPay or manual verification.
 Future<void> showAsbPurchaseThanksDialog(
   BuildContext context, {
   Duration autoCloseDelay = const Duration(milliseconds: 5200),
-}) {
-  return showGeneralDialog<void>(
-    context: context,
-    useRootNavigator: true,
-    barrierDismissible: true,
-    barrierLabel: 'بستن',
-    barrierColor: Colors.black.withValues(alpha: 0.55),
-    transitionDuration: const Duration(milliseconds: 220),
-    pageBuilder: (ctx, _, _) => _PurchaseThanksModal(delay: autoCloseDelay),
-    transitionBuilder: (ctx, anim, _, child) => FadeTransition(
-      opacity: CurvedAnimation(parent: anim, curve: Curves.easeOutCubic),
-      child: child,
-    ),
-  );
+}) async {
+  if (_purchaseThanksOpen) return;
+  _purchaseThanksOpen = true;
+  try {
+    await showGeneralDialog<void>(
+      context: context,
+      useRootNavigator: true,
+      barrierDismissible: true,
+      barrierLabel: 'بستن',
+      barrierColor: Colors.black.withValues(alpha: 0.55),
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (ctx, _, _) => _PurchaseThanksModal(delay: autoCloseDelay),
+      transitionBuilder: (ctx, anim, _, child) => FadeTransition(
+        opacity: CurvedAnimation(parent: anim, curve: Curves.easeOutCubic),
+        child: child,
+      ),
+    );
+  } finally {
+    _purchaseThanksOpen = false;
+  }
 }
 
 class _PurchaseThanksModal extends StatefulWidget {
@@ -208,6 +216,7 @@ class _PurchaseThanksModalState extends State<_PurchaseThanksModal> {
   @override
   void dispose() {
     _timer?.cancel();
+    _purchaseThanksOpen = false;
     super.dispose();
   }
 

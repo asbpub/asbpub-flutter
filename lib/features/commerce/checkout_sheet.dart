@@ -20,6 +20,11 @@ import 'paywall_tier_picker.dart';
 const String kPendingPaymentLastSlugKey = 'asb_pending_payment_last_slug';
 String pendingPaymentCodeKey(String slug) => 'asb_pending_payment_$slug';
 
+/// Signals any open [CheckoutSheet] that its order was unlocked from resume
+/// verification so it pops cleanly before the single thank-you dialog opens.
+final ValueNotifier<String?> asbUnlockedOrderSlugNotifier =
+    ValueNotifier<String?>(null);
+
 enum _PaymentMethod { bitpay, telegram, paypal }
 
 class CheckoutSheet extends ConsumerStatefulWidget {
@@ -84,10 +89,20 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
     _specialTier = widget.preselectedSpecialTier ?? false;
     _euroLane = widget.preselectedEuroLane == true && _hasEurOption;
     _method = _euroLane ? _PaymentMethod.paypal : _PaymentMethod.bitpay;
+    asbUnlockedOrderSlugNotifier.addListener(_onExternalUnlock);
+  }
+
+  void _onExternalUnlock() {
+    if (!mounted) return;
+    if (asbUnlockedOrderSlugNotifier.value == widget.slug) {
+      widget.onUnlocked?.call();
+      Navigator.of(context).pop(true);
+    }
   }
 
   @override
   void dispose() {
+    asbUnlockedOrderSlugNotifier.removeListener(_onExternalUnlock);
     _buyerNameController.dispose();
     super.dispose();
   }
@@ -161,7 +176,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
           _decisionPending = null;
           _isError = false;
           _message =
-              'درگاه بانکی شتاب موقتاً در دسترس نیست؛ نام و نام خانوادگی صاحب کارت را بنویسید و با کارت‌به‌کارت پرداخت کنید.';
+              'پرداخت آنلاین موقتاً در دسترس نیست؛ نام و نام خانوادگی صاحب کارت را بنویسید و با کارت‌به‌کارت پرداخت کنید.';
         });
         return;
       }
@@ -224,7 +239,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
             _manualFallbackAvailable = true;
             _isError = false;
             _message =
-                'مرورگر به صورت خودکار باز نشد؛ روی «باز کردن دوباره درگاه» بزنید یا با کارت‌به‌کارت ادامه دهید.';
+                'مرورگر به صورت خودکار باز نشد؛ روی «پرداخت تازه» بزنید یا با کارت‌به‌کارت ادامه دهید.';
           });
         }
       }
@@ -237,7 +252,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
           _method = _PaymentMethod.telegram;
           _isError = false;
           _message =
-              'درگاه بانکی شتاب موقتاً در دسترس نیست؛ نام و نام خانوادگی صاحب کارت را بنویسید و با کارت‌به‌کارت پرداخت کنید.';
+              'پرداخت آنلاین موقتاً در دسترس نیست؛ نام و نام خانوادگی صاحب کارت را بنویسید و با کارت‌به‌کارت پرداخت کنید.';
         } else {
           _isError = true;
           _message = 'خطا در شروع پرداخت. اتصال اینترنت را بررسی کنید.';
@@ -279,40 +294,50 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
       _message = null;
       _isError = false;
     });
+    final payment = ref.read(paymentServiceProvider);
+    var unlocked = false;
+    String? pendingErr;
     try {
-      final res = await ref.read(paymentServiceProvider).verifyPayment(code);
+      final res = await payment.verifyPayment(code);
       if (res['success'] == true || res['status'] == 'approved') {
-        try {
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.remove(kPendingPaymentLastSlugKey);
-          await prefs.remove(pendingPaymentCodeKey(widget.slug));
-        } catch (_) {}
-        if (mounted) {
-          final rootCtx = Navigator.of(context, rootNavigator: true).context;
-          widget.onUnlocked?.call();
-          Navigator.of(context).pop(true);
-          if (rootCtx.mounted) {
-            unawaited(showAsbPurchaseThanksDialog(rootCtx));
-          }
-        }
+        unlocked = true;
       } else {
-        if (!mounted) return;
-        setState(() {
-          _busy = false;
-          _isError = false;
-          _message = (res['error'] ??
-                  'پرداخت هنوز تأیید نشده است. چند لحظه بعد دوباره بررسی کنید.')
-              .toString();
-        });
+        pendingErr = (res['error'] ??
+                'پرداخت هنوز تأیید نشده است. چند لحظه بعد دوباره بررسی کنید.')
+            .toString();
       }
     } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _isError = true;
-        _message = 'بررسی وضعیت سفارش ناموفق بود.';
-      });
+      pendingErr = 'بررسی وضعیت سفارش ناموفق بود.';
     }
+    if (!unlocked) {
+      try {
+        final own = await payment.checkOwnership(widget.slug);
+        if (own.owned) unlocked = true;
+      } catch (_) {}
+    }
+    if (unlocked) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove(kPendingPaymentLastSlugKey);
+        await prefs.remove(pendingPaymentCodeKey(widget.slug));
+      } catch (_) {}
+      if (mounted) {
+        final rootCtx = Navigator.of(context, rootNavigator: true).context;
+        widget.onUnlocked?.call();
+        Navigator.of(context).pop(true);
+        if (rootCtx.mounted) {
+          unawaited(showAsbPurchaseThanksDialog(rootCtx));
+        }
+      }
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _isError = pendingErr == 'بررسی وضعیت سفارش ناموفق بود.';
+      _message = pendingErr ??
+          'پرداخت هنوز تأیید نشده است. چند لحظه بعد دوباره بررسی کنید.';
+    });
   }
 
   @override
@@ -370,7 +395,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                                               .trim()
                                               .isNotEmpty)
                                       ? 'پرداخت کارت‌به‌کارت'
-                                      : 'درگاه بانکی شتاب'))
+                                      : 'پرداخت آنلاین'))
                               : 'خرید «${widget.title}»',
                           style: TextStyle(
                             fontFamily: AsbFonts.display,
@@ -448,7 +473,7 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                             child: RadioListTile<_PaymentMethod>(
                               value: _PaymentMethod.bitpay,
                               title: Text(
-                                'درگاه بانکی شتاب (بیت‌پی)',
+                                'پرداخت آنلاین',
                                 style: TextStyle(
                                   fontFamily: AsbFonts.ui,
                                   fontSize: 14,
@@ -753,25 +778,13 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                     ] else ...[
                       const SizedBox(height: 8),
                       Text(
-                        'درگاه پرداخت بانکی در مرورگر باز شد. پس از تکمیل پرداخت، برای باز شدن اثر دکمه‌ی زیر را بزنید.',
+                        'صفحه‌ی پرداخت در مرورگر باز شد. پس از تکمیل پرداخت، برگردید و دکمه‌ی زیر را بزنید تا اثر باز شود.',
                         style: TextStyle(
                           fontSize: 12.5,
                           height: 1.7,
                           color: palette.textSecondary,
                         ),
                       ),
-                      if ((_pendingOrder!.paymentUrl ?? '').isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        OutlinedButton.icon(
-                          onPressed: _busy
-                              ? null
-                              : () => PaymentService.launchBitpayGateway(
-                                    _pendingOrder!.paymentUrl!,
-                                  ),
-                          icon: const Icon(Icons.open_in_new_rounded, size: 17),
-                          label: const Text('باز کردن دوباره درگاه'),
-                        ),
-                      ],
                     ],
                   ],
                 ),
@@ -880,14 +893,17 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                   TextButton(
                     onPressed: _busy
                         ? null
-                        : () => setState(() {
+                        : () {
+                            setState(() {
                               _pendingOrder = null;
                               _method = _PaymentMethod.bitpay;
                               _euroLane = false;
                               _message = null;
                               _isError = false;
-                            }),
-                    child: const Text('تلاش دوباره با درگاه'),
+                            });
+                            unawaited(_startPayment());
+                          },
+                    child: const Text('پرداخت تازه'),
                   ),
                   if (_pendingOrder?.trackingCode != null &&
                       _pendingOrder!.trackingCode!.isNotEmpty)

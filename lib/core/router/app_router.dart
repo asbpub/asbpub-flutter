@@ -7,6 +7,8 @@ import '../../features/catalog/category_archive_screen.dart';
 import '../../features/catalog/creators_screen.dart';
 import '../../features/catalog/magazine_archive_screen.dart';
 import '../../features/catalog/series_screen.dart';
+import '../../features/catalog/tag_archive_screen.dart';
+import '../../features/catalog/tags_directory_screen.dart';
 import '../../features/gift/gift_redeem_screen.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/library/library_tab_screen.dart';
@@ -150,6 +152,18 @@ GoRouter createAsbRouter({String initialLocation = '/'}) {
               seriesSlug: state.pathParameters['slug'] ?? '',
               bypassCustomLanding:
                   state.uri.queryParameters['standard'] == '1',
+            ),
+          ),
+          GoRoute(
+            path: '/tags',
+            parentNavigatorKey: _shellNavigatorKey,
+            builder: (_, _) => const TagsDirectoryScreen(),
+          ),
+          GoRoute(
+            path: '/tags/:tag',
+            parentNavigatorKey: _shellNavigatorKey,
+            builder: (context, state) => TagArchiveScreen(
+              tag: Uri.decodeComponent(state.pathParameters['tag'] ?? ''),
             ),
           ),
           GoRoute(

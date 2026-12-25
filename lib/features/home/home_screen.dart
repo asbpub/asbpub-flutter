@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -17,12 +18,12 @@ import '../../core/services/spotlight_service.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/utils/platform_utils.dart';
+import '../../core/utils/topic_taxonomy.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../../shared/widgets/asb_rounded_frame.dart';
 import '../../shared/widgets/asb_site_footer.dart';
-import '../../shared/widgets/asb_tag_works_sheet.dart';
 import '../../shared/widgets/work_card.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
@@ -239,8 +240,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final communityStats =
         ref.watch(homeCommunityStatsProvider).valueOrNull ??
             const HomeCommunityStats();
-    final topicTags =
-        ref.watch(searchIndexTagsProvider).valueOrNull ?? const <String>[];
+    final slugTags =
+        ref.watch(searchIndexBySlugTagsProvider).valueOrNull ??
+            const <String, List<String>>{};
+    final topicBuckets = buildHomeTopicBuckets(catalog.books, slugTags);
+    final hasTopicsCard =
+        topicBuckets.topics.isNotEmpty || topicBuckets.geography.isNotEmpty;
     final spotlight =
         ref.watch(homeSpotlightProvider).valueOrNull ?? HomeSpotlightData.empty;
     final personalOffers =
@@ -460,82 +465,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ],
         );
 
-    Widget buildTopicsCard({required bool wrapChips}) => Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: BorderRadius.circular(AsbSpacing.radiusLg),
-            border: Border.all(color: palette.border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                padding: const EdgeInsets.only(bottom: 12),
-                decoration: BoxDecoration(
-                  border: Border(
-                    bottom: BorderSide(color: palette.border),
-                  ),
-                ),
-                child: Text(
-                  'موضوع‌ها',
-                  style: TextStyle(
-                    fontFamily: AsbFonts.display,
-                    fontSize: 19,
-                    fontWeight: FontWeight.w600,
-                    color: palette.textPrimary,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              if (wrapChips)
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final tag in topicTags.take(12))
-                      _HomeTopicPill(
-                        label: tag,
-                        onTap: () => showAsbTagWorksSheet(
-                          context,
-                          ref,
-                          tag: tag,
-                          allBooks: catalog.books,
-                        ),
-                      ),
-                  ],
-                )
-              else
-                SizedBox(
-                  height: 36,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: topicTags.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 8),
-                    itemBuilder: (context, index) => ActionChip(
-                      backgroundColor: palette.body,
-                      side: BorderSide(color: palette.border),
-                      shape: const StadiumBorder(),
-                      visualDensity: VisualDensity.compact,
-                      label: Text(
-                        topicTags[index],
-                        style: TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 12.5,
-                          color: palette.textSecondary,
-                        ),
-                      ),
-                      onPressed: () => showAsbTagWorksSheet(
-                        context,
-                        ref,
-                        tag: topicTags[index],
-                        allBooks: catalog.books,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
+    Widget buildTopicsCard() => _HomeTopicsCard(
+          topics: topicBuckets.topics,
+          geography: topicBuckets.geography,
+          onOpenTag: (tag) =>
+              context.push('/tags/${Uri.encodeComponent(tag)}'),
+          onSeeAll: () => context.push('/tags'),
         );
 
     return AsbPullToRefresh(
@@ -1132,7 +1067,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           height: (110.0 * textScale)
                               .clamp(112.0, 140.0)
                               .ceilToDouble(),
-                          itemCount: continueRows.length,
+                          itemCount: math.min(3, continueRows.length),
                           itemWidth: screenW * 0.80,
                           gap: 12,
                           itemBuilder: (context, index) => _ContinueReadingCard(
@@ -1230,9 +1165,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   extra: bookBySlug[item.slug],
                                 ),
                               ),
-                              if (topicTags.isNotEmpty) ...[
+                              if (hasTopicsCard) ...[
                                 const SizedBox(height: 28),
-                                buildTopicsCard(wrapChips: true),
+                                buildTopicsCard(),
                               ],
                             ],
                           ),
@@ -1279,12 +1214,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   child: buildRankedBlock(),
                 ),
 
-                // 5. «موضوع‌ها» Horizontal Swipeable Topics Card
-                if (topicTags.isNotEmpty) ...[
+                // 5. «موضوع‌ها / جغرافیای ادبی» Card (wrapped chips, 0px jump)
+                if (hasTopicsCard) ...[
                   const SizedBox(height: 22),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: buildTopicsCard(wrapChips: false),
+                    child: buildTopicsCard(),
                   ),
                 ],
               ],
@@ -1340,15 +1275,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         .toList(growable: false);
                     if (items.length < 2) return const SizedBox.shrink();
                     return desktopStage(
+                      maxWidth: 1300.0,
                       Column(
                         children: [
                           SizedBox(height: isWide ? 56 : 34),
-                          AsbSectionHeader(
-                            svgIcon: shelf.svgIcon,
-                            title: shelf.title,
-                            subtitle: shelf.subtitle,
-                            onSeeAll: () =>
-                                context.push('/category/${shelf.prefix}'),
+                          Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: isWide ? 20 : 0,
+                            ),
+                            child: AsbSectionHeader(
+                              svgIcon: shelf.svgIcon,
+                              title: shelf.title,
+                              subtitle: shelf.subtitle,
+                              onSeeAll: () =>
+                                  context.push('/category/${shelf.prefix}'),
+                            ),
                           ),
                           const SizedBox(height: 16),
                           _DesktopHorizontalShelf(
@@ -1746,8 +1687,9 @@ class _DesktopHorizontalShelfState extends State<_DesktopHorizontalShelf> {
       );
     }
 
+    final palette = context.asb;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 20),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final totalWidth = (widget.itemCount * widget.itemWidth) +
@@ -1819,6 +1761,48 @@ class _DesktopHorizontalShelfState extends State<_DesktopHorizontalShelf> {
                     ),
                   ),
                 ),
+                if (_canPrev)
+                  Positioned(
+                    right: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: 34,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.centerRight,
+                            end: Alignment.centerLeft,
+                            colors: [
+                              palette.body,
+                              palette.body.withValues(alpha: 0.0),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (_canNext)
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: 34,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.centerLeft,
+                            end: Alignment.centerRight,
+                            colors: [
+                              palette.body,
+                              palette.body.withValues(alpha: 0.0),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 Positioned(
                   right: -6,
                   top: arrowTop,
@@ -2534,6 +2518,164 @@ class _ContinueSeeAllLinkState extends State<_ContinueSeeAllLink> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _HomeTopicsCard extends StatefulWidget {
+  const _HomeTopicsCard({
+    required this.topics,
+    required this.geography,
+    required this.onOpenTag,
+    required this.onSeeAll,
+  });
+
+  final List<AsbTopicItem> topics;
+  final List<AsbTopicItem> geography;
+  final ValueChanged<String> onOpenTag;
+  final VoidCallback onSeeAll;
+
+  @override
+  State<_HomeTopicsCard> createState() => _HomeTopicsCardState();
+}
+
+class _HomeTopicsCardState extends State<_HomeTopicsCard> {
+  bool _showGeography = false;
+
+  Widget _buildTab(String label, bool active, VoidCallback onTap) {
+    final palette = context.asb;
+    return Expanded(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: active
+                ? AsbColors.ochre.withValues(alpha: 0.1)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: active ? AsbColors.ochre : Colors.transparent,
+            ),
+          ),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: AsbFonts.ui,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: active ? AsbColors.ochre : palette.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildChipWrap(List<AsbTopicItem> items) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final item in items)
+          _HomeTopicPill(
+            label:
+                '${item.name}: ${PersianUtils.toPersianDigits(item.count.toString())} اثر',
+            onTap: () => widget.onOpenTag(item.name),
+          ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    final hasGeo = widget.geography.isNotEmpty;
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(AsbSpacing.radiusLg),
+        border: Border.all(color: palette.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.only(bottom: 12),
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: palette.border)),
+            ),
+            child: hasGeo
+                ? Row(
+                    children: [
+                      _buildTab(
+                        'موضوع‌ها',
+                        !_showGeography,
+                        () => setState(() => _showGeography = false),
+                      ),
+                      const SizedBox(width: 8),
+                      _buildTab(
+                        'جغرافیای ادبی',
+                        _showGeography,
+                        () => setState(() => _showGeography = true),
+                      ),
+                    ],
+                  )
+                : Text(
+                    'موضوع‌ها',
+                    style: TextStyle(
+                      fontFamily: AsbFonts.display,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w600,
+                      color: palette.textPrimary,
+                    ),
+                  ),
+          ),
+          const SizedBox(height: 14),
+          if (hasGeo)
+            Stack(
+              alignment: AlignmentDirectional.topStart,
+              children: [
+                Visibility(
+                  visible: !_showGeography,
+                  maintainSize: true,
+                  maintainAnimation: true,
+                  maintainState: true,
+                  child: _buildChipWrap(widget.topics),
+                ),
+                Visibility(
+                  visible: _showGeography,
+                  maintainSize: true,
+                  maintainAnimation: true,
+                  maintainState: true,
+                  child: _buildChipWrap(widget.geography),
+                ),
+              ],
+            )
+          else
+            _buildChipWrap(widget.topics),
+          Container(
+            margin: const EdgeInsets.only(top: 14),
+            padding: const EdgeInsets.only(top: 10),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: palette.border)),
+            ),
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: _ContinueSeeAllLink(
+                label: 'همه',
+                onTap: widget.onSeeAll,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

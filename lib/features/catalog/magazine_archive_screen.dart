@@ -10,10 +10,11 @@ import '../../core/models/work_summary.dart';
 import '../../core/network/asb_image_cache.dart';
 import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
+import '../../core/utils/persian_utils.dart';
+import '../../core/utils/topic_taxonomy.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
-import '../../shared/widgets/asb_tag_works_sheet.dart';
 
 final _htmlTagStripRe = RegExp(r'<[^>]+>');
 
@@ -47,6 +48,9 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
   int _activeFeatureIdx = 0;
   int _featuredCount = 0;
   bool _isPointerInside = false;
+  bool _showSectionsTab = false;
+  String? _activeTopic;
+  String? _activeSection;
   Timer? _featureTimer;
 
   @override
@@ -92,7 +96,7 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
     final width = MediaQuery.sizeOf(context).width;
     final isWideMasthead = width >= 700;
     final isTwoColFeature = width >= 860;
-    final isTwoColBody = width >= 900;
+    final isTwoColGrid = width >= 960;
     final isCompactRow = width <= 700;
 
     final magazinePosts = catalog.books
@@ -103,23 +107,34 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
     _syncTimer(featured.length);
 
     final snippets = <String, WorkSnippet?>{};
+    final tagsBySlug = <String, List<String>>{};
+    final sectionBySlug = <String, String>{};
     for (final post in magazinePosts) {
-      snippets[post.slug] =
-          ref.watch(workSnippetProvider(post.slug)).valueOrNull;
-    }
-
-    final topics = <String>[];
-    final seenTopics = <String>{};
-    for (final post in magazinePosts) {
-      final snippet = snippets[post.slug];
-      if (snippet == null) continue;
-      for (final t in snippet.tags) {
-        final trimmed = t.trim();
-        if (trimmed.isNotEmpty && seenTopics.add(trimmed)) {
-          topics.add(trimmed);
-        }
+      final s = ref.watch(workSnippetProvider(post.slug)).valueOrNull;
+      snippets[post.slug] = s;
+      if (s != null) {
+        tagsBySlug[post.slug] = s.tags;
+        sectionBySlug[post.slug] = s.section;
       }
     }
+
+    final creatorNames = collectCreatorTagNames(catalog.books);
+    final magTopics =
+        buildMagazineTopics(magazinePosts, tagsBySlug, creatorNames);
+    final magSections = buildMagazineSections(magazinePosts, sectionBySlug);
+
+    final filteredPosts = magazinePosts.where((post) {
+      if (_activeTopic != null) {
+        final tags = tagsBySlug[post.slug] ?? const <String>[];
+        return tags.any((t) => t.trim() == _activeTopic);
+      }
+      if (_activeSection != null) {
+        final sec = (sectionBySlug[post.slug] ?? '').trim();
+        final label = sec.isEmpty ? 'یادداشت' : sec;
+        return label == _activeSection;
+      }
+      return true;
+    }).toList(growable: false);
 
     String kickerFor(WorkSummary post) {
       final s = snippets[post.slug];
@@ -250,16 +265,48 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
     }
 
     Widget buildArticlesList() {
+      final activeLabel = _activeTopic ?? _activeSection;
+      final heading = activeLabel != null
+          ? '$activeLabel: ${PersianUtils.toPersianDigits(filteredPosts.length.toString())} اثر'
+          : 'همه‌ی نوشته‌ها';
+
+      Widget buildCard(WorkSummary post) {
+        final snippet = snippets[post.slug];
+        final displayAuthor =
+            post.authorsPlain.isNotEmpty ? post.authorsPlain : post.author;
+        final bylineParts = [
+          if (displayAuthor.isNotEmpty) displayAuthor,
+          if (post.translator.isNotEmpty) 'ترجمه‌ی ${post.translator}',
+        ];
+        final byline = bylineParts.join('، ');
+        final excerpt = _cleanSummaryText(snippet?.summary ?? '');
+        final thumbUrl = imageFor(post);
+
+        return _HoverMagazineArticleRow(
+          post: post,
+          kicker: kickerFor(post),
+          byline: byline,
+          excerpt: excerpt,
+          thumbUrl: thumbUrl,
+          isFirst: true,
+          isCompactRow: isCompactRow,
+          isUnlocked: ownedSlugs.contains(post.slug),
+          accessType: ownedAccessTypes[post.slug],
+          onTap: () => context.push('/work/${post.slug}', extra: post),
+        );
+      }
+
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
             padding: const EdgeInsets.only(bottom: 12),
+            margin: const EdgeInsets.only(bottom: 18),
             decoration: BoxDecoration(
               border: Border(bottom: BorderSide(color: palette.border)),
             ),
             child: Text(
-              'همه‌ی نوشته‌ها',
+              heading,
               style: TextStyle(
                 fontFamily: AsbFonts.display,
                 fontSize: 18.4,
@@ -268,80 +315,173 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
               ),
             ),
           ),
-          for (var i = 0; i < magazinePosts.length; i++) ...[
-            Builder(
-              builder: (context) {
-                final post = magazinePosts[i];
-                final snippet = snippets[post.slug];
-                final displayAuthor = post.authorsPlain.isNotEmpty
-                    ? post.authorsPlain
-                    : post.author;
-                final bylineParts = [
-                  if (displayAuthor.isNotEmpty) displayAuthor,
-                  if (post.translator.isNotEmpty) 'ترجمه‌ی ${post.translator}',
-                ];
-                final byline = bylineParts.join('، ');
-                final excerpt = _cleanSummaryText(snippet?.summary ?? '');
-                final thumbUrl = imageFor(post);
-
-                return _HoverMagazineArticleRow(
-                  post: post,
-                  kicker: kickerFor(post),
-                  byline: byline,
-                  excerpt: excerpt,
-                  thumbUrl: thumbUrl,
-                  isFirst: i == 0,
-                  isCompactRow: isCompactRow,
-                  isUnlocked: ownedSlugs.contains(post.slug),
-                  accessType: ownedAccessTypes[post.slug],
-                  onTap: () => context.push('/work/${post.slug}', extra: post),
+          if (filteredPosts.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 28),
+              child: Text(
+                'نوشته‌ای با این انتخاب پیدا نشد.',
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 14.5,
+                  color: palette.textSecondary,
+                ),
+              ),
+            )
+          else if (isTwoColGrid)
+            LayoutBuilder(
+              builder: (context, constraints) {
+                const gap = 20.0;
+                final cardW = (constraints.maxWidth - gap) / 2;
+                return Wrap(
+                  spacing: gap,
+                  runSpacing: gap,
+                  children: [
+                    for (final post in filteredPosts)
+                      SizedBox(width: cardW, child: buildCard(post)),
+                  ],
                 );
               },
+            )
+          else
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < filteredPosts.length; i++) ...[
+                  buildCard(filteredPosts[i]),
+                  if (i < filteredPosts.length - 1)
+                    const SizedBox(height: 14),
+                ],
+              ],
             ),
-            if (i < magazinePosts.length - 1)
-              Divider(height: 1, color: palette.border),
-          ],
         ],
       );
     }
 
-    Widget buildTopicsAside() {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            padding: const EdgeInsets.only(bottom: 11),
-            margin: const EdgeInsets.only(bottom: 16),
-            decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: palette.border)),
-            ),
-            child: Text(
-              'موضوع‌ها',
-              style: TextStyle(
-                fontFamily: AsbFonts.display,
-                fontSize: 16.8,
-                fontWeight: FontWeight.w700,
-                color: palette.textPrimary,
+    Widget buildFilterCard() {
+      final hasFilter = _activeTopic != null || _activeSection != null;
+      return Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: isCompactRow ? 16 : 22,
+          vertical: isCompactRow ? 16 : 18,
+        ),
+        decoration: BoxDecoration(
+          color: palette.surface,
+          borderRadius: BorderRadius.circular(AsbSpacing.radiusLg),
+          border: Border.all(color: palette.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.only(bottom: 14),
+              margin: const EdgeInsets.only(bottom: 14),
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: palette.border)),
+              ),
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _MagTabPill(
+                        label: 'موضوع‌ها',
+                        active: !_showSectionsTab,
+                        onTap: () => setState(() => _showSectionsTab = false),
+                      ),
+                      const SizedBox(width: 8),
+                      _MagTabPill(
+                        label: 'دسته‌بندی‌ها',
+                        active: _showSectionsTab,
+                        onTap: () => setState(() => _showSectionsTab = true),
+                      ),
+                    ],
+                  ),
+                  if (hasFilter)
+                    OutlinedButton(
+                      onPressed: () => setState(() {
+                        _activeTopic = null;
+                        _activeSection = null;
+                      }),
+                      style: OutlinedButton.styleFrom(
+                        side: BorderSide(color: palette.border),
+                        shape: const StadiumBorder(),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 6,
+                        ),
+                        minimumSize: const Size(0, 34),
+                      ),
+                      child: Text(
+                        'نمایش همه‌ی نوشته‌ها',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 12.5,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
-          ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final topic in topics)
-                _HoverTopicPill(
-                  label: topic,
-                  onTap: () => showAsbTagWorksSheet(
-                    context,
-                    ref,
-                    tag: topic,
-                    allBooks: catalog.books,
+            Stack(
+              alignment: AlignmentDirectional.topStart,
+              children: [
+                Visibility(
+                  visible: !_showSectionsTab,
+                  maintainSize: true,
+                  maintainAnimation: true,
+                  maintainState: true,
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final item in magTopics)
+                        _HoverTopicPill(
+                          label:
+                              '${item.name}: ${PersianUtils.toPersianDigits(item.count.toString())} اثر',
+                          active: _activeTopic == item.name,
+                          onTap: () => setState(() {
+                            _activeSection = null;
+                            _activeTopic = _activeTopic == item.name
+                                ? null
+                                : item.name;
+                          }),
+                        ),
+                    ],
                   ),
                 ),
-            ],
-          ),
-        ],
+                Visibility(
+                  visible: _showSectionsTab,
+                  maintainSize: true,
+                  maintainAnimation: true,
+                  maintainState: true,
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final sec in magSections)
+                        _HoverTopicPill(
+                          label:
+                              '${sec.name}: ${PersianUtils.toPersianDigits(sec.count.toString())} اثر',
+                          active: _activeSection == sec.name,
+                          onTap: () => setState(() {
+                            _activeTopic = null;
+                            _activeSection = _activeSection == sec.name
+                                ? null
+                                : sec.name;
+                          }),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       );
     }
 
@@ -433,81 +573,60 @@ class _MagazineArchiveScreenState extends ConsumerState<MagazineArchiveScreen> {
                             ),
                             SizedBox(height: isWideMasthead ? 48 : 32),
 
-                            // Featured Stage (`.mag-feature`)
+                            // Framed Featured Stage (`.mag-feature--archive`)
                             if (featured.isNotEmpty) ...[
                               MouseRegion(
                                 onEnter: (_) => _isPointerInside = true,
                                 onExit: (_) => _isPointerInside = false,
-                                child: isTwoColFeature
-                                    ? Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.center,
-                                        children: [
-                                          Expanded(
-                                            flex: 100,
-                                            child: buildFeatureStage(),
-                                          ),
-                                          const SizedBox(width: 48),
-                                          Expanded(
-                                            flex: 105,
-                                            child: buildFeatureList(),
-                                          ),
-                                        ],
-                                      )
-                                    : Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        children: [
-                                          buildFeatureStage(),
-                                          const SizedBox(height: 24),
-                                          buildFeatureList(),
-                                        ],
-                                      ),
-                              ),
-                              // Gold gradient rule (`.mag-feature::after`)
-                              Container(
-                                margin:
-                                    const EdgeInsets.only(top: 28, bottom: 32),
-                                height: 1,
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    colors: [
-                                      AsbColors.ochre.withValues(alpha: 0.0),
-                                      const Color(0x8CE2B02A),
-                                      AsbColors.ochre.withValues(alpha: 0.0),
-                                    ],
+                                child: Container(
+                                  padding:
+                                      EdgeInsets.all(isTwoColFeature ? 28 : 18),
+                                  decoration: BoxDecoration(
+                                    color: palette.surface,
+                                    borderRadius: BorderRadius.circular(
+                                      AsbSpacing.radiusLg,
+                                    ),
+                                    border: Border.all(color: palette.border),
                                   ),
+                                  child: isTwoColFeature
+                                      ? Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.center,
+                                          children: [
+                                            Expanded(
+                                              flex: 100,
+                                              child: buildFeatureStage(),
+                                            ),
+                                            const SizedBox(width: 48),
+                                            Expanded(
+                                              flex: 105,
+                                              child: buildFeatureList(),
+                                            ),
+                                          ],
+                                        )
+                                      : Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            buildFeatureStage(),
+                                            const SizedBox(height: 22),
+                                            buildFeatureList(),
+                                          ],
+                                        ),
                                 ),
                               ),
+                              SizedBox(height: isTwoColFeature ? 28 : 20),
                             ],
 
-                            // Body: All Articles + Topics Aside (`.mag-body`)
-                            isTwoColBody
-                                ? Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Expanded(child: buildArticlesList()),
-                                      if (topics.isNotEmpty) ...[
-                                        const SizedBox(width: 56),
-                                        SizedBox(
-                                          width: 240,
-                                          child: buildTopicsAside(),
-                                        ),
-                                      ],
-                                    ],
-                                  )
-                                : Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      buildArticlesList(),
-                                      if (topics.isNotEmpty) ...[
-                                        const SizedBox(height: 36),
-                                        buildTopicsAside(),
-                                      ],
-                                    ],
-                                  ),
+                            // Full-width Filter Card (zero-jump 2-tab)
+                            if (magTopics.isNotEmpty ||
+                                magSections.isNotEmpty) ...[
+                              buildFilterCard(),
+                              SizedBox(height: isTwoColFeature ? 32 : 24),
+                            ],
+
+                            // Full-width Boxed Articles Grid
+                            buildArticlesList(),
                           ],
                         ),
                       ),
@@ -562,10 +681,15 @@ class _HoverMagazineArticleRowState extends State<_HoverMagazineArticleRow> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
-        child: Padding(
-          padding: EdgeInsets.only(
-            top: widget.isFirst ? 18 : (widget.isCompactRow ? 14 : 32),
-            bottom: widget.isCompactRow ? 14 : 32,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: EdgeInsets.all(widget.isCompactRow ? 16 : 20),
+          decoration: BoxDecoration(
+            color: palette.surface,
+            borderRadius: BorderRadius.circular(AsbSpacing.radiusLg),
+            border: Border.all(
+              color: _hovered ? AsbColors.ochre : palette.border,
+            ),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -589,9 +713,9 @@ class _HoverMagazineArticleRowState extends State<_HoverMagazineArticleRow> {
                       duration: const Duration(milliseconds: 160),
                       style: TextStyle(
                         fontFamily: AsbFonts.display,
-                        fontSize: widget.isCompactRow ? 16.32 : 24.0,
+                        fontSize: widget.isCompactRow ? 16.32 : 19.2,
                         fontWeight: FontWeight.w700,
-                        height: 1.45,
+                        height: 1.5,
                         color:
                             _hovered ? AsbColors.ochre : palette.textPrimary,
                       ),
@@ -637,16 +761,16 @@ class _HoverMagazineArticleRowState extends State<_HoverMagazineArticleRow> {
                 ),
               ),
               if (widget.thumbUrl.isNotEmpty) ...[
-                SizedBox(width: widget.isCompactRow ? 18 : 32),
+                SizedBox(width: widget.isCompactRow ? 14 : 20),
                 SizedBox(
-                  width: widget.isCompactRow ? 92 : 150,
+                  width: widget.isCompactRow ? 92 : 132,
                   child: AspectRatio(
                     aspectRatio: 4 / 3,
                     child: ClipRRect(
                       borderRadius:
                           BorderRadius.circular(AsbSpacing.radiusMd),
                       child: Container(
-                        color: palette.surface,
+                        color: palette.body,
                         child: CachedNetworkImage(
                           cacheManager: AsbImageCacheManager.instance,
                           imageUrl: widget.thumbUrl,
@@ -665,14 +789,59 @@ class _HoverMagazineArticleRowState extends State<_HoverMagazineArticleRow> {
   }
 }
 
-class _HoverTopicPill extends StatefulWidget {
-  const _HoverTopicPill({
+class _MagTabPill extends StatelessWidget {
+  const _MagTabPill({
     required this.label,
+    required this.active,
     required this.onTap,
   });
 
   final String label;
+  final bool active;
   final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        decoration: BoxDecoration(
+          color: active
+              ? AsbColors.ochre.withValues(alpha: 0.12)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: active ? AsbColors.ochre : Colors.transparent,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontFamily: AsbFonts.ui,
+            fontSize: 13.8,
+            fontWeight: FontWeight.w600,
+            color: active ? AsbColors.ochre : palette.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HoverTopicPill extends StatefulWidget {
+  const _HoverTopicPill({
+    required this.label,
+    required this.onTap,
+    this.active = false,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+  final bool active;
 
   @override
   State<_HoverTopicPill> createState() => _HoverTopicPillState();
@@ -684,6 +853,7 @@ class _HoverTopicPillState extends State<_HoverTopicPill> {
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
+    final highlight = widget.active || _hovered;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
@@ -693,12 +863,14 @@ class _HoverTopicPillState extends State<_HoverTopicPill> {
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(horizontal: 13.6, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 13.6, vertical: 6.5),
           decoration: BoxDecoration(
-            color: palette.body,
+            color: widget.active
+                ? AsbColors.ochre.withValues(alpha: 0.12)
+                : palette.body,
             borderRadius: BorderRadius.circular(999),
             border: Border.all(
-              color: _hovered ? AsbColors.ochre : palette.border,
+              color: highlight ? AsbColors.ochre : palette.border,
             ),
           ),
           child: AnimatedDefaultTextStyle(
@@ -706,7 +878,8 @@ class _HoverTopicPillState extends State<_HoverTopicPill> {
             style: TextStyle(
               fontFamily: AsbFonts.ui,
               fontSize: 13.12,
-              color: _hovered ? AsbColors.ochre : palette.textSecondary,
+              fontWeight: widget.active ? FontWeight.w600 : FontWeight.w400,
+              color: highlight ? AsbColors.ochre : palette.textSecondary,
             ),
             child: Text(widget.label),
           ),

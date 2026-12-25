@@ -18,6 +18,7 @@ import '../../core/utils/persian_utils.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../shared/widgets/asb_adaptive_sheet.dart';
 import '../../shared/widgets/asb_confirm_dialog.dart';
+import '../../shared/widgets/asb_feedback_sheet.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
 import '../../shared/widgets/asb_reading_lamp.dart';
@@ -291,6 +292,27 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                         fontFamily: AsbFonts.ui,
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  TextButton.icon(
+                    onPressed: () => showAsbFeedbackSheet(
+                      context,
+                      ref,
+                      currentRoute: '/profile',
+                    ),
+                    icon: AsbSvgIcon(
+                      AsbIcons.flag,
+                      size: 16,
+                      color: palette.textSecondary,
+                    ),
+                    label: Text(
+                      'پیشنهاد شما و گزارش مشکل',
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 13.5,
+                        color: palette.textSecondary,
                       ),
                     ),
                   ),
@@ -1061,6 +1083,16 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                       svgIcon: AsbIcons.privacyShield,
                       title: 'حریم خصوصی',
                       onTap: () => context.push('/privacy'),
+                    ),
+                    Divider(height: 1, color: palette.border),
+                    _SettingsRowTile(
+                      svgIcon: AsbIcons.flag,
+                      title: 'پیشنهاد شما و گزارش مشکل',
+                      onTap: () => showAsbFeedbackSheet(
+                        context,
+                        ref,
+                        currentRoute: '/profile',
+                      ),
                     ),
                   ],
                 ),

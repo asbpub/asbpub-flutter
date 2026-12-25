@@ -148,7 +148,7 @@ void main() {
       launchedUrls,
       ['https://www.asbpub.ir/api/payment/bitpay/go?id=778899'],
     );
-    expect(find.text('باز کردن دوباره درگاه'), findsOneWidget);
+    expect(find.text('پرداخت تازه'), findsOneWidget);
     expect(
       find.textContaining('مبلغ دقیق را با سه‌رقم آخرِ یکتا'),
       findsNothing,

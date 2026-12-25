@@ -149,6 +149,33 @@ class CategoriesScreen extends ConsumerWidget {
                   onTap: () => context.push('/creators'),
                 ),
               ),
+              const SizedBox(height: 12),
+              Material(
+                color: palette.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(color: palette.border),
+                ),
+                child: ListTile(
+                  title: const Text(
+                    'موضوع‌ها و جغرافیای ادبی',
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'فهرست کامل موضوع‌ها و ادبیات سرزمین‌ها',
+                    style: TextStyle(fontSize: 12, color: palette.textMuted),
+                  ),
+                  trailing: AsbSvgIcon(
+                    AsbIcons.chevronLeft,
+                    size: 18,
+                    color: palette.textMuted,
+                  ),
+                  onTap: () => context.push('/tags'),
+                ),
+              ),
               if (catalog.series.isNotEmpty) ...[
                 const SizedBox(height: 20),
                 Text(

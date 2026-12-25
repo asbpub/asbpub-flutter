@@ -44,8 +44,15 @@ class AsbScrollBehavior extends MaterialScrollBehavior {
   ) {
     final isVertical = details.direction == AxisDirection.down ||
         details.direction == AxisDirection.up;
-    if (!isVertical || !_isDesktopPlatform(context)) {
+    if (!isVertical) {
       return super.buildScrollbar(context, child, details);
+    }
+    if (!_isDesktopPlatform(context)) {
+      return Scrollbar(
+        controller: details.controller,
+        scrollbarOrientation: ScrollbarOrientation.right,
+        child: child,
+      );
     }
 
     final wrapped = _AsbSmoothWheelWrapper(

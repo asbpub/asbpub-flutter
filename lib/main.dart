@@ -277,6 +277,14 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
       ref.invalidate(ownedSlugsProvider);
       unawaited(ref.read(catalogProvider.notifier).refresh());
 
+      asbUnlockedOrderSlugNotifier.value = slug;
+      scheduleMicrotask(() {
+        if (asbUnlockedOrderSlugNotifier.value == slug) {
+          asbUnlockedOrderSlugNotifier.value = null;
+        }
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+
       final navCtx = _rootNavigatorContext;
       if (navCtx != null && navCtx.mounted) {
         unawaited(showAsbPurchaseThanksDialog(navCtx));

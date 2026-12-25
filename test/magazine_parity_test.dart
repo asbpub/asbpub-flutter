@@ -276,8 +276,8 @@ void main() {
     expect(find.text('کِن گِلدِر، ترجمه‌ی نیما م. اشرفی'), findsOneWidget);
     expect(find.text('۵۰٬۰۰۰ تومان'), findsOneWidget);
     expect(find.text('موضوع‌ها'), findsOneWidget);
-    expect(find.text('کتاب‌خوانی'), findsOneWidget);
-    expect(find.text('نقد ادبی'), findsOneWidget);
+    expect(find.text('کتاب‌خوانی: ۱ اثر'), findsOneWidget);
+    expect(find.text('نقد ادبی: ۱ اثر'), findsOneWidget);
   });
 
   testWidgets('WorkDetailScreen magazine renders hero glass, inline prose, پایان, and support box without reader CTA', (tester) async {

@@ -651,6 +651,12 @@ abstract final class AsbIcons {
       '<path d="M10.2 3.2C8.4 5.2 6.8 6.6 5.2 8c1.6 1.4 3.2 2.8 5 4.8"/>'
       '</svg>';
 
+  static const String flag =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/>'
+      '<line x1="4" y1="22" x2="4" y2="15"/>'
+      '</svg>';
+
   /// Custom backref arrow matching `css/src/25-footnotes.css:205` (flipped in RTL).
   static const String footnoteBackref =
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'
