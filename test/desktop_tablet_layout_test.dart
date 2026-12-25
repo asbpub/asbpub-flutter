@@ -1280,9 +1280,7 @@ void main() {
     final releaseNotes = File('release_notes.md').readAsStringSync().trim();
     expect(
       releaseNotes.replaceAll('\r\n', '\n'),
-      'افزوده شدن صفحه‌ی کامل اعلان‌ها با دسته‌بندی و مرتب‌سازی؛\n'
-      'بهبود نمایش و ارسال کارت هدیه؛\n'
-      'رفع مشکلات جزئی و هماهنگی بیش‌تر با سایت.',
+      'رفع مشکلات جزئی.',
     );
   });
 }

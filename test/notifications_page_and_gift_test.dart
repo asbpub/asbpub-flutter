@@ -1,10 +1,12 @@
 import 'package:asbpub_app/core/providers/notifications_inbox_provider.dart';
 import 'package:asbpub_app/core/services/app_link_handler.dart';
+import 'package:asbpub_app/core/services/update_service.dart';
 import 'package:asbpub_app/core/theme/asb_theme.dart';
 import 'package:asbpub_app/features/auth/auth_provider.dart';
 import 'package:asbpub_app/features/gift/gift_card_widget.dart';
 import 'package:asbpub_app/features/library/library_service.dart';
 import 'package:asbpub_app/features/notifications/notifications_screen.dart';
+import 'package:asbpub_app/shared/widgets/asb_editorial_widgets.dart';
 import 'package:asbpub_app/shared/widgets/asb_icons.dart';
 import 'package:asbpub_app/shared/widgets/asb_notifications_inbox.dart';
 import 'package:flutter/material.dart';
@@ -418,4 +420,160 @@ void main() {
     expect(find.text('بارگیری تصویر کارت'), findsOneWidget);
     expect(find.text('کپی متن و لینک'), findsOneWidget);
   });
+
+  testWidgets(
+    'Mobile notification bottom sheet uses root navigator over bottom bar and stays compact while loading',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authProvider.overrideWith(() => _FakeAuthNotifier(_makeUser())),
+            notificationsInboxProvider.overrideWith(
+              (ref) => _FakeInboxNotifier(
+                ref,
+                const NotificationsInboxState(
+                  items: [],
+                  unreadCount: 0,
+                  isLoading: true,
+                  hasLoaded: false,
+                ),
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AsbTheme.dark(),
+            home: Directionality(
+              textDirection: TextDirection.rtl,
+              child: Scaffold(
+                body: Navigator(
+                  onGenerateRoute: (_) => MaterialPageRoute<void>(
+                    builder: (_) => const Scaffold(
+                      body: Center(
+                        child: AsbNotificationBellButton(
+                          isDesktop: false,
+                          iconColor: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                bottomNavigationBar: const SizedBox(height: 68),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.byTooltip('اعلان‌ها'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('اعلان‌ها'), findsOneWidget);
+      expect(find.text('مشاهده‌ی همه‌ی اعلان‌ها'), findsOneWidget);
+
+      final panelFinder = find
+          .ancestor(
+            of: find.text('مشاهده‌ی همه‌ی اعلان‌ها'),
+            matching: find.byType(Container),
+          )
+          .first;
+      final panelRect = tester.getRect(panelFinder);
+      expect(panelRect.height, lessThan(300));
+      expect(panelRect.bottom, greaterThanOrEqualTo(840));
+    },
+  );
+
+  testWidgets(
+    'Mobile AsbWordmarkHeader aligns bell and theme icons symmetrically with no overflow when update exists',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authProvider.overrideWith(() => _FakeAuthNotifier(_makeUser())),
+            availableUpdateProvider.overrideWith((_) async => null),
+            notificationsInboxProvider.overrideWith(
+              (ref) => _FakeInboxNotifier(
+                ref,
+                const NotificationsInboxState(
+                  items: [],
+                  unreadCount: 0,
+                  hasLoaded: true,
+                ),
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AsbTheme.dark(),
+            home: const Directionality(
+              textDirection: TextDirection.rtl,
+              child: Scaffold(appBar: AsbWordmarkHeader()),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      final bellCenter = tester.getCenter(find.byTooltip('اعلان‌ها'));
+      final themeCenter = tester.getCenter(find.byTooltip('حالت روشن'));
+      expect((390.0 - bellCenter.dx) - themeCenter.dx, closeTo(0.0, 1.0));
+      expect(themeCenter.dx, closeTo(32.0, 1.0));
+
+      const sampleUpdate = AppUpdateInfo(
+        versionCode: 99,
+        versionName: '1.1',
+        downloadUrl: 'https://dl.asbpub.ir/download/asbpub-1.0.apk',
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('with-update'),
+          overrides: [
+            authProvider.overrideWith(() => _FakeAuthNotifier(_makeUser())),
+            availableUpdateProvider.overrideWith((_) async => sampleUpdate),
+            notificationsInboxProvider.overrideWith(
+              (ref) => _FakeInboxNotifier(
+                ref,
+                const NotificationsInboxState(
+                  items: [],
+                  unreadCount: 0,
+                  hasLoaded: true,
+                ),
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AsbTheme.dark(),
+            home: const Directionality(
+              textDirection: TextDirection.rtl,
+              child: Scaffold(appBar: AsbWordmarkHeader()),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      final bellCenter2 = tester.getCenter(find.byTooltip('اعلان‌ها'));
+      final themeCenter2 = tester.getCenter(find.byTooltip('حالت روشن'));
+      expect((390.0 - bellCenter2.dx) - themeCenter2.dx, closeTo(0.0, 1.0));
+      expect(find.byTooltip('نسخه‌ی جدیدی در دسترس است.'), findsOneWidget);
+    },
+  );
 }

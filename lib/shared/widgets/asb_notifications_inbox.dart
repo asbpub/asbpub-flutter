@@ -325,6 +325,7 @@ class AsbNotificationBellButton extends ConsumerWidget {
       }
       showGeneralDialog<void>(
         context: context,
+        useRootNavigator: true,
         barrierDismissible: true,
         barrierLabel: 'بستن صندوق اعلان‌ها',
         barrierColor: Colors.transparent,
@@ -368,6 +369,7 @@ class AsbNotificationBellButton extends ConsumerWidget {
 
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) {
@@ -399,8 +401,8 @@ class AsbNotificationBellButton extends ConsumerWidget {
         : PersianUtils.toPersianDigits('$unread');
 
     return SizedBox(
-      width: isDesktop ? 36 : 38,
-      height: isDesktop ? 36 : 38,
+      width: isDesktop ? 36 : 40,
+      height: isDesktop ? 36 : 40,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
@@ -408,16 +410,19 @@ class AsbNotificationBellButton extends ConsumerWidget {
             child: IconButton(
               tooltip: 'اعلان‌ها',
               onPressed: () => _openInbox(context, ref),
-              iconSize: isDesktop ? 19 : 20,
+              iconSize: isDesktop ? 19 : 21,
               padding: EdgeInsets.zero,
               constraints: BoxConstraints.tightFor(
-                width: isDesktop ? 34 : 36,
-                height: isDesktop ? 34 : 36,
+                width: isDesktop ? 34 : 40,
+                height: isDesktop ? 34 : 40,
+              ),
+              style: IconButton.styleFrom(
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
               hoverColor: hoverColor,
               icon: AsbSvgIcon(
                 AsbIcons.accountBell,
-                size: isDesktop ? 19 : 20,
+                size: isDesktop ? 19 : 21,
                 color: iconColor,
               ),
             ),
@@ -619,32 +624,39 @@ class _AsbNotificationsPanelState
             Divider(height: 1, color: palette.border),
             Flexible(
               child: state.isLoading && state.items.isEmpty
-                  ? const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 36),
-                      child: Center(
-                        child: SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.2,
-                            color: AsbColors.ochre,
+                  ? const SizedBox(
+                      width: double.infinity,
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(vertical: 40),
+                        child: Center(
+                          heightFactor: 1,
+                          child: SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.2,
+                              color: AsbColors.ochre,
+                            ),
                           ),
                         ),
                       ),
                     )
                   : previewItems.isEmpty
-                      ? Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 42,
-                          ),
-                          child: Text(
-                            kAsbEmptyNotificationsText,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontFamily: AsbFonts.ui,
-                              fontSize: 13.5,
-                              color: palette.textSecondary,
+                      ? SizedBox(
+                          width: double.infinity,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 20,
+                              vertical: 42,
+                            ),
+                            child: Text(
+                              kAsbEmptyNotificationsText,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                fontSize: 13.5,
+                                color: palette.textSecondary,
+                              ),
                             ),
                           ),
                         )

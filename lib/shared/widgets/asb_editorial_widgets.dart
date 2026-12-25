@@ -70,72 +70,96 @@ class AsbWordmarkHeader extends ConsumerWidget implements PreferredSizeWidget {
 
     Widget buildLeading() {
       if (showBack) {
-        return IconButton(
-          tooltip: 'بازگشت',
-          onPressed: onBack ??
-              () {
-                final nav = Navigator.of(context);
-                if (nav.canPop()) {
-                  nav.pop();
-                } else {
-                  GoRouter.maybeOf(context)?.go('/');
-                }
-              },
-          icon: AsbSvgIcon(
-            AsbIcons.backArrow,
-            size: 22,
-            color: palette.textPrimary,
+        return Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(start: 12),
+            child: IconButton(
+              tooltip: 'بازگشت',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+              style: IconButton.styleFrom(
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: onBack ??
+                  () {
+                    final nav = Navigator.of(context);
+                    if (nav.canPop()) {
+                      nav.pop();
+                    } else {
+                      GoRouter.maybeOf(context)?.go('/');
+                    }
+                  },
+              icon: AsbSvgIcon(
+                AsbIcons.backArrow,
+                size: 22,
+                color: palette.textPrimary,
+              ),
+            ),
           ),
         );
       }
       if (!isLoggedIn && updateInfo == null) {
         return const SizedBox(width: 56);
       }
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (isLoggedIn)
-            AsbNotificationBellButton(
-              isDesktop: false,
-              iconColor: palette.textPrimary,
-            ),
-          if (updateInfo != null)
-            IconButton(
-              tooltip: 'نسخه‌ی جدیدی در دسترس است.',
-              onPressed: () async {
-                final accept =
-                    await showAsbDesktopUpdateDialog(context, updateInfo);
-                if (accept == true && context.mounted) {
-                  ref
-                      .read(asbUpdateDownloadProvider.notifier)
-                      .startUpdate(updateInfo);
-                }
-              },
-              icon: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  const Icon(
-                    Icons.file_download_outlined,
-                    size: 22,
-                    color: AsbColors.ochre,
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(start: 12),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (isLoggedIn)
+                AsbNotificationBellButton(
+                  isDesktop: false,
+                  iconColor: palette.textPrimary,
+                ),
+              if (hasBothLeading) const SizedBox(width: 4),
+              if (updateInfo != null)
+                IconButton(
+                  tooltip: 'نسخه‌ی جدیدی در دسترس است.',
+                  padding: EdgeInsets.zero,
+                  constraints:
+                      const BoxConstraints.tightFor(width: 40, height: 40),
+                  style: IconButton.styleFrom(
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
-                  Positioned(
-                    top: -2,
-                    left: -2,
-                    child: Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
+                  onPressed: () async {
+                    final accept =
+                        await showAsbDesktopUpdateDialog(context, updateInfo);
+                    if (accept == true && context.mounted) {
+                      ref
+                          .read(asbUpdateDownloadProvider.notifier)
+                          .startUpdate(updateInfo);
+                    }
+                  },
+                  icon: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      const Icon(
+                        Icons.file_download_outlined,
+                        size: 22,
                         color: AsbColors.ochre,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: palette.body, width: 1.5),
                       ),
-                    ),
+                      Positioned(
+                        top: -2,
+                        left: -2,
+                        child: Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: AsbColors.ochre,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: palette.body, width: 1.5),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
-        ],
+                ),
+            ],
+          ),
+        ),
       );
     }
 
@@ -152,7 +176,7 @@ class AsbWordmarkHeader extends ConsumerWidget implements PreferredSizeWidget {
         navBarColor: palette.surface,
         darkIcons: !isDark,
       ),
-      leadingWidth: hasBothLeading ? 96 : 56,
+      leadingWidth: hasBothLeading ? 104 : 56,
       leading: buildLeading(),
       title: GestureDetector(
         onTap: onLogoTap,
@@ -176,6 +200,11 @@ class AsbWordmarkHeader extends ConsumerWidget implements PreferredSizeWidget {
       actions: [
         IconButton(
           tooltip: isDark ? 'حالت روشن' : 'حالت تیره',
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+          style: IconButton.styleFrom(
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
           onPressed: () => ref.read(themeModeProvider.notifier).toggle(),
           icon: AsbSvgIcon(
             isDark ? AsbIcons.sun : AsbIcons.moon,
@@ -183,7 +212,7 @@ class AsbWordmarkHeader extends ConsumerWidget implements PreferredSizeWidget {
             color: palette.textPrimary,
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 12),
       ],
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(1),
