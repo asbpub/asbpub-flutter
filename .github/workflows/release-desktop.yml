@@ -230,7 +230,32 @@ jobs:
       (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/desktop-v') || startsWith(github.ref, 'refs/tags/windows-v') || startsWith(github.ref, 'refs/tags/macos-v'))
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Sync Desktop releases directly to Chabokan FTP
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CHABOKAN_FTP_HOST: ${{ secrets.CHABOKAN_FTP_HOST }}
+          CHABOKAN_FTP_USER: ${{ secrets.CHABOKAN_FTP_USER }}
+          CHABOKAN_FTP_PASS: ${{ secrets.CHABOKAN_FTP_PASS }}
+          CHABOKAN_FTP_PORT: ${{ secrets.CHABOKAN_FTP_PORT }}
+          CHABOKAN_FTP_DIR: ${{ secrets.CHABOKAN_FTP_DIR }}
+        run: python3 .github/scripts/sync_chabokan_ftp.py --upload-platforms windows,macos
+
+      - name: Trigger Vercel redeploy directly
+        env:
+          RAW_VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+        run: |
+          HOOK="$(printf '%s' "$RAW_VERCEL_DEPLOY_HOOK" | tr -d '\r\n')"
+          if [ -z "$HOOK" ]; then
+            echo "VERCEL_DEPLOY_HOOK not configured; skipping direct Vercel redeploy."
+            exit 0
+          fi
+          curl -fsSL -X POST "$HOOK"
+
       - name: Dispatch daily-build.yml on asbpub/asbpub
+        continue-on-error: true
         env:
           ASBPUB_SYNC_TOKEN: ${{ secrets.ASBPUB_SYNC_TOKEN }}
         run: |
