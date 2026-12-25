@@ -1834,6 +1834,96 @@ class _DesktopHorizontalShelfState extends State<_DesktopHorizontalShelf> {
   }
 }
 
+class _HeroCoverFrame extends StatefulWidget {
+  const _HeroCoverFrame({
+    required this.work,
+    required this.coverWidth,
+    required this.coverHeight,
+    required this.isWide,
+    required this.onTap,
+  });
+
+  final WorkSummary work;
+  final double coverWidth;
+  final double coverHeight;
+  final bool isWide;
+  final VoidCallback onTap;
+
+  @override
+  State<_HeroCoverFrame> createState() => _HeroCoverFrameState();
+}
+
+class _HeroCoverFrameState extends State<_HeroCoverFrame> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final activeHover = widget.isWide && _hovered;
+    final radius = widget.isWide ? 8.0 : 10.0;
+    final coverContent = AsbRoundedFrame(
+      width: widget.coverWidth,
+      height: widget.coverHeight,
+      radius: radius,
+      backgroundColor: const Color(0xFF202020),
+      border: Border.all(
+        color: activeHover
+            ? AsbColors.ochre.withValues(alpha: 0.60)
+            : Colors.white.withValues(alpha: 0.14),
+      ),
+      child: widget.work.fullCoverUrl.isNotEmpty
+          ? CachedNetworkImage(
+              cacheManager: AsbImageCacheManager.instance,
+              imageUrl: widget.work.fullCoverUrl,
+              memCacheWidth: widget.isWide ? 480 : 300,
+              fit: BoxFit.cover,
+              filterQuality: FilterQuality.medium,
+            )
+          : const ColoredBox(color: Color(0xFF262626)),
+    );
+
+    return RepaintBoundary(
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: widget.isWide ? (_) => setState(() => _hovered = true) : null,
+        onExit: widget.isWide ? (_) => setState(() => _hovered = false) : null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: widget.isWide
+              ? AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
+                  transform: Matrix4.translationValues(
+                    0,
+                    activeHover ? -5.0 : 0.0,
+                    0,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(radius),
+                    boxShadow: activeHover
+                        ? const [
+                            BoxShadow(
+                              color: Color(0x55000000),
+                              blurRadius: 22,
+                              offset: Offset(0, 10),
+                            ),
+                            BoxShadow(
+                              color: Color(0x22D49A00),
+                              blurRadius: 14,
+                              spreadRadius: -2,
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: coverContent,
+                )
+              : coverContent,
+        ),
+      ),
+    );
+  }
+}
+
 class _HeroObsidianSlide extends ConsumerWidget {
   const _HeroObsidianSlide({
     required this.work,
@@ -1872,31 +1962,12 @@ class _HeroObsidianSlide extends ConsumerWidget {
     final priceLabel = work.isPremium && work.price > 0
         ? PersianUtils.formatTomanCompact(work.price)
         : 'رایگان';
-    final coverWidget = RepaintBoundary(
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          onTap: onReadTap,
-          child: AsbRoundedFrame(
-            width: coverWidth,
-            height: coverHeight,
-            radius: isWide ? 8 : 10,
-            backgroundColor: const Color(0xFF202020),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.14),
-            ),
-            child: work.fullCoverUrl.isNotEmpty
-                ? CachedNetworkImage(
-                    cacheManager: AsbImageCacheManager.instance,
-                    imageUrl: work.fullCoverUrl,
-                    memCacheWidth: isWide ? 480 : 300,
-                    fit: BoxFit.cover,
-                    filterQuality: FilterQuality.medium,
-                  )
-                : const ColoredBox(color: Color(0xFF262626)),
-          ),
-        ),
-      ),
+    final coverWidget = _HeroCoverFrame(
+      work: work,
+      coverWidth: coverWidth,
+      coverHeight: coverHeight,
+      isWide: isWide,
+      onTap: onReadTap,
     );
 
     if (isWide) {
