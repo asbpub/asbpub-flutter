@@ -1195,6 +1195,11 @@ void main() {
     expect(editorialSrc.contains('availableUpdateProvider'), isTrue);
 
     final releaseNotes = File('release_notes.md').readAsStringSync().trim();
-    expect(releaseNotes, 'رفع مشکلات جزئی در طراحی');
+    expect(
+      releaseNotes.replaceAll('\r\n', '\n'),
+      'رفع مشکلات جزئی هنگام پرداخت؛\n'
+      'افزوده شدن بخش پیشنهاد و گزارش مشکل؛\n'
+      'بهبود طراحی در بخش‌های مختلف.',
+    );
   });
 }

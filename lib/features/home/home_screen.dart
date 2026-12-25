@@ -567,7 +567,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                   ),
                                                   curve: Curves.easeOutCubic,
                                                   opacity: i == activeLogical
-                                                      ? 0.28
+                                                      ? 0.34
                                                       : 0.0,
                                                   child: CachedNetworkImage(
                                                     cacheManager:
@@ -575,10 +575,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                             .instance,
                                                     imageUrl: heroWorks[i]
                                                         .fullCoverUrl,
-                                                    memCacheWidth: 24,
+                                                    memCacheWidth: 48,
                                                     fit: BoxFit.cover,
                                                     filterQuality:
-                                                        FilterQuality.low,
+                                                        FilterQuality.medium,
                                                   ),
                                                 ),
                                               ),
@@ -594,56 +594,48 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       DecoratedBox(
                                         decoration: BoxDecoration(
                                           gradient: RadialGradient(
-                                            center: const Alignment(-0.44, -0.06),
-                                            radius: 1.18,
+                                            center: const Alignment(-0.46, -0.04),
+                                            radius: 1.38,
                                             stops: const [
                                               0.0,
-                                              0.14,
-                                              0.28,
-                                              0.42,
-                                              0.56,
+                                              0.35,
                                               0.70,
-                                              0.82,
-                                              0.92,
                                               1.0,
                                             ],
-                                            colors: [
-                                              AsbColors.charcoalDark
-                                                  .withValues(alpha: 0.16),
-                                              AsbColors.charcoalDark
-                                                  .withValues(alpha: 0.22),
-                                              AsbColors.charcoalDark
-                                                  .withValues(alpha: 0.34),
-                                              AsbColors.charcoalDark
-                                                  .withValues(alpha: 0.48),
-                                              AsbColors.charcoalDark
-                                                  .withValues(alpha: 0.62),
-                                              AsbColors.charcoalDark
-                                                  .withValues(alpha: 0.76),
-                                              AsbColors.charcoalDark
-                                                  .withValues(alpha: 0.88),
-                                              AsbColors.charcoalDark
-                                                  .withValues(alpha: 0.95),
-                                              AsbColors.charcoalDark,
+                                            colors: const [
+                                              Color(0x1F151412),
+                                              Color(0x42151412),
+                                              Color(0x94151412),
+                                              Color(0xE011100E),
                                             ],
                                           ),
                                         ),
                                       ),
-                                      DecoratedBox(
+                                      const DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                            begin: Alignment.topLeft,
+                                            end: Alignment.bottomRight,
+                                            stops: [0.0, 0.45, 1.0],
+                                            colors: [
+                                              Color(0x0AD49A00),
+                                              Color(0x00151515),
+                                              Color(0x7311100E),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      const DecoratedBox(
                                         decoration: BoxDecoration(
                                           gradient: LinearGradient(
                                             begin: Alignment.topCenter,
                                             end: Alignment.bottomCenter,
-                                            stops: const [0.0, 0.16, 0.76, 1.0],
+                                            stops: [0.0, 0.24, 0.72, 1.0],
                                             colors: [
-                                              AsbColors.charcoalDark
-                                                  .withValues(alpha: 0.34),
-                                              AsbColors.charcoalDark
-                                                  .withValues(alpha: 0.0),
-                                              AsbColors.charcoalDark
-                                                  .withValues(alpha: 0.0),
-                                              AsbColors.charcoalDark
-                                                  .withValues(alpha: 0.72),
+                                              Color(0x38131210),
+                                              Color(0x00131210),
+                                              Color(0x00131210),
+                                              Color(0xC7131210),
                                             ],
                                           ),
                                         ),
@@ -655,7 +647,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                               'assets/images/hero_grain.png',
                                             ),
                                             repeat: ImageRepeat.repeat,
-                                            filterQuality: FilterQuality.none,
+                                            filterQuality: FilterQuality.low,
                                           ),
                                         ),
                                       ),
@@ -851,10 +843,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                             decoration: BoxDecoration(
                                               gradient: LinearGradient(
                                                 colors: [
-                                                  Colors.white
+                                                  AsbColors.ochre
                                                       .withValues(alpha: 0.0),
-                                                  Colors.white
-                                                      .withValues(alpha: 0.15),
+                                                  AsbColors.ochre
+                                                      .withValues(alpha: 0.32),
                                                 ],
                                               ),
                                             ),
@@ -883,63 +875,44 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                           _jumpHeroToDot(index),
                                                       behavior: HitTestBehavior
                                                           .opaque,
-                                                      child: Padding(
-                                                        padding:
-                                                            const EdgeInsets
-                                                                .symmetric(
-                                                          vertical: 8,
-                                                          horizontal: 3.5,
-                                                        ),
-                                                        child:
-                                                            AnimatedContainer(
-                                                          duration:
-                                                              const Duration(
-                                                            milliseconds: 260,
-                                                          ),
-                                                          width:
-                                                              active ? 28 : 12,
-                                                          height: 3,
-                                                          decoration:
-                                                              BoxDecoration(
-                                                            gradient: active
-                                                                ? const LinearGradient(
-                                                                    colors: [
-                                                                      Color(
-                                                                        0x26D49A00,
-                                                                      ),
-                                                                      Color(
-                                                                        0xF2F4CC5C,
-                                                                      ),
-                                                                      Color(
-                                                                        0x26D49A00,
-                                                                      ),
-                                                                    ],
-                                                                  )
-                                                                : null,
-                                                            color: active
-                                                                ? null
-                                                                : Colors.white
-                                                                    .withValues(
-                                                                      alpha:
-                                                                          0.22,
-                                                                    ),
-                                                            borderRadius:
-                                                                BorderRadius
-                                                                    .circular(
-                                                              999,
+                                                      child: SizedBox(
+                                                        width: 22,
+                                                        height: 24,
+                                                        child: Center(
+                                                          child:
+                                                              AnimatedContainer(
+                                                            duration:
+                                                                const Duration(
+                                                              milliseconds: 260,
                                                             ),
-                                                            boxShadow: active
-                                                                ? const [
-                                                                    BoxShadow(
-                                                                      color:
-                                                                          Color(
-                                                                        0x80E2B02A,
-                                                                      ),
-                                                                      blurRadius:
-                                                                          6,
+                                                            curve: Curves
+                                                                .easeOutCubic,
+                                                            width:
+                                                                active ? 8 : 5,
+                                                            height:
+                                                                active ? 8 : 5,
+                                                            decoration:
+                                                                BoxDecoration(
+                                                              shape: BoxShape
+                                                                  .circle,
+                                                              color: active
+                                                                  ? AsbColors
+                                                                      .ochre
+                                                                  : const Color(
+                                                                      0x4DEFE8D8,
                                                                     ),
-                                                                  ]
-                                                                : null,
+                                                              boxShadow: active
+                                                                  ? const [
+                                                                      BoxShadow(
+                                                                        color: Color(
+                                                                          0x94D49A00,
+                                                                        ),
+                                                                        blurRadius:
+                                                                            10,
+                                                                      ),
+                                                                    ]
+                                                                  : null,
+                                                            ),
                                                           ),
                                                         ),
                                                       ),
@@ -956,9 +929,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                             decoration: BoxDecoration(
                                               gradient: LinearGradient(
                                                 colors: [
-                                                  Colors.white
-                                                      .withValues(alpha: 0.15),
-                                                  Colors.white
+                                                  AsbColors.ochre
+                                                      .withValues(alpha: 0.32),
+                                                  AsbColors.ochre
                                                       .withValues(alpha: 0.0),
                                                 ],
                                               ),
