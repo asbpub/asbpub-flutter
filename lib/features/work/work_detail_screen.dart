@@ -3001,17 +3001,20 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                                 ],
                                 AsbTitleWithNote(
                                   title: title,
-                                  titleNote: detail?.titleNote ?? '',
+                                  titleNote: !effectiveReaderEnabled
+                                      ? (detail?.titleNote ?? '')
+                                      : '',
                                   isActive:
                                       _activeInlineFootnoteId == 'fn-title',
                                   activeColor: palette.textPrimary,
-                                  onTapNote: (starCtx) =>
-                                      _openTitleNotePopover(
-                                    starCtx,
-                                    detail?.titleNote ?? '',
-                                    parsedInlineDoc,
-                                    readerTheme: inlineReaderTheme,
-                                  ),
+                                  onTapNote: !effectiveReaderEnabled
+                                      ? (starCtx) => _openTitleNotePopover(
+                                            starCtx,
+                                            detail?.titleNote ?? '',
+                                            parsedInlineDoc,
+                                            readerTheme: inlineReaderTheme,
+                                          )
+                                      : null,
                                   style: TextStyle(
                                     fontFamily: AsbFonts.display,
                                     fontSize: (screenWidth * 0.042)
@@ -3287,17 +3290,20 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                                     const SizedBox(height: 6),
                                     AsbTitleWithNote(
                                       title: title,
-                                      titleNote: detail?.titleNote ?? '',
+                                      titleNote: !effectiveReaderEnabled
+                                          ? (detail?.titleNote ?? '')
+                                          : '',
                                       isActive:
                                           _activeInlineFootnoteId == 'fn-title',
                                       activeColor: palette.textPrimary,
-                                      onTapNote: (starCtx) =>
-                                          _openTitleNotePopover(
-                                        starCtx,
-                                        detail?.titleNote ?? '',
-                                        parsedInlineDoc,
-                                        readerTheme: inlineReaderTheme,
-                                      ),
+                                      onTapNote: !effectiveReaderEnabled
+                                          ? (starCtx) => _openTitleNotePopover(
+                                                starCtx,
+                                                detail?.titleNote ?? '',
+                                                parsedInlineDoc,
+                                                readerTheme: inlineReaderTheme,
+                                              )
+                                          : null,
                                       style: TextStyle(
                                         fontFamily: AsbFonts.display,
                                         fontSize: (MediaQuery.sizeOf(context)
@@ -3419,16 +3425,20 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                               const SizedBox(height: 6),
                               AsbTitleWithNote(
                                 title: title,
-                                titleNote: detail?.titleNote ?? '',
+                                titleNote: !effectiveReaderEnabled
+                                    ? (detail?.titleNote ?? '')
+                                    : '',
                                 textAlign: TextAlign.center,
                                 isActive: _activeInlineFootnoteId == 'fn-title',
                                 activeColor: palette.textPrimary,
-                                onTapNote: (starCtx) => _openTitleNotePopover(
-                                  starCtx,
-                                  detail?.titleNote ?? '',
-                                  parsedInlineDoc,
-                                  readerTheme: inlineReaderTheme,
-                                ),
+                                onTapNote: !effectiveReaderEnabled
+                                    ? (starCtx) => _openTitleNotePopover(
+                                          starCtx,
+                                          detail?.titleNote ?? '',
+                                          parsedInlineDoc,
+                                          readerTheme: inlineReaderTheme,
+                                        )
+                                    : null,
                                 style: TextStyle(
                                   fontFamily: AsbFonts.display,
                                   fontSize: (MediaQuery.sizeOf(context).width *

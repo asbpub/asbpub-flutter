@@ -576,7 +576,7 @@ class AsbTitleWithNote extends StatelessWidget {
     final starSize = (baseFontSize * 0.52).clamp(11.0, 18.0);
     return Text.rich(
       TextSpan(
-        text: title,
+        text: '$title\u2060',
         children: [
           WidgetSpan(
             alignment: PlaceholderAlignment.top,

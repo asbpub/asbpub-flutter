@@ -144,21 +144,24 @@ abstract final class ReaderHtmlParser {
     var working = html.trim();
     final footnotes = <ReaderFootnote>[];
 
-    // 1. Extract footnote block anywhere in the document (e.g. before
-    // `.sources-container`) without dropping trailing source lists.
-    final fnSectionMatch = _footnoteSectionRe.firstMatch(working);
-    if (fnSectionMatch != null) {
+    // 1. Extract ALL footnote blocks anywhere in the document (e.g. when
+    // `teaserHtml` and `paidHtml` are concatenated on unlocked paid works, both
+    // carry `<div class="footnote">`) and deduplicate by normalized ID so body
+    // notes stay unique and never leak as unstyled list items.
+    final seenFnIds = <String>{};
+    var fnNum = 1;
+    for (final fnSectionMatch in _footnoteSectionRe.allMatches(working)) {
       final fnHtml = fnSectionMatch.group(1) ?? '';
-      working = (working.substring(0, fnSectionMatch.start) +
-              working.substring(fnSectionMatch.end))
-          .trim();
-      var num = 1;
       for (final m in _footnoteLiRe.allMatches(fnHtml)) {
         final fullMatch = m.group(0) ?? '';
         final gtIdx = fullMatch.indexOf('>');
         final openTag = gtIdx > 0 ? fullMatch.substring(0, gtIdx) : '';
-        final rawId = m.group(1) ?? 'fn:$num';
-        final isTitleNote = rawId.trim().toLowerCase() == 'fn-title' ||
+        final rawId = m.group(1) ?? 'fn:$fnNum';
+        final normId = rawId.trim().toLowerCase();
+        if (normId.isNotEmpty && seenFnIds.contains(normId)) {
+          continue;
+        }
+        final isTitleNote = normId == 'fn-title' ||
             RegExp(r'\btitle-note\b', caseSensitive: false).hasMatch(openTag);
         final rawBody = (m.group(2) ?? '').replaceAll(
           RegExp(
@@ -169,6 +172,7 @@ abstract final class ReaderHtmlParser {
         );
         final parsedFn = _parseInline(rawBody, const []);
         if (parsedFn.plainText.isNotEmpty) {
+          if (normId.isNotEmpty) seenFnIds.add(normId);
           if (isTitleNote) {
             footnotes.add(
               ReaderFootnote(
@@ -182,17 +186,18 @@ abstract final class ReaderHtmlParser {
           } else {
             footnotes.add(
               ReaderFootnote(
-                number: num,
+                number: fnNum,
                 id: rawId,
                 text: parsedFn.plainText,
                 inlineSpans: parsedFn.spans,
               ),
             );
-            num += 1;
+            fnNum += 1;
           }
         }
       }
     }
+    working = working.replaceAll(_footnoteSectionRe, '').trim();
 
     if (stopAtSoftPaywall) {
       final softMatch = RegExp(
@@ -575,6 +580,11 @@ abstract final class ReaderHtmlParser {
       if (type == ReaderBlockType.heading2 ||
           type == ReaderBlockType.heading3 ||
           type == ReaderBlockType.heading4) {
+        if (footnotesTitleRe.hasMatch(parsed.plainText.trim())) {
+          prevWasParagraph = false;
+          prevWasSceneOrHeading = true;
+          continue;
+        }
         if (sourcesStartBlockIndex == null &&
             sourcesWords.any((w) => parsed.plainText.contains(w))) {
           sourcesStartBlockIndex = blockIndex;

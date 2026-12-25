@@ -251,4 +251,41 @@ void main() {
 
     expect(proseMouseRegion().cursor, SystemMouseCursors.text);
   });
+
+  test('ReaderHtmlParser deduplicates multiple footnote blocks on unlocked paid works', () {
+    const html = '''
+<h2>یادداشت نویسنده</h2>
+<p id="p-1">بخش اول<sup id="fnref-1"><a class="footnote-ref" href="#fn-1">۱</a></sup>.</p>
+<div class="footnote"><h3>پانویس‌ها</h3><ol>
+<li class="title-note" dir="rtl" id="fn-title"><p>یادداشت عنوان.</p></li>
+<li dir="rtl" id="fn-1"><p>Mike Colavito</p></li>
+</ol></div>
+<p id="p-2">بخش دوم<sup id="fnref-2"><a class="footnote-ref" href="#fn-2">۲</a></sup>.</p>
+<div class="footnote"><h3>پانویس‌ها</h3><ol>
+<li class="title-note" dir="rtl" id="fn-title"><p>یادداشت عنوان.</p></li>
+<li dir="rtl" id="fn-1"><p>Mike Colavito</p></li>
+<li dir="rtl" id="fn-2"><p>اصطلاح <em>Star Trek</em>.</p></li>
+</ol></div>
+''';
+
+    final parsed = ReaderHtmlParser.parse(html);
+    expect(parsed.footnotes.length, 3);
+    expect(parsed.footnotes[0].id, 'fn-title');
+    expect(parsed.footnotes[0].isTitleNote, isTrue);
+    expect(parsed.footnotes[0].number, 0);
+    expect(parsed.footnotes[1].id, 'fn-1');
+    expect(parsed.footnotes[1].number, 1);
+    expect(parsed.footnotes[2].id, 'fn-2');
+    expect(parsed.footnotes[2].number, 2);
+    expect(parsed.footnotes[2].inlineSpans.any((s) => s.italic), isTrue);
+
+    expect(
+      parsed.blocks.where((b) => b.type == ReaderBlockType.listItem),
+      isEmpty,
+    );
+    expect(
+      parsed.toc.where((e) => e.title.contains('پانویس')).length,
+      1,
+    );
+  });
 }

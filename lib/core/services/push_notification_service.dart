@@ -8,7 +8,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../features/profile/profile_service.dart';
-import '../config/app_config.dart';
 import '../network/api_client.dart';
 import '../providers/core_providers.dart';
 import '../utils/platform_utils.dart';
@@ -47,8 +46,6 @@ class PushNotificationService {
   static const String _firstRunPromptKey = 'asb_app_push_auto';
   static const String _userOptedOutKey = 'asb_push_user_opted_out';
   static const String _desktopEnabledKey = 'asb_desktop_notif_enabled';
-  static const String _desktopSeenWorkKey = 'asb_desktop_seen_work_slug';
-  static const String _desktopSeenPreorderKey = 'asb_desktop_seen_preorder_slug';
   static const String _desktopSeenReplyCountKey = 'asb_desktop_seen_reply_count';
   static const String _desktopSeenInboxIdKey = 'asb_desktop_seen_inbox_id';
   static const String _desktopUnreadBadgeKey = 'asb_desktop_unread_badge';
@@ -234,94 +231,15 @@ class PushNotificationService {
     } catch (_) {}
   }
 
-  /// Checks for new published works, new preorders, and new comment replies on
-  /// desktop (Windows/macOS), silently seeding baselines on the very first run
-  /// so installing the app never triggers spam notifications.
+  /// Checks for new comment replies and new inbox notifications on desktop
+  /// (Windows/macOS), silently seeding baselines on the very first run so
+  /// installing the app never triggers spam notifications.
   Future<void> checkDesktopNotificationsNow() async {
     if (!isDesktopNative) return;
     if (!await _isDesktopNotificationsEnabled()) return;
     final prefs = await SharedPreferences.getInstance();
     final channelPrefs = await loadCachedPrefs();
     var newEvents = 0;
-
-    if (channelPrefs.newWorks) {
-      try {
-        final res = await api.dio.get<dynamic>(AppConfig.booksJsonUrl);
-        final raw = res.data is String ? jsonDecode(res.data as String) : res.data;
-        final list = raw is List
-            ? raw
-            : (raw is Map && raw['books'] is List
-                ? raw['books'] as List
-                : const <dynamic>[]);
-        Map<String, dynamic>? latest;
-        for (final item in list) {
-          if (item is! Map) continue;
-          final map = Map<String, dynamic>.from(item);
-          final cat = (map['category'] ?? '').toString();
-          final upcoming = map['upcoming'] == true || map['is_upcoming'] == true;
-          final slug = (map['slug'] ?? '').toString().trim();
-          if (slug.isEmpty || cat == 'magazine' || cat == 'creators' || upcoming) {
-            continue;
-          }
-          latest = map;
-          break;
-        }
-        if (latest != null) {
-          final slug = (latest['slug'] ?? '').toString().trim();
-          final seen = prefs.getString(_desktopSeenWorkKey);
-          if (seen == null || seen.isEmpty) {
-            await prefs.setString(_desktopSeenWorkKey, slug);
-          } else if (seen != slug) {
-            await prefs.setString(_desktopSeenWorkKey, slug);
-            final title = (latest['title'] ?? '').toString().trim();
-            final author = (latest['author'] ?? '').toString().trim();
-            final body = author.isNotEmpty ? '$title — $author' : title;
-            newEvents++;
-            await _showDesktopNotification(
-              title: 'اثر تازه‌ای در نشر اسب منتشر شد',
-              body: body,
-              link: '/work/$slug',
-            );
-          }
-        }
-      } catch (_) {}
-    }
-
-    if (channelPrefs.preorder) {
-      try {
-        final res = await api.dio.get<dynamic>(AppConfig.preorderJsonUrl);
-        final raw = res.data is String ? jsonDecode(res.data as String) : res.data;
-        if (raw is Map) {
-          String slug = '';
-          String title = '';
-          final landing = raw['landing'];
-          if (landing is Map && (landing['slug'] ?? '').toString().trim().isNotEmpty) {
-            slug = landing['slug'].toString().trim();
-            title = (landing['title'] ?? '').toString().trim();
-          } else if (raw['upcoming'] is List && (raw['upcoming'] as List).isNotEmpty) {
-            final first = (raw['upcoming'] as List).first;
-            if (first is Map) {
-              slug = (first['slug'] ?? '').toString().trim();
-              title = (first['title'] ?? '').toString().trim();
-            }
-          }
-          if (slug.isNotEmpty) {
-            final seen = prefs.getString(_desktopSeenPreorderKey);
-            if (seen == null || seen.isEmpty) {
-              await prefs.setString(_desktopSeenPreorderKey, slug);
-            } else if (seen != slug) {
-              await prefs.setString(_desktopSeenPreorderKey, slug);
-              newEvents++;
-              await _showDesktopNotification(
-                title: 'پیش‌خرید تازه‌ای در نشر اسب آغاز شد',
-                body: title.isNotEmpty ? title : 'برای مشاهده کلیک کنید.',
-                link: '/preorder/$slug',
-              );
-            }
-          }
-        }
-      } catch (_) {}
-    }
 
     if (channelPrefs.comments && _hasSignedInUser) {
       try {
