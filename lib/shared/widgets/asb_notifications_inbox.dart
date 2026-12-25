@@ -18,6 +18,7 @@ const String kAsbEmptyNotificationsText = 'اعلان جدیدی ندارید.';
 String _notifKindLabel(String kind, String code) {
   return switch (kind) {
     'new_works' => 'اثر تازه',
+    'reading_pick' => 'پیشنهاد مطالعه',
     'preorder' => 'پیش‌خرید',
     'comments' => 'پاسخ دیدگاه',
     'coupon' => 'کد تخفیف',
