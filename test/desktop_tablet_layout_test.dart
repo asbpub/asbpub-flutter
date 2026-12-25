@@ -1280,7 +1280,7 @@ void main() {
     final releaseNotes = File('release_notes.md').readAsStringSync().trim();
     expect(
       releaseNotes.replaceAll('\r\n', '\n'),
-      'رفع مشکلات جزئی.',
+      'رفع ایرادهای ظاهری و جزئی.',
     );
   });
 }

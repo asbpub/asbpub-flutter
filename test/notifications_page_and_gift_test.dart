@@ -130,7 +130,7 @@ void main() {
     expect(AsbAppLinkHandler.isExternalOnlyUri(appUri), isTrue);
   });
 
-  test('asbNotifKindLabel and asbNotifKindIcon map every category accurately', () {
+  test('asbNotifKindLabel maps every category accurately', () {
     expect(asbNotifKindLabel('new_works', ''), 'اثر تازه');
     expect(asbNotifKindLabel('reading_pick', ''), 'پیشنهاد مطالعه');
     expect(asbNotifKindLabel('preorder', ''), 'پیش‌خرید');
@@ -139,15 +139,11 @@ void main() {
     expect(asbNotifKindLabel('comments', ''), 'پاسخ دیدگاه');
     expect(asbNotifKindLabel('coupon', 'ASB'), 'کد تخفیف');
     expect(asbNotifKindLabel('news', ''), 'اطلاعیه');
+  });
 
-    expect(asbNotifKindIcon('new_works', ''), AsbIcons.sparkle);
-    expect(asbNotifKindIcon('reading_pick', ''), AsbIcons.shortStory);
-    expect(asbNotifKindIcon('preorder', ''), AsbIcons.clock);
-    expect(asbNotifKindIcon('gift', ''), AsbIcons.gift);
-    expect(asbNotifKindIcon('app_update', ''), AsbIcons.libTileOffline);
-    expect(asbNotifKindIcon('comments', ''), AsbIcons.commentBubble);
-    expect(asbNotifKindIcon('coupon', 'ASB'), AsbIcons.promoTag);
-    expect(asbNotifKindIcon('news', ''), AsbIcons.accountBell);
+  test('asbNotifFullDate formats Jalali Persian date and time cleanly', () {
+    final formatted = asbNotifFullDate('2026-12-25T15:10:00Z');
+    expect(formatted, contains('دی ۱۴۰۵ ساعت'));
   });
 
   for (final size in [const Size(390, 844), const Size(1280, 800)]) {
@@ -190,6 +186,13 @@ void main() {
         expect(find.text('کپی کد'), findsOneWidget);
         expect(find.text('مشاهده و دریافت هدیه'), findsOneWidget);
         expect(find.text('دریافت‌شده'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(AsbNotificationCard),
+            matching: find.byType(AsbSvgIcon),
+          ),
+          findsNothing,
+        );
 
         // Filter: تخفیف و هدیه
         await tester.ensureVisible(find.text('تخفیف و هدیه'));
@@ -576,4 +579,96 @@ void main() {
       expect(find.byTooltip('نسخه‌ی جدیدی در دسترس است.'), findsOneWidget);
     },
   );
+
+  for (final size in [const Size(390, 844), const Size(1280, 800)]) {
+    testWidgets(
+      'AsbNotificationCard pins timestamp far left and handles long text cleanly at ${size.width.toInt()}x${size.height.toInt()}',
+      (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        const longTitle =
+            'اگر قدرت سفر در زمان را داشتید، نخستین کاری که می‌کردید و نخستین جایی که می‌رفتید دقیقاً چه بود؟';
+        const longBody =
+            'در «ویکی‌تاریخ» همه می‌روند سراغ کشتن آدولف هیتلر!\n'
+            'اما هیچ‌کس نمی‌داند این کار چه زنجیره‌ای از پیامدهای پیش‌بینی‌نشده به راه می‌اندازد.\n'
+            'این داستان کوتاه طنز یکی از پُرخواننده‌ترین آثار علمی‌تخیلی نشر اسب است.\n'
+            'می‌توانید همین الان رایگان بخوانیدش و دیدگاهتان را بنویسید.\n'
+            'پیشنهاد می‌کنیم تا پایان آن را بدون توقف دنبال کنید.\n'
+            'خط ششم برای اطمینان از نمایش کامل در صفحه‌ی اعلان‌ها.';
+        const timeLabel = '۴ دی ۱۴۰۵ ساعت ۱۸:۴۰';
+        const item = AsbInboxNotification(
+          id: 'n-long',
+          kind: 'reading_pick',
+          title: longTitle,
+          body: longBody,
+          link: '/short-story/desmond-warzel/wikihistory',
+          code: '',
+          createdAt: '2026-12-25T15:10:00Z',
+          read: true,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AsbTheme.dark(),
+            home: Directionality(
+              textDirection: TextDirection.rtl,
+              child: Scaffold(
+                body: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      AsbNotificationCard(
+                        key: const ValueKey('compact-card'),
+                        item: item,
+                        compact: true,
+                        timeText: '۷ دقیقه پیش',
+                        onTap: () {},
+                        onCopyCode: () {},
+                      ),
+                      const SizedBox(height: 16),
+                      AsbNotificationCard(
+                        key: const ValueKey('full-card'),
+                        item: item,
+                        compact: false,
+                        timeText: timeLabel,
+                        onTap: () {},
+                        onCopyCode: () {},
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+
+        final compactRect =
+            tester.getRect(find.byKey(const ValueKey('compact-card')));
+        final compactTimeRect = tester.getRect(find.text('۷ دقیقه پیش'));
+        expect(compactTimeRect.left - compactRect.left, lessThan(36));
+
+        final fullRect =
+            tester.getRect(find.byKey(const ValueKey('full-card')));
+        final fullTimeRect = tester.getRect(find.text(timeLabel));
+        expect(fullTimeRect.left - fullRect.left, lessThan(36));
+
+        final bodyTexts = tester
+            .widgetList<Text>(find.text(longBody))
+            .toList(growable: false);
+        expect(bodyTexts.length, 2);
+        expect(bodyTexts[0].maxLines, 3);
+        expect(bodyTexts[0].overflow, TextOverflow.ellipsis);
+        expect(bodyTexts[1].maxLines, isNull);
+      },
+    );
+  }
 }

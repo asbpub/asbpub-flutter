@@ -505,6 +505,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                         item: item,
                         compact: false,
                         surfaceColor: palette.surface,
+                        timeText: asbNotifFullDate(item.createdAt),
                         onTap: () =>
                             unawaited(asbOpenNotificationItem(ctx, ref, item)),
                         onCopyCode: () => _copyCode(item),
@@ -557,14 +558,22 @@ class _SortChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final activeBg = isDark
+        ? Color.alphaBlend(
+            palette.textPrimary.withValues(alpha: 0.10),
+            palette.surface,
+          )
+        : palette.surface;
     return InkWell(
       borderRadius: BorderRadius.circular(999),
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 5),
         decoration: BoxDecoration(
-          color: active ? palette.surface : Colors.transparent,
+          color: active ? activeBg : Colors.transparent,
           borderRadius: BorderRadius.circular(999),
+          border: active && isDark ? Border.all(color: palette.border) : null,
           boxShadow: active
               ? [
                   BoxShadow(

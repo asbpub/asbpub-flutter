@@ -29,19 +29,6 @@ String asbNotifKindLabel(String kind, String code) {
   };
 }
 
-String asbNotifKindIcon(String kind, String code) {
-  return switch (kind) {
-    'new_works' => AsbIcons.sparkle,
-    'reading_pick' => AsbIcons.shortStory,
-    'preorder' => AsbIcons.clock,
-    'gift' => AsbIcons.gift,
-    'app_update' => AsbIcons.libTileOffline,
-    'comments' => AsbIcons.commentBubble,
-    'coupon' => AsbIcons.promoTag,
-    _ => code.isNotEmpty ? AsbIcons.promoTag : AsbIcons.accountBell,
-  };
-}
-
 String asbNotifRelativeTime(String iso) {
   final parsed = DateTime.tryParse(iso)?.toLocal();
   if (parsed == null) return '';
@@ -59,6 +46,16 @@ String asbNotifRelativeTime(String iso) {
   }
   final months = (diff.inDays / 30).floor();
   return '${PersianUtils.toPersianDigits('$months')} ماه پیش';
+}
+
+String asbNotifFullDate(String iso) {
+  final parsed = DateTime.tryParse(iso)?.toLocal();
+  if (parsed == null) return '';
+  final j = PersianUtils.toJalali(parsed);
+  final month = PersianUtils.jalaliMonthNames[j.month - 1];
+  final hh = parsed.hour.toString().padLeft(2, '0');
+  final mm = parsed.minute.toString().padLeft(2, '0');
+  return PersianUtils.toPersianDigits('${j.day} $month ${j.year} ساعت $hh:$mm');
 }
 
 Future<void> asbOpenNotificationItem(
@@ -115,7 +112,6 @@ class AsbNotificationCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.asb;
     final label = asbNotifKindLabel(item.kind, item.code);
-    final iconData = asbNotifKindIcon(item.kind, item.code);
     final resolvedTime = timeText ?? asbNotifRelativeTime(item.createdAt);
     final isGift = item.kind == 'gift' && item.giftCode.isNotEmpty;
     final isRedeemed = item.giftStatus == 'redeemed';
@@ -124,7 +120,9 @@ class AsbNotificationCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       onTap: onTap,
       child: Container(
-        padding: EdgeInsets.all(compact ? 12 : 15),
+        padding: compact
+            ? const EdgeInsets.all(12)
+            : const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
         decoration: BoxDecoration(
           color: item.read
               ? (surfaceColor ?? palette.body)
@@ -137,17 +135,11 @@ class AsbNotificationCard extends StatelessWidget {
           ),
         ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                AsbSvgIcon(
-                  iconData,
-                  size: 13.5,
-                  color: item.read ? palette.textSecondary : AsbColors.ochre,
-                ),
-                const SizedBox(width: 5),
-                Flexible(
+                Expanded(
                   child: Text(
                     label,
                     maxLines: 1,
@@ -161,10 +153,12 @@ class AsbNotificationCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                const Spacer(),
+                const SizedBox(width: 12),
                 if (resolvedTime.isNotEmpty)
                   Text(
                     resolvedTime,
+                    maxLines: 1,
+                    softWrap: false,
                     style: TextStyle(
                       fontFamily: AsbFonts.ui,
                       fontSize: 11,
@@ -187,6 +181,7 @@ class AsbNotificationCard extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               item.title,
+              textAlign: TextAlign.start,
               style: TextStyle(
                 fontFamily: AsbFonts.ui,
                 fontSize: compact ? 13.4 : 14.2,
@@ -199,6 +194,9 @@ class AsbNotificationCard extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 item.body,
+                textAlign: TextAlign.start,
+                maxLines: compact ? 3 : null,
+                overflow: compact ? TextOverflow.ellipsis : null,
                 style: TextStyle(
                   fontFamily: AsbFonts.ui,
                   fontSize: compact ? 12.2 : 13,
