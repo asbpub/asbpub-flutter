@@ -1599,35 +1599,47 @@ class _GiftCardSheetBodyState extends ConsumerState<_GiftCardSheetBody> {
                     ),
                   ),
                 ),
-              Stack(
-                alignment: Alignment.center,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 40),
-                    child: Text(
-                      heading,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: AsbFonts.display,
-                        fontSize: 19,
-                        fontWeight: FontWeight.w700,
-                        color: palette.textPrimary,
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 40),
+                child: Stack(
+                  alignment: Alignment.center,
+                  clipBehavior: Clip.none,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 44),
+                      child: Text(
+                        heading,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.display,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w700,
+                          color: palette.textPrimary,
+                        ),
                       ),
                     ),
-                  ),
-                  PositionedDirectional(
-                    end: 0,
-                    child: IconButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: AsbSvgIcon(
-                        AsbIcons.close,
-                        size: 20,
-                        color: palette.textSecondary,
+                    PositionedDirectional(
+                      end: 0,
+                      child: IconButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints.tightFor(
+                          width: 40,
+                          height: 40,
+                        ),
+                        style: IconButton.styleFrom(
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        icon: AsbSvgIcon(
+                          AsbIcons.close,
+                          size: 20,
+                          color: palette.textSecondary,
+                        ),
+                        tooltip: 'بستن',
                       ),
-                      tooltip: 'بستن',
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               const SizedBox(height: 2),
               Text(

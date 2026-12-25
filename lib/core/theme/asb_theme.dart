@@ -288,6 +288,7 @@ abstract final class AsbTheme {
       onError: Colors.white,
       surface: palette.surface,
       onSurface: palette.textPrimary,
+      onSurfaceVariant: palette.textSecondary,
       outline: palette.border,
     );
 
@@ -370,6 +371,18 @@ abstract final class AsbTheme {
       ),
       iconButtonTheme: IconButtonThemeData(
         style: ButtonStyle(mouseCursor: clickableCursor),
+      ),
+      popupMenuTheme: PopupMenuThemeData(mouseCursor: clickableCursor),
+      checkboxTheme: CheckboxThemeData(mouseCursor: clickableCursor),
+      radioTheme: RadioThemeData(mouseCursor: clickableCursor),
+      menuButtonTheme: MenuButtonThemeData(
+        style: ButtonStyle(mouseCursor: clickableCursor),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        hintStyle: TextStyle(
+          fontFamily: AsbFonts.primary,
+          color: palette.textSecondary.withValues(alpha: 0.68),
+        ),
       ),
       appBarTheme: AppBarTheme(
         backgroundColor: palette.body,

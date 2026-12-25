@@ -1272,8 +1272,10 @@ class _ReadingTrendCard extends StatelessWidget {
             return Offset(x, y);
           });
 
-          return GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          return MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
             onTapUp: (details) {
               if (offsets.isEmpty) return;
               var bestIdx = 0;
@@ -1304,6 +1306,7 @@ class _ReadingTrendCard extends StatelessWidget {
                 hairlineColor: palette.border,
                 labelColor: palette.textSecondary,
               ),
+            ),
             ),
           );
         },

@@ -553,9 +553,11 @@ class _ReaderSelectableParagraphState
             PositionedDirectional(
               top: ribbonTop,
               start: 0,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: widget.onTapBookmarkRibbon,
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.onTapBookmarkRibbon,
                 child: SizedBox(
                   width: math.max(widget.gutterWidth, ribbonW + ribbonGap + 4.0),
                   height: hitH,
@@ -590,6 +592,7 @@ class _ReaderSelectableParagraphState
                       ),
                     ),
                   ),
+                ),
                 ),
               ),
             ),

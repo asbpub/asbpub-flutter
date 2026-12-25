@@ -4699,17 +4699,20 @@ class _ReaderFootnotesBlockState extends State<_ReaderFootnotesBlock> {
                       alignment: PlaceholderAlignment.middle,
                       child: Tooltip(
                         message: 'بازگشت به متن',
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => widget.onTapBackref(fn),
-                          child: Padding(
-                            padding: const EdgeInsetsDirectional.fromSTEB(
-                              6,
-                              4,
-                              6,
-                              4,
+                        child: MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => widget.onTapBackref(fn),
+                            child: Padding(
+                              padding: const EdgeInsetsDirectional.fromSTEB(
+                                6,
+                                4,
+                                6,
+                                4,
+                              ),
+                              child: backref,
                             ),
-                            child: backref,
                           ),
                         ),
                       ),

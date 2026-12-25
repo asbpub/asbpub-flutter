@@ -347,11 +347,13 @@ class ReaderBottomProgressPill extends StatelessWidget {
               child: LayoutBuilder(
                 builder: (ctx, constraints) {
                   final trackW = constraints.maxWidth;
-                  return GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTapDown: (d) => _handleSeek(ctx, d.localPosition, trackW),
-                    onHorizontalDragUpdate: (d) =>
-                        _handleSeek(ctx, d.localPosition, trackW),
+                  return MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapDown: (d) => _handleSeek(ctx, d.localPosition, trackW),
+                      onHorizontalDragUpdate: (d) =>
+                          _handleSeek(ctx, d.localPosition, trackW),
                     child: SizedBox(
                       height: 30,
                       child: Center(
@@ -376,6 +378,7 @@ class ReaderBottomProgressPill extends StatelessWidget {
                           ),
                         ),
                       ),
+                    ),
                     ),
                   );
                 },
@@ -589,18 +592,21 @@ class _ColorDot extends StatelessWidget {
   Widget build(BuildContext context) {
     return Tooltip(
       message: tooltip,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          width: 26,
-          height: 26,
-          margin: const EdgeInsets.symmetric(horizontal: 3),
-          decoration: BoxDecoration(
-            color: color,
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.25),
-              width: 2,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            width: 26,
+            height: 26,
+            margin: const EdgeInsets.symmetric(horizontal: 3),
+            decoration: BoxDecoration(
+              color: color,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.25),
+                width: 2,
+              ),
             ),
           ),
         ),

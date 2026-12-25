@@ -1498,10 +1498,13 @@ class _AsbRaisedHorseCircleState extends State<AsbRaisedHorseCircle>
       ),
     );
 
-    return GestureDetector(
-      onTap: widget.onTap,
-      behavior: HitTestBehavior.opaque,
-      child: _wrapWithRing(circleBody, st),
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: widget.onTap,
+        behavior: HitTestBehavior.opaque,
+        child: _wrapWithRing(circleBody, st),
+      ),
     );
   }
 }

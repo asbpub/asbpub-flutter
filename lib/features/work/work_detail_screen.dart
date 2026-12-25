@@ -2753,10 +2753,11 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
         .toList(growable: false);
 
     final isWideIdentity = MediaQuery.sizeOf(context).width >= 560;
-    final coverArtWidget = GestureDetector(
+    final coverArtWidget = _HoverableCoverTap(
       onTap: coverUrl.isNotEmpty
           ? () => _showCoverLightbox(context, coverUrl, title)
           : null,
+      radius: 6,
       child: SizedBox(
         width: isWideIdentity ? 176 : 165,
         child: AsbRoundedFrame(
@@ -3087,51 +3088,58 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                           label: PersianUtils.toPersianDigits(_stats.views),
                           surfaceBackground: true,
                         ),
-                        InkWell(
-                          mouseCursor: SystemMouseCursors.click,
-                          onTap: () => _toggleLike(workKey),
+                        Material(
+                          color: palette.surface,
                           borderRadius: BorderRadius.circular(999),
-                          child: Container(
-                            height: 36,
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
-                            decoration: BoxDecoration(
-                              color: palette.surface,
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: _stats.isLiked
-                                    ? palette.accentHover
-                                        .withValues(alpha: 0.45)
-                                    : palette.border,
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            mouseCursor: SystemMouseCursors.click,
+                            onTap: () => _toggleLike(workKey),
+                            borderRadius: BorderRadius.circular(999),
+                            hoverColor: palette.accentHover
+                                .withValues(alpha: 0.08),
+                            child: Container(
+                              height: 36,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 14),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: _stats.isLiked
+                                      ? palette.accentHover
+                                          .withValues(alpha: 0.45)
+                                      : palette.border,
+                                ),
                               ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                AnimatedScale(
-                                  scale: _stats.isLiked ? 1.12 : 1.0,
-                                  duration: const Duration(milliseconds: 180),
-                                  child: AsbSvgIcon(
-                                    _stats.isLiked
-                                        ? AsbIcons.likeHeartFilled
-                                        : AsbIcons.likeHeart,
-                                    size: 15,
-                                    color: _stats.isLiked
-                                        ? palette.accentHover
-                                        : palette.textSecondary,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  AnimatedScale(
+                                    scale: _stats.isLiked ? 1.12 : 1.0,
+                                    duration: const Duration(milliseconds: 180),
+                                    child: AsbSvgIcon(
+                                      _stats.isLiked
+                                          ? AsbIcons.likeHeartFilled
+                                          : AsbIcons.likeHeart,
+                                      size: 15,
+                                      color: _stats.isLiked
+                                          ? palette.accentHover
+                                          : palette.textSecondary,
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  PersianUtils.toPersianDigits(_stats.likes),
-                                  style: TextStyle(
-                                    fontFamily: AsbFonts.ui,
-                                    fontSize: 12.48,
-                                    color: _stats.isLiked
-                                        ? palette.accentHover
-                                        : palette.textSecondary,
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    PersianUtils.toPersianDigits(_stats.likes),
+                                    style: TextStyle(
+                                      fontFamily: AsbFonts.ui,
+                                      fontSize: 12.48,
+                                      color: _stats.isLiked
+                                          ? palette.accentHover
+                                          : palette.textSecondary,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -3143,12 +3151,13 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                           if (heroImageUrl.isNotEmpty)
                             Stack(
                               children: [
-                                GestureDetector(
+                                _HoverableCoverTap(
                                   onTap: () => _showCoverLightbox(
                                     context,
                                     heroImageUrl,
                                     title,
                                   ),
+                                  radius: 18,
                                   child: ClipRRect(
                                     borderRadius: BorderRadius.circular(18),
                                     child: CachedNetworkImage(
@@ -4519,31 +4528,36 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
               runSpacing: 8,
               children: [
                 for (final tag in detail.tags)
-                  InkWell(
-                    mouseCursor: SystemMouseCursors.click,
-                    onTap: () => showAsbTagWorksSheet(
-                      context,
-                      ref,
-                      tag: tag,
-                      allBooks: catalog.books,
-                    ),
+                  Material(
+                    color: palette.surface,
                     borderRadius: BorderRadius.circular(999),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      mouseCursor: SystemMouseCursors.click,
+                      onTap: () => showAsbTagWorksSheet(
+                        context,
+                        ref,
+                        tag: tag,
+                        allBooks: catalog.books,
                       ),
-                      decoration: BoxDecoration(
-                        color: palette.surface,
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: palette.border),
-                      ),
-                      child: Text(
-                        '#$tag',
-                        style: TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 12.5,
-                          color: palette.textSecondary,
+                      borderRadius: BorderRadius.circular(999),
+                      hoverColor: AsbColors.ochre.withValues(alpha: 0.09),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: palette.border),
+                        ),
+                        child: Text(
+                          '#$tag',
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 12.5,
+                            color: palette.textSecondary,
+                          ),
                         ),
                       ),
                     ),
@@ -5599,22 +5613,29 @@ class _CircleActionIcon extends StatelessWidget {
 
     return Tooltip(
       message: tooltip,
-      child: InkWell(
-        mouseCursor: SystemMouseCursors.click,
-        onTap: onTap,
-        onLongPress: onLongPress,
-        customBorder: const CircleBorder(),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: bg,
-            shape: BoxShape.circle,
-            border: Border.all(color: borderColor),
+      child: Material(
+        color: bg,
+        shape: const CircleBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          mouseCursor: SystemMouseCursors.click,
+          onTap: onTap,
+          onLongPress: onLongPress,
+          customBorder: const CircleBorder(),
+          hoverColor: savedActive
+              ? Colors.black.withValues(alpha: 0.12)
+              : AsbColors.ochre.withValues(alpha: 0.12),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: borderColor),
+            ),
+            alignment: Alignment.center,
+            child: customChild ?? AsbSvgIcon(svgIcon!, size: 18, color: fg),
           ),
-          alignment: Alignment.center,
-          child: customChild ?? AsbSvgIcon(svgIcon!, size: 18, color: fg),
         ),
       ),
     );
@@ -7574,31 +7595,34 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
                                 ),
                                 WidgetSpan(
                                   alignment: PlaceholderAlignment.middle,
-                                  child: GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
-                                    onTap: () => _scrollToFootnoteRef(note),
-                                    child: Padding(
-                                      padding:
-                                          const EdgeInsetsDirectional.fromSTEB(
-                                        6,
-                                        4,
-                                        6,
-                                        4,
-                                      ),
-                                      child: isRtl
-                                          ? Transform.flip(
-                                              flipX: true,
-                                              child: const AsbSvgIcon(
+                                  child: MouseRegion(
+                                    cursor: SystemMouseCursors.click,
+                                    child: GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: () => _scrollToFootnoteRef(note),
+                                      child: Padding(
+                                        padding:
+                                            const EdgeInsetsDirectional.fromSTEB(
+                                          6,
+                                          4,
+                                          6,
+                                          4,
+                                        ),
+                                        child: isRtl
+                                            ? Transform.flip(
+                                                flipX: true,
+                                                child: const AsbSvgIcon(
+                                                  AsbIcons.footnoteBackref,
+                                                  size: 15,
+                                                  color: AsbColors.ochre,
+                                                ),
+                                              )
+                                            : const AsbSvgIcon(
                                                 AsbIcons.footnoteBackref,
                                                 size: 15,
                                                 color: AsbColors.ochre,
                                               ),
-                                            )
-                                          : const AsbSvgIcon(
-                                              AsbIcons.footnoteBackref,
-                                              size: 15,
-                                              color: AsbColors.ochre,
-                                            ),
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -7841,7 +7865,7 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (block.imageUrl.isNotEmpty)
-                    GestureDetector(
+                    _HoverableCoverTap(
                       onTap: widget.onImageTap == null
                           ? null
                           : () => widget.onImageTap!(
@@ -7850,6 +7874,7 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
                                     ? block.imageAlt
                                     : block.plainText,
                               ),
+                      radius: AsbSpacing.radiusMd,
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxHeight: 480),
                         child: ClipRRect(
@@ -8312,6 +8337,59 @@ class _InlineLoadingPlaceholder extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _HoverableCoverTap extends StatefulWidget {
+  const _HoverableCoverTap({
+    required this.onTap,
+    required this.radius,
+    required this.child,
+  });
+
+  final VoidCallback? onTap;
+  final double radius;
+  final Widget child;
+
+  @override
+  State<_HoverableCoverTap> createState() => _HoverableCoverTapState();
+}
+
+class _HoverableCoverTapState extends State<_HoverableCoverTap> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final interactive = widget.onTap != null;
+    return MouseRegion(
+      cursor: interactive ? SystemMouseCursors.click : MouseCursor.defer,
+      onEnter: interactive ? (_) => setState(() => _hovered = true) : null,
+      onExit: interactive ? (_) => setState(() => _hovered = false) : null,
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedScale(
+          scale: interactive && _hovered ? 1.015 : 1.0,
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOutCubic,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(widget.radius),
+              boxShadow: interactive && _hovered
+                  ? [
+                      BoxShadow(
+                        color: AsbColors.ochre.withValues(alpha: 0.22),
+                        blurRadius: 18,
+                        offset: const Offset(0, 8),
+                      ),
+                    ]
+                  : null,
+            ),
+            child: widget.child,
+          ),
+        ),
       ),
     );
   }

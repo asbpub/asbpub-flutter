@@ -776,6 +776,7 @@ class _AsbWelcomeDialogBoxState extends ConsumerState<AsbWelcomeDialogBox> {
                         side: BorderSide(color: palette.border),
                       ),
                       child: InkWell(
+                        mouseCursor: SystemMouseCursors.click,
                         customBorder: const CircleBorder(),
                         onTap: _dismiss,
                         child: SizedBox(
@@ -811,33 +812,38 @@ class _AsbWelcomeDialogBoxState extends ConsumerState<AsbWelcomeDialogBox> {
       final active = spec.key == _activeKey;
       final fg = active ? ochreInk : palette.textSecondary;
       return Expanded(
-        child: InkWell(
+        child: Material(
+          color: active ? palette.surface : Colors.transparent,
           borderRadius: BorderRadius.circular(10),
-          onTap: () => setState(() => _activeKey = spec.key),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            constraints: const BoxConstraints(minHeight: 38),
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
-            decoration: BoxDecoration(
-              color: active ? palette.surface : Colors.transparent,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: active ? AsbColors.ochre : Colors.transparent,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            mouseCursor: SystemMouseCursors.click,
+            borderRadius: BorderRadius.circular(10),
+            hoverColor: AsbColors.ochre.withValues(alpha: 0.08),
+            onTap: () => setState(() => _activeKey = spec.key),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              constraints: const BoxConstraints(minHeight: 38),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: active ? AsbColors.ochre : Colors.transparent,
+                ),
+                boxShadow: active
+                    ? [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.06),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ]
+                    : null,
               ),
-              boxShadow: active
-                  ? [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.06),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                AsbSvgIcon(spec.iconSvg, size: 14, color: fg),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  AsbSvgIcon(spec.iconSvg, size: 14, color: fg),
                 const SizedBox(width: 5),
                 Flexible(
                   child: Text(
@@ -853,6 +859,7 @@ class _AsbWelcomeDialogBoxState extends ConsumerState<AsbWelcomeDialogBox> {
                   ),
                 ),
               ],
+            ),
             ),
           ),
         ),
@@ -1004,6 +1011,7 @@ class _WelcomePickCard extends ConsumerWidget {
         side: BorderSide(color: palette.border),
       ),
       child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
         borderRadius: BorderRadius.circular(14),
         onTap: onTap,
         hoverColor: surfaceSoft,

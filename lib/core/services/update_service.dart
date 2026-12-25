@@ -22,11 +22,11 @@ import '../utils/platform_utils.dart';
 /// `--dart-define=ASB_VERSION_NAME=<X.Y.Z>`.
 const int kCurrentAppVersionCode = int.fromEnvironment(
   'ASB_VERSION_CODE',
-  defaultValue: 57,
+  defaultValue: 58,
 );
 const String kCurrentAppVersionName = String.fromEnvironment(
   'ASB_VERSION_NAME',
-  defaultValue: '0.2.19',
+  defaultValue: '0.2.20',
 );
 String get kCurrentAppVersionLabel =>
     PersianUtils.toPersianDigits(kCurrentAppVersionName);

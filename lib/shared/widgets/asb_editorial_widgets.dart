@@ -178,20 +178,25 @@ class AsbWordmarkHeader extends ConsumerWidget implements PreferredSizeWidget {
       ),
       leadingWidth: hasBothLeading ? 104 : 56,
       leading: buildLeading(),
-      title: GestureDetector(
-        onTap: onLogoTap,
-        behavior: HitTestBehavior.opaque,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          child: Semantics(
-            label: 'نشر اسب',
-            child: SvgPicture.asset(
-              'assets/images/typo_part1.svg',
-              width: 72,
-              height: 20,
-              colorFilter: ColorFilter.mode(
-                isDark ? AsbColors.brandCream : palette.textPrimary,
-                BlendMode.srcIn,
+      title: MouseRegion(
+        cursor: onLogoTap != null
+            ? SystemMouseCursors.click
+            : MouseCursor.defer,
+        child: GestureDetector(
+          onTap: onLogoTap,
+          behavior: HitTestBehavior.opaque,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: Semantics(
+              label: 'نشر اسب',
+              child: SvgPicture.asset(
+                'assets/images/typo_part1.svg',
+                width: 72,
+                height: 20,
+                colorFilter: ColorFilter.mode(
+                  isDark ? AsbColors.brandCream : palette.textPrimary,
+                  BlendMode.srcIn,
+                ),
               ),
             ),
           ),
@@ -595,25 +600,31 @@ class AsbArrowSquareButton extends StatelessWidget {
     final palette = context.asb;
     return Opacity(
       opacity: enabled ? 1.0 : 0.42,
-      child: InkWell(
-        mouseCursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-        onTap: enabled ? onTap : null,
+      child: Material(
+        color: palette.surface,
         borderRadius: BorderRadius.circular(8),
-        child: Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: AsbColors.ochre.withValues(alpha: 0.45),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          mouseCursor:
+              enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+          onTap: enabled ? onTap : null,
+          borderRadius: BorderRadius.circular(8),
+          hoverColor: AsbColors.ochre.withValues(alpha: 0.10),
+          child: Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: AsbColors.ochre.withValues(alpha: 0.45),
+              ),
             ),
-          ),
-          alignment: Alignment.center,
-          child: Icon(
-            icon,
-            size: 18,
-            color: palette.accentHover,
+            alignment: Alignment.center,
+            child: Icon(
+              icon,
+              size: 18,
+              color: palette.accentHover,
+            ),
           ),
         ),
       ),

@@ -1092,9 +1092,11 @@ class AsbPreorderHomeCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (coverUrl.isNotEmpty) ...[
-                  GestureDetector(
-                    onTap: onTap,
-                    child: Container(
+                  MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      onTap: onTap,
+                      child: Container(
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(9),
                         border: Border.all(color: palette.border),
@@ -1119,14 +1121,17 @@ class AsbPreorderHomeCard extends StatelessWidget {
                         ),
                       ),
                     ),
+                    ),
                   ),
                   const SizedBox(width: 13),
                 ],
                 Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: onTap,
-                    child: Column(
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onTap,
+                      child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
@@ -1230,6 +1235,7 @@ class AsbPreorderHomeCard extends StatelessWidget {
                         ],
                       ],
                     ),
+                  ),
                   ),
                 ),
               ],

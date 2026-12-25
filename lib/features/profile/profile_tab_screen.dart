@@ -26,7 +26,6 @@ import '../../shared/widgets/asb_support_animations.dart';
 import '../../shared/widgets/asb_text_context_menu.dart';
 import '../../shared/widgets/asb_toast.dart';
 import '../../shared/widgets/persian_input_formatters.dart';
-import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
 import '../auth/onboarding_modals.dart';
 import '../home/widgets/free_week_widgets.dart';
@@ -70,6 +69,7 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
   bool _txShowAll = false;
   bool _togglingNewsletter = false;
   bool? _optimisticNewsletter;
+  bool _redirectingGuest = false;
 
   @override
   void initState() {
@@ -228,101 +228,17 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
     const double bottomInset = AsbSpacing.screenBottomClearance;
 
     if (!auth.isLoggedIn) {
-      return AsbPullToRefresh(
-        onRefresh: () => ref.read(catalogProvider.notifier).refresh(),
-        child: ListView(
-          controller: _scrollController,
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.zero,
-          children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                asbCenteredHorizontalPadding(
-                  MediaQuery.sizeOf(context).width,
-                  maxWidth: 900,
-                  minPadding: MediaQuery.sizeOf(context).width >= 768 ? 20 : 16,
-                ),
-                asbPageTopPadding(context, mobile: 72, desktop: 72),
-                asbCenteredHorizontalPadding(
-                  MediaQuery.sizeOf(context).width,
-                  maxWidth: 900,
-                  minPadding: MediaQuery.sizeOf(context).width >= 768 ? 20 : 16,
-                ),
-                AsbSpacing.screenBottomClearance,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'حساب من در نشر اسب',
-                    style: TextStyle(
-                      fontFamily: AsbFonts.display,
-                      fontSize: 23,
-                      fontWeight: FontWeight.w700,
-                      color: palette.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'برای مدیریت حساب، تراکنش‌ها و کتاب‌خانه وارد شوید یا ثبت‌نام کنید.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontFamily: AsbFonts.primary,
-                      color: palette.textMuted,
-                      height: 1.7,
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  FilledButton(
-                    onPressed: () => showAsbAuthModal(context),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AsbColors.ochre,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 28,
-                        vertical: 13,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                    child: const Text(
-                      'ورود | ثبت‌نام',
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  TextButton.icon(
-                    onPressed: () => showAsbFeedbackSheet(
-                      context,
-                      ref,
-                      currentRoute: '/profile',
-                    ),
-                    icon: AsbSvgIcon(
-                      AsbIcons.flag,
-                      size: 16,
-                      color: palette.textSecondary,
-                    ),
-                    label: Text(
-                      'پیشنهاد شما و گزارش مشکل',
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        fontSize: 13.5,
-                        color: palette.textSecondary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
+      if (!_redirectingGuest) {
+        _redirectingGuest = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !ref.read(authProvider).isLoggedIn) {
+            GoRouter.maybeOf(context)?.go('/');
+          }
+        });
+      }
+      return const SizedBox.shrink();
     }
+    _redirectingGuest = false;
 
     final user = auth.user!;
     if (!asbHasDisplayName(user.userMetadata) &&
@@ -1258,9 +1174,11 @@ class _AsbSwitch extends StatelessWidget {
       enabled: enabled,
       child: Opacity(
         opacity: enabled ? 1.0 : 0.65,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: enabled ? () => onChanged(!value) : null,
+        child: MouseRegion(
+          cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: enabled ? () => onChanged(!value) : null,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOut,
@@ -1299,6 +1217,7 @@ class _AsbSwitch extends StatelessWidget {
                 ),
               ),
             ),
+          ),
           ),
         ),
       ),

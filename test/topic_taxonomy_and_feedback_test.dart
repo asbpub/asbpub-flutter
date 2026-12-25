@@ -189,11 +189,18 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('علمی‌تخیلی'), findsOneWidget);
-        expect(find.text('همه'), findsOneWidget);
+        expect(find.text('دسته‌بندی'), findsOneWidget);
+        await tester.tap(find.text('دسته‌بندی'));
+        await tester.pumpAndSettle();
+        expect(find.text('دسته‌بندی و دسترسی'), findsOneWidget);
         expect(find.text('رایگان'), findsOneWidget);
         expect(find.text('فروشی'), findsOneWidget);
+        await tester.tap(find.text('رایگان'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('تازه‌ترین'));
         await tester.pumpAndSettle();
+        expect(find.text('مرتب‌سازی بر اساس'), findsOneWidget);
+        expect(find.text('پُرخواننده‌ترین'), findsOneWidget);
         expect(find.text('الفبایی (عنوان)'), findsOneWidget);
         await tester.tap(find.text('الفبایی (عنوان)'));
         await tester.pumpAndSettle();

@@ -7,6 +7,7 @@ import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/utils/platform_utils.dart';
+import '../../shared/widgets/asb_archive_pickers.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
@@ -15,11 +16,12 @@ import '../shell/desktop_top_bar.dart';
 
 enum _TagAccessFilter { all, free, paid }
 
-enum _TagSortMode { newest, oldest, title, author }
+enum _TagSortMode { newest, oldest, popular, title, author }
 
 String _tagSortLabel(_TagSortMode mode) => switch (mode) {
       _TagSortMode.newest => 'تازه‌ترین',
       _TagSortMode.oldest => 'قدیمی‌ترین',
+      _TagSortMode.popular => 'پُرخواننده‌ترین',
       _TagSortMode.title => 'الفبایی (عنوان)',
       _TagSortMode.author => 'نویسنده',
     };
@@ -36,6 +38,141 @@ class TagArchiveScreen extends ConsumerStatefulWidget {
 class _TagArchiveScreenState extends ConsumerState<TagArchiveScreen> {
   _TagAccessFilter _accessFilter = _TagAccessFilter.all;
   _TagSortMode _sortMode = _TagSortMode.newest;
+  String? _openPicker;
+
+  Future<void> _showSortPopover(BuildContext anchorContext) async {
+    setState(() => _openPicker = 'sort');
+    try {
+      final chosen = await showAsbArchivePickerPopover<_TagSortMode>(
+        context: context,
+        anchorContext: anchorContext,
+        alignStartInRtl: false,
+        title: 'مرتب‌سازی بر اساس',
+        options: [
+          for (final mode in _TagSortMode.values)
+            AsbArchiveSheetOption<_TagSortMode>(
+              value: mode,
+              label: _tagSortLabel(mode),
+              selected: mode == _sortMode,
+            ),
+        ],
+      );
+      if (chosen != null && mounted) {
+        setState(() => _sortMode = chosen);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _openPicker = null);
+      }
+    }
+  }
+
+  Future<void> _showAccessPopover(
+    BuildContext anchorContext,
+    List<WorkSummary> allMatches,
+  ) async {
+    setState(() => _openPicker = 'access');
+    final palette = context.asb;
+    final freeCount =
+        allMatches.where((w) => !w.isUpcoming && !w.isPremium).length;
+    final paidCount =
+        allMatches.where((w) => !w.isUpcoming && w.isPremium).length;
+    try {
+      await showAsbAnchoredArchiveDialog<void>(
+        context: context,
+        anchorContext: anchorContext,
+        alignRightEdge: true,
+        minWidth: 210.0,
+        maxWidthCap: 280.0,
+        builder: (dialogCtx) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'دسته‌بندی و دسترسی',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: palette.textMuted,
+                      ),
+                    ),
+                  ),
+                  if (_accessFilter != _TagAccessFilter.all) ...[
+                    const SizedBox(width: 8),
+                    MouseRegion(
+                      cursor: SystemMouseCursors.click,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {
+                          if (mounted) {
+                            setState(
+                              () => _accessFilter = _TagAccessFilter.all,
+                            );
+                          }
+                          Navigator.of(dialogCtx).pop();
+                        },
+                        child: const Text(
+                          'پاک کردن',
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: AsbColors.ochre,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            Divider(height: 1, color: palette.border),
+            const SizedBox(height: 4),
+            for (final opt in [
+              (
+                val: _TagAccessFilter.all,
+                label: 'همه',
+                count: allMatches.length,
+              ),
+              (
+                val: _TagAccessFilter.free,
+                label: 'رایگان',
+                count: freeCount,
+              ),
+              (
+                val: _TagAccessFilter.paid,
+                label: 'فروشی',
+                count: paidCount,
+              ),
+            ])
+              AsbArchiveOptionTile(
+                label: opt.label,
+                count: opt.count,
+                selected: _accessFilter == opt.val,
+                onTap: () {
+                  if (mounted) {
+                    setState(() => _accessFilter = opt.val);
+                  }
+                  Navigator.of(dialogCtx).pop();
+                },
+              ),
+          ],
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _openPicker = null);
+      }
+    }
+  }
 
   static const _groupOrder = <(String, String, String)>[
     ('novel', 'رمان', AsbIcons.novel),
@@ -69,6 +206,7 @@ class _TagArchiveScreenState extends ConsumerState<TagArchiveScreen> {
     final ownedAccessTypes =
         ref.watch(ownedAccessTypesProvider).valueOrNull ??
             const <String, String>{};
+    final topStats = ref.watch(homeTopStatsProvider).valueOrNull;
     final palette = context.asb;
     final needle = widget.tag.trim();
     final width = MediaQuery.sizeOf(context).width;
@@ -109,6 +247,22 @@ class _TagArchiveScreenState extends ConsumerState<TagArchiveScreen> {
           (originalIndex[a.slug] ?? 0).compareTo(originalIndex[b.slug] ?? 0),
         _TagSortMode.oldest =>
           (originalIndex[b.slug] ?? 0).compareTo(originalIndex[a.slug] ?? 0),
+        _TagSortMode.popular => () {
+            final rank = <String, int>{};
+            final topViews = topStats?.topViews;
+            if (topViews != null) {
+              for (var i = 0; i < topViews.length; i++) {
+                rank[topViews[i].slug] = i;
+              }
+            }
+            final ra = rank[a.slug] ?? 999999;
+            final rb = rank[b.slug] ?? 999999;
+            final byRank = ra.compareTo(rb);
+            return byRank != 0
+                ? byRank
+                : (originalIndex[a.slug] ?? 0)
+                    .compareTo(originalIndex[b.slug] ?? 0);
+          }(),
         _TagSortMode.title => PersianUtils.comparePersian(a.title, b.title),
         _TagSortMode.author => () {
             final cmp = PersianUtils.comparePersian(
@@ -196,39 +350,25 @@ class _TagArchiveScreenState extends ConsumerState<TagArchiveScreen> {
             Container(height: 1, color: palette.border),
             if (showControls) ...[
               const SizedBox(height: 14),
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 10,
-                runSpacing: 10,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   if (hasFree && hasPaid)
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        _FilterChipBtn(
-                          label: 'همه',
-                          active: _accessFilter == _TagAccessFilter.all,
-                          onTap: () => setState(
-                            () => _accessFilter = _TagAccessFilter.all,
-                          ),
+                    Flexible(
+                      child: Builder(
+                        builder: (anchorCtx) => AsbArchivePickerTrigger(
+                          leadingSvg: AsbIcons.categoryGridRounded,
+                          label: switch (_accessFilter) {
+                            _TagAccessFilter.all => 'دسته‌بندی',
+                            _TagAccessFilter.free => 'رایگان',
+                            _TagAccessFilter.paid => 'فروشی',
+                          },
+                          isActive: _accessFilter != _TagAccessFilter.all,
+                          isOpen: _openPicker == 'access',
+                          onTap: () =>
+                              _showAccessPopover(anchorCtx, allMatches),
                         ),
-                        _FilterChipBtn(
-                          label: 'رایگان',
-                          active: _accessFilter == _TagAccessFilter.free,
-                          onTap: () => setState(
-                            () => _accessFilter = _TagAccessFilter.free,
-                          ),
-                        ),
-                        _FilterChipBtn(
-                          label: 'فروشی',
-                          active: _accessFilter == _TagAccessFilter.paid,
-                          onTap: () => setState(
-                            () => _accessFilter = _TagAccessFilter.paid,
-                          ),
-                        ),
-                      ],
+                      ),
                     )
                   else
                     Text(
@@ -239,85 +379,22 @@ class _TagArchiveScreenState extends ConsumerState<TagArchiveScreen> {
                         color: palette.textSecondary,
                       ),
                     ),
-                  PopupMenuButton<_TagSortMode>(
-                    tooltip: 'مرتب‌سازی',
-                    color: palette.surface,
-                    elevation: 6,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: BorderSide(color: palette.border),
-                    ),
-                    initialValue: _sortMode,
-                    onSelected: (next) => setState(() => _sortMode = next),
-                    itemBuilder: (_) => [
-                      for (final mode in _TagSortMode.values)
-                        PopupMenuItem<_TagSortMode>(
-                          value: mode,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                _tagSortLabel(mode),
-                                style: TextStyle(
-                                  fontFamily: AsbFonts.ui,
-                                  fontSize: 13.2,
-                                  fontWeight: mode == _sortMode
-                                      ? FontWeight.w700
-                                      : FontWeight.w400,
-                                  color: mode == _sortMode
-                                      ? AsbColors.ochre
-                                      : palette.textPrimary,
-                                ),
-                              ),
-                              if (mode == _sortMode) ...[
-                                const SizedBox(width: 8),
-                                const Icon(
-                                  Icons.check_rounded,
-                                  size: 16,
-                                  color: AsbColors.ochre,
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                    ],
-                    child: Container(
-                      height: 36,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        color: palette.surface,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: palette.border),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.sort_rounded,
-                            size: 16,
-                            color: palette.textSecondary,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            _tagSortLabel(_sortMode),
-                            style: TextStyle(
-                              fontFamily: AsbFonts.ui,
-                              fontSize: 13,
-                              color: palette.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          Icon(
-                            Icons.keyboard_arrow_down_rounded,
-                            size: 17,
-                            color: palette.textSecondary,
-                          ),
-                        ],
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Builder(
+                      builder: (anchorCtx) => AsbArchivePickerTrigger(
+                        leadingSvg: AsbIcons.sortLines,
+                        label: _tagSortLabel(_sortMode),
+                        isActive: _sortMode != _TagSortMode.newest,
+                        isOpen: _openPicker == 'sort',
+                        onTap: () => _showSortPopover(anchorCtx),
                       ),
                     ),
                   ),
                 ],
               ),
+              const SizedBox(height: 12),
+              Divider(height: 1, thickness: 1, color: palette.border),
             ],
             const SizedBox(height: 22),
             if (catalog.isInitialLoading && catalog.books.isEmpty)
@@ -419,52 +496,6 @@ class _TagArchiveScreenState extends ConsumerState<TagArchiveScreen> {
                 ),
               ],
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _FilterChipBtn extends StatelessWidget {
-  const _FilterChipBtn({
-    required this.label,
-    required this.active,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool active;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.asb;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
-          decoration: BoxDecoration(
-            color: active
-                ? AsbColors.ochre.withValues(alpha: 0.14)
-                : palette.surface,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: active ? AsbColors.ochre : palette.border,
-            ),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontFamily: AsbFonts.ui,
-              fontSize: 13,
-              fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-              color: active ? AsbColors.ochre : palette.textSecondary,
-            ),
-          ),
         ),
       ),
     );

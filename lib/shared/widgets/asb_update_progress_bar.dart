@@ -343,12 +343,15 @@ class _LeadingProgressRing extends StatelessWidget {
     );
 
     if (!canCancel) return ring;
-    return GestureDetector(
-      onTap: onCancel,
-      behavior: HitTestBehavior.opaque,
-      child: Tooltip(
-        message: 'توقف دریافت',
-        child: ring,
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onCancel,
+        behavior: HitTestBehavior.opaque,
+        child: Tooltip(
+          message: 'توقف دریافت',
+          child: ring,
+        ),
       ),
     );
   }

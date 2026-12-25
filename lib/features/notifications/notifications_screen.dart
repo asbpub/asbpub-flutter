@@ -107,30 +107,38 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               builder: (_) {
                 final f = _NotifFilter.values[i];
                 final active = _filter == f;
-                return InkWell(
+                return Material(
+                  color: active
+                      ? AsbColors.ochre.withValues(alpha: 0.12)
+                      : Colors.transparent,
                   borderRadius: BorderRadius.circular(999),
-                  onTap: () => setState(() => _filter = f),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 6.5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: active
-                          ? AsbColors.ochre.withValues(alpha: 0.12)
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: active ? AsbColors.ochre : palette.border,
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    mouseCursor: SystemMouseCursors.click,
+                    borderRadius: BorderRadius.circular(999),
+                    hoverColor: AsbColors.ochre.withValues(alpha: 0.08),
+                    onTap: () => setState(() => _filter = f),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 6.5,
                       ),
-                    ),
-                    child: Text(
-                      f.label,
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        fontSize: 12.2,
-                        fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                        color: active ? AsbColors.ochre : palette.textSecondary,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: active ? AsbColors.ochre : palette.border,
+                        ),
+                      ),
+                      child: Text(
+                        f.label,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 12.2,
+                          fontWeight:
+                              active ? FontWeight.w600 : FontWeight.w500,
+                          color:
+                              active ? AsbColors.ochre : palette.textSecondary,
+                        ),
                       ),
                     ),
                   ),
@@ -565,32 +573,38 @@ class _SortChip extends StatelessWidget {
             palette.surface,
           )
         : palette.surface;
-    return InkWell(
+    return Material(
+      color: active ? activeBg : Colors.transparent,
       borderRadius: BorderRadius.circular(999),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 5),
-        decoration: BoxDecoration(
-          color: active ? activeBg : Colors.transparent,
-          borderRadius: BorderRadius.circular(999),
-          border: active && isDark ? Border.all(color: palette.border) : null,
-          boxShadow: active
-              ? [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.10),
-                    blurRadius: 3,
-                    offset: const Offset(0, 1),
-                  ),
-                ]
-              : null,
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontFamily: AsbFonts.ui,
-            fontSize: 11.8,
-            fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-            color: active ? palette.textPrimary : palette.textSecondary,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
+        borderRadius: BorderRadius.circular(999),
+        hoverColor: AsbColors.ochre.withValues(alpha: 0.08),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 5),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(999),
+            border: active && isDark ? Border.all(color: palette.border) : null,
+            boxShadow: active
+                ? [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.10),
+                      blurRadius: 3,
+                      offset: const Offset(0, 1),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontFamily: AsbFonts.ui,
+              fontSize: 11.8,
+              fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+              color: active ? palette.textPrimary : palette.textSecondary,
+            ),
           ),
         ),
       ),

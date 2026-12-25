@@ -210,29 +210,34 @@ class _LibraryReadingPathViewState extends State<LibraryReadingPathView> {
                 final row = items[idx];
                 final work = widget.bookBySlug[row.slug];
                 final pct = row.percentage.round().clamp(1, 99);
-                return InkWell(
-                  mouseCursor: SystemMouseCursors.click,
-                  onTap: () => context.push('/reader/${row.slug}', extra: work),
+                return Material(
+                  color: palette.surface,
                   borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: palette.surface,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: palette.border),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        AspectRatio(
-                          aspectRatio: AsbSpacing.bookCoverAspectRatio,
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: work != null && work.fullCoverUrl.isNotEmpty
-                                ? CachedNetworkImage(
-                                    cacheManager: AsbImageCacheManager.instance,
-                                    imageUrl: work.fullCoverUrl,
-                                    fit: BoxFit.cover,
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    mouseCursor: SystemMouseCursors.click,
+                    onTap: () =>
+                        context.push('/reader/${row.slug}', extra: work),
+                    borderRadius: BorderRadius.circular(12),
+                    hoverColor: AsbColors.ochre.withValues(alpha: 0.08),
+                    child: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: palette.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          AspectRatio(
+                            aspectRatio: AsbSpacing.bookCoverAspectRatio,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: work != null && work.fullCoverUrl.isNotEmpty
+                                  ? CachedNetworkImage(
+                                      cacheManager: AsbImageCacheManager.instance,
+                                      imageUrl: work.fullCoverUrl,
+                                      fit: BoxFit.cover,
                                     errorWidget: (_, _, _) =>
                                         ColoredBox(color: palette.surfaceAlt),
                                   )
@@ -288,6 +293,7 @@ class _LibraryReadingPathViewState extends State<LibraryReadingPathView> {
                           ),
                       ],
                     ),
+                  ),
                   ),
                 );
               },
@@ -1108,18 +1114,17 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
                     children: [
                       AspectRatio(
                         aspectRatio: AsbSpacing.bookCoverAspectRatio,
-                        child: InkWell(
-                          mouseCursor: SystemMouseCursors.click,
-                          onTap: () => context.push('/work/$slug', extra: work),
-                          borderRadius: BorderRadius.circular(8),
-                          child: AsbRoundedFrame(
-                            radius: 8,
-                            backgroundColor: palette.surfaceAlt,
-                            border: Border.all(color: palette.border),
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                coverWidget,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            AsbRoundedFrame(
+                              radius: 8,
+                              backgroundColor: palette.surfaceAlt,
+                              border: Border.all(color: palette.border),
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  coverWidget,
                                 if (isCompleted)
                                   PositionedDirectional(
                                     start: 5,
@@ -1165,8 +1170,26 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
                               ],
                             ),
                           ),
-                        ),
+                          Positioned.fill(
+                            child: Material(
+                              type: MaterialType.transparency,
+                              borderRadius: BorderRadius.circular(8),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                mouseCursor: SystemMouseCursors.click,
+                                borderRadius: BorderRadius.circular(8),
+                                hoverColor:
+                                    AsbColors.ochre.withValues(alpha: 0.14),
+                                splashColor:
+                                    AsbColors.ochre.withValues(alpha: 0.18),
+                                onTap: () =>
+                                    context.push('/work/$slug', extra: work),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
+                    ),
                       const SizedBox(height: 6),
                       Text(
                         work?.title ?? slug,

@@ -116,24 +116,31 @@ class AsbNotificationCard extends StatelessWidget {
     final isGift = item.kind == 'gift' && item.giftCode.isNotEmpty;
     final isRedeemed = item.giftStatus == 'redeemed';
 
-    return InkWell(
+    final cardBg = item.read
+        ? (surfaceColor ?? palette.body)
+        : AsbColors.ochre.withValues(alpha: 0.07);
+
+    return Material(
+      color: cardBg,
       borderRadius: BorderRadius.circular(12),
-      onTap: onTap,
-      child: Container(
-        padding: compact
-            ? const EdgeInsets.all(12)
-            : const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-        decoration: BoxDecoration(
-          color: item.read
-              ? (surfaceColor ?? palette.body)
-              : AsbColors.ochre.withValues(alpha: 0.07),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: item.read
-                ? palette.border
-                : AsbColors.ochre.withValues(alpha: 0.45),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
+        borderRadius: BorderRadius.circular(12),
+        hoverColor: AsbColors.ochre.withValues(alpha: 0.08),
+        onTap: onTap,
+        child: Container(
+          padding: compact
+              ? const EdgeInsets.all(12)
+              : const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: item.read
+                  ? palette.border
+                  : AsbColors.ochre.withValues(alpha: 0.45),
+            ),
           ),
-        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -261,25 +268,28 @@ class AsbNotificationCard extends StatelessWidget {
                         color: AsbColors.ochre,
                       ),
                     ),
-                    InkWell(
+                    Material(
+                      color: AsbColors.ochre,
                       borderRadius: BorderRadius.circular(7),
-                      onTap: onCopyCode,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AsbColors.ochre,
-                          borderRadius: BorderRadius.circular(7),
-                        ),
-                        child: const Text(
-                          'کپی کد',
-                          style: TextStyle(
-                            fontFamily: AsbFonts.ui,
-                            fontSize: 11.4,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white,
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        mouseCursor: SystemMouseCursors.click,
+                        borderRadius: BorderRadius.circular(7),
+                        hoverColor: Colors.black.withValues(alpha: 0.12),
+                        onTap: onCopyCode,
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          child: Text(
+                            'کپی کد',
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 11.4,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.white,
+                            ),
                           ),
                         ),
                       ),
@@ -290,6 +300,7 @@ class AsbNotificationCard extends StatelessWidget {
             ],
           ],
         ),
+      ),
       ),
     );
   }
@@ -717,6 +728,8 @@ class _AsbNotificationsPanelState
             ),
             Divider(height: 1, color: palette.border),
             InkWell(
+              mouseCursor: SystemMouseCursors.click,
+              hoverColor: AsbColors.ochre.withValues(alpha: 0.09),
               onTap: () {
                 final router = GoRouter.maybeOf(context);
                 widget.onClose();

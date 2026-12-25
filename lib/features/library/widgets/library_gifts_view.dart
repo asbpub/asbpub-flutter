@@ -165,81 +165,116 @@ class _LibraryGiftsViewState extends ConsumerState<LibraryGiftsView> {
 
         // 2. Waiting Gifts Banner (`مشاهده‌ی کارت` + `دریافت`)
         for (final gift in waiting) ...[
-          Container(
-            padding: const EdgeInsets.all(14),
-            margin: const EdgeInsets.only(bottom: 12),
-            decoration: BoxDecoration(
-              color: AsbColors.ochre.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AsbColors.ochre),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  '🎁 شما هدیه‌ای از طرف ${gift.senderName.isNotEmpty ? gift.senderName : 'یک دوست'} دارید',
-                  style: TextStyle(
-                    fontFamily: AsbFonts.ui,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                    color: palette.textPrimary,
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final wideBanner = constraints.maxWidth >= 520;
+              final titleText = Text(
+                '🎁 شما هدیه‌ای از طرف ${gift.senderName.isNotEmpty ? gift.senderName : 'یک دوست'} دارید',
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: palette.textPrimary,
+                ),
+              );
+              final actions = Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  OutlinedButton(
+                    onPressed: () => showAsbGiftCardPreviewSheet(
+                      context,
+                      gift: gift,
+                      fallbackCoverUrl:
+                          widget.bookBySlug[gift.contentSlug]?.fullCoverUrl,
+                      readOnly: true,
+                      onRedeem: () => _openRedeemDialog(
+                        initialCode: gift.code,
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AsbColors.ochre,
+                      side: const BorderSide(color: AsbColors.ochre),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                    child: const Text(
+                      'مشاهده‌ی کارت',
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    OutlinedButton(
-                      onPressed: () => showAsbGiftCardPreviewSheet(
-                        context,
-                        gift: gift,
-                        fallbackCoverUrl:
-                            widget.bookBySlug[gift.contentSlug]?.fullCoverUrl,
-                        readOnly: true,
-                        onRedeem: () => _openRedeemDialog(
-                          initialCode: gift.code,
-                        ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: () =>
+                        _openRedeemDialog(initialCode: gift.code),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AsbColors.ochre,
+                      foregroundColor: const Color(0xFF100F0D),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
                       ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AsbColors.ochre,
-                        side: const BorderSide(color: AsbColors.ochre),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                      ),
-                      child: const Text(
-                        'مشاهده‌ی کارت',
-                        style: TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                        ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
                       ),
                     ),
-                    FilledButton(
-                      onPressed: () =>
-                          _openRedeemDialog(initialCode: gift.code),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AsbColors.ochre,
-                        foregroundColor: const Color(0xFF100F0D),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                      ),
-                      child: const Text(
-                        'دریافت',
-                        style: TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                        ),
+                    child: const Text(
+                      'دریافت',
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                  ],
+                  ),
+                ],
+              );
+
+              return Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: wideBanner ? 16 : 14,
+                  vertical: wideBanner ? 12 : 14,
                 ),
-              ],
-            ),
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: AsbColors.ochre.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AsbColors.ochre),
+                ),
+                child: wideBanner
+                    ? Row(
+                        children: [
+                          Expanded(child: titleText),
+                          const SizedBox(width: 12),
+                          actions,
+                        ],
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          titleText,
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [actions],
+                          ),
+                        ],
+                      ),
+              );
+            },
           ),
         ],
 
@@ -285,29 +320,33 @@ class _LibraryGiftsViewState extends ConsumerState<LibraryGiftsView> {
                 ('pending', 'در انتظار دریافت', countState('pending')),
                 ('closed', 'لغوشده', countState('closed')),
               ])
-                InkWell(
-                  mouseCursor: SystemMouseCursors.click,
-                  onTap: () => setState(() {
-                    _filter = chip.$1;
-                    _expandedMore = false;
-                  }),
+                Material(
+                  color: _filter == chip.$1
+                      ? AsbColors.ochre.withValues(alpha: 0.12)
+                      : Colors.transparent,
                   borderRadius: BorderRadius.circular(999),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 11,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _filter == chip.$1
-                          ? AsbColors.ochre.withValues(alpha: 0.12)
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: _filter == chip.$1
-                            ? AsbColors.ochre
-                            : palette.border,
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    mouseCursor: SystemMouseCursors.click,
+                    onTap: () => setState(() {
+                      _filter = chip.$1;
+                      _expandedMore = false;
+                    }),
+                    borderRadius: BorderRadius.circular(999),
+                    hoverColor: AsbColors.ochre.withValues(alpha: 0.09),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 5,
                       ),
-                    ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: _filter == chip.$1
+                              ? AsbColors.ochre
+                              : palette.border,
+                        ),
+                      ),
                     child: Text(
                       '${chip.$2} ${PersianUtils.toPersianDigits(chip.$3)}',
                       style: TextStyle(
@@ -322,6 +361,7 @@ class _LibraryGiftsViewState extends ConsumerState<LibraryGiftsView> {
                       ),
                     ),
                   ),
+                ),
                 ),
             ],
           ),

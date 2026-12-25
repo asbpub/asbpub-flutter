@@ -7,6 +7,7 @@ import 'package:asbpub_app/features/gift/gift_card_widget.dart';
 import 'package:asbpub_app/features/library/library_service.dart';
 import 'package:asbpub_app/features/notifications/notifications_screen.dart';
 import 'package:asbpub_app/shared/widgets/asb_editorial_widgets.dart';
+import 'package:asbpub_app/shared/widgets/asb_feedback_sheet.dart';
 import 'package:asbpub_app/shared/widgets/asb_icons.dart';
 import 'package:asbpub_app/shared/widgets/asb_notifications_inbox.dart';
 import 'package:flutter/material.dart';
@@ -671,4 +672,171 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'Desktop notifications cards, footer, filters, and sort chips use click mouseCursor',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final items = _sampleItems();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authProvider.overrideWith(() => _FakeAuthNotifier(_makeUser())),
+            notificationsInboxProvider.overrideWith(
+              (ref) => _FakeInboxNotifier(
+                ref,
+                NotificationsInboxState(
+                  items: items,
+                  unreadCount: items.where((e) => !e.read).length,
+                  hasLoaded: true,
+                ),
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AsbTheme.dark(),
+            home: const NotificationsScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final cardInk = tester.widget<InkWell>(
+        find
+            .descendant(
+              of: find.byType(AsbNotificationCard).first,
+              matching: find.byType(InkWell),
+            )
+            .first,
+      );
+      expect(cardInk.mouseCursor, SystemMouseCursors.click);
+
+      final copyInk = tester.widget<InkWell>(
+        find.ancestor(
+          of: find.text('کپی کد'),
+          matching: find.byType(InkWell),
+        ).first,
+      );
+      expect(copyInk.mouseCursor, SystemMouseCursors.click);
+
+      final filterInk = tester.widget<InkWell>(
+        find.ancestor(
+          of: find.text('تخفیف و هدیه'),
+          matching: find.byType(InkWell),
+        ).first,
+      );
+      expect(filterInk.mouseCursor, SystemMouseCursors.click);
+
+      final sortInk = tester.widget<InkWell>(
+        find.ancestor(
+          of: find.text('جدیدترین'),
+          matching: find.byType(InkWell),
+        ).first,
+      );
+      expect(sortInk.mouseCursor, SystemMouseCursors.click);
+    },
+  );
+
+  testWidgets(
+    'Gift card preview close button stays unclipped at 40x40 inside header',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      const gift = LibraryGiftItem(
+        code: 'GIFT-1234-5678',
+        status: 'pending',
+        contentSlug: 'dont-look-behind-you',
+        workTitle: 'پشت‌سرت را نگاه نکن',
+        senderName: 'خودم',
+        recipientName: 'امیرمحمد',
+        isSent: false,
+        canEdit: false,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: AsbTheme.dark(),
+            home: Scaffold(
+              body: Builder(
+                builder: (ctx) => TextButton(
+                  onPressed: () => showAsbGiftCardPreviewSheet(
+                    ctx,
+                    gift: gift,
+                    readOnly: true,
+                  ),
+                  child: const Text('open-gift'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open-gift'));
+      await tester.pumpAndSettle();
+
+      final closeBtnFinder = find.byTooltip('بستن');
+      final closeRect = tester.getRect(closeBtnFinder);
+      expect(closeRect.height, greaterThanOrEqualTo(40));
+      expect(closeRect.width, greaterThanOrEqualTo(40));
+
+      final headerStackRect = tester.getRect(
+        find
+            .ancestor(of: closeBtnFinder, matching: find.byType(Stack))
+            .first,
+      );
+      expect(closeRect.top, greaterThanOrEqualTo(headerStackRect.top - 0.1));
+      expect(closeRect.bottom, lessThanOrEqualTo(headerStackRect.bottom + 0.1));
+    },
+  );
+
+  testWidgets(
+    'AsbFeedbackSheet message field uses muted hintStyle instead of textPrimary',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authProvider.overrideWith(() => _FakeAuthNotifier(_makeUser())),
+          ],
+          child: MaterialApp(
+            theme: AsbTheme.dark(),
+            home: Scaffold(
+              body: Consumer(
+                builder: (ctx, ref, _) => TextButton(
+                  onPressed: () => showAsbFeedbackSheet(ctx, ref),
+                  child: const Text('open-feedback'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open-feedback'));
+      await tester.pumpAndSettle();
+
+      final field = tester.widget<TextField>(find.byType(TextField).first);
+      final hintColor = field.decoration?.hintStyle?.color;
+      expect(hintColor, isNotNull);
+      expect(hintColor, isNot(equals(AsbPalette.dark.textPrimary)));
+      expect(hintColor!.a, lessThan(0.9));
+    },
+  );
 }

@@ -355,20 +355,23 @@ class _SeriesCreatorPart extends StatelessWidget {
           ),
         ),
         if (hasLink)
-          GestureDetector(
-            onTap: () => context.push('/creators/${creatorSlug.trim()}'),
-            child: Container(
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(color: palette.border, width: 1),
+          MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              onTap: () => context.push('/creators/${creatorSlug.trim()}'),
+              child: Container(
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(color: palette.border, width: 1),
+                  ),
                 ),
-              ),
-              child: Text(
-                name,
-                style: TextStyle(
-                  fontFamily: AsbFonts.ui,
-                  fontSize: 14.4,
-                  color: palette.textPrimary,
+                child: Text(
+                  name,
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 14.4,
+                    color: palette.textPrimary,
+                  ),
                 ),
               ),
             ),

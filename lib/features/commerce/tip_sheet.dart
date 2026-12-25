@@ -293,6 +293,7 @@ class _TipSheetState extends ConsumerState<TipSheet> {
                   children: [
                     for (final amount in presetSet)
                       ChoiceChip(
+                        mouseCursor: SystemMouseCursors.click,
                         label: Text(
                           _formatRoundToman(amount),
                           style: const TextStyle(

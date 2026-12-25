@@ -251,37 +251,43 @@ class _AsbFeedbackSheetState extends ConsumerState<AsbFeedbackSheet> {
                     runSpacing: 8,
                     children: [
                       for (final k in AsbFeedbackKind.values)
-                        GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => setState(() => _kind = k),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 140),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: _kind == k
-                                  ? AsbColors.ochre.withValues(alpha: 0.14)
-                                  : palette.body,
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: _kind == k
-                                    ? AsbColors.ochre
-                                    : palette.border,
+                        Material(
+                          color: _kind == k
+                              ? AsbColors.ochre.withValues(alpha: 0.14)
+                              : palette.body,
+                          borderRadius: BorderRadius.circular(999),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            mouseCursor: SystemMouseCursors.click,
+                            onTap: () => setState(() => _kind = k),
+                            borderRadius: BorderRadius.circular(999),
+                            hoverColor: AsbColors.ochre.withValues(alpha: 0.10),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 140),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 8,
                               ),
-                            ),
-                            child: Text(
-                              k.label,
-                              style: TextStyle(
-                                fontFamily: AsbFonts.ui,
-                                fontSize: 13,
-                                fontWeight: _kind == k
-                                    ? FontWeight.w600
-                                    : FontWeight.w400,
-                                color: _kind == k
-                                    ? AsbColors.ochre
-                                    : palette.textSecondary,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: _kind == k
+                                      ? AsbColors.ochre
+                                      : palette.border,
+                                ),
+                              ),
+                              child: Text(
+                                k.label,
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  fontSize: 13,
+                                  fontWeight: _kind == k
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                  color: _kind == k
+                                      ? AsbColors.ochre
+                                      : palette.textSecondary,
+                                ),
                               ),
                             ),
                           ),
@@ -305,8 +311,18 @@ class _AsbFeedbackSheetState extends ConsumerState<AsbFeedbackSheet> {
                     minLines: 4,
                     maxLines: 6,
                     maxLength: 2000,
+                    style: TextStyle(
+                      fontFamily: AsbFonts.primary,
+                      fontSize: 14.2,
+                      color: palette.textPrimary,
+                    ),
                     decoration: InputDecoration(
                       hintText: 'شرح پیشنهاد یا مشکل خود را بنویسید…',
+                      hintStyle: TextStyle(
+                        fontFamily: AsbFonts.primary,
+                        fontSize: 13.8,
+                        color: palette.textSecondary.withValues(alpha: 0.65),
+                      ),
                       counterText: '',
                       filled: true,
                       fillColor: palette.body,
@@ -340,8 +356,18 @@ class _AsbFeedbackSheetState extends ConsumerState<AsbFeedbackSheet> {
                       contextMenuBuilder: buildAsbTextContextMenu,
                       textDirection: TextDirection.rtl,
                       maxLength: 160,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.primary,
+                        fontSize: 14.2,
+                        color: palette.textPrimary,
+                      ),
                       decoration: InputDecoration(
                         hintText: 'مثلاً name@example.com یا @id',
+                        hintStyle: TextStyle(
+                          fontFamily: AsbFonts.primary,
+                          fontSize: 13.8,
+                          color: palette.textSecondary.withValues(alpha: 0.65),
+                        ),
                         counterText: '',
                         filled: true,
                         fillColor: palette.body,
