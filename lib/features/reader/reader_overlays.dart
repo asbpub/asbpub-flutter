@@ -875,20 +875,12 @@ class _ReaderSettingsSheetState extends State<ReaderSettingsSheet> {
       maxHeight: maxH,
       child: ScrollConfiguration(
         behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-        child: RawScrollbar(
-          controller: _scrollController,
-          scrollbarOrientation: ScrollbarOrientation.right,
-          thumbVisibility: false,
-          interactive: true,
-          radius: const Radius.circular(999),
-          thickness: 4.5,
-          crossAxisMargin: 5,
-          mainAxisMargin: 20,
-          thumbColor: AsbColors.ochre.withValues(alpha: 0.45),
-          child: SingleChildScrollView(
-            controller: _scrollController,
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
-            child: Column(
+        child: Builder(
+          builder: (scrollCtx) {
+            final scrollBody = SingleChildScrollView(
+              controller: _scrollController,
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
+              child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1063,7 +1055,21 @@ class _ReaderSettingsSheetState extends State<ReaderSettingsSheet> {
                 ],
               ],
             ),
-          ),
+          );
+            if (!isDesktopNative) return scrollBody;
+            return RawScrollbar(
+              controller: _scrollController,
+              scrollbarOrientation: ScrollbarOrientation.right,
+              thumbVisibility: false,
+              interactive: true,
+              radius: const Radius.circular(999),
+              thickness: 4.5,
+              crossAxisMargin: 5,
+              mainAxisMargin: 20,
+              thumbColor: AsbColors.ochre.withValues(alpha: 0.45),
+              child: scrollBody,
+            );
+          },
         ),
       ),
     );

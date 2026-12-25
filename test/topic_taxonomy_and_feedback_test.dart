@@ -108,12 +108,10 @@ void main() {
       expect(src.contains('checkOwnership'), isTrue);
     });
 
-    test('AsbScrollBehavior anchors vertical scrollbars to right on mobile and desktop', () {
+    test('AsbScrollBehavior keeps desktop scrollbars right-anchored and hides mobile scrollbars', () {
       final src = File('lib/core/theme/asb_scroll_behavior.dart').readAsStringSync();
-      expect(
-        RegExp(r'ScrollbarOrientation\.right').allMatches(src).length,
-        greaterThanOrEqualTo(2),
-      );
+      expect(src.contains('ScrollbarOrientation.right'), isTrue);
+      expect(src.contains('if (!_isDesktopPlatform(context)) {\n      return child;'), isTrue);
     });
   });
 

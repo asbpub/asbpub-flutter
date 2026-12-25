@@ -648,37 +648,62 @@ class _AsbNotificationsPanelState
                             ),
                           ),
                         )
-                      : RawScrollbar(
-                          controller: _scrollController,
-                          thumbVisibility: widget.isDesktop,
-                          scrollbarOrientation: ScrollbarOrientation.right,
-                          thickness: 5,
-                          radius: const Radius.circular(999),
-                          thumbColor: AsbColors.ochre.withValues(alpha: 0.48),
-                          child: ListView.separated(
-                            controller: _scrollController,
-                            shrinkWrap: true,
-                            padding: const EdgeInsets.all(10),
-                            itemCount: previewItems.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 8),
-                            itemBuilder: (ctx, i) {
-                              final item = previewItems[i];
-                              return AsbNotificationCard(
-                                item: item,
-                                onTap: () => unawaited(
-                                  asbOpenNotificationItem(
-                                    context,
-                                    ref,
-                                    item,
-                                    beforeNavigate: widget.onClose,
+                      : widget.isDesktop
+                          ? RawScrollbar(
+                              controller: _scrollController,
+                              thumbVisibility: true,
+                              scrollbarOrientation: ScrollbarOrientation.right,
+                              thickness: 5,
+                              radius: const Radius.circular(999),
+                              thumbColor:
+                                  AsbColors.ochre.withValues(alpha: 0.48),
+                              child: ListView.separated(
+                                controller: _scrollController,
+                                shrinkWrap: true,
+                                padding: const EdgeInsets.all(10),
+                                itemCount: previewItems.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 8),
+                                itemBuilder: (ctx, i) {
+                                  final item = previewItems[i];
+                                  return AsbNotificationCard(
+                                    item: item,
+                                    onTap: () => unawaited(
+                                      asbOpenNotificationItem(
+                                        context,
+                                        ref,
+                                        item,
+                                        beforeNavigate: widget.onClose,
+                                      ),
+                                    ),
+                                    onCopyCode: () => _copyCode(context, item),
+                                  );
+                                },
+                              ),
+                            )
+                          : ListView.separated(
+                              controller: _scrollController,
+                              shrinkWrap: true,
+                              padding: const EdgeInsets.all(10),
+                              itemCount: previewItems.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(height: 8),
+                              itemBuilder: (ctx, i) {
+                                final item = previewItems[i];
+                                return AsbNotificationCard(
+                                  item: item,
+                                  onTap: () => unawaited(
+                                    asbOpenNotificationItem(
+                                      context,
+                                      ref,
+                                      item,
+                                      beforeNavigate: widget.onClose,
+                                    ),
                                   ),
-                                ),
-                                onCopyCode: () => _copyCode(context, item),
-                              );
-                            },
-                          ),
-                        ),
+                                  onCopyCode: () => _copyCode(context, item),
+                                );
+                              },
+                            ),
             ),
             Divider(height: 1, color: palette.border),
             InkWell(

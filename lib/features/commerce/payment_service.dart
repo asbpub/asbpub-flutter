@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/network/api_client.dart';
 import '../../core/providers/core_providers.dart';
 
@@ -429,6 +430,7 @@ class PaymentService {
           'slug': slug,
           'type': type,
           'tier': ?tier,
+          'returnOrigin': AppConfig.siteBaseUrl,
           if (cleanDiscount.isNotEmpty) 'discountCode': cleanDiscount,
           if (returnTo != null && returnTo.trim().isNotEmpty)
             'returnTo': returnTo.trim(),
@@ -541,6 +543,7 @@ class PaymentService {
         data: {
           'slug': slug,
           'amount': amount,
+          'returnOrigin': AppConfig.siteBaseUrl,
           if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
           if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
           if (returnTo != null && returnTo.trim().isNotEmpty)

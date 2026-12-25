@@ -54,6 +54,7 @@ import '../comments/comments_model.dart';
 import '../comments/comments_service.dart';
 import '../comments/comments_sheet.dart';
 import '../commerce/checkout_sheet.dart';
+import '../commerce/payment_celebrations.dart';
 import '../commerce/payment_service.dart';
 import '../commerce/paywall_tier_picker.dart';
 import '../commerce/tip_sheet.dart';
@@ -180,6 +181,9 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
   ParsedReaderDocument? _activeInlineDoc;
   bool _activeInlineIsPremium = false;
   bool _activeInlineCanAnnotate = false;
+  String? _pendingOrderCode;
+  bool _checkingPendingOrder = false;
+  String? _pendingOrderNote;
 
   Future<Uint8List?> _ensureShareCardPrepared({
     required String title,
@@ -293,6 +297,9 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
     }
     _scrollController.addListener(_onInlineScrollChanged);
     _inlineKeyScrollTicker = createTicker(_onInlineKeyScrollTick);
+    asbWorkOwnershipTickNotifier.addListener(_onExternalOwnershipTick);
+    asbPendingPaymentTickNotifier.addListener(_loadPendingOrderCode);
+    unawaited(_loadPendingOrderCode());
     if (widget.initialDetailOverride == null) {
       Future.microtask(_loadAll);
     } else {
@@ -512,6 +519,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
     _inlineFocusNode.dispose();
     _scrollController.removeListener(_onInlineScrollChanged);
     _scrollController.dispose();
+    asbWorkOwnershipTickNotifier.removeListener(_onExternalOwnershipTick);
+    asbPendingPaymentTickNotifier.removeListener(_loadPendingOrderCode);
     _commentNameCtrl.dispose();
     _commentTextCtrl.dispose();
     super.dispose();
@@ -2264,6 +2273,154 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
     return u.startsWith('/') ? u : '/$u';
   }
 
+  void _onExternalOwnershipTick() {
+    if (!mounted) return;
+    ref.invalidate(ownedAccessTypesProvider);
+    ref.invalidate(ownedSlugsProvider);
+    unawaited(_loadAll());
+  }
+
+  Future<void> _loadPendingOrderCode() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final code = prefs.getString(pendingPaymentCodeKey(widget.slug))?.trim() ?? '';
+      final atMs = prefs.getInt(pendingPaymentAtKey(widget.slug)) ?? 0;
+      if (code.isEmpty) {
+        if (mounted && _pendingOrderCode != null) {
+          setState(() {
+            _pendingOrderCode = null;
+            _pendingOrderNote = null;
+          });
+        }
+        return;
+      }
+      final ageMs = atMs > 0
+          ? (DateTime.now().millisecondsSinceEpoch - atMs)
+          : 0;
+      if (ageMs > 30 * 60 * 1000) {
+        await prefs.remove(pendingPaymentCodeKey(widget.slug));
+        await prefs.remove(pendingPaymentAtKey(widget.slug));
+        if (mounted && _pendingOrderCode != null) {
+          setState(() {
+            _pendingOrderCode = null;
+            _pendingOrderNote = null;
+          });
+        }
+        return;
+      }
+      if (mounted && _pendingOrderCode != code) {
+        setState(() {
+          _pendingOrderCode = code;
+          _pendingOrderNote = null;
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _clearPendingOrderReminder() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getString(kPendingPaymentLastSlugKey) == widget.slug) {
+        await prefs.remove(kPendingPaymentLastSlugKey);
+      }
+      await prefs.remove(pendingPaymentCodeKey(widget.slug));
+      await prefs.remove(pendingPaymentAtKey(widget.slug));
+    } catch (_) {}
+    if (mounted) {
+      setState(() {
+        _pendingOrderCode = null;
+        _pendingOrderNote = null;
+      });
+    }
+  }
+
+  Future<void> _checkPendingOrderInline() async {
+    final code = _pendingOrderCode;
+    if (code == null || code.isEmpty || _checkingPendingOrder) return;
+    setState(() {
+      _checkingPendingOrder = true;
+      _pendingOrderNote = null;
+    });
+    final payment = ref.read(paymentServiceProvider);
+    var unlocked = false;
+    var orderClosed = false;
+    String? note;
+    try {
+      try {
+        final res = await payment.verifyPayment(code);
+        final status = (res['orderStatus'] ?? '').toString();
+        orderClosed = status == 'cancelled' ||
+            status == 'failed' ||
+            status == 'expired';
+        if (res['success'] == true || res['status'] == 'approved') {
+          unlocked = true;
+        } else {
+          note = (res['error'] ??
+                  'پرداخت هنوز تأیید نشده است. چند لحظه بعد دوباره بررسی کنید.')
+              .toString();
+        }
+      } catch (_) {
+        note = 'بررسی وضعیت پرداخت انجام نشد. اتصال اینترنت را بررسی کنید.';
+      }
+      if (!unlocked && !orderClosed) {
+        try {
+          final own = await payment.checkOwnership(widget.slug);
+          if (own.owned) unlocked = true;
+        } catch (_) {}
+      }
+      if (unlocked) {
+        await _clearPendingOrderReminder();
+        ref.invalidate(ownedAccessTypesProvider);
+        ref.invalidate(ownedSlugsProvider);
+        if (mounted) {
+          setState(() {
+            _ownership = const OwnershipStatus(owned: true, accessType: 'paid');
+          });
+          unawaited(_loadAll());
+          unawaited(showAsbPurchaseThanksDialog(context));
+        }
+        return;
+      }
+      if (orderClosed) {
+        await _clearPendingOrderReminder();
+        if (mounted) {
+          showAsbToast(
+            context,
+            note ?? 'این پرداخت کامل نشده است.',
+            isError: true,
+          );
+        }
+        return;
+      }
+      if (mounted) {
+        setState(() => _pendingOrderNote = note);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _checkingPendingOrder = false);
+      }
+    }
+  }
+
+  Future<void> _openPendingBillingTelegram(String trackingCode) async {
+    final user = ref.read(authProvider).user;
+    final email = user?.email ?? '';
+    final phone = user?.phone ?? '';
+    final contactLine = (email.isEmpty && phone.isNotEmpty)
+        ? 'شماره‌ی من: $phone'
+        : 'ایمیل من: ${email.isNotEmpty ? email : 'نامشخص'}';
+    final msg = [
+      'سلام. وقت به‌خیر.',
+      'پرداخت من با کد پیگیری $trackingCode انجام شده، اما قفل اثر هنوز باز نشده است.',
+      contactLine,
+      'کد پیگیری من: $trackingCode',
+      'لطفاً بررسی بفرمایید.',
+      'با تشکر.',
+    ].join('\n');
+    final uri = Uri.https('t.me', '/asb_pub_billing', {'text': msg});
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
   Future<void> _openCheckout({
     required String title,
     required int price,
@@ -3687,6 +3844,147 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                   ),
                 ),
               ),
+              if (_pendingOrderCode != null && _pendingOrderCode!.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                  decoration: BoxDecoration(
+                    color: palette.surfaceAlt,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: AsbColors.ochre.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'پرداخت در انتظار بررسی',
+                              style: TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                fontSize: 12.6,
+                                fontWeight: FontWeight.w600,
+                                color: palette.textPrimary,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'بستن یادآوری',
+                            onPressed: _clearPendingOrderReminder,
+                            iconSize: 16,
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 26,
+                              minHeight: 26,
+                            ),
+                            icon: AsbSvgIcon(
+                              AsbIcons.close,
+                              size: 14,
+                              color: palette.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: Text(
+                          _pendingOrderCode!,
+                          textAlign: TextAlign.right,
+                          style: TextStyle(
+                            fontFamily: 'monospace',
+                            fontSize: 11.4,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                      ),
+                      if (_pendingOrderNote != null &&
+                          _pendingOrderNote!.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          _pendingOrderNote!,
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 11.8,
+                            height: 1.6,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          FilledButton(
+                            onPressed: _checkingPendingOrder
+                                ? null
+                                : _checkPendingOrderInline,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AsbColors.ochre,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 6,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                            ),
+                            child: _checkingPendingOrder
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Text(
+                                    'بررسی پرداخت',
+                                    style: TextStyle(
+                                      fontFamily: AsbFonts.ui,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                          ),
+                          if (_pendingOrderNote != null)
+                            TextButton(
+                              onPressed: () => _openPendingBillingTelegram(
+                                _pendingOrderCode!,
+                              ),
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              child: const Text(
+                                'پشتیبانی تلگرام',
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AsbColors.ochre,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ] else if (!auth.isLoggedIn)
               SizedBox(
                 width: double.infinity,
@@ -3795,6 +4093,147 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                   ),
                 ),
               ),
+              if (_pendingOrderCode != null && _pendingOrderCode!.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                  decoration: BoxDecoration(
+                    color: palette.surfaceAlt,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: AsbColors.ochre.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'پرداخت در انتظار بررسی',
+                              style: TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                fontSize: 12.6,
+                                fontWeight: FontWeight.w600,
+                                color: palette.textPrimary,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'بستن یادآوری',
+                            onPressed: _clearPendingOrderReminder,
+                            iconSize: 16,
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 26,
+                              minHeight: 26,
+                            ),
+                            icon: AsbSvgIcon(
+                              AsbIcons.close,
+                              size: 14,
+                              color: palette.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: Text(
+                          _pendingOrderCode!,
+                          textAlign: TextAlign.right,
+                          style: TextStyle(
+                            fontFamily: 'monospace',
+                            fontSize: 11.4,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                      ),
+                      if (_pendingOrderNote != null &&
+                          _pendingOrderNote!.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          _pendingOrderNote!,
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 11.8,
+                            height: 1.6,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          FilledButton(
+                            onPressed: _checkingPendingOrder
+                                ? null
+                                : _checkPendingOrderInline,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AsbColors.ochre,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 6,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                            ),
+                            child: _checkingPendingOrder
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Text(
+                                    'بررسی پرداخت',
+                                    style: TextStyle(
+                                      fontFamily: AsbFonts.ui,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                          ),
+                          if (_pendingOrderNote != null)
+                            TextButton(
+                              onPressed: () => _openPendingBillingTelegram(
+                                _pendingOrderCode!,
+                              ),
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              child: const Text(
+                                'پشتیبانی تلگرام',
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AsbColors.ochre,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ] else
               SizedBox(
                 width: double.infinity,

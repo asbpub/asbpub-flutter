@@ -231,18 +231,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         ),
       );
     } else {
-      content = RefreshIndicator(
-        color: AsbColors.ochre,
-        onRefresh: () =>
-            ref.read(notificationsInboxProvider.notifier).refresh(force: true),
-        child: RawScrollbar(
-          controller: _scrollController,
-          thumbVisibility: wide,
-          scrollbarOrientation: ScrollbarOrientation.right,
-          thickness: 6,
-          radius: const Radius.circular(999),
-          thumbColor: AsbColors.ochre.withValues(alpha: 0.45),
-          child: CustomScrollView(
+      final scrollView = CustomScrollView(
             controller: _scrollController,
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
@@ -524,8 +513,22 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                   ),
                 ),
             ],
-          ),
-        ),
+          );
+      content = RefreshIndicator(
+        color: AsbColors.ochre,
+        onRefresh: () =>
+            ref.read(notificationsInboxProvider.notifier).refresh(force: true),
+        child: isDesktopNative
+            ? RawScrollbar(
+                controller: _scrollController,
+                thumbVisibility: wide,
+                scrollbarOrientation: ScrollbarOrientation.right,
+                thickness: 6,
+                radius: const Radius.circular(999),
+                thumbColor: AsbColors.ochre.withValues(alpha: 0.45),
+                child: scrollView,
+              )
+            : scrollView,
       );
     }
 

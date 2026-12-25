@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:asbpub_app/core/network/api_client.dart';
 import 'package:asbpub_app/core/services/app_link_handler.dart';
 import 'package:asbpub_app/core/theme/asb_theme.dart';
@@ -239,5 +241,89 @@ void main() {
     expect(fakePay.calls.last['buyerName'], 'سارا احمدی');
     expect(find.textContaining('۶۰۳۷'), findsOneWidget);
     expect(find.text('۴۵٬۳۱۸ تومان'), findsOneWidget);
+  });
+
+  test('payment_service sends returnOrigin and checkout_sheet safely closes only its own route', () {
+    final svcSrc =
+        File('lib/features/commerce/payment_service.dart').readAsStringSync();
+    expect(
+      RegExp(r"'returnOrigin':\s*AppConfig\.siteBaseUrl").allMatches(svcSrc).length,
+      greaterThanOrEqualTo(2),
+    );
+    final sheetSrc =
+        File('lib/features/commerce/checkout_sheet.dart').readAsStringSync();
+    expect(sheetSrc.contains('void _closeSelf('), isTrue);
+    expect(sheetSrc.contains('finally {'), isTrue);
+    expect(sheetSrc.contains('asbWorkOwnershipTickNotifier'), isTrue);
+    expect(sheetSrc.contains('asbPendingPaymentTickNotifier'), isTrue);
+    final mainSrc = File('lib/main.dart').readAsStringSync();
+    expect(mainSrc.contains('_lastPaymentVerifyAt'), isTrue);
+  });
+
+  testWidgets('CheckoutSheet presented as a modal auto-closes when BitPay launches in browser',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    const barsChannel = MethodChannel('ir.asbpub.app/system_bars');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(barsChannel, (call) async {
+      if (call.method == 'openExternalBrowser') return true;
+      return null;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(barsChannel, null);
+    });
+
+    final fakePay = _ScriptedPaymentService(({
+      required String slug,
+      required String type,
+      String? tier,
+      String? buyerName,
+    }) async {
+      return const PaymentInitResult(
+        paymentUrl: 'https://bitpay.ir/payment/gateway-554433-get',
+        trackingCode: 'BUY-test-auto-close-1234',
+        amount: 50000,
+        provider: 'bitpay',
+      );
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [paymentServiceProvider.overrideWithValue(fakePay)],
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => TextButton(
+                onPressed: () => showModalBottomSheet<bool>(
+                  context: ctx,
+                  isScrollControlled: true,
+                  builder: (_) => const CheckoutSheet(
+                    slug: 'test-auto-close',
+                    title: 'اثر تستی',
+                    price: 50000,
+                  ),
+                ),
+                child: const Text('open_sheet'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open_sheet'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CheckoutSheet), findsOneWidget);
+
+    final payBtn = find.text('پرداخت');
+    await tester.ensureVisible(payBtn);
+    await tester.tap(payBtn);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CheckoutSheet), findsNothing);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(pendingPaymentCodeKey('test-auto-close')),
+        'BUY-test-auto-close-1234');
   });
 }

@@ -85,6 +85,7 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
   Timer? _pushPromptTimer;
   bool _onboardingActive = false;
   bool _verifyingPendingResume = false;
+  DateTime? _lastPaymentVerifyAt;
   String? _promptedNameUserId;
 
   void _syncRouteSystemPolicies() {
@@ -250,6 +251,13 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
       final slug = prefs.getString(kPendingPaymentLastSlugKey)?.trim() ?? '';
       if (slug.isEmpty) return;
       final code = prefs.getString(pendingPaymentCodeKey(slug))?.trim() ?? '';
+      final now = DateTime.now();
+      if (_lastPaymentVerifyAt != null &&
+          now.difference(_lastPaymentVerifyAt!) <
+              const Duration(milliseconds: 2500)) {
+        return;
+      }
+      _lastPaymentVerifyAt = now;
 
       var unlocked = false;
       var orderClosed = false;
@@ -272,12 +280,17 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
       if (orderClosed) {
         await prefs.remove(kPendingPaymentLastSlugKey);
         await prefs.remove(pendingPaymentCodeKey(slug));
+        await prefs.remove(pendingPaymentAtKey(slug));
+        asbPendingPaymentTickNotifier.value++;
         return;
       }
       if (!unlocked || !mounted) return;
 
       await prefs.remove(kPendingPaymentLastSlugKey);
       await prefs.remove(pendingPaymentCodeKey(slug));
+      await prefs.remove(pendingPaymentAtKey(slug));
+      asbPendingPaymentTickNotifier.value++;
+      asbWorkOwnershipTickNotifier.value++;
       ref.invalidate(ownedAccessTypesProvider);
       ref.invalidate(ownedSlugsProvider);
       unawaited(ref.read(catalogProvider.notifier).refresh());
@@ -288,7 +301,7 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
           asbUnlockedOrderSlugNotifier.value = null;
         }
       });
-      await Future<void>.delayed(const Duration(milliseconds: 60));
+      await Future<void>.delayed(const Duration(milliseconds: 80));
 
       final navCtx = _rootNavigatorContext;
       if (navCtx != null && navCtx.mounted) {
@@ -460,12 +473,49 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
         }
       });
     } else if (link.showPurchaseThanks && navCtx != null && navCtx.mounted) {
+      _lastPaymentVerifyAt = DateTime.now();
+      unawaited(() async {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          final pendingSlug =
+              prefs.getString(kPendingPaymentLastSlugKey)?.trim() ?? '';
+          if (pendingSlug.isNotEmpty) {
+            await prefs.remove(kPendingPaymentLastSlugKey);
+            await prefs.remove(pendingPaymentCodeKey(pendingSlug));
+            await prefs.remove(pendingPaymentAtKey(pendingSlug));
+            asbUnlockedOrderSlugNotifier.value = pendingSlug;
+            scheduleMicrotask(() {
+              if (asbUnlockedOrderSlugNotifier.value == pendingSlug) {
+                asbUnlockedOrderSlugNotifier.value = null;
+              }
+            });
+          }
+        } catch (_) {}
+        asbPendingPaymentTickNotifier.value++;
+        asbWorkOwnershipTickNotifier.value++;
+      }());
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final ctx = _rootNavigatorContext;
         if (ctx != null && ctx.mounted) {
           unawaited(showAsbPurchaseThanksDialog(ctx));
         }
       });
+    } else if (link.toastIsError &&
+        link.toastMessage == 'پرداخت کامل نشد یا لغو شد.') {
+      _lastPaymentVerifyAt = DateTime.now();
+      unawaited(() async {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          final pendingSlug =
+              prefs.getString(kPendingPaymentLastSlugKey)?.trim() ?? '';
+          if (pendingSlug.isNotEmpty) {
+            await prefs.remove(kPendingPaymentLastSlugKey);
+            await prefs.remove(pendingPaymentCodeKey(pendingSlug));
+            await prefs.remove(pendingPaymentAtKey(pendingSlug));
+          }
+        } catch (_) {}
+        asbPendingPaymentTickNotifier.value++;
+      }());
     } else if (link.showGiftSuccess) {
       ref.invalidate(librarySnapshotProvider);
       unawaited(_verifyPendingPaymentOnResume());

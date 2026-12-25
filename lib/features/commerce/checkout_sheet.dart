@@ -19,11 +19,20 @@ import 'paywall_tier_picker.dart';
 
 const String kPendingPaymentLastSlugKey = 'asb_pending_payment_last_slug';
 String pendingPaymentCodeKey(String slug) => 'asb_pending_payment_$slug';
+String pendingPaymentAtKey(String slug) => 'asb_pending_payment_at_$slug';
 
 /// Signals any open [CheckoutSheet] that its order was unlocked from resume
 /// verification so it pops cleanly before the single thank-you dialog opens.
 final ValueNotifier<String?> asbUnlockedOrderSlugNotifier =
     ValueNotifier<String?>(null);
+
+/// Notifies open [WorkDetailScreen] instances to re-check ownership right away
+/// when a BitPay return deep-link or resume verification unlocks a work.
+final ValueNotifier<int> asbWorkOwnershipTickNotifier = ValueNotifier<int>(0);
+
+/// Notifies open [WorkDetailScreen] instances whenever a local pending BitPay
+/// order code is saved, verified, failed, or dismissed.
+final ValueNotifier<int> asbPendingPaymentTickNotifier = ValueNotifier<int>(0);
 
 enum _PaymentMethod { bitpay, telegram, paypal }
 
@@ -92,11 +101,23 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
     asbUnlockedOrderSlugNotifier.addListener(_onExternalUnlock);
   }
 
+  void _closeSelf([bool? result]) {
+    if (!mounted) return;
+    final route = ModalRoute.of(context);
+    if (route == null || route.isFirst) return;
+    final nav = Navigator.of(context);
+    if (route.isCurrent) {
+      nav.pop(result);
+    } else if (route.isActive) {
+      nav.removeRoute(route);
+    }
+  }
+
   void _onExternalUnlock() {
     if (!mounted) return;
     if (asbUnlockedOrderSlugNotifier.value == widget.slug) {
       widget.onUnlocked?.call();
-      Navigator.of(context).pop(true);
+      _closeSelf(true);
     }
   }
 
@@ -194,11 +215,14 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
           final prefs = await SharedPreferences.getInstance();
           await prefs.remove(kPendingPaymentLastSlugKey);
           await prefs.remove(pendingPaymentCodeKey(widget.slug));
+          await prefs.remove(pendingPaymentAtKey(widget.slug));
         } catch (_) {}
+        asbPendingPaymentTickNotifier.value++;
+        asbWorkOwnershipTickNotifier.value++;
         if (!mounted) return;
         final rootCtx = Navigator.of(context, rootNavigator: true).context;
         widget.onUnlocked?.call();
-        Navigator.of(context).pop(true);
+        _closeSelf(true);
         if (rootCtx.mounted) {
           unawaited(showAsbPurchaseThanksDialog(rootCtx));
         }
@@ -219,7 +243,12 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
             pendingPaymentCodeKey(widget.slug),
             result.trackingCode!,
           );
+          await prefs.setInt(
+            pendingPaymentAtKey(widget.slug),
+            DateTime.now().millisecondsSinceEpoch,
+          );
         } catch (_) {}
+        asbPendingPaymentTickNotifier.value++;
       }
       setState(() {
         _busy = false;
@@ -234,7 +263,15 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
           result.paymentUrl!.isNotEmpty) {
         final opened =
             await PaymentService.launchBitpayGateway(result.paymentUrl!);
-        if (!opened && mounted) {
+        if (!mounted) return;
+        if (opened) {
+          // Close the checkout sheet right away so returning from BitPay
+          // never leaves a stale waiting modal behind or blocks the thank-you.
+          final route = ModalRoute.of(context);
+          if (route != null && !route.isFirst) {
+            _closeSelf(false);
+          }
+        } else {
           setState(() {
             _manualFallbackAvailable = true;
             _isError = false;
@@ -296,48 +333,79 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
     });
     final payment = ref.read(paymentServiceProvider);
     var unlocked = false;
+    var orderClosed = false;
     String? pendingErr;
     try {
-      final res = await payment.verifyPayment(code);
-      if (res['success'] == true || res['status'] == 'approved') {
-        unlocked = true;
-      } else {
-        pendingErr = (res['error'] ??
-                'پرداخت هنوز تأیید نشده است. چند لحظه بعد دوباره بررسی کنید.')
-            .toString();
-      }
-    } catch (_) {
-      pendingErr = 'بررسی وضعیت سفارش ناموفق بود.';
-    }
-    if (!unlocked) {
       try {
-        final own = await payment.checkOwnership(widget.slug);
-        if (own.owned) unlocked = true;
-      } catch (_) {}
-    }
-    if (unlocked) {
-      try {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.remove(kPendingPaymentLastSlugKey);
-        await prefs.remove(pendingPaymentCodeKey(widget.slug));
-      } catch (_) {}
-      if (mounted) {
-        final rootCtx = Navigator.of(context, rootNavigator: true).context;
-        widget.onUnlocked?.call();
-        Navigator.of(context).pop(true);
-        if (rootCtx.mounted) {
-          unawaited(showAsbPurchaseThanksDialog(rootCtx));
+        final res = await payment.verifyPayment(code);
+        final orderStatus = (res['orderStatus'] ?? '').toString();
+        orderClosed = orderStatus == 'cancelled' ||
+            orderStatus == 'failed' ||
+            orderStatus == 'expired';
+        if (res['success'] == true || res['status'] == 'approved') {
+          unlocked = true;
+        } else {
+          pendingErr = (res['error'] ??
+                  'پرداخت هنوز تأیید نشده است. چند لحظه بعد دوباره بررسی کنید.')
+              .toString();
         }
+      } catch (_) {
+        pendingErr = 'بررسی وضعیت سفارش ناموفق بود.';
       }
-      return;
+      if (!unlocked && !orderClosed) {
+        try {
+          final own = await payment.checkOwnership(widget.slug);
+          if (own.owned) unlocked = true;
+        } catch (_) {}
+      }
+      if (orderClosed && !unlocked) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.remove(kPendingPaymentLastSlugKey);
+          await prefs.remove(pendingPaymentCodeKey(widget.slug));
+          await prefs.remove(pendingPaymentAtKey(widget.slug));
+        } catch (_) {}
+        asbPendingPaymentTickNotifier.value++;
+        if (mounted) {
+          setState(() {
+            _pendingOrder = null;
+            _isError = true;
+            _message = pendingErr ?? 'این پرداخت کامل نشده است.';
+          });
+        }
+        return;
+      }
+      if (unlocked) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.remove(kPendingPaymentLastSlugKey);
+          await prefs.remove(pendingPaymentCodeKey(widget.slug));
+          await prefs.remove(pendingPaymentAtKey(widget.slug));
+        } catch (_) {}
+        asbPendingPaymentTickNotifier.value++;
+        asbWorkOwnershipTickNotifier.value++;
+        if (mounted) {
+          final rootCtx = Navigator.of(context, rootNavigator: true).context;
+          widget.onUnlocked?.call();
+          _closeSelf(true);
+          if (rootCtx.mounted) {
+            unawaited(showAsbPurchaseThanksDialog(rootCtx));
+          }
+        }
+        return;
+      }
+      if (mounted) {
+        setState(() {
+          _isError = pendingErr == 'بررسی وضعیت سفارش ناموفق بود.';
+          _message = pendingErr ??
+              'پرداخت هنوز تأیید نشده است. چند لحظه بعد دوباره بررسی کنید.';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
     }
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      _isError = pendingErr == 'بررسی وضعیت سفارش ناموفق بود.';
-      _message = pendingErr ??
-          'پرداخت هنوز تأیید نشده است. چند لحظه بعد دوباره بررسی کنید.';
-    });
   }
 
   @override

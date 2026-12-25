@@ -471,18 +471,27 @@ Future<void> showAsbWelcomeModal(
               ),
               child: Directionality(
                 textDirection: TextDirection.ltr,
-                child: Scrollbar(
-                  controller: scrollCtrl,
-                  thumbVisibility: isDesktopNative,
-                  child: SingleChildScrollView(
-                    controller: scrollCtrl,
-                    physics: const ClampingScrollPhysics(),
-                    child: AsbWelcomeDialogBox(
-                      displayName: displayName,
-                      currentLocation: resolvedLocation,
-                    ),
-                  ),
-                ),
+                child: isDesktopNative
+                    ? Scrollbar(
+                        controller: scrollCtrl,
+                        thumbVisibility: true,
+                        child: SingleChildScrollView(
+                          controller: scrollCtrl,
+                          physics: const ClampingScrollPhysics(),
+                          child: AsbWelcomeDialogBox(
+                            displayName: displayName,
+                            currentLocation: resolvedLocation,
+                          ),
+                        ),
+                      )
+                    : SingleChildScrollView(
+                        controller: scrollCtrl,
+                        physics: const ClampingScrollPhysics(),
+                        child: AsbWelcomeDialogBox(
+                          displayName: displayName,
+                          currentLocation: resolvedLocation,
+                        ),
+                      ),
               ),
             ),
           ),

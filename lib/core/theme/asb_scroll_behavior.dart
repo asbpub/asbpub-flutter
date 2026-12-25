@@ -48,11 +48,7 @@ class AsbScrollBehavior extends MaterialScrollBehavior {
       return super.buildScrollbar(context, child, details);
     }
     if (!_isDesktopPlatform(context)) {
-      return Scrollbar(
-        controller: details.controller,
-        scrollbarOrientation: ScrollbarOrientation.right,
-        child: child,
-      );
+      return child;
     }
 
     final wrapped = _AsbSmoothWheelWrapper(

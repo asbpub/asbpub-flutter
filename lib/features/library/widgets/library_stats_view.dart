@@ -207,58 +207,112 @@ class _LibraryStatsViewState extends State<LibraryStatsView> {
                   Flexible(
                     child: Directionality(
                       textDirection: TextDirection.ltr,
-                      child: Scrollbar(
-                        thumbVisibility: list.length > 4,
-                        thickness: 6,
-                        radius: const Radius.circular(999),
-                        child: Directionality(
-                          textDirection: TextDirection.rtl,
-                          child: ListView(
-                            shrinkWrap: true,
-                            padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
-                            children: [
-                              if (list.isNotEmpty) ...[
-                                Text(
-                                  'فهرست آثار',
-                                  style: TextStyle(
-                                    fontFamily: AsbFonts.ui,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: palette.textSecondary,
-                                  ),
+                      child: isDesktopNative
+                          ? Scrollbar(
+                              thumbVisibility: list.length > 4,
+                              thickness: 6,
+                              radius: const Radius.circular(999),
+                              child: Directionality(
+                                textDirection: TextDirection.rtl,
+                                child: ListView(
+                                  shrinkWrap: true,
+                                  padding:
+                                      const EdgeInsets.fromLTRB(18, 14, 18, 20),
+                                  children: [
+                                    if (list.isNotEmpty) ...[
+                                      Text(
+                                        'فهرست آثار',
+                                        style: TextStyle(
+                                          fontFamily: AsbFonts.ui,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: palette.textSecondary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      for (var i = 0; i < list.length; i++) ...[
+                                        _DayWorkTile(
+                                          entry: list[i],
+                                          work: widget.bookBySlug[list[i].slug],
+                                          durationLabel: _shortDayDuration(
+                                              list[i].seconds),
+                                          onTap: () {
+                                            Navigator.of(ctx).pop();
+                                            context
+                                                .push('/work/${list[i].slug}');
+                                          },
+                                        ),
+                                        if (i != list.length - 1)
+                                          Divider(
+                                              height: 18,
+                                              color: palette.border),
+                                      ],
+                                    ] else ...[
+                                      const SizedBox(height: 20),
+                                      Center(
+                                        child: Text(
+                                          'در این روز اثری ثبت نشده‌است.',
+                                          style: TextStyle(
+                                            fontFamily: AsbFonts.ui,
+                                            fontSize: 13,
+                                            color: palette.textSecondary,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
                                 ),
-                                const SizedBox(height: 10),
-                                for (var i = 0; i < list.length; i++) ...[
-                                  _DayWorkTile(
-                                    entry: list[i],
-                                    work: widget.bookBySlug[list[i].slug],
-                                    durationLabel:
-                                        _shortDayDuration(list[i].seconds),
-                                    onTap: () {
-                                      Navigator.of(ctx).pop();
-                                      context.push('/work/${list[i].slug}');
-                                    },
-                                  ),
-                                  if (i != list.length - 1)
-                                    Divider(height: 18, color: palette.border),
-                                ],
-                              ] else ...[
-                                const SizedBox(height: 20),
-                                Center(
-                                  child: Text(
-                                    'در این روز اثری ثبت نشده‌است.',
-                                    style: TextStyle(
-                                      fontFamily: AsbFonts.ui,
-                                      fontSize: 13,
-                                      color: palette.textSecondary,
+                              ),
+                            )
+                          : Directionality(
+                              textDirection: TextDirection.rtl,
+                              child: ListView(
+                                shrinkWrap: true,
+                                padding:
+                                    const EdgeInsets.fromLTRB(18, 14, 18, 20),
+                                children: [
+                                  if (list.isNotEmpty) ...[
+                                    Text(
+                                      'فهرست آثار',
+                                      style: TextStyle(
+                                        fontFamily: AsbFonts.ui,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: palette.textSecondary,
+                                      ),
                                     ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ),
+                                    const SizedBox(height: 10),
+                                    for (var i = 0; i < list.length; i++) ...[
+                                      _DayWorkTile(
+                                        entry: list[i],
+                                        work: widget.bookBySlug[list[i].slug],
+                                        durationLabel:
+                                            _shortDayDuration(list[i].seconds),
+                                        onTap: () {
+                                          Navigator.of(ctx).pop();
+                                          context.push('/work/${list[i].slug}');
+                                        },
+                                      ),
+                                      if (i != list.length - 1)
+                                        Divider(
+                                            height: 18, color: palette.border),
+                                    ],
+                                  ] else ...[
+                                    const SizedBox(height: 20),
+                                    Center(
+                                      child: Text(
+                                        'در این روز اثری ثبت نشده‌است.',
+                                        style: TextStyle(
+                                          fontFamily: AsbFonts.ui,
+                                          fontSize: 13,
+                                          color: palette.textSecondary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
                     ),
                   ),
                 ],
