@@ -363,9 +363,19 @@ def main() -> int:
     )
 
     ftp_host = os.environ.get("CHABOKAN_FTP_HOST", "").replace("\r", "").replace("\n", "").strip()
+    for scheme in ("ftps://", "ftp://"):
+        if ftp_host.lower().startswith(scheme):
+            ftp_host = ftp_host[len(scheme):]
+    ftp_host = ftp_host.rstrip("/")
     ftp_user = os.environ.get("CHABOKAN_FTP_USER", "").replace("\r", "").replace("\n", "").strip()
     ftp_pass = os.environ.get("CHABOKAN_FTP_PASS", "").replace("\r", "").replace("\n", "").strip()
     raw_port = os.environ.get("CHABOKAN_FTP_PORT", "").replace("\r", "").replace("\n", "").strip()
+    if ":" in ftp_host:
+        host_part, maybe_port = ftp_host.rsplit(":", 1)
+        if maybe_port.isdigit():
+            ftp_host = host_part.strip()
+            if not raw_port:
+                raw_port = maybe_port
     ftp_port = int(raw_port) if raw_port else 21
     ftp_dir = (
         os.environ.get("CHABOKAN_FTP_DIR", "").replace("\r", "").replace("\n", "").strip()

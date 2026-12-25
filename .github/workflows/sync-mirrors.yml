@@ -1,0 +1,44 @@
+name: Sync Mirrors (Chabokan & Vercel)
+
+on:
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: 'Comma-separated platforms to upload to Chabokan'
+        required: false
+        default: 'android,windows,macos'
+        type: string
+
+concurrency:
+  group: sync-mirrors
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync Releases to Chabokan & Vercel
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Sync releases directly to Chabokan FTP
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CHABOKAN_FTP_HOST: ${{ secrets.CHABOKAN_FTP_HOST }}
+          CHABOKAN_FTP_USER: ${{ secrets.CHABOKAN_FTP_USER }}
+          CHABOKAN_FTP_PASS: ${{ secrets.CHABOKAN_FTP_PASS }}
+          CHABOKAN_FTP_PORT: ${{ secrets.CHABOKAN_FTP_PORT }}
+          CHABOKAN_FTP_DIR: ${{ secrets.CHABOKAN_FTP_DIR }}
+        run: |
+          python3 .github/scripts/sync_chabokan_ftp.py --upload-platforms "${{ inputs.platforms || 'android,windows,macos' }}"
+
+      - name: Trigger Vercel redeploy directly
+        env:
+          RAW_VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+        run: |
+          HOOK="$(printf '%s' "$RAW_VERCEL_DEPLOY_HOOK" | tr -d '\r\n')"
+          if [ -z "$HOOK" ]; then
+            echo "VERCEL_DEPLOY_HOOK not configured; skipping direct Vercel redeploy."
+            exit 0
+          fi
+          curl -fsSL -X POST "$HOOK"

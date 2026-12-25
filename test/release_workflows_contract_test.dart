@@ -24,6 +24,14 @@ void main() {
     expect(desktop, contains('uses: actions/checkout@v5'));
   });
 
+  test('sync-mirrors.yml references sync_chabokan_ftp.py and VERCEL_DEPLOY_HOOK', () {
+    final sync = File('.github/workflows/sync-mirrors.yml').readAsStringSync();
+    expect(sync, contains('workflow_dispatch'));
+    expect(sync, contains('sync_chabokan_ftp.py'));
+    expect(sync, contains('VERCEL_DEPLOY_HOOK'));
+    expect(sync, contains(r"tr -d '\r\n'"));
+  });
+
   test('sync_chabokan_ftp.py defaults to /app/download and never references nginx.conf', () {
     final script = File('.github/scripts/sync_chabokan_ftp.py').readAsStringSync();
     expect(script, contains('DEFAULT_REMOTE_DIR = "/app/download"'));
