@@ -12,6 +12,7 @@ import '../config/app_config.dart';
 import '../network/api_client.dart';
 import '../providers/core_providers.dart';
 import '../utils/platform_utils.dart';
+import 'install_telemetry_service.dart';
 
 class PushActionResult {
   const PushActionResult({required this.ok, required this.message});
@@ -470,7 +471,11 @@ class PushNotificationService {
     try {
       await api.postApi(
         '/push/subscribe',
-        data: {'fcm_token': token, 'silent': true},
+        data: {
+          'fcm_token': token,
+          'silent': true,
+          'platform': InstallTelemetryService.platformKind(),
+        },
       );
     } catch (_) {}
   }
@@ -634,7 +639,13 @@ class PushNotificationService {
     }
 
     try {
-      await api.postApi('/push/subscribe', data: {'fcm_token': token});
+      await api.postApi(
+        '/push/subscribe',
+        data: {
+          'fcm_token': token,
+          'platform': InstallTelemetryService.platformKind(),
+        },
+      );
       await _saveCachedView(base.copyWith(enabled: true));
       try {
         final prefs = await SharedPreferences.getInstance();
@@ -793,11 +804,34 @@ class PushNotificationService {
       if (await hasPermission()) {
         if (cached.enabled) {
           _prefsNotifier.value = cached;
+          if (prefs.getBool('asb_push_plat_tagged_v1') != true) {
+            final existingToken = await getFcmToken();
+            if (existingToken != null && existingToken.isNotEmpty) {
+              try {
+                await api.postApi(
+                  '/push/subscribe',
+                  data: {
+                    'fcm_token': existingToken,
+                    'silent': true,
+                    'platform': InstallTelemetryService.platformKind(),
+                  },
+                );
+                await prefs.setBool('asb_push_plat_tagged_v1', true);
+              } catch (_) {}
+            }
+          }
           return null;
         }
         final token = await getFcmToken();
         if (token == null || token.isEmpty) return null;
-        await api.postApi('/push/subscribe', data: {'fcm_token': token});
+        await api.postApi(
+          '/push/subscribe',
+          data: {
+            'fcm_token': token,
+            'platform': InstallTelemetryService.platformKind(),
+          },
+        );
+        await prefs.setBool('asb_push_plat_tagged_v1', true);
         await _saveCachedView(cached.copyWith(enabled: true));
         await prefs.setBool(_userOptedOutKey, false);
         await prefs.setBool(_firstRunPromptKey, true);

@@ -61,7 +61,10 @@ void main() {
     expect(subRes.ok, isTrue);
     expect(subRes.message, 'از این پس اعلان‌های اسب را دریافت می‌کنید.');
     expect(fakeApi.calls.single.$1, '/push/subscribe');
-    expect(fakeApi.calls.single.$2, {'fcm_token': 'fcm-token-xyz-123'});
+    expect(fakeApi.calls.single.$2, {
+      'fcm_token': 'fcm-token-xyz-123',
+      'platform': 'android',
+    });
 
     final cachedAfterOn = await push.loadCachedPrefs();
     expect(cachedAfterOn.enabled, isTrue);

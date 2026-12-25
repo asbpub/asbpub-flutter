@@ -94,18 +94,95 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     }
   }
 
+  Widget _buildFilterStrip(AsbPalette palette) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      physics: const BouncingScrollPhysics(),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < _NotifFilter.values.length; i++) ...[
+            if (i > 0) const SizedBox(width: 7),
+            Builder(
+              builder: (_) {
+                final f = _NotifFilter.values[i];
+                final active = _filter == f;
+                return InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: () => setState(() => _filter = f),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6.5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: active
+                          ? AsbColors.ochre.withValues(alpha: 0.12)
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: active ? AsbColors.ochre : palette.border,
+                      ),
+                    ),
+                    child: Text(
+                      f.label,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        fontSize: 12.2,
+                        fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                        color: active ? AsbColors.ochre : palette.textSecondary,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSortControl(AsbPalette palette) {
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: palette.textPrimary.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: palette.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _SortChip(
+            label: 'جدیدترین',
+            active: !_oldestFirst,
+            onTap: () => setState(() => _oldestFirst = false),
+          ),
+          _SortChip(
+            label: 'قدیمی‌ترین',
+            active: _oldestFirst,
+            onTap: () => setState(() => _oldestFirst = true),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
     final auth = ref.watch(authProvider);
     final inbox = ref.watch(notificationsInboxProvider);
-    final wide = isWideShellWidth(MediaQuery.sizeOf(context).width);
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final wide = isWideShellWidth(screenWidth);
+    final compactControls = screenWidth < 720;
     final horizontalPad = asbCenteredHorizontalPadding(
-      MediaQuery.sizeOf(context).width,
-      maxWidth: 780,
+      screenWidth,
+      maxWidth: 820,
       minPadding: wide ? 24 : 16,
     );
-    final topPad = asbPageTopPadding(context, mobile: 16, desktop: 24);
+    final topPad = asbPageTopPadding(context, mobile: 18, desktop: 26);
     final items = _applyFilterAndSort(inbox.items);
 
     Widget content;
@@ -174,7 +251,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                   horizontalPad,
                   topPad,
                   horizontalPad,
-                  14,
+                  18,
                 ),
                 sliver: SliverToBoxAdapter(
                   child: Column(
@@ -195,24 +272,14 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Wrap(
-                              spacing: 8,
+                              spacing: 10,
                               runSpacing: 6,
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                Container(
-                                  width: 38,
-                                  height: 38,
-                                  decoration: BoxDecoration(
-                                    color:
-                                        AsbColors.ochre.withValues(alpha: 0.14),
-                                    borderRadius: BorderRadius.circular(11),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: const AsbSvgIcon(
-                                    AsbIcons.accountBell,
-                                    size: 20,
-                                    color: AsbColors.ochre,
-                                  ),
+                                const AsbSvgIcon(
+                                  AsbIcons.accountBell,
+                                  size: 24,
+                                  color: AsbColors.ochre,
                                 ),
                                 Text(
                                   'اعلان‌ها',
@@ -274,78 +341,48 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                         ),
                       ),
                       const SizedBox(height: 14),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: _NotifFilter.values.map((f) {
-                              final active = _filter == f;
-                              return InkWell(
-                                borderRadius: BorderRadius.circular(999),
-                                onTap: () => setState(() => _filter = f),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: active
-                                        ? AsbColors.ochre
-                                            .withValues(alpha: 0.14)
-                                        : palette.surface,
-                                    borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(
-                                      color: active
-                                          ? AsbColors.ochre
-                                          : palette.border,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    f.label,
-                                    style: TextStyle(
-                                      fontFamily: AsbFonts.ui,
-                                      fontSize: 12.2,
-                                      fontWeight: FontWeight.w600,
-                                      color: active
-                                          ? AsbColors.ochre
-                                          : palette.textSecondary,
-                                    ),
-                                  ),
-                                ),
-                              );
-                            }).toList(),
+                      Container(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(color: palette.border),
                           ),
-                          Container(
-                            padding: const EdgeInsets.all(3),
-                            decoration: BoxDecoration(
-                              color: palette.surface,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: palette.border),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                _SortChip(
-                                  label: 'جدیدترین',
-                                  active: !_oldestFirst,
-                                  onTap: () =>
-                                      setState(() => _oldestFirst = false),
-                                ),
-                                _SortChip(
-                                  label: 'قدیمی‌ترین',
-                                  active: _oldestFirst,
-                                  onTap: () =>
-                                      setState(() => _oldestFirst = true),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
+                        ),
+                        child: compactControls
+                            ? Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _buildFilterStrip(palette),
+                                  const SizedBox(height: 10),
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Text(
+                                        inbox.isLoading && inbox.items.isEmpty
+                                            ? ''
+                                            : '${PersianUtils.toPersianDigits('${items.length}')} اعلان',
+                                        style: TextStyle(
+                                          fontFamily: AsbFonts.ui,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w500,
+                                          color: palette.textSecondary,
+                                        ),
+                                      ),
+                                      _buildSortControl(palette),
+                                    ],
+                                  ),
+                                ],
+                              )
+                            : Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Flexible(child: _buildFilterStrip(palette)),
+                                  const SizedBox(width: 12),
+                                  _buildSortControl(palette),
+                                ],
+                              ),
                       ),
                     ],
                   ),
@@ -364,21 +401,100 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                   ),
                 )
               else if (items.isEmpty)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 48,
-                    ),
-                    child: Text(
-                      inbox.items.isEmpty
-                          ? kAsbEmptyNotificationsText
-                          : 'در این دسته اعلانی نیست.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        fontSize: 13.8,
-                        color: palette.textSecondary,
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPad,
+                    0,
+                    horizontalPad,
+                    wide ? 40 : 96,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 24,
+                        vertical: 44,
+                      ),
+                      decoration: BoxDecoration(
+                        color: palette.surface,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: palette.border),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 54,
+                            height: 54,
+                            decoration: BoxDecoration(
+                              color: AsbColors.ochre.withValues(alpha: 0.10),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: AsbColors.ochre.withValues(alpha: 0.24),
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: const AsbSvgIcon(
+                              AsbIcons.accountBell,
+                              size: 24,
+                              color: AsbColors.ochre,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          Text(
+                            inbox.items.isEmpty
+                                ? kAsbEmptyNotificationsText
+                                : 'در این دسته اعلانی نیست.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 14.8,
+                              fontWeight: FontWeight.w600,
+                              color: palette.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 360),
+                            child: Text(
+                              inbox.items.isEmpty
+                                  ? 'خبرهای تازه، هدیه‌ها، پیشنهادهای مطالعه و کدهای تخفیف شما این‌جا ثبت می‌شوند.'
+                                  : 'برای دیدن دیگر اعلان‌های خود می‌توانید به دسته‌ی «همه» برگردید.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                fontSize: 12.8,
+                                height: 1.85,
+                                color: palette.textSecondary,
+                              ),
+                            ),
+                          ),
+                          if (inbox.items.isNotEmpty) ...[
+                            const SizedBox(height: 14),
+                            OutlinedButton(
+                              onPressed: () =>
+                                  setState(() => _filter = _NotifFilter.all),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AsbColors.ochre,
+                                backgroundColor:
+                                    AsbColors.ochre.withValues(alpha: 0.12),
+                                side: const BorderSide(color: AsbColors.ochre),
+                                shape: const StadiumBorder(),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 18,
+                                  vertical: 8,
+                                ),
+                              ),
+                              child: const Text(
+                                'نمایش همه‌ی اعلان‌ها',
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.ui,
+                                  fontSize: 12.4,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ),
@@ -439,21 +555,30 @@ class _SortChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.asb;
     return InkWell(
-      borderRadius: BorderRadius.circular(7),
+      borderRadius: BorderRadius.circular(999),
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 5),
         decoration: BoxDecoration(
-          color: active ? palette.body : Colors.transparent,
-          borderRadius: BorderRadius.circular(7),
+          color: active ? palette.surface : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          boxShadow: active
+              ? [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.10),
+                    blurRadius: 3,
+                    offset: const Offset(0, 1),
+                  ),
+                ]
+              : null,
         ),
         child: Text(
           label,
           style: TextStyle(
             fontFamily: AsbFonts.ui,
             fontSize: 11.8,
-            fontWeight: FontWeight.w600,
-            color: active ? AsbColors.ochre : palette.textSecondary,
+            fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+            color: active ? palette.textPrimary : palette.textSecondary,
           ),
         ),
       ),

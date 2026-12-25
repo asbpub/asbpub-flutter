@@ -190,6 +190,8 @@ void main() {
         expect(find.text('دریافت‌شده'), findsOneWidget);
 
         // Filter: تخفیف و هدیه
+        await tester.ensureVisible(find.text('تخفیف و هدیه'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('تخفیف و هدیه'));
         await tester.pumpAndSettle();
         expect(find.text('تخفیف زمستانی'), findsOneWidget);
@@ -197,17 +199,23 @@ void main() {
         expect(find.text('پیشنهاد ویژه'), findsNothing);
 
         // Filter: آثار و مطالعه
+        await tester.ensureVisible(find.text('آثار و مطالعه'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('آثار و مطالعه'));
         await tester.pumpAndSettle();
         expect(find.text('پیشنهاد ویژه'), findsOneWidget);
         expect(find.text('تخفیف زمستانی'), findsNothing);
 
         // Filter: اطلاعیه‌ها
+        await tester.ensureVisible(find.text('اطلاعیه‌ها'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('اطلاعیه‌ها'));
         await tester.pumpAndSettle();
         expect(find.text('نسخه‌ی جدید نشر اسب در دسترس است! 🔥'), findsOneWidget);
 
         // Back to all & verify sort order (newest-first, then oldest-first)
+        await tester.ensureVisible(find.text('همه'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('همه'));
         await tester.pumpAndSettle();
         final newestFinder = find.text('تخفیف زمستانی');
@@ -239,6 +247,86 @@ void main() {
             lessThan(tester.getTopLeft(newestFinder).dy),
           );
         }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final size in [const Size(390, 844), const Size(1280, 800)]) {
+    testWidgets(
+      'NotificationsScreen renders grounded empty-state card and filter reset at ${size.width.toInt()}x${size.height.toInt()}',
+      (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              authProvider.overrideWith(() => _FakeAuthNotifier(_makeUser())),
+              notificationsInboxProvider.overrideWith(
+                (ref) => _FakeInboxNotifier(
+                  ref,
+                  const NotificationsInboxState(
+                    items: [],
+                    unreadCount: 0,
+                    hasLoaded: true,
+                  ),
+                ),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AsbTheme.light(),
+              home: const NotificationsScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.text(kAsbEmptyNotificationsText), findsOneWidget);
+        expect(
+          find.text('خبرهای تازه، هدیه‌ها، پیشنهادهای مطالعه و کدهای تخفیف شما این‌جا ثبت می‌شوند.'),
+          findsOneWidget,
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            key: const ValueKey('filtered'),
+            overrides: [
+              authProvider.overrideWith(() => _FakeAuthNotifier(_makeUser())),
+              notificationsInboxProvider.overrideWith(
+                (ref) => _FakeInboxNotifier(
+                  ref,
+                  NotificationsInboxState(
+                    items: [_sampleItems().first],
+                    unreadCount: 1,
+                    hasLoaded: true,
+                  ),
+                ),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AsbTheme.light(),
+              home: const NotificationsScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(find.text('آثار و مطالعه'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('آثار و مطالعه'));
+        await tester.pumpAndSettle();
+        expect(find.text('در این دسته اعلانی نیست.'), findsOneWidget);
+        expect(find.text('نمایش همه‌ی اعلان‌ها'), findsOneWidget);
+
+        await tester.tap(find.text('نمایش همه‌ی اعلان‌ها'));
+        await tester.pumpAndSettle();
+        expect(find.text('تخفیف زمستانی'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
