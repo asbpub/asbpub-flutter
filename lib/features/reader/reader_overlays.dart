@@ -2476,7 +2476,11 @@ class _ReaderFootnotesSheetState extends State<ReaderFootnotesSheet> {
                                 ),
                                 alignment: Alignment.center,
                                 child: Text(
-                                  PersianUtils.toPersianDigits(note.number),
+                                  note.isTitleNote
+                                      ? '*'
+                                      : PersianUtils.toPersianDigits(
+                                          note.number,
+                                        ),
                                   style: const TextStyle(
                                     fontFamily: AsbFonts.ui,
                                     color: AsbColors.ochre,

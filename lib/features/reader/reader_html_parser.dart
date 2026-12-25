@@ -154,7 +154,12 @@ abstract final class ReaderHtmlParser {
           .trim();
       var num = 1;
       for (final m in _footnoteLiRe.allMatches(fnHtml)) {
+        final fullMatch = m.group(0) ?? '';
+        final gtIdx = fullMatch.indexOf('>');
+        final openTag = gtIdx > 0 ? fullMatch.substring(0, gtIdx) : '';
         final rawId = m.group(1) ?? 'fn:$num';
+        final isTitleNote = rawId.trim().toLowerCase() == 'fn-title' ||
+            RegExp(r'\btitle-note\b', caseSensitive: false).hasMatch(openTag);
         final rawBody = (m.group(2) ?? '').replaceAll(
           RegExp(
             r'<a[^>]*class="[^"]*footnote-backref[^"]*"[^>]*>[\s\S]*?</a>',
@@ -164,15 +169,27 @@ abstract final class ReaderHtmlParser {
         );
         final parsedFn = _parseInline(rawBody, const []);
         if (parsedFn.plainText.isNotEmpty) {
-          footnotes.add(
-            ReaderFootnote(
-              number: num,
-              id: rawId,
-              text: parsedFn.plainText,
-              inlineSpans: parsedFn.spans,
-            ),
-          );
-          num += 1;
+          if (isTitleNote) {
+            footnotes.add(
+              ReaderFootnote(
+                number: 0,
+                id: rawId,
+                text: parsedFn.plainText,
+                inlineSpans: parsedFn.spans,
+                isTitleNote: true,
+              ),
+            );
+          } else {
+            footnotes.add(
+              ReaderFootnote(
+                number: num,
+                id: rawId,
+                text: parsedFn.plainText,
+                inlineSpans: parsedFn.spans,
+              ),
+            );
+            num += 1;
+          }
         }
       }
     }
@@ -603,11 +620,16 @@ abstract final class ReaderHtmlParser {
       }
       footnotes.retainWhere(
         (fn) =>
+            fn.isTitleNote ||
             referencedIds.contains(fn.id) ||
             referencedNumbers.contains(fn.number),
       );
     }
-    footnotes.sort((a, b) => a.number.compareTo(b.number));
+    footnotes.sort(
+      (a, b) => a.isTitleNote == b.isTitleNote
+          ? a.number.compareTo(b.number)
+          : (a.isTitleNote ? -1 : 1),
+    );
 
     // 4. Append locked headings for premium previews (never lock footnotes;
     // keep sources after footnotes).
@@ -896,6 +918,29 @@ abstract final class ReaderHtmlParser {
 
   static String _stripTags(String input) =>
       input.replaceAll(_fnRefRe, '').replaceAll(RegExp(r'<[^>]+>'), '');
+
+  /// Parses a work's `title_note` (HTML from `build_work_json` or lightweight
+  /// inline Markdown `**bold**` / `*italic*`) into a starred [ReaderFootnote].
+  static ReaderFootnote parseTitleNote(String raw) {
+    final normalized = raw
+        .trim()
+        .replaceAllMapped(
+          RegExp(r'\*\*([^*]+)\*\*'),
+          (m) => '<strong>${m.group(1)}</strong>',
+        )
+        .replaceAllMapped(
+          RegExp(r'\*([^*]+)\*'),
+          (m) => '<em>${m.group(1)}</em>',
+        );
+    final parsed = _parseInline(normalized, const []);
+    return ReaderFootnote(
+      number: 0,
+      id: 'fn-title',
+      text: parsed.plainText,
+      inlineSpans: parsed.spans,
+      isTitleNote: true,
+    );
+  }
 
   static String _decodeEntities(String input) {
     return input

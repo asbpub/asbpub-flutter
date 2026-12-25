@@ -147,6 +147,7 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
   bool _inlineReadableActive = false;
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _commentsSectionKey = GlobalKey();
+  final GlobalKey _inlineFootnotesSectionKey = GlobalKey();
   final TextEditingController _commentNameCtrl = TextEditingController();
   final TextEditingController _commentTextCtrl = TextEditingController();
   final AsbFootnotePopoverController _footnotePopover =
@@ -2998,8 +2999,19 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                                   ),
                                   const SizedBox(height: 6),
                                 ],
-                                Text(
-                                  title,
+                                AsbTitleWithNote(
+                                  title: title,
+                                  titleNote: detail?.titleNote ?? '',
+                                  isActive:
+                                      _activeInlineFootnoteId == 'fn-title',
+                                  activeColor: palette.textPrimary,
+                                  onTapNote: (starCtx) =>
+                                      _openTitleNotePopover(
+                                    starCtx,
+                                    detail?.titleNote ?? '',
+                                    parsedInlineDoc,
+                                    readerTheme: inlineReaderTheme,
+                                  ),
                                   style: TextStyle(
                                     fontFamily: AsbFonts.display,
                                     fontSize: (screenWidth * 0.042)
@@ -3273,8 +3285,19 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                                       ),
                                     ],
                                     const SizedBox(height: 6),
-                                    Text(
-                                      title,
+                                    AsbTitleWithNote(
+                                      title: title,
+                                      titleNote: detail?.titleNote ?? '',
+                                      isActive:
+                                          _activeInlineFootnoteId == 'fn-title',
+                                      activeColor: palette.textPrimary,
+                                      onTapNote: (starCtx) =>
+                                          _openTitleNotePopover(
+                                        starCtx,
+                                        detail?.titleNote ?? '',
+                                        parsedInlineDoc,
+                                        readerTheme: inlineReaderTheme,
+                                      ),
                                       style: TextStyle(
                                         fontFamily: AsbFonts.display,
                                         fontSize: (MediaQuery.sizeOf(context)
@@ -3394,9 +3417,18 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                                 ),
                               ],
                               const SizedBox(height: 6),
-                              Text(
-                                title,
+                              AsbTitleWithNote(
+                                title: title,
+                                titleNote: detail?.titleNote ?? '',
                                 textAlign: TextAlign.center,
+                                isActive: _activeInlineFootnoteId == 'fn-title',
+                                activeColor: palette.textPrimary,
+                                onTapNote: (starCtx) => _openTitleNotePopover(
+                                  starCtx,
+                                  detail?.titleNote ?? '',
+                                  parsedInlineDoc,
+                                  readerTheme: inlineReaderTheme,
+                                ),
                                 style: TextStyle(
                                   fontFamily: AsbFonts.display,
                                   fontSize: (MediaQuery.sizeOf(context).width *
@@ -4326,6 +4358,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                                     isMagazine: true,
                                     widgetBeforeFootnotes: inlinePaywallCard,
                                     popoverController: _footnotePopover,
+                                    footnotesSectionKey:
+                                        _inlineFootnotesSectionKey,
                                     readerTheme: inlineReaderTheme,
                                     canAnnotate: canAnnotateInline,
                                     highlights: _inlineHighlights,
@@ -4439,6 +4473,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
                                           )
                                         : null,
                                     popoverController: _footnotePopover,
+                                    footnotesSectionKey:
+                                        _inlineFootnotesSectionKey,
                                     readerTheme: inlineReaderTheme,
                                     canAnnotate: canAnnotateInline,
                                     highlights: _inlineHighlights,
@@ -5110,6 +5146,65 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
           ),
         ],
       ),
+    );
+  }
+
+  void _openTitleNotePopover(
+    BuildContext anchorCtx,
+    String titleNote,
+    ParsedReaderDocument? doc, {
+    required ReaderThemeKind readerTheme,
+  }) {
+    final trimmed = titleNote.trim();
+    if (trimmed.isEmpty) return;
+    ReaderFootnote? existing;
+    if (doc != null) {
+      for (final f in doc.footnotes) {
+        if (f.isTitleNote) {
+          existing = f;
+          break;
+        }
+      }
+    }
+    final note = existing ?? ReaderHtmlParser.parseTitleNote(trimmed);
+    final totalCount =
+        (doc != null && doc.footnotes.isNotEmpty) ? doc.footnotes.length : 1;
+    final numberedCount =
+        doc?.footnotes.where((f) => !f.isTitleNote).length ?? 0;
+    final canOpenIndex = doc != null && doc.footnotes.length >= 2;
+    setState(() {
+      _activeInlineNote = null;
+      _activeInlineFootnoteId =
+          _activeInlineFootnoteId == note.id && _footnotePopover.isOpen
+              ? null
+              : note.id;
+    });
+    _footnotePopover.toggle(
+      context: context,
+      anchorContext: anchorCtx,
+      note: note,
+      totalCount: totalCount,
+      numberedCount: numberedCount,
+      readerTheme: readerTheme,
+      onOpenIndex: canOpenIndex
+          ? () {
+              final targetCtx = _inlineFootnotesSectionKey.currentContext;
+              if (targetCtx == null) return;
+              Scrollable.ensureVisible(
+                targetCtx,
+                duration: const Duration(milliseconds: 350),
+                curve: Curves.easeOutCubic,
+                alignment: 0.1,
+              );
+            }
+          : null,
+      onDismissed: () {
+        if (mounted &&
+            !_disposing &&
+            _activeInlineFootnoteId == note.id) {
+          setState(() => _activeInlineFootnoteId = null);
+        }
+      },
     );
   }
 
@@ -7013,6 +7108,7 @@ class _InlineWorkProseBody extends StatefulWidget {
     required this.doc,
     this.isMagazine = false,
     this.widgetBeforeFootnotes,
+    this.footnotesSectionKey,
     this.popoverController,
     this.readerTheme,
     this.canAnnotate = false,
@@ -7034,6 +7130,7 @@ class _InlineWorkProseBody extends StatefulWidget {
   final ParsedReaderDocument doc;
   final bool isMagazine;
   final Widget? widgetBeforeFootnotes;
+  final GlobalKey? footnotesSectionKey;
   final AsbFootnotePopoverController? popoverController;
   final ReaderThemeKind? readerTheme;
   final bool canAnnotate;
@@ -7070,6 +7167,8 @@ class _InlineFootnoteSpanRange {
 class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
   final List<TapGestureRecognizer> _recognizers = [];
   final GlobalKey _footnotesSectionKey = GlobalKey();
+  GlobalKey get _effectiveFootnotesSectionKey =>
+      widget.footnotesSectionKey ?? _footnotesSectionKey;
   final Map<String, GlobalKey> _footnoteRefKeys = {};
   final Map<int, GlobalKey> _blockKeys = {};
   String? _flashedFootnoteKey;
@@ -7107,7 +7206,7 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
   }
 
   void _scrollToFootnotes() {
-    final targetCtx = _footnotesSectionKey.currentContext;
+    final targetCtx = _effectiveFootnotesSectionKey.currentContext;
     if (targetCtx == null) return;
     Scrollable.ensureVisible(
       targetCtx,
@@ -7398,6 +7497,8 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
                     anchorRect: anchorRect,
                     note: fn,
                     totalCount: widget.doc.footnotes.length,
+                    numberedCount:
+                        widget.doc.footnotes.where((f) => !f.isTitleNote).length,
                     onOpenIndex: _scrollToFootnotes,
                     onOpenHref: _openHref,
                   );
@@ -7407,6 +7508,8 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
                     anchorContext: stackCtx,
                     note: fn,
                     totalCount: widget.doc.footnotes.length,
+                    numberedCount:
+                        widget.doc.footnotes.where((f) => !f.isTitleNote).length,
                     onOpenIndex: _scrollToFootnotes,
                     onOpenHref: _openHref,
                   );
@@ -7419,6 +7522,7 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
             TextSpan(
               text: markerText,
               recognizer: tapRec,
+              mouseCursor: tapRec != null ? SystemMouseCursors.click : null,
               style: TextStyle(
                 fontFamily: AsbFonts.primary,
                 fontSize: supSize,
@@ -7485,6 +7589,7 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
         TextSpan(
           text: segment,
           recognizer: recognizer,
+          mouseCursor: recognizer != null ? SystemMouseCursors.click : null,
           style: baseStyle.copyWith(
             fontWeight: bold || isDropCap ? FontWeight.w700 : baseStyle.fontWeight,
             fontStyle: italic ? FontStyle.italic : baseStyle.fontStyle,
@@ -7529,7 +7634,7 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
     final notes = widget.doc.footnotes;
     final heading = notes.length == 1 ? 'پانویس' : 'پانویس‌ها';
     return Container(
-      key: _footnotesSectionKey,
+      key: _effectiveFootnotesSectionKey,
       margin: const EdgeInsets.only(top: 28, bottom: 20),
       padding: const EdgeInsets.only(top: 18),
       decoration: BoxDecoration(
@@ -7553,9 +7658,11 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
               builder: (context) {
                 final note = notes[i];
                 final isRtl = isAsbRtlText(note.text);
-                final marker = isRtl
-                    ? '${PersianUtils.toPersianDigits(note.number)}.'
-                    : '${note.number}.';
+                final marker = note.isTitleNote
+                    ? '*'
+                    : (isRtl
+                        ? '${PersianUtils.toPersianDigits(note.number)}.'
+                        : '${note.number}.');
                 return Directionality(
                   textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
                   child: Padding(
@@ -7566,13 +7673,20 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
                       crossAxisAlignment: CrossAxisAlignment.baseline,
                       textBaseline: TextBaseline.alphabetic,
                       children: [
-                        Text(
-                          marker,
-                          style: const TextStyle(
-                            fontFamily: AsbFonts.primary,
-                            fontSize: 14.4,
-                            fontWeight: FontWeight.w700,
-                            color: AsbColors.ochre,
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minWidth: note.isTitleNote ? 12 : 0,
+                          ),
+                          child: Text(
+                            marker,
+                            textAlign:
+                                note.isTitleNote ? TextAlign.center : null,
+                            style: const TextStyle(
+                              fontFamily: AsbFonts.primary,
+                              fontSize: 14.4,
+                              fontWeight: FontWeight.w700,
+                              color: AsbColors.ochre,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -7593,7 +7707,8 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
                                   recognizers: _recognizers,
                                   onOpenHref: _openHref,
                                 ),
-                                WidgetSpan(
+                                if (!note.isTitleNote)
+                                  WidgetSpan(
                                   alignment: PlaceholderAlignment.middle,
                                   child: MouseRegion(
                                     cursor: SystemMouseCursors.click,
@@ -7721,6 +7836,8 @@ class _InlineWorkProseBodyState extends State<_InlineWorkProseBody> {
             anchorRect: anchorRect,
             note: fn,
             totalCount: widget.doc.footnotes.length,
+            numberedCount:
+                widget.doc.footnotes.where((f) => !f.isTitleNote).length,
             readerTheme: resolvedTheme,
             onOpenIndex: _scrollToFootnotes,
             onOpenHref: _openHref,

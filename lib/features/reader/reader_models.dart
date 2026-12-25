@@ -244,12 +244,14 @@ class ReaderFootnote {
     required this.id,
     required this.text,
     this.inlineSpans = const [],
+    this.isTitleNote = false,
   });
 
   final int number;
   final String id;
   final String text;
   final List<ReaderInlineSpan> inlineSpans;
+  final bool isTitleNote;
 }
 
 class ReaderTocEntry {

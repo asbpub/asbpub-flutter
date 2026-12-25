@@ -63,6 +63,7 @@ List<InlineSpan> buildAsbFootnoteSpans({
       TextSpan(
         text: text.substring(start, end),
         recognizer: recognizer,
+        mouseCursor: recognizer != null ? SystemMouseCursors.click : null,
         style: baseStyle.copyWith(
           fontWeight: bold ? FontWeight.w700 : baseStyle.fontWeight,
           fontStyle: italic ? FontStyle.italic : baseStyle.fontStyle,
@@ -105,6 +106,7 @@ class AsbFootnotePopoverController {
     Rect? anchorRect,
     required ReaderFootnote note,
     required int totalCount,
+    int? numberedCount,
     ReaderThemeKind? readerTheme,
     VoidCallback? onOpenIndex,
     ValueChanged<String>? onOpenHref,
@@ -142,6 +144,7 @@ class AsbFootnotePopoverController {
         anchorRect: resolvedRect!,
         note: note,
         totalCount: totalCount,
+        numberedCount: numberedCount,
         readerTheme: readerTheme,
         onDismiss: dismiss,
         onOpenIndex: onOpenIndex == null
@@ -162,6 +165,7 @@ class _AsbFootnoteOverlay extends StatefulWidget {
     required this.anchorRect,
     required this.note,
     required this.totalCount,
+    this.numberedCount,
     this.readerTheme,
     required this.onDismiss,
     this.onOpenIndex,
@@ -171,6 +175,7 @@ class _AsbFootnoteOverlay extends StatefulWidget {
   final Rect anchorRect;
   final ReaderFootnote note;
   final int totalCount;
+  final int? numberedCount;
   final ReaderThemeKind? readerTheme;
   final VoidCallback onDismiss;
   final VoidCallback? onOpenIndex;
@@ -247,9 +252,14 @@ class _AsbFootnoteOverlayState extends State<_AsbFootnoteOverlay>
     final safeBottom = mq.padding.bottom + _edge;
     final cardWidth = math.min(288.0, screenWidth - 24.0);
 
-    final showMultiMeta = widget.totalCount >= 2;
-    final title = showMultiMeta
-        ? 'پانویس ${PersianUtils.toPersianDigits(widget.note.number)} از ${PersianUtils.toPersianDigits(widget.totalCount)}'
+    final showIndexFooter = widget.totalCount >= 2;
+    final effectiveNumberedCount = widget.numberedCount ?? widget.totalCount;
+    final showNumberedTitle = !widget.note.isTitleNote &&
+        widget.totalCount >= 2 &&
+        effectiveNumberedCount >= 2 &&
+        widget.note.number > 0;
+    final title = showNumberedTitle
+        ? 'پانویس ${PersianUtils.toPersianDigits(widget.note.number)} از ${PersianUtils.toPersianDigits(effectiveNumberedCount)}'
         : 'پانویس';
     final isRtl = isAsbRtlText(widget.note.text);
 
@@ -410,7 +420,7 @@ class _AsbFootnoteOverlayState extends State<_AsbFootnoteOverlay>
                             ),
 
                             // Footer (`.fn-card-foot`)
-                            if (showMultiMeta && widget.onOpenIndex != null)
+                            if (showIndexFooter && widget.onOpenIndex != null)
                               Container(
                                 padding: const EdgeInsets.fromLTRB(
                                   10,
@@ -532,5 +542,83 @@ class _FnCardLayoutDelegate extends SingleChildLayoutDelegate {
     return oldDelegate.anchorRect != anchorRect ||
         oldDelegate.safeTop != safeTop ||
         oldDelegate.safeBottom != safeBottom;
+  }
+}
+
+/// Renders a work title with an optional golden superscript asterisk (`*`)
+/// mirroring `.content-info h1 .title-note-ref` / `.ereader-title .title-note-ref`.
+class AsbTitleWithNote extends StatelessWidget {
+  const AsbTitleWithNote({
+    super.key,
+    required this.title,
+    required this.titleNote,
+    required this.style,
+    this.textAlign = TextAlign.start,
+    this.isActive = false,
+    this.activeColor,
+    this.onTapNote,
+  });
+
+  final String title;
+  final String titleNote;
+  final TextStyle style;
+  final TextAlign textAlign;
+  final bool isActive;
+  final Color? activeColor;
+  final ValueChanged<BuildContext>? onTapNote;
+
+  @override
+  Widget build(BuildContext context) {
+    if (titleNote.trim().isEmpty) {
+      return Text(title, textAlign: textAlign, style: style);
+    }
+    final baseFontSize = style.fontSize ?? 22.0;
+    final starSize = (baseFontSize * 0.52).clamp(11.0, 18.0);
+    return Text.rich(
+      TextSpan(
+        text: title,
+        children: [
+          WidgetSpan(
+            alignment: PlaceholderAlignment.top,
+            child: Builder(
+              builder: (starCtx) => MouseRegion(
+                cursor: onTapNote != null
+                    ? SystemMouseCursors.click
+                    : MouseCursor.defer,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onTapNote == null ? null : () => onTapNote!(starCtx),
+                  child: Transform.translate(
+                    offset: Offset(0, -(baseFontSize * 0.08)),
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                        start: 3,
+                        end: 4,
+                        top: 0,
+                        bottom: 4,
+                      ),
+                      child: Text(
+                        '*',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: starSize,
+                          fontWeight: FontWeight.w700,
+                          height: 1.0,
+                          color: isActive
+                              ? (activeColor ?? style.color ?? AsbColors.ochre)
+                              : AsbColors.ochre,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+      textAlign: textAlign,
+      style: style,
+    );
   }
 }

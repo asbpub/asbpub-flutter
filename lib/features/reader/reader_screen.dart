@@ -2054,6 +2054,18 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   void _jumpToFootnote(ReaderFootnote note) {
     final doc = _doc;
     if (doc == null) return;
+    if (note.isTitleNote) {
+      if (_scrollController.hasClients) {
+        unawaited(
+          _scrollController.animateTo(
+            0.0,
+            duration: const Duration(milliseconds: 320),
+            curve: Curves.easeOutCubic,
+          ),
+        );
+      }
+      return;
+    }
     final idx = doc.blocks.indexWhere(
       (b) => b.footnoteRefs.any(
         (r) => r.id == note.id || r.number == note.number,
@@ -3313,6 +3325,65 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                               padding: EdgeInsets.symmetric(horizontal: gutter),
                               child: _ReaderCoverHeader(
                                 title: title,
+                                titleNote: detail?.titleNote ?? '',
+                                isTitleNoteActive:
+                                    _activeFootnoteId == 'fn-title',
+                                onTapTitleNote: (detail?.titleNote.trim() ?? '')
+                                        .isEmpty
+                                    ? null
+                                    : (starCtx) {
+                                        final doc = _doc;
+                                        if (doc == null) return;
+                                        ReaderFootnote? existing;
+                                        for (final f in doc.footnotes) {
+                                          if (f.isTitleNote) {
+                                            existing = f;
+                                            break;
+                                          }
+                                        }
+                                        final note = existing ??
+                                            ReaderHtmlParser.parseTitleNote(
+                                              detail!.titleNote,
+                                            );
+                                        final numberedCount = doc.footnotes
+                                            .where((f) => !f.isTitleNote)
+                                            .length;
+                                        setState(() {
+                                          _activeNote = null;
+                                          _activeFootnoteId =
+                                              _activeFootnoteId == note.id &&
+                                                      _footnotePopover.isOpen
+                                                  ? null
+                                                  : note.id;
+                                        });
+                                        _footnotePopover.toggle(
+                                          context: context,
+                                          anchorContext: starCtx,
+                                          note: note,
+                                          totalCount: doc.footnotes.isNotEmpty
+                                              ? doc.footnotes.length
+                                              : 1,
+                                          numberedCount: numberedCount,
+                                          readerTheme: settings.theme,
+                                          onOpenIndex: (doc.footnotes.length >=
+                                                      2 &&
+                                                  !isPaywallLocked)
+                                              ? () => unawaited(
+                                                    _scrollToFootnotes(),
+                                                  )
+                                              : null,
+                                          onOpenHref: _handleFootnoteLink,
+                                          onDismissed: () {
+                                            if (mounted &&
+                                                !_disposing &&
+                                                _activeFootnoteId == note.id) {
+                                              setState(
+                                                () => _activeFootnoteId = null,
+                                              );
+                                            }
+                                          },
+                                        );
+                                      },
                                 author: author,
                                 translator: translator,
                                 editor: detail?.editor ?? '',
@@ -4229,6 +4300,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
           anchorRect: anchorRect,
           note: found,
           totalCount: doc.footnotes.length,
+          numberedCount: doc.footnotes.where((f) => !f.isTitleNote).length,
           readerTheme: settings.theme,
           onOpenIndex: (doc.footnotes.length >= 2 && !isPaywallLocked)
               ? () => unawaited(_scrollToFootnotes())
@@ -4375,6 +4447,9 @@ class _ReaderDetailsBlockState extends State<_ReaderDetailsBlock> {
 class _ReaderCoverHeader extends StatelessWidget {
   const _ReaderCoverHeader({
     required this.title,
+    this.titleNote = '',
+    this.isTitleNoteActive = false,
+    this.onTapTitleNote,
     required this.author,
     required this.translator,
     required this.editor,
@@ -4388,6 +4463,9 @@ class _ReaderCoverHeader extends StatelessWidget {
   });
 
   final String title;
+  final String titleNote;
+  final bool isTitleNoteActive;
+  final ValueChanged<BuildContext>? onTapTitleNote;
   final String author;
   final String translator;
   final String editor;
@@ -4454,9 +4532,13 @@ class _ReaderCoverHeader extends StatelessWidget {
               ),
               const SizedBox(height: 25.6),
             ],
-            Text(
-              title,
+            AsbTitleWithNote(
+              title: title,
+              titleNote: titleNote,
               textAlign: TextAlign.center,
+              isActive: isTitleNoteActive,
+              activeColor: theme.textPrimary,
+              onTapNote: onTapTitleNote,
               style: TextStyle(
                 fontFamily: AsbFonts.display,
                 fontSize: screenWidth <= 600 ? 28.8 : 35.2,
@@ -4642,9 +4724,11 @@ class _ReaderFootnotesBlockState extends State<_ReaderFootnotesBlock> {
   Widget _buildFootnoteItem(ReaderFootnote fn) {
     final isLtr =
         !_persianRe.hasMatch(fn.text) && _latinRe.hasMatch(fn.text);
-    final numLabel = isLtr
-        ? '${fn.number}.'
-        : '${PersianUtils.toPersianDigits(fn.number)}.';
+    final numLabel = fn.isTitleNote
+        ? '*'
+        : (isLtr
+            ? '${fn.number}.'
+            : '${PersianUtils.toPersianDigits(fn.number)}.');
 
     Widget backref = SvgPicture.string(
       _backrefSvg,
@@ -4679,14 +4763,20 @@ class _ReaderFootnotesBlockState extends State<_ReaderFootnotesBlock> {
           crossAxisAlignment: CrossAxisAlignment.baseline,
           textBaseline: TextBaseline.alphabetic,
           children: [
-            Text(
-              numLabel,
-              style: const TextStyle(
-                fontFamily: AsbFonts.primary,
-                fontSize: 14.4,
-                fontWeight: FontWeight.w700,
-                color: AsbColors.ochre,
-                height: 1.8,
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                minWidth: fn.isTitleNote ? 12 : 0,
+              ),
+              child: Text(
+                numLabel,
+                textAlign: fn.isTitleNote ? TextAlign.center : null,
+                style: const TextStyle(
+                  fontFamily: AsbFonts.primary,
+                  fontSize: 14.4,
+                  fontWeight: FontWeight.w700,
+                  color: AsbColors.ochre,
+                  height: 1.8,
+                ),
               ),
             ),
             const SizedBox(width: 6),
@@ -4695,7 +4785,8 @@ class _ReaderFootnotesBlockState extends State<_ReaderFootnotesBlock> {
                 TextSpan(
                   children: [
                     ...spans,
-                    WidgetSpan(
+                    if (!fn.isTitleNote)
+                      WidgetSpan(
                       alignment: PlaceholderAlignment.middle,
                       child: Tooltip(
                         message: 'بازگشت به متن',

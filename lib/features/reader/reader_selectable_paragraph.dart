@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -121,6 +122,15 @@ class ReaderSelectableParagraph extends StatefulWidget {
 class _ReaderSelectableParagraphState
     extends State<ReaderSelectableParagraph> {
   List<ReaderFootnoteSpanRange> _footnoteSpanRanges = const [];
+  bool _hoveringFootnote = false;
+
+  @override
+  void didUpdateWidget(covariant ReaderSelectableParagraph oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.block.footnoteRefs.isEmpty && _hoveringFootnote) {
+      _hoveringFootnote = false;
+    }
+  }
 
   Color? _resolveModifierColor(String? colorClass) {
     return switch (colorClass) {
@@ -269,37 +279,67 @@ class _ReaderSelectableParagraphState
     return TextSpan(style: baseStyle, children: children);
   }
 
+  ({ReaderFootnoteRef ref, Rect globalRect})? _hitTestFootnoteRef(
+    Offset globalPosition, {
+    required double pad,
+  }) {
+    final ro = widget.richTextKey.currentContext?.findRenderObject();
+    if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) return null;
+    final baseFontSize = widget.baseStyle.fontSize ?? 18.0;
+    final lift = baseFontSize * 0.22;
+    final local = ro.globalToLocal(globalPosition);
+
+    for (final item in _footnoteSpanRanges) {
+      final digitStart = (item.spanStart + 2).clamp(0, item.spanEnd);
+      final digitEnd = (item.spanEnd - 1).clamp(digitStart, item.spanEnd);
+      var boxes = ro.getBoxesForSelection(
+        TextSelection(baseOffset: digitStart, extentOffset: digitEnd),
+      );
+      if (boxes.isEmpty) {
+        boxes = ro.getBoxesForSelection(
+          TextSelection(baseOffset: item.spanStart, extentOffset: item.spanEnd),
+        );
+      }
+      if (boxes.isEmpty) continue;
+      var rect = boxes.first.toRect();
+      for (final b in boxes.skip(1)) {
+        rect = rect.expandToInclude(b.toRect());
+      }
+      final hitRect = Rect.fromLTRB(
+        rect.left - pad,
+        rect.top - lift - pad,
+        rect.right + pad,
+        rect.bottom + pad,
+      );
+      if (hitRect.contains(local)) {
+        final globalRect = ro.localToGlobal(rect.topLeft) & rect.size;
+        return (ref: item.ref, globalRect: globalRect);
+      }
+    }
+    return null;
+  }
+
+  void _handleParagraphHover(PointerHoverEvent event) {
+    final hit = !widget.hasActiveSelection &&
+        _hitTestFootnoteRef(event.position, pad: 5.0) != null;
+    if (hit != _hoveringFootnote) {
+      setState(() => _hoveringFootnote = hit);
+    }
+  }
+
   void _handleParagraphTapUp(TapUpDetails details) {
     if (widget.hasActiveSelection) {
       widget.onTapProse();
       return;
     }
+    final fnHit = _hitTestFootnoteRef(details.globalPosition, pad: 10.0);
+    if (fnHit != null) {
+      widget.onTapFootnoteRef(fnHit.globalRect, fnHit.ref);
+      return;
+    }
     final ro = widget.richTextKey.currentContext?.findRenderObject();
     if (ro is RenderParagraph && ro.attached && ro.hasSize) {
       final local = ro.globalToLocal(details.globalPosition);
-
-      for (final item in _footnoteSpanRanges) {
-        final digitStart = (item.spanStart + 2).clamp(0, item.spanEnd);
-        final digitEnd = (item.spanEnd - 1).clamp(digitStart, item.spanEnd);
-        var boxes = ro.getBoxesForSelection(
-          TextSelection(baseOffset: digitStart, extentOffset: digitEnd),
-        );
-        if (boxes.isEmpty) {
-          boxes = ro.getBoxesForSelection(
-            TextSelection(baseOffset: item.spanStart, extentOffset: item.spanEnd),
-          );
-        }
-        if (boxes.isEmpty) continue;
-        var rect = boxes.first.toRect();
-        for (final b in boxes.skip(1)) {
-          rect = rect.expandToInclude(b.toRect());
-        }
-        if (rect.inflate(10.0).contains(local)) {
-          final globalRect = ro.localToGlobal(rect.topLeft) & rect.size;
-          widget.onTapFootnoteRef(globalRect, item.ref);
-          return;
-        }
-      }
 
       for (final n in widget.notes) {
         if (n.startOffset != null && n.endOffset != null) {
@@ -472,9 +512,21 @@ class _ReaderSelectableParagraphState
       ),
     );
 
-    if (widget.enableSelection) {
+    if (widget.enableSelection || _footnoteSpanRanges.isNotEmpty) {
       prose = MouseRegion(
-        cursor: SystemMouseCursors.text,
+        cursor: _hoveringFootnote
+            ? SystemMouseCursors.click
+            : (widget.enableSelection
+                ? SystemMouseCursors.text
+                : MouseCursor.defer),
+        onHover: _footnoteSpanRanges.isEmpty ? null : _handleParagraphHover,
+        onExit: _footnoteSpanRanges.isEmpty
+            ? null
+            : (_) {
+                if (_hoveringFootnote) {
+                  setState(() => _hoveringFootnote = false);
+                }
+              },
         child: prose,
       );
     }
