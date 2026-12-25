@@ -1,0 +1,333 @@
+import 'package:asbpub_app/core/providers/notifications_inbox_provider.dart';
+import 'package:asbpub_app/core/services/app_link_handler.dart';
+import 'package:asbpub_app/core/theme/asb_theme.dart';
+import 'package:asbpub_app/features/auth/auth_provider.dart';
+import 'package:asbpub_app/features/gift/gift_card_widget.dart';
+import 'package:asbpub_app/features/library/library_service.dart';
+import 'package:asbpub_app/features/notifications/notifications_screen.dart';
+import 'package:asbpub_app/shared/widgets/asb_icons.dart';
+import 'package:asbpub_app/shared/widgets/asb_notifications_inbox.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+class _FakeAuthNotifier extends AuthNotifier {
+  _FakeAuthNotifier(this._user);
+  final User? _user;
+
+  @override
+  AsbAuthState build() => AsbAuthState(user: _user, isLoading: false);
+}
+
+class _FakeInboxNotifier extends NotificationsInboxNotifier {
+  _FakeInboxNotifier(super.ref, NotificationsInboxState initial) {
+    state = initial;
+  }
+
+  @override
+  Future<void> refresh({bool force = false}) async {}
+
+  @override
+  Future<void> markRead(String id) async {
+    final next = state.items
+        .map((e) => e.id == id ? e.copyWith(read: true) : e)
+        .toList(growable: false);
+    state = state.copyWith(
+      items: next,
+      unreadCount: next.where((e) => !e.read).length,
+    );
+  }
+
+  @override
+  Future<void> markAllRead() async {
+    final next =
+        state.items.map((e) => e.copyWith(read: true)).toList(growable: false);
+    state = state.copyWith(items: next, unreadCount: 0);
+  }
+}
+
+User _makeUser() => User(
+      id: 'user-1',
+      appMetadata: const {},
+      userMetadata: const {'full_name': 'امیرمحمد'},
+      aud: 'authenticated',
+      createdAt: '2026-12-01T00:00:00Z',
+    );
+
+List<AsbInboxNotification> _sampleItems() => const [
+      AsbInboxNotification(
+        id: 'n-coupon',
+        kind: 'coupon',
+        title: 'تخفیف زمستانی',
+        body: 'کد ویژه برای همه‌ی آثار',
+        link: '/latest',
+        code: 'ASB30',
+        createdAt: '2026-12-25T10:00:00Z',
+        read: false,
+      ),
+      AsbInboxNotification(
+        id: 'n-gift-pending',
+        kind: 'gift',
+        title: 'هدیه‌ای از طرف نشر اسب دارید!',
+        body: 'این اثر تقدیم شما.',
+        link: '/library?gift=GIFT-AAAA-BBBB',
+        code: '',
+        giftCode: 'GIFT-AAAA-BBBB',
+        giftStatus: 'pending',
+        createdAt: '2026-12-24T10:00:00Z',
+        read: false,
+      ),
+      AsbInboxNotification(
+        id: 'n-gift-done',
+        kind: 'gift',
+        title: 'هدیه‌ی پیشین',
+        body: 'قبلاً دریافت شده.',
+        link: '/library?gift=GIFT-CCCC-DDDD',
+        code: '',
+        giftCode: 'GIFT-CCCC-DDDD',
+        giftStatus: 'redeemed',
+        createdAt: '2026-12-23T10:00:00Z',
+        read: true,
+      ),
+      AsbInboxNotification(
+        id: 'n-pick',
+        kind: 'reading_pick',
+        title: 'پیشنهاد ویژه',
+        body: 'ویکی‌تاریخ را بخوانید',
+        link: '/short-story/desmond-warzel/wikihistory',
+        code: '',
+        createdAt: '2026-12-22T10:00:00Z',
+        read: true,
+      ),
+      AsbInboxNotification(
+        id: 'n-update',
+        kind: 'app_update',
+        title: 'نسخه‌ی جدید نشر اسب در دسترس است! 🔥',
+        body: 'برای به‌روزرسانی لمس کنید.',
+        link: 'https://www.asbpub.org/app',
+        code: '',
+        targetPlatforms: ['android', 'windows', 'macos'],
+        createdAt: '2026-12-21T10:00:00Z',
+        read: false,
+      ),
+    ];
+
+void main() {
+  test('AsbAppLinkHandler resolves /notifications and /tags and blocks /app externally', () {
+    expect(
+      AsbAppLinkHandler.resolveUri(Uri.parse('https://www.asbpub.org/notifications'))?.routePath,
+      '/notifications',
+    );
+    expect(
+      AsbAppLinkHandler.resolveUri(Uri.parse('https://www.asbpub.org/tags'))?.routePath,
+      '/tags',
+    );
+    final appUri = Uri.parse('https://www.asbpub.org/app');
+    expect(AsbAppLinkHandler.resolveUri(appUri), isNull);
+    expect(AsbAppLinkHandler.isExternalOnlyUri(appUri), isTrue);
+  });
+
+  test('asbNotifKindLabel and asbNotifKindIcon map every category accurately', () {
+    expect(asbNotifKindLabel('new_works', ''), 'اثر تازه');
+    expect(asbNotifKindLabel('reading_pick', ''), 'پیشنهاد مطالعه');
+    expect(asbNotifKindLabel('preorder', ''), 'پیش‌خرید');
+    expect(asbNotifKindLabel('gift', ''), 'هدیه');
+    expect(asbNotifKindLabel('app_update', ''), 'به‌روزرسانی برنامه');
+    expect(asbNotifKindLabel('comments', ''), 'پاسخ دیدگاه');
+    expect(asbNotifKindLabel('coupon', 'ASB'), 'کد تخفیف');
+    expect(asbNotifKindLabel('news', ''), 'اطلاعیه');
+
+    expect(asbNotifKindIcon('new_works', ''), AsbIcons.sparkle);
+    expect(asbNotifKindIcon('reading_pick', ''), AsbIcons.shortStory);
+    expect(asbNotifKindIcon('preorder', ''), AsbIcons.clock);
+    expect(asbNotifKindIcon('gift', ''), AsbIcons.gift);
+    expect(asbNotifKindIcon('app_update', ''), AsbIcons.libTileOffline);
+    expect(asbNotifKindIcon('comments', ''), AsbIcons.commentBubble);
+    expect(asbNotifKindIcon('coupon', 'ASB'), AsbIcons.promoTag);
+    expect(asbNotifKindIcon('news', ''), AsbIcons.accountBell);
+  });
+
+  for (final size in [const Size(390, 844), const Size(1280, 800)]) {
+    testWidgets(
+      'NotificationsScreen filters, sorts, and displays gift/coupon statuses cleanly at ${size.width.toInt()}x${size.height.toInt()}',
+      (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final items = _sampleItems();
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              authProvider.overrideWith(() => _FakeAuthNotifier(_makeUser())),
+              notificationsInboxProvider.overrideWith(
+                (ref) => _FakeInboxNotifier(
+                  ref,
+                  NotificationsInboxState(
+                    items: items,
+                    unreadCount: items.where((e) => !e.read).length,
+                    hasLoaded: true,
+                  ),
+                ),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AsbTheme.light(),
+              home: const NotificationsScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('تخفیف زمستانی'), findsOneWidget);
+        expect(find.text('کپی کد'), findsOneWidget);
+        expect(find.text('مشاهده و دریافت هدیه'), findsOneWidget);
+        expect(find.text('دریافت‌شده'), findsOneWidget);
+
+        // Filter: تخفیف و هدیه
+        await tester.tap(find.text('تخفیف و هدیه'));
+        await tester.pumpAndSettle();
+        expect(find.text('تخفیف زمستانی'), findsOneWidget);
+        expect(find.text('هدیه‌ای از طرف نشر اسب دارید!'), findsOneWidget);
+        expect(find.text('پیشنهاد ویژه'), findsNothing);
+
+        // Filter: آثار و مطالعه
+        await tester.tap(find.text('آثار و مطالعه'));
+        await tester.pumpAndSettle();
+        expect(find.text('پیشنهاد ویژه'), findsOneWidget);
+        expect(find.text('تخفیف زمستانی'), findsNothing);
+
+        // Filter: اطلاعیه‌ها
+        await tester.tap(find.text('اطلاعیه‌ها'));
+        await tester.pumpAndSettle();
+        expect(find.text('نسخه‌ی جدید نشر اسب در دسترس است! 🔥'), findsOneWidget);
+
+        // Back to all & verify sort order (newest-first, then oldest-first)
+        await tester.tap(find.text('همه'));
+        await tester.pumpAndSettle();
+        final newestFinder = find.text('تخفیف زمستانی');
+        final oldestFinder = find.text('نسخه‌ی جدید نشر اسب در دسترس است! 🔥');
+        expect(newestFinder, findsOneWidget);
+        if (oldestFinder.evaluate().isNotEmpty) {
+          expect(
+            tester.getTopLeft(newestFinder).dy,
+            lessThan(tester.getTopLeft(oldestFinder).dy),
+          );
+        } else {
+          // On short mobile viewports, the oldest item is lazily below the fold.
+          await tester.scrollUntilVisible(
+            oldestFinder,
+            250,
+            scrollable: find.byType(Scrollable).first,
+          );
+          expect(oldestFinder, findsOneWidget);
+          await tester.drag(find.byType(CustomScrollView), const Offset(0, 600));
+          await tester.pumpAndSettle();
+        }
+
+        await tester.tap(find.text('قدیمی‌ترین'));
+        await tester.pumpAndSettle();
+        expect(oldestFinder, findsOneWidget);
+        if (newestFinder.evaluate().isNotEmpty) {
+          expect(
+            tester.getTopLeft(oldestFinder).dy,
+            lessThan(tester.getTopLeft(newestFinder).dy),
+          );
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('showAsbGiftCardPreviewSheet renders member notice and non-member email action while keeping 3 sender buttons', (tester) async {
+    const memberGift = LibraryGiftItem(
+      code: 'GIFT-1111-2222',
+      status: 'pending',
+      contentSlug: 'exit-west',
+      workTitle: 'خروجی غربی',
+      senderName: 'نشر اسب',
+      recipientName: 'سارا',
+      recipientIsMember: true,
+      isSent: true,
+      canEdit: true,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => TextButton(
+                onPressed: () => showAsbGiftCardPreviewSheet(
+                  ctx,
+                  gift: memberGift,
+                  readOnly: false,
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('هدیه در حساب گیرنده ثبت شد. می‌توانید کارت هدیه را هم برایش بفرستید.'),
+      findsWidgets,
+    );
+    expect(find.text('فرستادن کارت و متن هدیه'), findsOneWidget);
+    expect(find.text('بارگیری تصویر کارت'), findsOneWidget);
+    expect(find.text('کپی متن و لینک'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('بستن'));
+    await tester.pumpAndSettle();
+
+    const nonMemberGift = LibraryGiftItem(
+      code: 'GIFT-3333-4444',
+      status: 'pending',
+      contentSlug: 'exit-west',
+      workTitle: 'خروجی غربی',
+      senderName: 'نشر اسب',
+      recipientName: 'علی',
+      recipientEmail: 'ali@example.com',
+      recipientIsMember: false,
+      isSent: true,
+      canEdit: true,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => TextButton(
+                onPressed: () => showAsbGiftCardPreviewSheet(
+                  ctx,
+                  gift: nonMemberGift,
+                  readOnly: false,
+                ),
+                child: const Text('open2'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open2'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('ارسال ایمیل از دستگاه شما'), findsOneWidget);
+    expect(find.text('فرستادن کارت و متن هدیه'), findsOneWidget);
+    expect(find.text('بارگیری تصویر کارت'), findsOneWidget);
+    expect(find.text('کپی متن و لینک'), findsOneWidget);
+  });
+}

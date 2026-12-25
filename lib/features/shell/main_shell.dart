@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/providers/catalog_providers.dart';
 import '../../core/providers/core_providers.dart';
+import '../../core/providers/notifications_inbox_provider.dart';
 import '../../core/services/spotlight_service.dart';
 import '../../core/services/update_service.dart';
 import '../../core/theme/asb_theme.dart';
@@ -92,6 +93,7 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell>
   bool _hideSearchHorse = false;
   bool _exitDialogOpen = false;
   bool _checkingIncomingGifts = false;
+  bool _wasInReader = false;
   bool _checkingForUpdate = false;
   bool _desktopFullscreen = false;
   AppUpdateInfo? _pendingGentleUpdate;
@@ -242,6 +244,9 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
       unawaited(_checkForUpdateLive());
+      if (!_isInReaderOrHidden) {
+        _scheduleIncomingGiftsCheck();
+      }
     }
   }
 
@@ -256,9 +261,15 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell>
   }
 
   void _onRouteChangedForUpdate() {
-    if (!mounted || _pendingGentleUpdate == null) return;
+    if (!mounted) return;
+    final inReader = _isInReaderOrHidden;
+    if (_wasInReader && !inReader) {
+      _scheduleIncomingGiftsCheck(const Duration(milliseconds: 600));
+    }
+    _wasInReader = inReader;
+    if (_pendingGentleUpdate == null) return;
     _readerExitRevealTimer?.cancel();
-    if (!_isInReaderOrHidden) {
+    if (!inReader) {
       _readerExitRevealTimer = Timer(const Duration(milliseconds: 600), () {
         if (mounted) setState(() {});
       });
@@ -297,7 +308,10 @@ class _AsbPersistentShellState extends ConsumerState<AsbPersistentShell>
     final res = await ref.read(libraryServiceProvider).redeemGiftCode(gift.code);
     if (!mounted) return;
     if (res.ok) {
+      ref.invalidate(ownedAccessTypesProvider);
+      ref.invalidate(ownedSlugsProvider);
       ref.invalidate(librarySnapshotProvider);
+      ref.invalidate(notificationsInboxProvider);
     }
     showAsbToast(
       context,

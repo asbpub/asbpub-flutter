@@ -246,6 +246,9 @@ class LibraryGiftItem {
     this.isSent = false,
     this.canEdit = false,
     this.canDelete = false,
+    this.recipientEmail = '',
+    this.recipientPhone = '',
+    this.recipientIsMember,
   });
 
   final String code;
@@ -265,6 +268,9 @@ class LibraryGiftItem {
   final bool isSent;
   final bool canEdit;
   final bool canDelete;
+  final String recipientEmail;
+  final String recipientPhone;
+  final bool? recipientIsMember;
 
   String get stateKey {
     if (isSent && code.isEmpty) return 'unpaid';
@@ -291,6 +297,9 @@ class LibraryGiftItem {
         'isSent': isSent,
         'canEdit': canEdit,
         'canDelete': canDelete,
+        if (recipientEmail.isNotEmpty) 'recipientEmail': recipientEmail,
+        if (recipientPhone.isNotEmpty) 'recipientPhone': recipientPhone,
+        if (recipientIsMember != null) 'recipientIsMember': recipientIsMember,
       };
 
   factory LibraryGiftItem.fromJson(
@@ -316,6 +325,11 @@ class LibraryGiftItem {
       isSent: isSent ?? (json['isSent'] == true),
       canEdit: json['canEdit'] == true,
       canDelete: json['canDelete'] == true,
+      recipientEmail: (json['recipientEmail'] ?? '').toString(),
+      recipientPhone: (json['recipientPhone'] ?? '').toString(),
+      recipientIsMember: json['recipientIsMember'] is bool
+          ? json['recipientIsMember'] as bool
+          : null,
     );
   }
 }

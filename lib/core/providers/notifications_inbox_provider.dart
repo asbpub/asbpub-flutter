@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/auth/auth_provider.dart';
+import '../services/install_telemetry_service.dart';
 import '../services/push_notification_service.dart';
 import 'core_providers.dart';
 
@@ -14,6 +15,9 @@ class AsbInboxNotification {
     required this.body,
     required this.link,
     required this.code,
+    this.giftCode = '',
+    this.giftStatus = '',
+    this.targetPlatforms = const <String>[],
     required this.createdAt,
     required this.read,
   });
@@ -24,10 +28,20 @@ class AsbInboxNotification {
   final String body;
   final String link;
   final String code;
+  final String giftCode;
+  final String giftStatus;
+  final List<String> targetPlatforms;
   final String createdAt;
   final bool read;
 
   factory AsbInboxNotification.fromJson(Map<String, dynamic> json) {
+    final rawPlatforms = json['targetPlatforms'];
+    final platforms = rawPlatforms is List
+        ? rawPlatforms
+            .map((e) => e.toString().trim().toLowerCase())
+            .where((e) => e.isNotEmpty)
+            .toList(growable: false)
+        : const <String>[];
     return AsbInboxNotification(
       id: (json['id'] ?? '').toString(),
       kind: (json['kind'] ?? 'news').toString(),
@@ -35,12 +49,15 @@ class AsbInboxNotification {
       body: (json['body'] ?? '').toString(),
       link: (json['link'] ?? '/').toString(),
       code: (json['code'] ?? '').toString(),
+      giftCode: (json['giftCode'] ?? '').toString(),
+      giftStatus: (json['giftStatus'] ?? '').toString(),
+      targetPlatforms: platforms,
       createdAt: (json['createdAt'] ?? '').toString(),
       read: json['read'] == true,
     );
   }
 
-  AsbInboxNotification copyWith({bool? read}) {
+  AsbInboxNotification copyWith({bool? read, String? giftStatus}) {
     return AsbInboxNotification(
       id: id,
       kind: kind,
@@ -48,6 +65,9 @@ class AsbInboxNotification {
       body: body,
       link: link,
       code: code,
+      giftCode: giftCode,
+      giftStatus: giftStatus ?? this.giftStatus,
+      targetPlatforms: targetPlatforms,
       createdAt: createdAt,
       read: read ?? this.read,
     );
@@ -110,25 +130,31 @@ class NotificationsInboxNotifier
     if (!mounted) return;
     state = state.copyWith(isLoading: true);
     try {
-      final res = await _ref.read(apiClientProvider).getApi('/notifications');
+      final platform = InstallTelemetryService.platformKind();
+      final res = await _ref.read(apiClientProvider).getApi(
+            '/notifications',
+            queryParameters: {'platform': platform},
+          );
       if (!mounted) return;
       final rawItems = res['items'];
       final parsed = <AsbInboxNotification>[];
       if (rawItems is List) {
         for (final entry in rawItems) {
           if (entry is Map) {
-            parsed.add(
-              AsbInboxNotification.fromJson(Map<String, dynamic>.from(entry)),
-            );
+            final item =
+                AsbInboxNotification.fromJson(Map<String, dynamic>.from(entry));
+            if (item.targetPlatforms.isNotEmpty &&
+                !item.targetPlatforms.contains(platform)) {
+              continue;
+            }
+            parsed.add(item);
           }
         }
       }
-      final unread = res['unreadCount'] is num
-          ? (res['unreadCount'] as num).toInt()
-          : parsed.where((e) => !e.read).length;
+      final unread = parsed.where((e) => !e.read).length;
       state = NotificationsInboxState(
         items: parsed,
-        unreadCount: unread < 0 ? 0 : unread,
+        unreadCount: unread,
         isLoading: false,
         hasLoaded: true,
       );

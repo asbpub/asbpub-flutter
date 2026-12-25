@@ -219,6 +219,11 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
                     (res['giftMessage'] ?? meta['message'] ?? '').toString(),
                 cardTheme: (res['cardTheme'] ?? meta['cardTheme'] ?? 'night')
                     .toString(),
+                recipientEmail: (res['recipientEmail'] ?? '').toString(),
+                recipientPhone: (res['recipientPhone'] ?? '').toString(),
+                recipientIsMember: res['recipientIsMember'] is bool
+                    ? res['recipientIsMember'] as bool
+                    : null,
                 isSent: true,
                 canEdit: true,
                 canDelete: true,

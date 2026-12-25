@@ -121,6 +121,9 @@ class PaymentInitResult {
     this.giftCode,
     this.cardTheme,
     this.recipientName,
+    this.recipientEmail,
+    this.recipientPhone,
+    this.recipientIsMember,
     this.senderName,
     this.giftMessage,
     this.workTitle,
@@ -157,6 +160,9 @@ class PaymentInitResult {
   final String? giftCode;
   final String? cardTheme;
   final String? recipientName;
+  final String? recipientEmail;
+  final String? recipientPhone;
+  final bool? recipientIsMember;
   final String? senderName;
   final String? giftMessage;
   final String? workTitle;
@@ -207,6 +213,11 @@ class PaymentInitResult {
       giftCode: json['giftCode']?.toString(),
       cardTheme: json['cardTheme']?.toString(),
       recipientName: json['recipientName']?.toString(),
+      recipientEmail: json['recipientEmail']?.toString(),
+      recipientPhone: json['recipientPhone']?.toString(),
+      recipientIsMember: json['recipientIsMember'] is bool
+          ? json['recipientIsMember'] as bool
+          : null,
       senderName: json['senderName']?.toString(),
       giftMessage: json['giftMessage']?.toString(),
       workTitle: json['workTitle']?.toString(),

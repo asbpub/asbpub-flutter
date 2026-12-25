@@ -239,6 +239,11 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
           cardTheme: GiftCardPalette.normalizeId(
             (cardMap['cardTheme'] ?? _defaultThemeId).toString(),
           ),
+          recipientEmail: (cardMap['recipientEmail'] ?? '').toString(),
+          recipientPhone: (cardMap['recipientPhone'] ?? '').toString(),
+          recipientIsMember: cardMap['recipientIsMember'] is bool
+              ? cardMap['recipientIsMember'] as bool
+              : null,
           isSent: true,
           canEdit: cardMap['canEdit'] == true,
           canDelete: cardMap['canDelete'] == true,
@@ -347,6 +352,9 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
           cardTheme: GiftCardPalette.normalizeId(
             res.cardTheme ?? _defaultThemeId,
           ),
+          recipientEmail: res.recipientEmail ?? '',
+          recipientPhone: res.recipientPhone ?? '',
+          recipientIsMember: res.recipientIsMember,
           isSent: true,
           canEdit: true,
           canDelete: true,
@@ -439,6 +447,11 @@ class _GiftCheckoutSheetState extends ConsumerState<GiftCheckoutSheet> {
           cardTheme: GiftCardPalette.normalizeId(
             (res['cardTheme'] ?? _defaultThemeId).toString(),
           ),
+          recipientEmail: (res['recipientEmail'] ?? '').toString(),
+          recipientPhone: (res['recipientPhone'] ?? '').toString(),
+          recipientIsMember: res['recipientIsMember'] is bool
+              ? res['recipientIsMember'] as bool
+              : null,
           isSent: true,
           canEdit: true,
           canDelete: true,

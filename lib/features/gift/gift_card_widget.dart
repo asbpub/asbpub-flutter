@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/network/asb_image_cache.dart';
@@ -15,6 +16,7 @@ import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/asb_gallery_saver.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../shared/widgets/asb_adaptive_sheet.dart';
+import '../../shared/widgets/asb_desktop_share_helper.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_rounded_frame.dart';
 import '../../shared/widgets/asb_toast.dart';
@@ -1393,6 +1395,18 @@ class _GiftCardSheetBodyState extends ConsumerState<_GiftCardSheetBody> {
         slug: widget.gift.contentSlug,
         code: widget.gift.code,
       );
+      if (isDesktopNative) {
+        try {
+          final savedFile = await saveBytesToDownloads(png, filename);
+          if (!mounted) return;
+          showAsbToast(context, 'تصویر کارت هدیه در پوشه‌ی Downloads ذخیره شد.');
+          unawaited(revealFileInExplorer(savedFile.path));
+        } catch (_) {
+          if (!mounted) return;
+          showAsbToast(context, 'ذخیره‌ی تصویر کارت هدیه انجام نشد.');
+        }
+        return;
+      }
       final saved = await AsbGallerySaver.savePng(png, filename: filename);
       if (!mounted) return;
       if (saved) {
@@ -1423,14 +1437,135 @@ class _GiftCardSheetBodyState extends ConsumerState<_GiftCardSheetBody> {
     });
   }
 
+  Future<void> _openExternal(String urlStr) async {
+    final uri = Uri.tryParse(urlStr);
+    if (uri == null) return;
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {}
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
     final heading =
         widget.readOnly ? 'کارت هدیه‌ی شما' : 'کارت هدیه‌ی شما آماده است';
+    final isMemberGift =
+        !widget.readOnly && widget.gift.recipientIsMember == true;
     final sub = widget.readOnly
         ? 'این کارت هدیه همیشه در کتاب‌خانه‌ی شما می‌ماند.'
-        : 'تصویر کارت یا لینک دریافت را برای گیرنده بفرستید.';
+        : (isMemberGift
+            ? 'هدیه در حساب گیرنده ثبت شد. می‌توانید کارت هدیه را هم برایش بفرستید.'
+            : 'تصویر کارت یا لینک دریافت را برای گیرنده بفرستید.');
+
+    final isNonMemberPending = !widget.readOnly &&
+        widget.gift.recipientIsMember == false &&
+        widget.gift.status == 'pending';
+    final recPhoneDigits =
+        widget.gift.recipientPhone.replaceAll(RegExp(r'[^\d]'), '');
+    final recEmail = widget.gift.recipientEmail.trim();
+    final giftUrl =
+        'https://www.asbpub.org/library?gift=${Uri.encodeComponent(widget.gift.code)}';
+    final directButtons = <Widget>[];
+    if (isNonMemberPending && recPhoneDigits.isNotEmpty && !isDesktopNative) {
+      final sep = Platform.isIOS ? '&' : '?';
+      final smsUrl =
+          'sms:+$recPhoneDigits${sep}body=${Uri.encodeComponent(_shareCaption)}';
+      directButtons.add(
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: () => unawaited(_openExternal(smsUrl)),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: palette.textPrimary,
+              side: BorderSide(color: palette.border),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            icon: const Icon(Icons.sms_outlined, size: 16),
+            label: const Text(
+              'ارسال پیامک از گوشی شما',
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    if (isNonMemberPending && recEmail.isNotEmpty) {
+      final subject = 'هدیه‌ای از نشر اسب: ${widget.gift.workTitle}';
+      final mailUrl =
+          'mailto:${Uri.encodeComponent(recEmail)}?subject=${Uri.encodeComponent(subject)}&body=${Uri.encodeComponent(_shareCaption)}';
+      if (directButtons.isNotEmpty) directButtons.add(const SizedBox(width: 8));
+      directButtons.add(
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: () => unawaited(_openExternal(mailUrl)),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: palette.textPrimary,
+              side: BorderSide(color: palette.border),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            icon: AsbSvgIcon(
+              AsbIcons.contactMail,
+              size: 16,
+              color: palette.textPrimary,
+            ),
+            label: const Text(
+              'ارسال ایمیل از دستگاه شما',
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    if (!widget.readOnly && isDesktopNative && widget.gift.status == 'pending') {
+      final tgUrl =
+          'https://t.me/share/url?url=${Uri.encodeComponent(giftUrl)}&text=${Uri.encodeComponent(_shareCaption)}';
+      if (directButtons.isNotEmpty) directButtons.add(const SizedBox(width: 8));
+      directButtons.add(
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: () => unawaited(_openExternal(tgUrl)),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: palette.textPrimary,
+              side: BorderSide(color: palette.border),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            icon: AsbSvgIcon(
+              AsbIcons.telegram,
+              size: 16,
+              color: palette.textPrimary,
+            ),
+            label: const Text(
+              'ارسال در تلگرام',
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: AsbFonts.ui,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -1505,6 +1640,32 @@ class _GiftCardSheetBodyState extends ConsumerState<_GiftCardSheetBody> {
                   color: palette.textSecondary,
                 ),
               ),
+              if (isMemberGift) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF2E7D32).withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: const Color(0xFF2E7D32).withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Text(
+                    'هدیه در حساب گیرنده ثبت شد. می‌توانید کارت هدیه را هم برایش بفرستید.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 12.2,
+                      height: 1.65,
+                      color: palette.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
               if (_canSwitchTheme) ...[
                 const SizedBox(height: 12),
                 AsbGiftThemeSwatches(
@@ -1611,6 +1772,10 @@ class _GiftCardSheetBodyState extends ConsumerState<_GiftCardSheetBody> {
                     ),
                   ],
                 ),
+                if (directButtons.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Row(children: directButtons),
+                ],
                 if (widget.onNew != null) ...[
                   const SizedBox(height: 4),
                   Center(

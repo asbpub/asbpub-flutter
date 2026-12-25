@@ -10,6 +10,7 @@ import '../../features/catalog/series_screen.dart';
 import '../../features/catalog/tag_archive_screen.dart';
 import '../../features/catalog/tags_directory_screen.dart';
 import '../../features/gift/gift_redeem_screen.dart';
+import '../../features/notifications/notifications_screen.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/library/library_tab_screen.dart';
 import '../../features/pages/info_pages_screen.dart';
@@ -153,6 +154,11 @@ GoRouter createAsbRouter({String initialLocation = '/'}) {
               bypassCustomLanding:
                   state.uri.queryParameters['standard'] == '1',
             ),
+          ),
+          GoRoute(
+            path: '/notifications',
+            parentNavigatorKey: _shellNavigatorKey,
+            builder: (_, _) => const NotificationsScreen(),
           ),
           GoRoute(
             path: '/tags',

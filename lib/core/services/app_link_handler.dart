@@ -42,6 +42,8 @@ class AsbAppLinkHandler {
     '/search',
     '/library',
     '/profile',
+    '/notifications',
+    '/tags',
     '/latest',
     '/magazine',
     '/creators',
