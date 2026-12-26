@@ -596,12 +596,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     if (!ctrl) return;
     final dy = event.scrollDelta.dy;
     if (dy == 0) return;
-    final notifier = ref.read(readerSettingsProvider.notifier);
-    if (dy < 0) {
-      unawaited(_applyReaderFontZoom(notifier.increaseFontSize()));
-    } else {
-      unawaited(_applyReaderFontZoom(notifier.decreaseFontSize()));
-    }
+    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+      final notifier = ref.read(readerSettingsProvider.notifier);
+      if (dy < 0) {
+        unawaited(_applyReaderFontZoom(notifier.increaseFontSize()));
+      } else {
+        unawaited(_applyReaderFontZoom(notifier.decreaseFontSize()));
+      }
+    });
   }
 
   KeyEventResult _handleReaderKeyEvent(FocusNode node, KeyEvent event) {
@@ -2400,7 +2402,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     }
 
     if (_isSampleLocked) {
-      _showToast('برای ذخیره‌ی آفلاین، ابتدا دسترسی کامل اثر را فعال کنید.', durationMs: 2400);
+      final isLoggedIn = ref.read(authProvider).isLoggedIn;
+      _showToast(
+        isLoggedIn
+            ? 'قفل این اثر هنوز برای شما باز نشده‌است.'
+            : 'ابتدا وارد حساب کاربری خود شوید.',
+        durationMs: 2400,
+      );
       return;
     }
 
@@ -3309,6 +3317,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                           );
                           return ListView.builder(
                         controller: _scrollController,
+                        physics: const ReaderCtrlZoomBlockScrollPhysics(),
                         cacheExtent: 900.0,
                         padding: EdgeInsets.fromLTRB(
                           centerPad,
@@ -4006,11 +4015,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     }
 
     if (block.isHeading) {
-      final size = switch (block.type) {
-        ReaderBlockType.heading2 => isMobile ? 20.0 : 22.4,
-        ReaderBlockType.heading3 => 17.92,
-        _ => 16.0,
-      };
+      final size = readerHeadingFontSize(block.type, effectiveSize);
       final headingFlash = activeJumpFlash?.isHeading ?? false;
       final headingColor = resolveColorClass(block.colorClass) ?? AsbColors.ochre;
       return withGutter(
@@ -5302,5 +5307,41 @@ class _ReaderCoverFallback extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+double readerHeadingFontSize(ReaderBlockType type, double bodyFontSize) =>
+    switch (type) {
+      ReaderBlockType.heading2 => bodyFontSize * 1.24,
+      ReaderBlockType.heading3 => bodyFontSize * 1.12,
+      _ => bodyFontSize * 1.04,
+    };
+
+bool _defaultReaderCtrlZoomHeld() =>
+    isDesktopNative &&
+    (HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isMetaPressed);
+
+class ReaderCtrlZoomBlockScrollPhysics extends ScrollPhysics {
+  const ReaderCtrlZoomBlockScrollPhysics({
+    super.parent,
+    this.isCtrlZoomHeld,
+  });
+
+  final bool Function()? isCtrlZoomHeld;
+
+  @override
+  ReaderCtrlZoomBlockScrollPhysics applyTo(ScrollPhysics? ancestor) =>
+      ReaderCtrlZoomBlockScrollPhysics(
+        parent: buildParent(ancestor),
+        isCtrlZoomHeld: isCtrlZoomHeld,
+      );
+
+  @override
+  bool shouldAcceptUserOffset(ScrollMetrics position) {
+    if ((isCtrlZoomHeld ?? _defaultReaderCtrlZoomHeld)()) {
+      return false;
+    }
+    return super.shouldAcceptUserOffset(position);
   }
 }
