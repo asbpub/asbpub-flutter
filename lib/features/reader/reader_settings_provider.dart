@@ -9,6 +9,11 @@ const _prefFont = 'asb_reader_font';
 const _prefSize = 'asb_reader_size';
 const _prefLineHeight = 'asb_reader_line_height';
 const _prefWidth = 'asb_reader_width';
+const _prefNavMode = 'asb_reader_nav_mode';
+const _prefPageAnim = 'asb_reader_page_anim';
+const _prefDesktopSpread = 'asb_reader_desktop_spread';
+const _prefFollowBrightness = 'asb_reader_follow_brightness';
+const _prefBrightness = 'asb_reader_brightness';
 
 const readerLineHeightPresets = [0.9, 1.0, 1.12, 1.26];
 
@@ -26,6 +31,11 @@ class ReaderSettings {
     this.fontSize = 18.4,
     this.lineHeight = 1.0,
     this.widthKind = ReaderWidthKind.standard,
+    this.navigationMode = ReaderNavigationMode.vertical,
+    this.pageTurnAnimation = true,
+    this.desktopSpread = ReaderPageSpread.single,
+    this.followDeviceBrightness = true,
+    this.readerBrightness = 0.6,
   });
 
   final ReaderThemeKind theme;
@@ -33,6 +43,11 @@ class ReaderSettings {
   final double fontSize;
   final double lineHeight;
   final ReaderWidthKind widthKind;
+  final ReaderNavigationMode navigationMode;
+  final bool pageTurnAnimation;
+  final ReaderPageSpread desktopSpread;
+  final bool followDeviceBrightness;
+  final double readerBrightness;
 
   ReaderSettings copyWith({
     ReaderThemeKind? theme,
@@ -40,6 +55,11 @@ class ReaderSettings {
     double? fontSize,
     double? lineHeight,
     ReaderWidthKind? widthKind,
+    ReaderNavigationMode? navigationMode,
+    bool? pageTurnAnimation,
+    ReaderPageSpread? desktopSpread,
+    bool? followDeviceBrightness,
+    double? readerBrightness,
   }) {
     return ReaderSettings(
       theme: theme ?? this.theme,
@@ -47,6 +67,12 @@ class ReaderSettings {
       fontSize: fontSize ?? this.fontSize,
       lineHeight: lineHeight ?? this.lineHeight,
       widthKind: widthKind ?? this.widthKind,
+      navigationMode: navigationMode ?? this.navigationMode,
+      pageTurnAnimation: pageTurnAnimation ?? this.pageTurnAnimation,
+      desktopSpread: desktopSpread ?? this.desktopSpread,
+      followDeviceBrightness:
+          followDeviceBrightness ?? this.followDeviceBrightness,
+      readerBrightness: readerBrightness ?? this.readerBrightness,
     );
   }
 }
@@ -74,6 +100,13 @@ class ReaderSettingsNotifier extends Notifier<ReaderSettings> {
         fontSize: (prefs.getDouble(_prefSize) ?? 18.4).clamp(14.4, 34.0),
         lineHeight: _normalizeLeadingScale(prefs.getDouble(_prefLineHeight)),
         widthKind: ReaderWidthKindX.fromKey(prefs.getString(_prefWidth)),
+        navigationMode:
+            ReaderNavigationModeX.fromKey(prefs.getString(_prefNavMode)),
+        pageTurnAnimation: prefs.getBool(_prefPageAnim) ?? true,
+        desktopSpread:
+            ReaderPageSpreadX.fromKey(prefs.getString(_prefDesktopSpread)),
+        followDeviceBrightness: prefs.getBool(_prefFollowBrightness) ?? true,
+        readerBrightness: (prefs.getDouble(_prefBrightness) ?? 0.6).clamp(0.05, 1.0),
       );
       hasFont = explicitFont;
     } catch (_) {}
@@ -161,6 +194,51 @@ class ReaderSettingsNotifier extends Notifier<ReaderSettings> {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_prefWidth, value.storageKey);
+    } catch (_) {}
+  }
+
+  Future<void> setNavigationMode(ReaderNavigationMode value) async {
+    state = state.copyWith(navigationMode: value);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_prefNavMode, value.storageKey);
+    } catch (_) {}
+  }
+
+  Future<void> setPageTurnAnimation(bool value) async {
+    state = state.copyWith(pageTurnAnimation: value);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_prefPageAnim, value);
+    } catch (_) {}
+  }
+
+  Future<void> setDesktopSpread(ReaderPageSpread value) async {
+    state = state.copyWith(desktopSpread: value);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_prefDesktopSpread, value.storageKey);
+    } catch (_) {}
+  }
+
+  Future<void> setFollowDeviceBrightness(bool value) async {
+    state = state.copyWith(followDeviceBrightness: value);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_prefFollowBrightness, value);
+    } catch (_) {}
+  }
+
+  Future<void> setReaderBrightness(double value) async {
+    final clamped = value.clamp(0.05, 1.0);
+    state = state.copyWith(
+      readerBrightness: clamped,
+      followDeviceBrightness: false,
+    );
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setDouble(_prefBrightness, clamped);
+      await prefs.setBool(_prefFollowBrightness, false);
     } catch (_) {}
   }
 

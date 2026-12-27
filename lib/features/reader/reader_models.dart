@@ -10,6 +10,42 @@ enum ReaderFontKind { vazirmatn, arad, lotus, nazanin }
 
 enum ReaderWidthKind { compact, standard, wide }
 
+enum ReaderNavigationMode { vertical, horizontal }
+
+enum ReaderPageSpread { single, double }
+
+extension ReaderNavigationModeX on ReaderNavigationMode {
+  String get label => switch (this) {
+        ReaderNavigationMode.vertical => 'پیمایش عمودی',
+        ReaderNavigationMode.horizontal => 'پیمایش افقی',
+      };
+
+  String get storageKey => name;
+
+  static ReaderNavigationMode fromKey(String? key) {
+    for (final v in ReaderNavigationMode.values) {
+      if (v.name == key) return v;
+    }
+    return ReaderNavigationMode.vertical;
+  }
+}
+
+extension ReaderPageSpreadX on ReaderPageSpread {
+  String get label => switch (this) {
+        ReaderPageSpread.single => 'تک‌صفحه',
+        ReaderPageSpread.double => 'دوصفحه',
+      };
+
+  String get storageKey => name;
+
+  static ReaderPageSpread fromKey(String? key) {
+    for (final v in ReaderPageSpread.values) {
+      if (v.name == key) return v;
+    }
+    return ReaderPageSpread.single;
+  }
+}
+
 extension ReaderWidthKindX on ReaderWidthKind {
   String get label => switch (this) {
         ReaderWidthKind.compact => 'باریک',

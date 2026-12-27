@@ -238,6 +238,42 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(null)
                 }
+                "setBrightness" -> {
+                    val raw = call.argument<Number>("value")?.toDouble() ?: 0.6
+                    val clamped = raw.coerceIn(0.05, 1.0).toFloat()
+                    runOnUiThread {
+                        try {
+                            val attrs = window.attributes
+                            attrs.screenBrightness = clamped
+                            window.attributes = attrs
+                        } catch (_: Throwable) {
+                        }
+                    }
+                    result.success(null)
+                }
+                "resetBrightness" -> {
+                    runOnUiThread {
+                        try {
+                            val attrs = window.attributes
+                            attrs.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                            window.attributes = attrs
+                        } catch (_: Throwable) {
+                        }
+                    }
+                    result.success(null)
+                }
+                "getSystemBrightness" -> {
+                    val level = try {
+                        Settings.System.getInt(
+                            contentResolver,
+                            Settings.System.SCREEN_BRIGHTNESS,
+                            128,
+                        )
+                    } catch (_: Throwable) {
+                        128
+                    }
+                    result.success((level / 255.0).coerceIn(0.05, 1.0))
+                }
                 "getSplashOffset" -> {
                     val density = resources.displayMetrics.density.toDouble().takeIf { it > 0.0 } ?: 1.0
                     val decor = window.decorView
