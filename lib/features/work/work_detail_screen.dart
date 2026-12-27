@@ -6897,45 +6897,47 @@ Future<void> _openShareModal(
                               ),
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          SizedBox(
-                            height: 44,
-                            child: OutlinedButton.icon(
-                              onPressed: () async {
-                                final saved = await AsbGallerySaver.savePng(
-                                  cardBytes,
-                                  filename: workShareFilename(slug),
-                                );
-                                if (!dlgCtx.mounted) return;
-                                showAsbToast(
-                                  context,
-                                  saved
-                                      ? 'تصویر کارت در گالری ذخیره شد.'
-                                      : 'ذخیره‌ی تصویر انجام نشد.',
-                                );
-                              },
-                              icon: Icon(
-                                Icons.download_outlined,
-                                size: 17,
-                                color: palette.textPrimary,
-                              ),
-                              label: Text(
-                                'بارگیری تصویر کارت',
-                                style: TextStyle(
-                                  fontFamily: AsbFonts.ui,
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w600,
+                          if (!isDesktopNative) ...[
+                            const SizedBox(height: 8),
+                            SizedBox(
+                              height: 44,
+                              child: OutlinedButton.icon(
+                                onPressed: () async {
+                                  final saved = await AsbGallerySaver.savePng(
+                                    cardBytes,
+                                    filename: workShareFilename(slug),
+                                  );
+                                  if (!dlgCtx.mounted) return;
+                                  showAsbToast(
+                                    context,
+                                    saved
+                                        ? 'تصویر کارت در گالری ذخیره شد.'
+                                        : 'ذخیره‌ی تصویر انجام نشد.',
+                                  );
+                                },
+                                icon: Icon(
+                                  Icons.download_outlined,
+                                  size: 17,
                                   color: palette.textPrimary,
                                 ),
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                side: BorderSide(color: palette.border),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
+                                label: Text(
+                                  'بارگیری تصویر کارت',
+                                  style: TextStyle(
+                                    fontFamily: AsbFonts.ui,
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: palette.textPrimary,
+                                  ),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  side: BorderSide(color: palette.border),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
+                          ],
                           const SizedBox(height: 16),
                         ],
                       );
