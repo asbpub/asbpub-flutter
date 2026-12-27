@@ -756,12 +756,16 @@ class _SheetFrame extends StatelessWidget {
     required this.theme,
     required this.maxHeight,
     this.fixedHeight,
+    this.desktopTitle,
+    this.desktopTrailing,
     required this.child,
   });
 
   final ReaderThemeKind theme;
   final double maxHeight;
   final double? fixedHeight;
+  final String? desktopTitle;
+  final Widget? desktopTrailing;
   final Widget child;
 
   @override
@@ -805,7 +809,56 @@ class _SheetFrame extends StatelessWidget {
               mainAxisSize:
                   fixedHeight != null ? MainAxisSize.max : MainAxisSize.min,
               children: [
-                if (isDesktop)
+                if (isDesktop && desktopTitle != null) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 12, 18, 10),
+                    child: Row(
+                      children: [
+                        Text(
+                          desktopTitle!,
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            color: theme.textPrimary,
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const Spacer(),
+                        if (desktopTrailing != null) ...[
+                          desktopTrailing!,
+                          const SizedBox(width: 6),
+                        ],
+                        Tooltip(
+                          message: 'بستن',
+                          child: Material(
+                            type: MaterialType.transparency,
+                            child: InkWell(
+                              mouseCursor: SystemMouseCursors.click,
+                              onTap: () => Navigator.of(context).pop(),
+                              borderRadius: BorderRadius.circular(9),
+                              child: SizedBox(
+                                width: 36,
+                                height: 36,
+                                child: Center(
+                                  child: SvgPicture.string(
+                                    ReaderOverlaySvgs.close,
+                                    width: 20,
+                                    height: 20,
+                                    colorFilter: ColorFilter.mode(
+                                      theme.textSecondary,
+                                      BlendMode.srcIn,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Divider(height: 1, color: theme.border),
+                ] else if (isDesktop)
                   const SizedBox(height: 10)
                 else ...[
                   const SizedBox(height: 10),
@@ -879,6 +932,7 @@ class _ReaderSettingsSheetState extends State<ReaderSettingsSheet> {
     return _SheetFrame(
       theme: t,
       maxHeight: maxH,
+      desktopTitle: 'تنظیمات مطالعه',
       child: ScrollConfiguration(
         behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
         child: Builder(
@@ -1410,6 +1464,7 @@ class _ReaderTocSheetState extends State<ReaderTocSheet> {
       theme: theme,
       maxHeight: sheetH,
       fixedHeight: sheetH,
+      desktopTitle: 'فهرست مطالب',
       child: toc.isEmpty
           ? Center(
               child: Padding(
@@ -1763,6 +1818,7 @@ class _ReaderSearchSheetState extends State<ReaderSearchSheet> {
       theme: t,
       maxHeight: sheetH,
       fixedHeight: sheetH,
+      desktopTitle: 'جست‌وجو در متن',
       child: Padding(
         padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
         child: Column(
@@ -2041,6 +2097,7 @@ class _ReaderNotebookSheetState extends State<ReaderNotebookSheet> {
       theme: t,
       maxHeight: sheetH,
       fixedHeight: sheetH,
+      desktopTitle: 'دفترچه‌ی من',
       child: Column(
         children: [
           const SizedBox(height: 12),
@@ -2398,34 +2455,45 @@ class _ReaderFootnotesSheetState extends State<ReaderFootnotesSheet> {
       theme: t,
       maxHeight: sheetH,
       fixedHeight: sheetH,
+      desktopTitle: 'فهرست پانویس‌ها',
+      desktopTrailing: Text(
+        '${PersianUtils.toPersianDigits(widget.footnotes.length)} پانویس',
+        style: TextStyle(
+          fontFamily: AsbFonts.ui,
+          color: t.textSecondary,
+          fontSize: 12.5,
+        ),
+      ),
       child: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
-            child: Row(
-              children: [
-                Text(
-                  'فهرست پانویس‌ها',
-                  style: TextStyle(
-                    fontFamily: AsbFonts.ui,
-                    color: t.textPrimary,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
+          if (!isDesktopNative) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
+              child: Row(
+                children: [
+                  Text(
+                    'فهرست پانویس‌ها',
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      color: t.textPrimary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
-                const Spacer(),
-                Text(
-                  '${PersianUtils.toPersianDigits(widget.footnotes.length)} پانویس',
-                  style: TextStyle(
-                    fontFamily: AsbFonts.ui,
-                    color: t.textSecondary,
-                    fontSize: 12.5,
+                  const Spacer(),
+                  Text(
+                    '${PersianUtils.toPersianDigits(widget.footnotes.length)} پانویس',
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      color: t.textSecondary,
+                      fontSize: 12.5,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          Divider(height: 1, color: t.border),
+            Divider(height: 1, color: t.border),
+          ],
           Expanded(
             child: widget.footnotes.isEmpty
                 ? Center(
