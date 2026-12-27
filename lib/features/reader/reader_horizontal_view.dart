@@ -190,7 +190,7 @@ class _ReaderHorizontalViewState extends State<ReaderHorizontalView> {
   }
 
   void _handleProseTapWithZone(double containerWidth) {
-    if (widget.hasActiveSelection) {
+    if (widget.hasActiveSelection || widget.chromeVisible) {
       widget.onToggleChrome();
       return;
     }
@@ -796,14 +796,18 @@ class _ReaderHorizontalViewState extends State<ReaderHorizontalView> {
             sidePad,
             safeBottom,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisAlignment: MainAxisAlignment.start,
-            children: [
-              for (final e in page.entries)
-                if (e.kind == ReaderPageEntryKind.blockSlice && e.block != null)
-                  widget.buildBlockSlice(context, e, widget.gutter),
-            ],
+          child: SingleChildScrollView(
+            physics: const NeverScrollableScrollPhysics(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisAlignment: MainAxisAlignment.start,
+              children: [
+                for (final e in page.entries)
+                  if (e.kind == ReaderPageEntryKind.blockSlice &&
+                      e.block != null)
+                    widget.buildBlockSlice(context, e, widget.gutter),
+              ],
+            ),
           ),
         ),
       ),
