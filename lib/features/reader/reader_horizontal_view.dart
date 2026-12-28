@@ -107,7 +107,8 @@ class ReaderHorizontalView extends StatefulWidget {
   ) buildBlockSlice;
   final Widget Function(BuildContext context, ReaderPageEntry entry)
       buildFigurePage;
-  final Widget Function(BuildContext context) buildFootnotes;
+  final Widget Function(BuildContext context, ReaderPageEntry entry)
+      buildFootnotes;
   final Widget Function(BuildContext context) buildPaywall;
   final Widget Function(BuildContext context) buildEndSection;
   final PointerDownEventListener? onPointerDownForSelection;
@@ -244,11 +245,6 @@ class _ReaderHorizontalViewState extends State<ReaderHorizontalView> {
     final totalPages = widget.pages.length;
     if (totalPages == 0) return const SizedBox.shrink();
 
-    final primaryIdx = primaryPageForSpread(
-      _currentSpread,
-      isDoubleSpread: widget.isDoubleSpread,
-      totalPages: totalPages,
-    );
     final isCoverSpread = _currentSpread == 0;
     final overviewActive =
         widget.chromeVisible && !widget.isDoubleSpread && !isDesktopNative;
@@ -382,14 +378,6 @@ class _ReaderHorizontalViewState extends State<ReaderHorizontalView> {
                                   decoration: BoxDecoration(
                                     color: t.background,
                                     borderRadius: BorderRadius.circular(radius),
-                                    border: borderOpacity > 0.02
-                                        ? Border.all(
-                                            color: t.barBorder.withValues(
-                                              alpha: borderOpacity,
-                                            ),
-                                            width: 1.2,
-                                          )
-                                        : null,
                                     boxShadow: borderOpacity > 0.02
                                         ? [
                                             BoxShadow(
@@ -405,6 +393,18 @@ class _ReaderHorizontalViewState extends State<ReaderHorizontalView> {
                                           ]
                                         : null,
                                   ),
+                                  foregroundDecoration: borderOpacity > 0.02
+                                      ? BoxDecoration(
+                                          borderRadius:
+                                              BorderRadius.circular(radius),
+                                          border: Border.all(
+                                            color: t.barBorder.withValues(
+                                              alpha: borderOpacity,
+                                            ),
+                                            width: 1.2,
+                                          ),
+                                        )
+                                      : null,
                                   child: ClipRRect(
                                     borderRadius: BorderRadius.circular(
                                       math.max(0.0, radius - 1.0),
@@ -521,7 +521,7 @@ class _ReaderHorizontalViewState extends State<ReaderHorizontalView> {
                         child: Text(
                           widget.isSampleLocked
                               ? 'نمونه'
-                              : PersianUtils.toPersianDigits(primaryIdx + 1),
+                              : PersianUtils.toPersianDigits(_currentSpread + 1),
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontFamily: AsbFonts.ui,
@@ -762,6 +762,51 @@ class _ReaderHorizontalViewState extends State<ReaderHorizontalView> {
       );
     }
 
+    if (page.entries.length == 1 &&
+        page.entries.first.kind == ReaderPageEntryKind.footnotes) {
+      final entry = page.entries.first;
+      return GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: onTapProse,
+        child: ClipRect(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              sidePad + widget.gutter,
+              widget.contentPaddingTop,
+              sidePad + widget.gutter,
+              widget.contentPaddingBottom,
+            ),
+            child: SingleChildScrollView(
+              physics: const NeverScrollableScrollPhysics(),
+              child: widget.buildFootnotes(context, entry),
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (page.entries.length == 1 &&
+        page.entries.first.kind == ReaderPageEntryKind.endSection) {
+      return GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: onTapProse,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            sidePad + widget.gutter,
+            widget.contentPaddingTop,
+            sidePad + widget.gutter,
+            widget.contentPaddingBottom,
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: innerH),
+            child: Center(
+              child: widget.buildEndSection(context),
+            ),
+          ),
+        ),
+      );
+    }
+
     if (page.isEndOrPaywall) {
       return GestureDetector(
         behavior: HitTestBehavior.translucent,
@@ -781,7 +826,7 @@ class _ReaderHorizontalViewState extends State<ReaderHorizontalView> {
                 if (e.kind == ReaderPageEntryKind.paywall)
                   widget.buildPaywall(context)
                 else if (e.kind == ReaderPageEntryKind.footnotes)
-                  widget.buildFootnotes(context)
+                  widget.buildFootnotes(context, e)
                 else if (e.kind == ReaderPageEntryKind.endSection)
                   widget.buildEndSection(context),
             ],
@@ -856,10 +901,13 @@ class _EdgeArrowButton extends StatelessWidget {
           ),
         ],
       ),
-      child: Icon(
-        isRight ? Icons.chevron_right_rounded : Icons.chevron_left_rounded,
-        color: theme.textSecondary,
-        size: 22,
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: Icon(
+          isRight ? Icons.chevron_right_rounded : Icons.chevron_left_rounded,
+          color: theme.textSecondary,
+          size: 22,
+        ),
       ),
     );
   }

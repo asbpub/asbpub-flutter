@@ -158,13 +158,10 @@ class ReaderTopBarPill extends StatelessWidget {
   final double topInset;
 
   Widget _brandDot() => Container(
-        width: 3.5,
-        height: 3.5,
+        width: 1,
+        height: 14,
         margin: const EdgeInsets.symmetric(horizontal: 5),
-        decoration: BoxDecoration(
-          color: AsbColors.ochre.withValues(alpha: 0.7),
-          shape: BoxShape.circle,
-        ),
+        color: AsbColors.ochre.withValues(alpha: 0.28),
       );
 
   @override
@@ -468,7 +465,7 @@ class ReaderBottomProgressPill extends StatelessWidget {
     final pct = progressPercent.round().clamp(0, 100);
     final hasPages =
         currentPage != null && totalPages != null && totalPages! > 0;
-    final bottomPad = math.max(bottomInset, 10.0);
+    final bottomPad = math.max(bottomInset + 4.0, 14.0);
 
     if (hasPages) {
       final pStr =
@@ -548,25 +545,32 @@ class ReaderBottomProgressPill extends StatelessWidget {
             ),
           ),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(child: _buildTrack(context)),
               const SizedBox(width: 12),
               ConstrainedBox(
                 constraints: const BoxConstraints(minWidth: 38),
-                child: Text(
-                  isSampleLocked
-                      ? 'نمونه'
-                      : '${PersianUtils.toPersianDigits(pct)}٪',
-                  textDirection:
-                      isSampleLocked ? TextDirection.rtl : TextDirection.ltr,
-                  textAlign: TextAlign.end,
-                  style: TextStyle(
-                    fontFamily: AsbFonts.ui,
-                    color: theme.textPrimary,
-                    fontSize: 12,
-                    height: 1.0,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                child: SizedBox(
+                  height: 24,
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Text(
+                      isSampleLocked
+                          ? 'نمونه'
+                          : '${PersianUtils.toPersianDigits(pct)}٪',
+                      textDirection:
+                          isSampleLocked ? TextDirection.rtl : TextDirection.ltr,
+                      textAlign: TextAlign.end,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        color: theme.textPrimary,
+                        fontSize: 12,
+                        height: 1.2,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -1107,7 +1111,7 @@ class _ReaderSettingsSheetState extends State<ReaderSettingsSheet> {
         mouseCursor: SystemMouseCursors.click,
         onTap: () => setState(() => _activeTab = index),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10),
+          padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
             border: Border(
               bottom: BorderSide(
@@ -1138,8 +1142,8 @@ class _ReaderSettingsSheetState extends State<ReaderSettingsSheet> {
     final screenH = MediaQuery.sizeOf(context).height;
     final screenW = MediaQuery.sizeOf(context).width;
     final maxH = isDesktopNative
-        ? math.min(screenH * 0.72, 480.0)
-        : math.min(screenH * 0.50, 410.0);
+        ? math.min(screenH * 0.86, 560.0)
+        : math.min(screenH * 0.56, 440.0);
     final isHorizontal =
         settings.navigationMode == ReaderNavigationMode.horizontal;
     final hasLayoutTab = widget.onNavigationMode != null ||
@@ -1167,7 +1171,7 @@ class _ReaderSettingsSheetState extends State<ReaderSettingsSheet> {
                 builder: (scrollCtx) {
                   final scrollBody = SingleChildScrollView(
                     controller: _scrollController,
-                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
+                    padding: const EdgeInsets.fromLTRB(18, 10, 18, 14),
                     child: _activeTab == 0 || !hasLayoutTab
                         ? _buildAppearanceTab(context, settings, t, screenW)
                         : _buildLayoutTab(
@@ -1211,7 +1215,7 @@ class _ReaderSettingsSheetState extends State<ReaderSettingsSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _SettingLabel(label: 'رنگ زمینه', theme: t),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         Row(
           children: [
             _ThemeSwatchTile(
@@ -1242,9 +1246,9 @@ class _ReaderSettingsSheetState extends State<ReaderSettingsSheet> {
             ),
           ],
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
         _SettingLabel(label: 'نوع قلم', theme: t),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         Row(
           children: [
             for (var i = 0; i < ReaderFontKind.values.length; i++) ...[
@@ -1260,9 +1264,9 @@ class _ReaderSettingsSheetState extends State<ReaderSettingsSheet> {
             ],
           ],
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
         _SettingLabel(label: 'اندازه‌ی قلم', theme: t),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         Row(
           children: [
             Expanded(
@@ -1296,9 +1300,9 @@ class _ReaderSettingsSheetState extends State<ReaderSettingsSheet> {
             ),
           ],
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
         _SettingLabel(label: 'فاصله‌ی سطرها', theme: t),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         Row(
           children: [
             for (var i = 0; i < readerLineHeightPresets.length; i++) ...[
@@ -1317,9 +1321,9 @@ class _ReaderSettingsSheetState extends State<ReaderSettingsSheet> {
           ],
         ),
         if (widget.onWidthKind != null && screenW >= 820) ...[
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
           _SettingLabel(label: 'عرض متن', theme: t),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Row(
             children: [
               for (var i = 0; i < ReaderWidthKind.values.length; i++) ...[
@@ -1505,7 +1509,7 @@ class _SegmentedOptionButton extends StatelessWidget {
         onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(vertical: 10),
+          padding: const EdgeInsets.symmetric(vertical: 8),
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: active
@@ -1683,7 +1687,7 @@ class _ThemeSwatchTile extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Container(
-          height: 44,
+          height: 38,
           decoration: BoxDecoration(
             color: fill,
             borderRadius: BorderRadius.circular(12),
@@ -1729,7 +1733,7 @@ class _FontChoiceChip extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Container(
-        height: 42,
+        height: 38,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: active
@@ -1776,7 +1780,7 @@ class _SizeStepButton extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Container(
-        height: 44,
+        height: 38,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: theme.background,
@@ -1818,7 +1822,7 @@ class _LeadingPresetButton extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Container(
-        height: 42,
+        height: 38,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: active

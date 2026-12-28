@@ -184,7 +184,7 @@ void main() {
     expect(pages[ch2Page].entries.first.blockIndex, 2);
   });
 
-  testWidgets('Divider uses exact 1*L line height and figures get standalone page', (
+  testWidgets('Divider is omitted at page top, uses 1*L mid-page, and figures get standalone page', (
     tester,
   ) async {
     const doc = ParsedReaderDocument(
@@ -239,6 +239,58 @@ void main() {
     expect(figPage.isFigurePage, isTrue);
     expect(figPage.entries.length, 1);
     expect(findPageForAnchor(pages, blockIndex: 4), greaterThan(figPage.pageIndex));
+  });
+
+  testWidgets('Long footnotes paginate horizontally across multiple pages with heading only on first', (
+    tester,
+  ) async {
+    final footnotes = List.generate(
+      24,
+      (i) => ReaderFootnote(
+        number: i + 1,
+        id: 'fn-${i + 1}',
+        text: 'توضیح شماره‌ی ${i + 1} برای بررسی صفحه‌بندی مستقل و بدون اسکرول پانویس‌ها در پیمایش افقی.',
+      ),
+    );
+    final doc = ParsedReaderDocument(
+      blocks: const [
+        ReaderBlock(
+          id: 'p-1',
+          type: ReaderBlockType.paragraph,
+          plainText: 'متن کوتاه داستان.',
+        ),
+      ],
+      footnotes: footnotes,
+      toc: const [],
+    );
+
+    final pages = ReaderPaginator.paginate(
+      doc: doc,
+      pageWidth: 320,
+      pageHeight: 380,
+      settings: const ReaderSettings(
+        navigationMode: ReaderNavigationMode.horizontal,
+      ),
+      isMobile: true,
+      theme: ReaderThemeKind.dark,
+      hasFootnotes: true,
+    );
+
+    final fnPages = pages.where((p) => p.hasFootnotesEntry).toList();
+    expect(fnPages.length, greaterThan(1));
+    expect(fnPages.first.entries.first.showFootnotesHeading, isTrue);
+    for (final p in fnPages.skip(1)) {
+      expect(p.entries.first.showFootnotesHeading, isFalse);
+    }
+
+    var covered = 0;
+    for (final p in fnPages) {
+      final e = p.entries.first;
+      expect(e.footnoteStart, covered);
+      expect(e.footnoteEnd, greaterThan(e.footnoteStart!));
+      covered = e.footnoteEnd!;
+    }
+    expect(covered, footnotes.length);
   });
 
   testWidgets('Char-level anchor lock stays on the same prose slice after font size bump', (
@@ -451,7 +503,7 @@ void main() {
                 buildCover: (_, _) => const Text('جلد'),
                 buildBlockSlice: (_, entry, _, _) => Text(entry.block!.plainText),
                 buildFigurePage: (_, entry) => Text(entry.block!.plainText),
-                buildFootnotes: (_) => const Text('پانویس‌ها'),
+                buildFootnotes: (_, _) => const Text('پانویس‌ها'),
                 buildPaywall: (_) => const Text('دیوار پرداخت'),
                 buildEndSection: (_) => const Text('پایان'),
               ),

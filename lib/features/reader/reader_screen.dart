@@ -1020,11 +1020,18 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       totalPages: _pages.length,
     );
     final page = _pages[pageIdx];
-    final pct = page.percent;
+    final totalSpreads = spreadCountForPages(
+      _pages.length,
+      isDoubleSpread: _lastDoubleSpread,
+    );
+    final spreadPct = totalSpreads <= 1
+        ? 0.0
+        : (spread / (totalSpreads - 1) * 100.0).clamp(0.0, 100.0);
     final pId = page.primaryParagraphId;
     final anchor = page.firstProseAnchor;
     final isEndReached = !_isSampleLocked &&
-        (page.entries.any((e) => e.kind == ReaderPageEntryKind.endSection) ||
+        (spread >= totalSpreads - 1 ||
+            page.entries.any((e) => e.kind == ReaderPageEntryKind.endSection) ||
             pageIdx >= _pages.length - 1);
     final topBlockIdx = page.firstBlockIndex ??
         (isEndReached ? math.max(0, doc.blocks.length - 1) : 0);
@@ -1039,7 +1046,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       setState(() {
         _currentSpread = spread;
         _currentPageIndex = pageIdx;
-        _scrollPercent = isEndReached ? 100.0 : pct;
+        _scrollPercent = isEndReached ? 100.0 : spreadPct;
         if (pId.isNotEmpty) _lastParagraphId = pId;
         if (anchor != null) {
           _lastBlockIndex = anchor.blockIndex;
@@ -4080,14 +4087,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                             final innerW =
                                 math.min(colFullW, maxColW) - gutter * 2.0;
                             final topChromeH = topInset + 52.0;
-                            final bottomChromeH =
-                                bottomInset + 64.0;
+                            final bottomChromeH = bottomInset + 64.0;
                             final padTop = isDesktopNative
-                                ? topChromeH + 10.0
-                                : topInset + 24.0;
+                                ? 58.0
+                                : topInset + 18.0;
                             final padBottom = isDesktopNative
-                                ? bottomChromeH + 10.0
-                                : bottomInset + 38.0;
+                                ? 56.0
+                                : bottomInset + 36.0;
                             final innerH =
                                 math.max(160.0, viewH - padTop - padBottom);
                             _ensureHorizontalPagination(
@@ -4186,6 +4192,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                   minHeight:
                                       availableH.clamp(320.0, 540.0),
                                   theme: t,
+                                  showBottomDivider: false,
                                 );
 
                             Widget buildPaywallWidget(BuildContext c) =>
@@ -4288,16 +4295,27 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                 gutter: 0,
                                 isStandaloneFigure: true,
                               ),
-                              buildFootnotes: (c) => _ReaderFootnotesBlock(
-                                footnotes: _doc!.footnotes,
-                                theme: t,
-                                onTapBackref: _jumpToFootnote,
-                                onOpenHref: _handleFootnoteLink,
-                              ),
+                              buildFootnotes: (c, entry) {
+                                final fns = _doc!.footnotes;
+                                final s = (entry.footnoteStart ?? 0)
+                                    .clamp(0, fns.length);
+                                final e = (entry.footnoteEnd ?? fns.length)
+                                    .clamp(s, fns.length);
+                                return _ReaderFootnotesBlock(
+                                  footnotes: fns.sublist(s, e),
+                                  theme: t,
+                                  onTapBackref: _jumpToFootnote,
+                                  onOpenHref: _handleFootnoteLink,
+                                  horizontalPageMode: true,
+                                  showHeading: entry.showFootnotesHeading,
+                                  totalFootnotesCount: fns.length,
+                                );
+                              },
                               buildPaywall: buildPaywallWidget,
                               buildEndSection: (c) => _ReaderEndSection(
                                 footnotes: const [],
                                 showEndMark: true,
+                                horizontalCentered: true,
                                 isPremium: isPremiumWork,
                                 workTitle: title,
                                 creatorName: translator.isNotEmpty
@@ -4690,25 +4708,24 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                     ignoring: !showBottomBar,
                     child: Builder(
                       builder: (_) {
-                        final pIdx = _currentPageIndex
-                            .clamp(0, math.max(0, _pages.length - 1))
-                            .toInt();
-                        final isCoverSpread = _currentSpread == 0;
-                        final showSecond = isHorizontal &&
-                            _lastDoubleSpread &&
-                            !isCoverSpread &&
-                            pIdx + 1 < _pages.length;
+                        final totalSpreads = spreadCountForPages(
+                          _pages.length,
+                          isDoubleSpread: _lastDoubleSpread,
+                        );
+                        final safeSpread = totalSpreads > 0
+                            ? _currentSpread.clamp(0, totalSpreads - 1).toInt()
+                            : 0;
                         return ReaderBottomProgressPill(
                           theme: t,
                           progressPercent: _scrollPercent,
                           onSeekPercent: _seekToPercent,
                           isSampleLocked: _isSampleLocked,
-                          currentPage: isHorizontal && _pages.isNotEmpty
-                              ? (pIdx + 1)
+                          currentPage: isHorizontal && totalSpreads > 0
+                              ? (safeSpread + 1)
                               : null,
-                          secondPage: showSecond ? (pIdx + 2) : null,
-                          totalPages: isHorizontal && _pages.isNotEmpty
-                              ? _pages.length
+                          secondPage: null,
+                          totalPages: isHorizontal && totalSpreads > 0
+                              ? totalSpreads
                               : null,
                           bottomInset: bottomInset,
                         );
@@ -4930,14 +4947,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
 
     if (block.type == ReaderBlockType.divider) {
       if (sliceEntry != null && sliceLineHeightPx > 0) {
-        return withGutter(
-          SizedBox(
-            height: sliceLineHeightPx,
-            child: Center(
-              child: AsbThreeDotRule(width: isMobile ? 220 : 300),
-            ),
-          ),
-        );
+        return SizedBox(height: sliceLineHeightPx);
       }
       return withGutter(
         Padding(
@@ -5627,6 +5637,7 @@ class _ReaderCoverHeader extends StatelessWidget {
     required this.screenWidth,
     required this.minHeight,
     required this.theme,
+    this.showBottomDivider = true,
   });
 
   final String title;
@@ -5643,6 +5654,7 @@ class _ReaderCoverHeader extends StatelessWidget {
   final double screenWidth;
   final double minHeight;
   final ReaderThemeKind theme;
+  final bool showBottomDivider;
 
   @override
   Widget build(BuildContext context) {
@@ -5793,22 +5805,24 @@ class _ReaderCoverHeader extends StatelessWidget {
                   color: theme.textSecondary,
                 ),
               ),
-            const SizedBox(height: 28),
-            Container(
-              width: math.min(160.0, screenWidth * 0.44),
-              height: 1,
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    Color(0x00D49A00),
-                    Color(0x8CD49A00),
-                    Color(0x00D49A00),
-                  ],
-                  stops: [0.0, 0.5, 1.0],
+            if (showBottomDivider) ...[
+              const SizedBox(height: 28),
+              Container(
+                width: math.min(160.0, screenWidth * 0.44),
+                height: 1,
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      Color(0x00D49A00),
+                      Color(0x8CD49A00),
+                      Color(0x00D49A00),
+                    ],
+                    stops: [0.0, 0.5, 1.0],
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 4),
+              const SizedBox(height: 4),
+            ],
           ],
         ),
       ),
@@ -5823,12 +5837,18 @@ class _ReaderFootnotesBlock extends StatefulWidget {
     required this.theme,
     required this.onTapBackref,
     this.onOpenHref,
+    this.horizontalPageMode = false,
+    this.showHeading = true,
+    this.totalFootnotesCount,
   });
 
   final List<ReaderFootnote> footnotes;
   final ReaderThemeKind theme;
   final ValueChanged<ReaderFootnote> onTapBackref;
   final ValueChanged<String>? onOpenHref;
+  final bool horizontalPageMode;
+  final bool showHeading;
+  final int? totalFootnotesCount;
 
   @override
   State<_ReaderFootnotesBlock> createState() => _ReaderFootnotesBlockState();
@@ -5860,7 +5880,31 @@ class _ReaderFootnotesBlockState extends State<_ReaderFootnotesBlock> {
       r.dispose();
     }
     _recognizers.clear();
-    final heading = widget.footnotes.length == 1 ? 'پانویس' : 'پانویس‌ها';
+    final effectiveTotal = widget.totalFootnotesCount ?? widget.footnotes.length;
+    final heading = effectiveTotal == 1 ? 'پانویس' : 'پانویس‌ها';
+
+    if (widget.horizontalPageMode) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.showHeading)
+            Padding(
+              padding: const EdgeInsets.only(top: 12, bottom: 16),
+              child: Text(
+                heading,
+                style: const TextStyle(
+                  fontFamily: AsbFonts.display,
+                  fontSize: 17.6,
+                  fontWeight: FontWeight.w700,
+                  color: AsbColors.ochre,
+                  height: 1.5,
+                ),
+              ),
+            ),
+          for (final fn in widget.footnotes) _buildFootnoteItem(fn),
+        ],
+      );
+    }
 
     return Container(
       margin: const EdgeInsets.only(top: 48),
@@ -5992,6 +6036,7 @@ class _ReaderEndSection extends StatefulWidget {
     this.footnotesKey,
     required this.footnotes,
     required this.showEndMark,
+    this.horizontalCentered = false,
     this.isPremium = true,
     this.workTitle = '',
     this.creatorName = '',
@@ -6004,6 +6049,7 @@ class _ReaderEndSection extends StatefulWidget {
   final GlobalKey? footnotesKey;
   final List<ReaderFootnote> footnotes;
   final bool showEndMark;
+  final bool horizontalCentered;
   final bool isPremium;
   final String workTitle;
   final String creatorName;
@@ -6032,7 +6078,9 @@ class _ReaderEndSectionState extends State<_ReaderEndSection> {
           ),
         if (widget.showEndMark)
           Padding(
-            padding: const EdgeInsets.only(top: 56, bottom: 32),
+            padding: widget.horizontalCentered
+                ? const EdgeInsets.symmetric(vertical: 16)
+                : const EdgeInsets.only(top: 56, bottom: 32),
             child: Column(
               children: [
                 _endHairline(),

@@ -20,6 +20,9 @@ class ReaderPageEntry {
     this.isContinuation = false,
     this.isTail = true,
     this.estimatedHeight = 0.0,
+    this.footnoteStart,
+    this.footnoteEnd,
+    this.showFootnotesHeading = true,
   });
 
   final ReaderPageEntryKind kind;
@@ -30,6 +33,9 @@ class ReaderPageEntry {
   final bool isContinuation;
   final bool isTail;
   final double estimatedHeight;
+  final int? footnoteStart;
+  final int? footnoteEnd;
+  final bool showFootnotesHeading;
 }
 
 class ReaderPageData {
@@ -739,6 +745,73 @@ class ReaderPaginator {
     return (raw / lineHeightPx).ceil() * lineHeightPx;
   }
 
+  static final RegExp _persianRe = RegExp(r'[\u0600-\u06FF]');
+  static final RegExp _latinRe = RegExp(r'[A-Za-z]');
+
+  /// Paginates [footnotes] independently using their own typography metrics
+  /// so footnote pages flip cleanly horizontally with zero vertical scrolling.
+  static List<List<ReaderPageEntry>> _paginateFootnotes(
+    List<ReaderFootnote> footnotes, {
+    required double pageWidth,
+    required double pageHeight,
+    required TextScaler textScaler,
+  }) {
+    if (footnotes.isEmpty) return const [];
+    final maxW = math.max(80.0, pageWidth - 36.0);
+    final result = <List<ReaderPageEntry>>[];
+    const headingH = 55.0; // 12 top + ~27 heading + 16 bottom
+    final budget = math.max(80.0, pageHeight - 4.0);
+
+    var start = 0;
+    var used = headingH;
+    for (var i = 0; i < footnotes.length; i++) {
+      final fn = footnotes[i];
+      final isLtr = !_persianRe.hasMatch(fn.text) && _latinRe.hasMatch(fn.text);
+      final painter = TextPainter(
+        text: TextSpan(
+          text: fn.text,
+          style: const TextStyle(
+            fontFamily: AsbFonts.primary,
+            fontSize: 14.4,
+            height: 1.8,
+          ),
+        ),
+        textDirection: isLtr ? TextDirection.ltr : TextDirection.rtl,
+        textScaler: textScaler,
+      )..layout(maxWidth: maxW);
+      final itemH = painter.height + 15.0; // 12px bottom pad + 3px safety
+      painter.dispose();
+
+      if (i > start && used + itemH > budget) {
+        result.add([
+          ReaderPageEntry(
+            kind: ReaderPageEntryKind.footnotes,
+            footnoteStart: start,
+            footnoteEnd: i,
+            showFootnotesHeading: start == 0,
+            estimatedHeight: used,
+          ),
+        ]);
+        start = i;
+        used = itemH;
+      } else {
+        used += itemH;
+      }
+    }
+    if (start < footnotes.length) {
+      result.add([
+        ReaderPageEntry(
+          kind: ReaderPageEntryKind.footnotes,
+          footnoteStart: start,
+          footnoteEnd: footnotes.length,
+          showFootnotesHeading: start == 0,
+          estimatedHeight: used,
+        ),
+      ]);
+    }
+    return result;
+  }
+
   /// Paginates [doc] onto a strict baseline grid (`L = effectiveSize * lineHeight`)
   /// where Page 0 is always the isolated cover, every `##` chapter begins on a
   /// fresh page, scene breaks occupy exactly `1 * L`, figures get their own
@@ -796,12 +869,14 @@ class ReaderPaginator {
     for (var i = 0; i < doc.blocks.length; i++) {
       if (footnotesAtSources && doc.sourcesStartBlockIndex == i) {
         flushPage();
-        rawPages.add([
-          ReaderPageEntry(
-            kind: ReaderPageEntryKind.footnotes,
-            estimatedHeight: safeH,
+        rawPages.addAll(
+          _paginateFootnotes(
+            doc.footnotes,
+            pageWidth: safeW,
+            pageHeight: safeH,
+            textScaler: textScaler,
           ),
-        ]);
+        );
       }
 
       final block = doc.blocks[i];
@@ -830,8 +905,33 @@ class ReaderPaginator {
       }
 
       if (!_isSplittableProse(block)) {
-        final isDivider = block.type == ReaderBlockType.divider ||
-            block.type == ReaderBlockType.horizontalRule;
+        final isDivider = block.type == ReaderBlockType.divider;
+        final isRule = block.type == ReaderBlockType.horizontalRule;
+        if (isDivider) {
+          // Omit scene-break breath at the very top of a fresh page.
+          if (currentEntries.isEmpty) {
+            continue;
+          }
+          // If fewer than ~1 line remains after the breath, turn cleanly without stranding.
+          if (usedH + scaledLineH + scaledLineH > gridH - 1.0) {
+            flushPage();
+            continue;
+          }
+          currentEntries.add(
+            ReaderPageEntry(
+              kind: ReaderPageEntryKind.blockSlice,
+              blockIndex: i,
+              block: block,
+              startChar: 0,
+              endChar: block.plainText.length,
+              isContinuation: false,
+              isTail: true,
+              estimatedHeight: scaledLineH,
+            ),
+          );
+          usedH += scaledLineH;
+          continue;
+        }
         var h = _measureBlockContentHeight(
           block,
           settings: settings,
@@ -844,8 +944,7 @@ class ReaderPaginator {
           isAtPageTop: currentEntries.isEmpty,
         );
 
-        // Keep dividers from stranding with fewer than 2 lines below them.
-        if (isDivider && currentEntries.isNotEmpty) {
+        if (isRule && currentEntries.isNotEmpty) {
           if (usedH + scaledLineH + 2.0 * scaledLineH > gridH + 0.5) {
             flushPage();
           }
@@ -928,11 +1027,15 @@ class ReaderPaginator {
         );
         final painter = res.painter;
         final lines = painter.computeLineMetrics();
-        final fullH = margins.top + boxPad + painter.height + margins.bottom;
+        final exactTextH = math.max(
+          painter.height,
+          lines.fold<double>(0.0, (a, lm) => a + lm.height),
+        );
+        final fullH = margins.top + boxPad + exactTextH + margins.bottom + 0.5;
         final remaining = gridH - usedH;
 
         // Whole remaining block fits cleanly on this page.
-        if (fullH <= remaining + 0.5) {
+        if (fullH <= remaining - 0.5) {
           painter.dispose();
           final entryBlock = charCursor == 0 && !isContinuation
               ? block
@@ -954,37 +1057,34 @@ class ReaderPaginator {
           break;
         }
 
-        // Compute how many complete lines fit in the remaining grid height.
+        // Compute how many complete lines fit in the remaining grid height
+        // using cumulative line heights so pages fill flush without clipping.
         final availTextH = remaining -
             margins.top -
             (block.type == ReaderBlockType.blockquote ? 10.0 : 0.0);
         var fitLineCount = 0;
-        var lastFitBottom = 0.0;
+        var cumLineH = 0.0;
         for (final lm in lines) {
-          final bottom = lm.baseline + lm.descent;
-          if (bottom <= availTextH + 0.5) {
+          final nextCum = cumLineH + lm.height;
+          if (nextCum <= availTextH - 0.5) {
             fitLineCount += 1;
-            lastFitBottom = bottom;
+            cumLineH = nextCum;
           } else {
             break;
           }
         }
 
-        // If nothing fits, or only 1 orphan line fits on a non-empty page
-        // (and the remaining text has at least 2 lines), push to next page.
-        final avoidOrphan =
-            fitLineCount == 1 && lines.length >= 2 && currentEntries.isNotEmpty;
-        if (fitLineCount == 0 || avoidOrphan) {
+        // If no complete line fits on a non-empty page, push to next page.
+        if (fitLineCount == 0) {
           painter.dispose();
           if (currentEntries.isNotEmpty) {
             flushPage();
             continue;
           }
           fitLineCount = 1;
-          lastFitBottom = lines.isNotEmpty
-              ? (lines.first.baseline + lines.first.descent)
-              : gridH;
+          cumLineH = lines.isNotEmpty ? lines.first.height : gridH;
         }
+        final lastFitBottom = cumLineH;
 
         // Find the exact end character offset of the last fitting complete line.
         final cutLineIdx = (fitLineCount - 1).clamp(0, lines.length - 1);
@@ -1052,21 +1152,25 @@ class ReaderPaginator {
         ),
       ]);
       if (hasFootnotes) {
-        rawPages.add([
-          ReaderPageEntry(
-            kind: ReaderPageEntryKind.footnotes,
-            estimatedHeight: safeH,
+        rawPages.addAll(
+          _paginateFootnotes(
+            doc.footnotes,
+            pageWidth: safeW,
+            pageHeight: safeH,
+            textScaler: textScaler,
           ),
-        ]);
+        );
       }
     } else {
       if (doc.sourcesStartBlockIndex == null && hasFootnotes) {
-        rawPages.add([
-          ReaderPageEntry(
-            kind: ReaderPageEntryKind.footnotes,
-            estimatedHeight: safeH,
+        rawPages.addAll(
+          _paginateFootnotes(
+            doc.footnotes,
+            pageWidth: safeW,
+            pageHeight: safeH,
+            textScaler: textScaler,
           ),
-        ]);
+        );
       }
       rawPages.add([
         ReaderPageEntry(
