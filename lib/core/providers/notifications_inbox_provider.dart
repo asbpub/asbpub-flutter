@@ -7,6 +7,38 @@ import '../services/install_telemetry_service.dart';
 import '../services/push_notification_service.dart';
 import 'core_providers.dart';
 
+const Duration kAsbQuickPopoverWindow = Duration(days: 7);
+const Duration kAsbArchiveWindow = Duration(days: 60);
+
+bool isUnredeemedGiftNotification(AsbInboxNotification item) {
+  return item.kind == 'gift' &&
+      item.giftCode.isNotEmpty &&
+      item.giftStatus != 'redeemed';
+}
+
+bool isQuickPopoverNotification(
+  AsbInboxNotification item, {
+  DateTime? now,
+}) {
+  if (item.read) return false;
+  if (isUnredeemedGiftNotification(item)) return true;
+  final parsed = DateTime.tryParse(item.createdAt);
+  if (parsed == null) return false;
+  final refNow = (now ?? DateTime.now()).toUtc();
+  return refNow.difference(parsed.toUtc()) <= kAsbQuickPopoverWindow;
+}
+
+bool isArchiveNotification(
+  AsbInboxNotification item, {
+  DateTime? now,
+}) {
+  if (isUnredeemedGiftNotification(item)) return true;
+  final parsed = DateTime.tryParse(item.createdAt);
+  if (parsed == null) return true;
+  final refNow = (now ?? DateTime.now()).toUtc();
+  return refNow.difference(parsed.toUtc()) <= kAsbArchiveWindow;
+}
+
 class AsbInboxNotification {
   const AsbInboxNotification({
     required this.id,
@@ -86,6 +118,22 @@ class NotificationsInboxState {
   final int unreadCount;
   final bool isLoading;
   final bool hasLoaded;
+
+  List<AsbInboxNotification> get popoverItems {
+    final now = DateTime.now();
+    return items
+        .where((e) => isQuickPopoverNotification(e, now: now))
+        .toList(growable: false);
+  }
+
+  int get popoverUnreadCount => popoverItems.length;
+
+  List<AsbInboxNotification> get archiveItems {
+    final now = DateTime.now();
+    return items
+        .where((e) => isArchiveNotification(e, now: now))
+        .toList(growable: false);
+  }
 
   NotificationsInboxState copyWith({
     List<AsbInboxNotification>? items,
@@ -171,8 +219,9 @@ class NotificationsInboxNotifier
     final updated = List<AsbInboxNotification>.from(state.items);
     updated[idx] = updated[idx].copyWith(read: true);
     final nextUnread = updated.where((e) => !e.read).length;
-    state = state.copyWith(items: updated, unreadCount: nextUnread);
-    if (nextUnread == 0) {
+    final nextState = state.copyWith(items: updated, unreadCount: nextUnread);
+    state = nextState;
+    if (nextState.popoverUnreadCount == 0) {
       unawaited(_ref.read(pushNotificationServiceProvider).clearAppBadge());
     }
     try {
@@ -182,7 +231,37 @@ class NotificationsInboxNotifier
     } catch (_) {}
   }
 
+  Future<void> dismissFromPopover(String id) => markRead(id);
+
   Future<void> markAllRead() async {
+    final hasPinnedGift =
+        state.popoverItems.any(isUnredeemedGiftNotification);
+    if (hasPinnedGift) {
+      final toMark = state.items
+          .where((e) => !e.read && !isUnredeemedGiftNotification(e))
+          .map((e) => e.id)
+          .toList(growable: false);
+      if (toMark.isEmpty) return;
+      final idSet = toMark.toSet();
+      final updated = state.items
+          .map((e) => idSet.contains(e.id) ? e.copyWith(read: true) : e)
+          .toList(growable: false);
+      final nextUnread = updated.where((e) => !e.read).length;
+      final nextState = state.copyWith(items: updated, unreadCount: nextUnread);
+      state = nextState;
+      if (nextState.popoverUnreadCount == 0) {
+        unawaited(_ref.read(pushNotificationServiceProvider).clearAppBadge());
+      }
+      for (final id in toMark) {
+        try {
+          await _ref
+              .read(apiClientProvider)
+              .postApi('/notifications/read', data: {'id': id});
+        } catch (_) {}
+      }
+      return;
+    }
+
     if (state.unreadCount == 0 && state.items.every((e) => e.read)) return;
     final updated =
         state.items.map((e) => e.copyWith(read: true)).toList(growable: false);

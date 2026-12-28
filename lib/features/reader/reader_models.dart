@@ -10,6 +10,42 @@ enum ReaderFontKind { vazirmatn, arad, lotus, nazanin }
 
 enum ReaderWidthKind { compact, standard, wide }
 
+enum ReaderNavigationMode { vertical, horizontal }
+
+enum ReaderPageSpread { single, double }
+
+extension ReaderNavigationModeX on ReaderNavigationMode {
+  String get label => switch (this) {
+        ReaderNavigationMode.vertical => 'پیمایش عمودی',
+        ReaderNavigationMode.horizontal => 'پیمایش افقی',
+      };
+
+  String get storageKey => name;
+
+  static ReaderNavigationMode fromKey(String? key) {
+    for (final v in ReaderNavigationMode.values) {
+      if (v.name == key) return v;
+    }
+    return ReaderNavigationMode.vertical;
+  }
+}
+
+extension ReaderPageSpreadX on ReaderPageSpread {
+  String get label => switch (this) {
+        ReaderPageSpread.single => 'تک‌صفحه',
+        ReaderPageSpread.double => 'دوصفحه',
+      };
+
+  String get storageKey => name;
+
+  static ReaderPageSpread fromKey(String? key) {
+    for (final v in ReaderPageSpread.values) {
+      if (v.name == key) return v;
+    }
+    return ReaderPageSpread.single;
+  }
+}
+
 extension ReaderWidthKindX on ReaderWidthKind {
   String get label => switch (this) {
         ReaderWidthKind.compact => 'باریک',
@@ -109,6 +145,18 @@ extension ReaderThemeKindX on ReaderThemeKind {
         ReaderThemeKind.light => AsbColors.lightTextSecondary,
         ReaderThemeKind.sepia => AsbColors.sepiaTextSecondary,
         ReaderThemeKind.dark => AsbColors.darkTextSecondary,
+      };
+
+  Color get barBackground => switch (this) {
+        ReaderThemeKind.light => const Color(0xFFF1EAD8),
+        ReaderThemeKind.sepia => const Color(0xFFDFD4B8),
+        ReaderThemeKind.dark => const Color(0xFF1C1C1C),
+      };
+
+  Color get barBorder => switch (this) {
+        ReaderThemeKind.light => const Color(0xFFDCD3BC),
+        ReaderThemeKind.sepia => const Color(0xFFCCBC94),
+        ReaderThemeKind.dark => const Color(0xFF2C2C2C),
       };
 
   Color get pillBg => this == ReaderThemeKind.dark

@@ -29,6 +29,7 @@ import '../../core/utils/desktop_window_controls.dart';
 import '../../core/utils/orientation_helper.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/utils/platform_utils.dart';
+import '../../core/utils/reader_brightness.dart';
 import '../../core/utils/screen_security.dart';
 import '../../shared/widgets/asb_adaptive_sheet.dart';
 import '../../shared/widgets/asb_confirm_dialog.dart';
@@ -47,8 +48,10 @@ import '../library/library_service.dart';
 import '../shell/desktop_top_bar.dart';
 import 'quote_card_sheet.dart';
 import 'reader_html_parser.dart';
+import 'reader_horizontal_view.dart';
 import 'reader_models.dart';
 import 'reader_overlays.dart';
+import 'reader_paginator.dart';
 import 'reader_selectable_paragraph.dart';
 import 'reader_settings_provider.dart';
 import 'reader_sync_service.dart';
@@ -93,9 +96,28 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   final AsbKeepAwakeGuard _keepAwake = AsbKeepAwakeGuard();
   final Map<int, GlobalKey> _blockKeys = {};
   final Map<int, GlobalKey> _proseRichTextKeys = {};
+  final Map<String, ({int blockIdx, int startChar, int endChar, ReaderBlock sliceBlock, GlobalKey key})> _activeSlices = {};
   final Set<String> _leavingBookmarkIds = {};
   List<double> _cumWeights = const [];
   int _seekGeneration = 0;
+
+  // Horizontal pagination state
+  PageController? _pageController;
+  List<ReaderPageData> _pages = const [];
+  String _paginationCacheKey = '';
+  int _currentPageIndex = 0;
+  int _currentSpread = 0;
+  int? _lastBlockIndex;
+  int _lastCharOffset = 0;
+  ReaderNavigationMode? _lastAppliedNavMode;
+  bool _lastDoubleSpread = false;
+  String _lastBrightnessKey = '';
+  double? _initialSystemBrightness;
+
+  // Download progress state (percentage + brief completion check)
+  double _loadProgress = 0.0;
+  bool _loadDoneTick = false;
+  Timer? _loadProgressTimer;
 
   ReaderSelectionRange? _selection;
   String? _draggingHandle;
@@ -172,6 +194,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     _keepAwake.touch();
     _scrollController.addListener(_onScroll);
     unawaited(AsbOrientation.allowAll());
+    if (isAndroidNative) {
+      unawaited(ReaderBrightness.getSystemBrightness().then((val) {
+        if (mounted && val != null) _initialSystemBrightness = val;
+      }));
+    }
     if (isDesktopNative) {
       unawaited(DesktopWindowControls.isFullscreen().then((fs) {
         if (mounted && fs != _isDesktopFullscreen) {
@@ -314,6 +341,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     _selectionCooldownTimer?.cancel();
     _selectionAutoScrollTimer?.cancel();
     _scrollSettleTimer?.cancel();
+    _loadProgressTimer?.cancel();
     _keyScrollTicker?.dispose();
     _keyScrollTicker = null;
     _readerFocusNode.dispose();
@@ -324,12 +352,15 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     _persistProgressNow();
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
+    _pageController?.dispose();
+    _pageController = null;
     final immersive = _immersiveNotifier;
     if (immersive != null) {
       Future.microtask(() => immersive.setImmersive(false));
     }
     unawaited(AsbTheme.setImmersive(false));
     unawaited(AsbOrientation.applyAppDefault());
+    unawaited(ReaderBrightness.reset());
     unawaited(AsbScreenSecurity.setProtected(_screenSecurityToken, false));
     if (isDesktopNative && _isDesktopFullscreen) {
       unawaited(
@@ -341,6 +372,43 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     super.dispose();
   }
 
+  void _startLoadProgressTicker() {
+    _loadProgressTimer?.cancel();
+    _loadProgress = 0.08;
+    _loadDoneTick = false;
+    _loadProgressTimer = Timer.periodic(
+      const Duration(milliseconds: 110),
+      (timer) {
+        if (!mounted || !_loading || _loadDoneTick) {
+          timer.cancel();
+          return;
+        }
+        final remaining = 0.88 - _loadProgress;
+        if (remaining <= 0.01) {
+          timer.cancel();
+          return;
+        }
+        setState(() {
+          _loadProgress = (_loadProgress + remaining * 0.22).clamp(0.0, 0.88);
+        });
+      },
+    );
+  }
+
+  Future<void> _finishLoadProgressTicker() async {
+    _loadProgressTimer?.cancel();
+    _loadProgressTimer = null;
+    if (!mounted || widget.initialHtmlOverride != null || !_loading) return;
+    setState(() {
+      _loadProgress = 1.0;
+      _loadDoneTick = true;
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 260));
+    if (mounted) {
+      setState(() => _loadDoneTick = false);
+    }
+  }
+
   Future<void> _load({bool showSpinner = true}) async {
     _hasAutoCompletedThisSession = false;
     _hasUserScrolled = false;
@@ -348,6 +416,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       if (showSpinner) _loading = true;
       _error = null;
     });
+    if (showSpinner && widget.initialHtmlOverride == null) {
+      _startLoadProgressTicker();
+    }
     try {
       final sync = ref.read(readerSyncServiceProvider);
 
@@ -378,10 +449,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         isSampleLocked: loaded.isPaywallLocked,
       );
       if (parsed.blocks.isEmpty && !loaded.isPaywallLocked) {
+        _loadProgressTimer?.cancel();
         if (mounted) {
           setState(() {
             _loaded = loaded;
             _loading = false;
+            _loadDoneTick = false;
             _awaitingInitialRestore = false;
             _chromeVisible = true;
             _error =
@@ -393,6 +466,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       final annotations = await sync.loadLocalAnnotations(widget.slug);
       final needsRestore = annotations.lastParagraphId.isNotEmpty ||
           annotations.scrollPercent > 1.0;
+
+      if (showSpinner && !loaded.isOfflineSaved) {
+        await _finishLoadProgressTicker();
+      } else {
+        _loadProgressTimer?.cancel();
+      }
 
       if (mounted) {
         setState(() {
@@ -416,6 +495,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
           }
           _awaitingInitialRestore = needsRestore;
           _loading = false;
+          _loadDoneTick = false;
         });
         _syncScreenSecurity();
         _syncTimeTracker();
@@ -677,6 +757,62 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       return KeyEventResult.handled;
     }
 
+    final isHorizMode =
+        ref.read(readerSettingsProvider).navigationMode ==
+            ReaderNavigationMode.horizontal;
+    if (isHorizMode && _pages.isNotEmpty && _pageController?.hasClients == true) {
+      final totalSpreads = spreadCountForPages(
+        _pages.length,
+        isDoubleSpread: _lastDoubleSpread,
+        hasStandaloneEnd: hasStandaloneEndPage(_pages),
+      );
+      final curSpread =
+          (_pageController!.page?.round() ?? _pageController!.initialPage)
+              .clamp(0, math.max(0, totalSpreads - 1))
+              .toInt();
+      void moveSpread(int next) {
+        final clamped = next.clamp(0, math.max(0, totalSpreads - 1)).toInt();
+        if (clamped == curSpread) return;
+        if (ref.read(readerSettingsProvider).pageTurnAnimation) {
+          unawaited(
+            _pageController!.animateToPage(
+              clamped,
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+            ),
+          );
+        } else {
+          _pageController!.jumpToPage(clamped);
+        }
+      }
+
+      if (key == LogicalKeyboardKey.arrowLeft ||
+          key == LogicalKeyboardKey.pageDown ||
+          (key == LogicalKeyboardKey.space &&
+              !ctrlOrMeta &&
+              !HardwareKeyboard.instance.isShiftPressed)) {
+        moveSpread(curSpread + 1);
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.arrowRight ||
+          key == LogicalKeyboardKey.pageUp ||
+          (key == LogicalKeyboardKey.space &&
+              !ctrlOrMeta &&
+              HardwareKeyboard.instance.isShiftPressed)) {
+        moveSpread(curSpread - 1);
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.home) {
+        moveSpread(0);
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.end) {
+        moveSpread(totalSpreads - 1);
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
+
     if (!_scrollController.hasClients) return KeyEventResult.ignored;
     final viewportH = _scrollController.position.viewportDimension;
 
@@ -755,9 +891,257 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   GlobalKey _richTextKeyFor(int blockIdx) =>
       _proseRichTextKeys.putIfAbsent(blockIdx, () => GlobalKey());
 
+  GlobalKey _registerSliceKey(ReaderPageEntry entry) {
+    final blockIdx = entry.blockIndex!;
+    final k = '$blockIdx:${entry.startChar}:${entry.endChar}';
+    final existing = _activeSlices[k];
+    if (existing != null) {
+      _activeSlices[k] = (
+        blockIdx: blockIdx,
+        startChar: entry.startChar,
+        endChar: entry.endChar,
+        sliceBlock: entry.block!,
+        key: existing.key,
+      );
+      return existing.key;
+    }
+    final key = GlobalKey();
+    _activeSlices[k] = (
+      blockIdx: blockIdx,
+      startChar: entry.startChar,
+      endChar: entry.endChar,
+      sliceBlock: entry.block!,
+      key: key,
+    );
+    return key;
+  }
+
+  void _applyBrightnessSetting(ReaderSettings settings) {
+    if (!isAndroidNative) return;
+    final key =
+        '${settings.followDeviceBrightness}:${settings.readerBrightness.toStringAsFixed(3)}';
+    if (key == _lastBrightnessKey) return;
+    _lastBrightnessKey = key;
+    if (settings.followDeviceBrightness) {
+      unawaited(ReaderBrightness.reset());
+    } else {
+      unawaited(
+        ReaderBrightness.set(
+          ReaderBrightness.sliderToLinear(settings.readerBrightness),
+        ),
+      );
+    }
+  }
+
+  void _ensureHorizontalPagination({
+    required ParsedReaderDocument doc,
+    required ReaderSettings settings,
+    required double pageWidth,
+    required double pageHeight,
+    required bool isMobile,
+    required bool isDoubleSpread,
+    required bool isPaywallLocked,
+    required TextScaler textScaler,
+  }) {
+    final key = [
+      doc.blocks.length,
+      doc.footnotes.length,
+      isPaywallLocked ? 1 : 0,
+      pageWidth.round(),
+      pageHeight.round(),
+      settings.font.name,
+      settings.fontSize.toStringAsFixed(1),
+      settings.lineHeight.toStringAsFixed(2),
+      settings.widthKind.name,
+      settings.desktopSpread.name,
+      isMobile ? 1 : 0,
+      isDoubleSpread ? 1 : 0,
+      textScaler.scale(10).round(),
+    ].join('|');
+    if (key == _paginationCacheKey && _pages.isNotEmpty) return;
+
+    final nextPages = ReaderPaginator.paginate(
+      doc: doc,
+      pageWidth: pageWidth,
+      pageHeight: pageHeight,
+      settings: settings,
+      isMobile: isMobile,
+      theme: settings.theme,
+      isPaywallLocked: isPaywallLocked,
+      hasFootnotes: doc.footnotes.isNotEmpty,
+      textScaler: textScaler,
+    );
+    // Lock onto exact (blockIndex, charOffset) so font/leading tweaks keep the
+    // exact first visible line anchored at the top of the screen!
+    final anchorPage = findPageForAnchor(
+      nextPages,
+      paragraphId: _lastParagraphId,
+      blockIndex: _lastBlockIndex,
+      charOffset: _lastCharOffset,
+      percent: _scrollPercent,
+    );
+    final targetSpread = spreadIndexForPage(
+      anchorPage,
+      isDoubleSpread: isDoubleSpread,
+      hasStandaloneEnd: hasStandaloneEndPage(nextPages),
+      totalPages: nextPages.length,
+    );
+    _paginationCacheKey = key;
+    _activeSlices.clear();
+    _pages = nextPages;
+    _currentPageIndex = anchorPage;
+    _currentSpread = targetSpread;
+    _lastDoubleSpread = isDoubleSpread;
+
+    if (_pageController == null) {
+      _pageController = PageController(initialPage: targetSpread);
+    } else {
+      final ctrl = _pageController!;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || ctrl != _pageController) return;
+        if (ctrl.hasClients) {
+          final maxSpread = math.max(
+            0,
+            spreadCountForPages(
+                  _pages.length,
+                  isDoubleSpread: _lastDoubleSpread,
+                  hasStandaloneEnd: hasStandaloneEndPage(_pages),
+                ) -
+                1,
+          );
+          ctrl.jumpToPage(targetSpread.clamp(0, maxSpread).toInt());
+        }
+      });
+    }
+  }
+
+  void _onHorizontalSpreadChanged(int spread) {
+    final doc = _doc;
+    if (doc == null || _pages.isEmpty) return;
+    final standaloneEnd = hasStandaloneEndPage(_pages);
+    final pageIdx = primaryPageForSpread(
+      spread,
+      isDoubleSpread: _lastDoubleSpread,
+      totalPages: _pages.length,
+      hasStandaloneEnd: standaloneEnd,
+    );
+    final page = _pages[pageIdx];
+    final totalSpreads = spreadCountForPages(
+      _pages.length,
+      isDoubleSpread: _lastDoubleSpread,
+      hasStandaloneEnd: standaloneEnd,
+    );
+    final spreadPct = totalSpreads <= 1
+        ? 0.0
+        : (spread / (totalSpreads - 1) * 100.0).clamp(0.0, 100.0);
+    final pId = page.primaryParagraphId;
+    final anchor = page.firstProseAnchor;
+    final isEndReached = !_isSampleLocked &&
+        (spread >= totalSpreads - 1 ||
+            page.entries.any((e) => e.kind == ReaderPageEntryKind.endSection) ||
+            pageIdx >= _pages.length - 1);
+    final topBlockIdx = page.firstBlockIndex ??
+        (isEndReached ? math.max(0, doc.blocks.length - 1) : 0);
+    final nextTocId = resolveActiveReaderTocId(
+      doc.toc,
+      topBlockIdx,
+      footnotesVisible: page.hasFootnotesEntry,
+      sourcesStartBlockIndex: doc.sourcesStartBlockIndex,
+    );
+
+    if (mounted) {
+      setState(() {
+        _currentSpread = spread;
+        _currentPageIndex = pageIdx;
+        _scrollPercent = isEndReached ? 100.0 : spreadPct;
+        if (pId.isNotEmpty) _lastParagraphId = pId;
+        if (anchor != null) {
+          _lastBlockIndex = anchor.blockIndex;
+          _lastCharOffset = anchor.charOffset;
+        } else if (page.isCover) {
+          _lastBlockIndex = null;
+          _lastCharOffset = 0;
+        }
+        _activeTocId = nextTocId;
+      });
+    }
+
+    if (_isRestoringScroll) return;
+    _blockProgressSaveUntilScroll = false;
+    if (pageIdx > 0) _hasUserScrolled = true;
+    _timeTracker?.touch();
+
+    if (widget.initialHtmlOverride == null) {
+      if (isEndReached && !_hasAutoCompletedThisSession) {
+        _hasAutoCompletedThisSession = true;
+        _progressDebounce?.cancel();
+        _persistProgressNow(forceCompleted: true);
+      } else {
+        _progressDebounce?.cancel();
+        _progressDebounce = Timer(
+          const Duration(milliseconds: 900),
+          _persistProgressNow,
+        );
+      }
+    }
+  }
+
+  void _jumpToHorizontalPage(
+    int pageIndex, {
+    bool instant = false,
+  }) {
+    if (_pages.isEmpty) return;
+    final clampedPage = pageIndex.clamp(0, _pages.length - 1);
+    final targetSpread = spreadIndexForPage(
+      clampedPage,
+      isDoubleSpread: _lastDoubleSpread,
+      hasStandaloneEnd: hasStandaloneEndPage(_pages),
+      totalPages: _pages.length,
+    );
+    final ctrl = _pageController;
+    if (ctrl != null && ctrl.hasClients) {
+      if (instant || !ref.read(readerSettingsProvider).pageTurnAnimation) {
+        ctrl.jumpToPage(targetSpread);
+      } else {
+        unawaited(
+          ctrl.animateToPage(
+            targetSpread,
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+          ),
+        );
+      }
+    }
+    _onHorizontalSpreadChanged(targetSpread);
+  }
+
   ({int blockIdx, int plainOffset})? _hitTestProseOffset(Offset globalPos) {
     final doc = _doc;
     if (doc == null) return null;
+    final isHoriz = ref.read(readerSettingsProvider).navigationMode ==
+        ReaderNavigationMode.horizontal;
+    if (isHoriz) {
+      for (final meta in _activeSlices.values) {
+        final ro = meta.key.currentContext?.findRenderObject();
+        if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) continue;
+        final topLeft = ro.localToGlobal(Offset.zero);
+        final rect = Rect.fromLTWH(
+          topLeft.dx,
+          topLeft.dy,
+          ro.size.width,
+          ro.size.height,
+        );
+        if (!rect.contains(globalPos)) continue;
+        if (meta.blockIdx < 0 || meta.blockIdx >= doc.blocks.length) continue;
+        final local = ro.globalToLocal(globalPos);
+        final pos = ro.getPositionForOffset(local);
+        final localPlain = spanOffsetToPlainOffset(meta.sliceBlock, pos.offset);
+        final fullPlain = (meta.startChar + localPlain)
+            .clamp(0, doc.blocks[meta.blockIdx].plainText.length);
+        return (blockIdx: meta.blockIdx, plainOffset: fullPlain);
+      }
+      return null;
+    }
     for (final entry in _proseRichTextKeys.entries) {
       final ro = entry.value.currentContext?.findRenderObject();
       if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) continue;
@@ -854,16 +1238,64 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     }
   }
 
-  void _beginSelectionAt(int blockIdx, Offset globalPosition) {
+  ({
+    int startChar,
+    ReaderBlock sliceBlock,
+    RenderParagraph ro,
+  })? _mountedParagraphForBlock(
+    int blockIdx, {
+    int? plainOffsetHint,
+  }) {
+    final isHoriz = ref.read(readerSettingsProvider).navigationMode ==
+        ReaderNavigationMode.horizontal;
+    if (isHoriz) {
+      ({int startChar, ReaderBlock sliceBlock, RenderParagraph ro})? fallback;
+      for (final meta in _activeSlices.values) {
+        if (meta.blockIdx != blockIdx) continue;
+        final ro = meta.key.currentContext?.findRenderObject();
+        if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) continue;
+        final candidate = (
+          startChar: meta.startChar,
+          sliceBlock: meta.sliceBlock,
+          ro: ro,
+        );
+        if (plainOffsetHint != null &&
+            plainOffsetHint >= meta.startChar &&
+            plainOffsetHint <= meta.endChar) {
+          return candidate;
+        }
+        fallback ??= candidate;
+      }
+      return fallback;
+    }
+    final ro = _proseRichTextKeys[blockIdx]?.currentContext?.findRenderObject();
+    if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) return null;
+    final doc = _doc;
+    if (doc == null || blockIdx < 0 || blockIdx >= doc.blocks.length) {
+      return null;
+    }
+    return (startChar: 0, sliceBlock: doc.blocks[blockIdx], ro: ro);
+  }
+
+  void _beginSelectionAt(
+    int blockIdx,
+    Offset globalPosition, {
+    ReaderPageEntry? sliceEntry,
+  }) {
     final doc = _doc;
     if (doc == null || blockIdx < 0 || blockIdx >= doc.blocks.length) return;
-    final rp = _proseRichTextKeys[blockIdx]?.currentContext?.findRenderObject();
-    if (rp is! RenderParagraph || !rp.hasSize) return;
-    final block = doc.blocks[blockIdx];
+    final mountedPara = _mountedParagraphForBlock(
+      blockIdx,
+      plainOffsetHint: sliceEntry?.startChar,
+    );
+    if (mountedPara == null) return;
+    final rp = mountedPara.ro;
     final local = rp.globalToLocal(globalPosition);
     final pos = rp.getPositionForOffset(local);
-    final plainPos = spanOffsetToPlainOffset(block, pos.offset);
-    final word = findPersianWordRange(block.plainText, plainPos);
+    final localPlainPos = spanOffsetToPlainOffset(mountedPara.sliceBlock, pos.offset);
+    final plainPos = (mountedPara.startChar + localPlainPos)
+        .clamp(0, doc.blocks[blockIdx].plainText.length);
+    final word = findPersianWordRange(doc.blocks[blockIdx].plainText, plainPos);
     if (word == null) return;
 
     HapticFeedback.selectionClick();
@@ -967,30 +1399,63 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
 
     final target = globalPosition + _handleDragOffset;
     int? hitIdx;
+    int hitStartChar = 0;
+    ReaderBlock? hitSliceBlock;
     RenderParagraph? hitRp;
     var bestDist = double.infinity;
 
-    for (final entry in _proseRichTextKeys.entries) {
-      final ro = entry.value.currentContext?.findRenderObject();
-      if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) continue;
-      final topLeft = ro.localToGlobal(Offset.zero);
-      final bottom = topLeft.dy + ro.size.height;
-      final dist = target.dy < topLeft.dy
-          ? topLeft.dy - target.dy
-          : (target.dy > bottom ? target.dy - bottom : 0.0);
-      if (dist < bestDist) {
-        bestDist = dist;
-        hitIdx = entry.key;
-        hitRp = ro;
-        if (dist == 0.0) break;
+    final isHoriz = ref.read(readerSettingsProvider).navigationMode ==
+        ReaderNavigationMode.horizontal;
+    if (isHoriz) {
+      for (final meta in _activeSlices.values) {
+        final ro = meta.key.currentContext?.findRenderObject();
+        if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) continue;
+        final topLeft = ro.localToGlobal(Offset.zero);
+        final bottom = topLeft.dy + ro.size.height;
+        final dist = target.dy < topLeft.dy
+            ? topLeft.dy - target.dy
+            : (target.dy > bottom ? target.dy - bottom : 0.0);
+        if (dist < bestDist) {
+          bestDist = dist;
+          hitIdx = meta.blockIdx;
+          hitStartChar = meta.startChar;
+          hitSliceBlock = meta.sliceBlock;
+          hitRp = ro;
+          if (dist == 0.0) break;
+        }
+      }
+    } else {
+      for (final entry in _proseRichTextKeys.entries) {
+        final ro = entry.value.currentContext?.findRenderObject();
+        if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) continue;
+        final topLeft = ro.localToGlobal(Offset.zero);
+        final bottom = topLeft.dy + ro.size.height;
+        final dist = target.dy < topLeft.dy
+            ? topLeft.dy - target.dy
+            : (target.dy > bottom ? target.dy - bottom : 0.0);
+        if (dist < bestDist) {
+          bestDist = dist;
+          hitIdx = entry.key;
+          hitStartChar = 0;
+          hitSliceBlock =
+              entry.key < doc.blocks.length ? doc.blocks[entry.key] : null;
+          hitRp = ro;
+          if (dist == 0.0) break;
+        }
       }
     }
 
-    if (hitIdx == null || hitRp == null || hitIdx >= doc.blocks.length) return;
-    final block = doc.blocks[hitIdx];
+    if (hitIdx == null ||
+        hitRp == null ||
+        hitSliceBlock == null ||
+        hitIdx >= doc.blocks.length) {
+      return;
+    }
     final local = hitRp.globalToLocal(target);
     final pos = hitRp.getPositionForOffset(local);
-    final plainOff = spanOffsetToPlainOffset(block, pos.offset);
+    final plainOff = (hitStartChar +
+            spanOffsetToPlainOffset(hitSliceBlock, pos.offset))
+        .clamp(0, doc.blocks[hitIdx].plainText.length);
 
     var sBlock = sel.startBlockIndex;
     var sOff = sel.startOffset;
@@ -1371,6 +1836,26 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     bool instant = false,
   }) async {
     final doc = _doc;
+    final isHoriz =
+        ref.read(readerSettingsProvider).navigationMode ==
+            ReaderNavigationMode.horizontal;
+    if (doc != null && isHoriz && _pages.isNotEmpty) {
+      final target = findPageForAnchor(
+        _pages,
+        paragraphId: paragraphId,
+        percent: fallbackPercent,
+      );
+      _isRestoringScroll = true;
+      try {
+        _jumpToHorizontalPage(target, instant: true);
+      } finally {
+        _isRestoringScroll = false;
+        if (mounted && _awaitingInitialRestore) {
+          setState(() => _awaitingInitialRestore = false);
+        }
+      }
+      return;
+    }
     if (doc == null || !_scrollController.hasClients) {
       if (mounted && _awaitingInitialRestore) {
         setState(() => _awaitingInitialRestore = false);
@@ -1645,6 +2130,53 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     );
   }
 
+  Future<void> _restoreVerticalAfterModeSwitch({
+    required String anchorId,
+    required int? anchorBlockIndex,
+    required double fallbackPercent,
+  }) async {
+    try {
+      for (var attempt = 0; attempt < 6; attempt++) {
+        if (!mounted || _disposing) return;
+        if (_scrollController.hasClients &&
+            _scrollController.position.maxScrollExtent > 0) {
+          break;
+        }
+        await WidgetsBinding.instance.endOfFrame;
+      }
+      if (!mounted || _disposing) return;
+      final doc = _doc;
+      if (doc != null &&
+          anchorBlockIndex != null &&
+          anchorBlockIndex >= 0 &&
+          anchorBlockIndex < doc.blocks.length &&
+          _scrollController.hasClients) {
+        await _jumpToTarget(anchorBlockIndex, flash: false, instant: true);
+        if (mounted && _scrollController.hasClients) {
+          await WidgetsBinding.instance.endOfFrame;
+          if (!mounted || !_scrollController.hasClients) return;
+          final weighted = _computeWeightedReadingState(doc);
+          setState(() {
+            _scrollPercent = !_isSampleLocked && _hasReachedStoryEnd(doc)
+                ? 100.0
+                : (weighted.pct > 0.0 ? weighted.pct : fallbackPercent);
+            _lastBlockIndex = anchorBlockIndex;
+            _lastCharOffset = 0;
+            if (anchorId.startsWith('p-')) _lastParagraphId = anchorId;
+          });
+        }
+        return;
+      }
+      await _scrollToParagraphId(
+        anchorId,
+        fallbackPercent: fallbackPercent,
+        instant: true,
+      );
+    } finally {
+      _isRestoringScroll = false;
+    }
+  }
+
   void _syncScrollProgressNow() {
     if (!_scrollController.hasClients) return;
     final max = _scrollController.position.maxScrollExtent;
@@ -1664,6 +2196,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       }
       final topBlockIdx = weighted.topBlockIdx;
       if (!_isRestoringScroll) {
+        _lastBlockIndex = topBlockIdx;
+        _lastCharOffset = 0;
         final blockId = _resolveVisibleParagraphId(doc, topBlockIdx);
         if (blockId.isNotEmpty) {
           _lastParagraphId = blockId;
@@ -1762,9 +2296,17 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   }
 
   void _seekToPercent(double pct) {
-    if (!_scrollController.hasClients) return;
     final clampedPct = pct.clamp(0.0, 100.0);
     if (clampedPct > 0) _hasUserScrolled = true;
+    final isHoriz =
+        ref.read(readerSettingsProvider).navigationMode ==
+            ReaderNavigationMode.horizontal;
+    if (isHoriz && _pages.isNotEmpty) {
+      final targetPage = findPageForAnchor(_pages, percent: clampedPct);
+      _jumpToHorizontalPage(targetPage, instant: true);
+      return;
+    }
+    if (!_scrollController.hasClients) return;
     final gen = ++_seekGeneration;
     setState(() => _scrollPercent = clampedPct);
 
@@ -1836,6 +2378,46 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     if (doc == null || index < 0 || index >= doc.blocks.length) return;
     bool alive() =>
         mounted && (shouldContinue == null || shouldContinue());
+
+    final isHoriz =
+        ref.read(readerSettingsProvider).navigationMode ==
+            ReaderNavigationMode.horizontal;
+    if (isHoriz && _pages.isNotEmpty) {
+      int? targetOffset = startOffset;
+      if (targetOffset == null &&
+          (footnoteId != null || footnoteNumber != null)) {
+        for (final r in doc.blocks[index].footnoteRefs) {
+          if ((footnoteId != null && r.id == footnoteId) ||
+              (footnoteNumber != null && r.number == footnoteNumber)) {
+            targetOffset = r.offset;
+            break;
+          }
+        }
+      }
+      final targetPage = findPageForAnchor(
+        _pages,
+        blockIndex: index,
+        charOffset: targetOffset,
+      );
+      _jumpToHorizontalPage(targetPage, instant: instant);
+      if (!mounted || !flash) return;
+      _flashTimer?.cancel();
+      setState(() {
+        _jumpFlash = ReaderJumpFlashState(
+          blockIndex: index,
+          startOffset: startOffset,
+          endOffset: endOffset,
+          footnoteId: footnoteId,
+          footnoteNumber: footnoteNumber,
+          isBookmark: isBookmark,
+          isHeading: isHeading,
+        );
+      });
+      _flashTimer = Timer(const Duration(milliseconds: 2200), () {
+        if (mounted) setState(() => _jumpFlash = null);
+      });
+      return;
+    }
 
     // 1. Bring off-screen block into ListView's viewport using precomputed
     // cumulative weights + multi-pass convergence (up to 24 frames).
@@ -2057,6 +2639,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     final doc = _doc;
     if (doc == null) return;
     if (note.isTitleNote) {
+      final isHoriz =
+          ref.read(readerSettingsProvider).navigationMode ==
+              ReaderNavigationMode.horizontal;
+      if (isHoriz && _pages.isNotEmpty) {
+        _jumpToHorizontalPage(0);
+        return;
+      }
       if (_scrollController.hasClients) {
         unawaited(
           _scrollController.animateTo(
@@ -2227,6 +2816,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   }
 
   Future<void> _scrollToFootnotes() async {
+    final isHoriz =
+        ref.read(readerSettingsProvider).navigationMode ==
+            ReaderNavigationMode.horizontal;
+    if (isHoriz && _pages.isNotEmpty) {
+      final fnPage = findFootnotesPageIndex(_pages);
+      if (fnPage != null) _jumpToHorizontalPage(fnPage);
+      return;
+    }
     final srcIdx = _doc?.sourcesStartBlockIndex;
     if (srcIdx != null) {
       await _jumpToTarget(srcIdx, isHeading: true);
@@ -2270,6 +2867,16 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   }
 
   Future<void> _scrollToEndKey(GlobalKey key) async {
+    final isHoriz =
+        ref.read(readerSettingsProvider).navigationMode ==
+            ReaderNavigationMode.horizontal;
+    if (isHoriz && _pages.isNotEmpty) {
+      final target = key == _paywallSectionKey
+          ? (findPaywallPageIndex(_pages) ?? _pages.length - 1)
+          : (findFootnotesPageIndex(_pages) ?? _pages.length - 1);
+      _jumpToHorizontalPage(target);
+      return;
+    }
     if (!_scrollController.hasClients) return;
     var stalePasses = 0;
     for (var pass = 0; pass < 180; pass++) {
@@ -2348,6 +2955,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     }
     unawaited(AsbTheme.setImmersive(false));
     unawaited(AsbOrientation.applyAppDefault());
+    unawaited(ReaderBrightness.reset());
     final router = GoRouter.maybeOf(context);
     if (router != null) {
       if (router.canPop()) {
@@ -2697,7 +3305,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     );
   }
 
-  Future<T?> _showReaderSheet<T>(WidgetBuilder builder) async {
+  Future<T?> _showReaderSheet<T>(
+    WidgetBuilder builder, {
+    Color? barrierColor,
+  }) async {
     _footnotePopover.dismiss();
     setState(() => _sheetOpen = true);
     try {
@@ -2707,7 +3318,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         isScrollControlled: true,
         desktopMaxWidth: 520.0,
         desktopMaxHeightFactor: 0.84,
-        barrierColor: Colors.black.withValues(alpha: isDesktopNative ? 0.56 : 0.45),
+        barrierColor: barrierColor ??
+            Colors.black.withValues(alpha: isDesktopNative ? 0.56 : 0.45),
         builder: builder,
       );
     } finally {
@@ -2788,8 +3400,134 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
             onIncreaseFont: notifier.increaseFontSize,
             onLineHeight: notifier.setLineHeight,
             onWidthKind: notifier.setWidthKind,
+            onNavigationMode: (mode) => unawaited(notifier.setNavigationMode(mode)),
+            onPageTurnAnimation: (v) =>
+                unawaited(notifier.setPageTurnAnimation(v)),
+            onDesktopSpread: (spread) =>
+                unawaited(notifier.setDesktopSpread(spread)),
+            onFollowDeviceBrightness: isAndroidNative
+                ? (follow) {
+                    if (follow) {
+                      unawaited(notifier.setFollowDeviceBrightness(true));
+                      unawaited(ReaderBrightness.reset());
+                    } else {
+                      unawaited(() async {
+                        final sys = await ReaderBrightness.getSystemBrightness() ??
+                            _initialSystemBrightness;
+                        final seedSlider = sys != null
+                            ? ReaderBrightness.linearToSlider(sys)
+                            : current.readerBrightness;
+                        await notifier.setReaderBrightness(seedSlider);
+                        await ReaderBrightness.set(
+                          ReaderBrightness.sliderToLinear(seedSlider),
+                        );
+                      }());
+                    }
+                  }
+                : null,
+            onReaderBrightness: isAndroidNative
+                ? (sliderVal) {
+                    unawaited(notifier.setReaderBrightness(sliderVal));
+                    unawaited(
+                      ReaderBrightness.set(
+                        ReaderBrightness.sliderToLinear(sliderVal),
+                      ),
+                    );
+                  }
+                : null,
           );
         },
+      ),
+      barrierColor: isDesktopNative ? Colors.black26 : Colors.transparent,
+    );
+  }
+
+  void _openImageLightbox(
+    String imgUrl,
+    String caption,
+    ReaderThemeKind t,
+  ) {
+    if (imgUrl.isEmpty) return;
+    unawaited(
+      showDialog<void>(
+        context: context,
+        useRootNavigator: true,
+        barrierColor: const Color(0xF20D0D0D),
+        builder: (ctx) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            backgroundColor: Colors.transparent,
+            body: SafeArea(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  GestureDetector(
+                    onTap: () => Navigator.of(ctx).pop(),
+                    child: Center(
+                      child: InteractiveViewer(
+                        minScale: 1.0,
+                        maxScale: 4.0,
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: CachedNetworkImage(
+                                  cacheManager: AsbImageCacheManager.instance,
+                                  imageUrl: imgUrl,
+                                  fit: BoxFit.contain,
+                                ),
+                              ),
+                              if (caption.trim().isNotEmpty) ...[
+                                const SizedBox(height: 12),
+                                Text(
+                                  caption.trim(),
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontFamily: AsbFonts.ui,
+                                    fontSize: 13,
+                                    color: Color(0xFFDCD8CE),
+                                    height: 1.6,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  PositionedDirectional(
+                    top: 12,
+                    end: 12,
+                    child: Tooltip(
+                      message: 'بستن',
+                      child: Material(
+                        color: const Color(0x991C1C1C),
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          mouseCursor: SystemMouseCursors.click,
+                          customBorder: const CircleBorder(),
+                          onTap: () => Navigator.of(ctx).pop(),
+                          child: const SizedBox(
+                            width: 42,
+                            height: 42,
+                            child: Icon(
+                              Icons.close_rounded,
+                              color: Colors.white,
+                              size: 22,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -2797,8 +3535,23 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   void _openTocSheet(ReaderSettings settings) {
     final doc = _doc;
     if (doc == null) return;
-    final stateNow = _computeWeightedReadingState(doc);
-    final currentTocId = _computeActiveTocId(doc, stateNow.topBlockIdx);
+    final String currentTocId;
+    if (settings.navigationMode == ReaderNavigationMode.horizontal &&
+        _pages.isNotEmpty) {
+      final page = _pages[_currentPageIndex.clamp(0, _pages.length - 1)];
+      final isEnd = page.entries.any((e) => e.kind == ReaderPageEntryKind.endSection);
+      final topIdx = page.firstBlockIndex ??
+          (isEnd ? math.max(0, doc.blocks.length - 1) : 0);
+      currentTocId = resolveActiveReaderTocId(
+        doc.toc,
+        topIdx,
+        footnotesVisible: page.hasFootnotesEntry,
+        sourcesStartBlockIndex: doc.sourcesStartBlockIndex,
+      );
+    } else {
+      final stateNow = _computeWeightedReadingState(doc);
+      currentTocId = _computeActiveTocId(doc, stateNow.topBlockIdx);
+    }
     if (currentTocId != _activeTocId && mounted) {
       setState(() => _activeTocId = currentTocId);
     }
@@ -2997,6 +3750,49 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     );
     final settings = ref.watch(readerSettingsProvider);
     final t = settings.theme;
+    final isHorizontal =
+        settings.navigationMode == ReaderNavigationMode.horizontal;
+    _applyBrightnessSetting(settings);
+    if (_lastAppliedNavMode != null &&
+        _lastAppliedNavMode != settings.navigationMode &&
+        _doc != null) {
+      final prevMode = _lastAppliedNavMode!;
+      _lastAppliedNavMode = settings.navigationMode;
+      if (settings.navigationMode == ReaderNavigationMode.horizontal) {
+        if (_scrollController.hasClients &&
+            _scrollController.position.maxScrollExtent > 0) {
+          final w = _computeWeightedReadingState(_doc!);
+          _lastBlockIndex = w.topBlockIdx;
+          _lastCharOffset = 0;
+          _scrollPercent = w.pct;
+          final bId = _resolveVisibleParagraphId(_doc!, w.topBlockIdx);
+          if (bId.isNotEmpty) _lastParagraphId = bId;
+        }
+        _pageController?.dispose();
+        _pageController = null;
+        _paginationCacheKey = '';
+      } else if (prevMode == ReaderNavigationMode.horizontal) {
+        final anchorId = _lastParagraphId;
+        final anchorBlock = _lastBlockIndex;
+        final anchorPct = _scrollPercent;
+        _isRestoringScroll = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) {
+            _isRestoringScroll = false;
+            return;
+          }
+          unawaited(
+            _restoreVerticalAfterModeSwitch(
+              anchorId: anchorId,
+              anchorBlockIndex: anchorBlock,
+              fallbackPercent: anchorPct,
+            ),
+          );
+        });
+      }
+    } else {
+      _lastAppliedNavMode = settings.navigationMode;
+    }
     final detail = _loaded?.detail;
     final summary = widget.initialWork;
     final targetSlug = normalizeWorkSlug(widget.slug);
@@ -3139,8 +3935,64 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                 GestureDetector(
                   behavior: HitTestBehavior.translucent,
                   onTap: () => setState(() => _chromeVisible = !_chromeVisible),
-                  child: const Center(
-                    child: CircularProgressIndicator(color: AsbColors.ochre),
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 36),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 260),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (_loadDoneTick)
+                              Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  color: AsbColors.ochre.withValues(alpha: 0.16),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.check_rounded,
+                                  color: AsbColors.ochre,
+                                  size: 24,
+                                ),
+                              )
+                            else
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(999),
+                                child: LinearProgressIndicator(
+                                  value: _loadProgress > 0.02
+                                      ? _loadProgress.clamp(0.0, 1.0)
+                                      : null,
+                                  minHeight: 4,
+                                  backgroundColor: t.barBorder,
+                                  valueColor:
+                                      const AlwaysStoppedAnimation<Color>(
+                                    AsbColors.ochre,
+                                  ),
+                                ),
+                              ),
+                            const SizedBox(height: 12),
+                            Text(
+                              _loadDoneTick
+                                  ? 'آماده شد'
+                                  : (_loadProgress > 0.02
+                                      ? 'در حال بارگیری… ${PersianUtils.toPersianDigits((_loadProgress * 100).round())}٪'
+                                      : 'در حال بارگیری…'),
+                              style: TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: t.textSecondary,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 )
               else if (_error != null)
@@ -3290,7 +4142,283 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
               else if (_doc != null)
                 Opacity(
                   opacity: _awaitingInitialRestore ? 0.0 : 1.0,
-                  child: GestureDetector(
+                  child: isHorizontal
+                      ? LayoutBuilder(
+                          builder: (ctx, constraints) {
+                            final viewW = constraints.maxWidth;
+                            final viewH = constraints.maxHeight;
+                            final isDoubleSpread = isDesktopNative &&
+                                viewW >= 980.0 &&
+                                settings.desktopSpread ==
+                                    ReaderPageSpread.double;
+                            final colFullW =
+                                isDoubleSpread ? (viewW - 1.0) / 2.0 : viewW;
+                            final maxColW = isMobile
+                                ? 700.0
+                                : (isDoubleSpread
+                                    ? 640.0
+                                    : settings.widthKind.maxWidth);
+                            final innerW =
+                                math.min(colFullW, maxColW) - gutter * 2.0;
+                            final topChromeH = topInset + 52.0;
+                            final bottomChromeH = bottomInset + 64.0;
+                            final padTop = isDesktopNative
+                                ? 58.0
+                                : topInset + 18.0;
+                            final padBottom = isDesktopNative
+                                ? 56.0
+                                : bottomInset + 36.0;
+                            final innerH =
+                                math.max(160.0, viewH - padTop - padBottom);
+                            _ensureHorizontalPagination(
+                              doc: _doc!,
+                              settings: settings,
+                              pageWidth: innerW,
+                              pageHeight: innerH,
+                              isMobile: isMobile,
+                              isDoubleSpread: isDoubleSpread,
+                              isPaywallLocked: isPaywallLocked,
+                              textScaler: MediaQuery.textScalerOf(ctx),
+                            );
+
+                            Widget buildCoverWidget(
+                              BuildContext c,
+                              double availableH,
+                            ) =>
+                                _ReaderCoverHeader(
+                                  title: title,
+                                  titleNote: detail?.titleNote ?? '',
+                                  isTitleNoteActive:
+                                      _activeFootnoteId == 'fn-title',
+                                  onTapTitleNote:
+                                      (detail?.titleNote.trim() ?? '').isEmpty
+                                          ? null
+                                          : (starCtx) {
+                                              final doc = _doc;
+                                              if (doc == null) return;
+                                              ReaderFootnote? existing;
+                                              for (final f in doc.footnotes) {
+                                                if (f.isTitleNote) {
+                                                  existing = f;
+                                                  break;
+                                                }
+                                              }
+                                              final note = existing ??
+                                                  ReaderHtmlParser
+                                                      .parseTitleNote(
+                                                    detail!.titleNote,
+                                                  );
+                                              final numberedCount = doc
+                                                  .footnotes
+                                                  .where((f) => !f.isTitleNote)
+                                                  .length;
+                                              setState(() {
+                                                _activeNote = null;
+                                                _activeFootnoteId =
+                                                    _activeFootnoteId ==
+                                                                note.id &&
+                                                            _footnotePopover
+                                                                .isOpen
+                                                        ? null
+                                                        : note.id;
+                                              });
+                                              _footnotePopover.toggle(
+                                                context: context,
+                                                anchorContext: starCtx,
+                                                note: note,
+                                                totalCount:
+                                                    doc.footnotes.isNotEmpty
+                                                        ? doc.footnotes.length
+                                                        : 1,
+                                                numberedCount: numberedCount,
+                                                readerTheme: settings.theme,
+                                                onOpenIndex: (doc.footnotes
+                                                                .length >=
+                                                            2 &&
+                                                        !isPaywallLocked)
+                                                    ? () => unawaited(
+                                                          _scrollToFootnotes(),
+                                                        )
+                                                    : null,
+                                                onOpenHref: _handleFootnoteLink,
+                                                onDismissed: () {
+                                                  if (mounted &&
+                                                      !_disposing &&
+                                                      _activeFootnoteId ==
+                                                          note.id) {
+                                                    setState(
+                                                      () => _activeFootnoteId =
+                                                          null,
+                                                    );
+                                                  }
+                                                },
+                                              );
+                                            },
+                                  author: author,
+                                  translator: translator,
+                                  editor: detail?.editor ?? '',
+                                  designer: detail?.designer ?? '',
+                                  formattedDate: detail?.formattedDate ?? '',
+                                  readingTime: detail?.readingTime ?? 0,
+                                  coverUrl: coverUrl,
+                                  screenWidth:
+                                      isDoubleSpread ? viewW : media.size.width,
+                                  minHeight:
+                                      availableH.clamp(320.0, 540.0),
+                                  theme: t,
+                                  showBottomDivider: false,
+                                );
+
+                            Widget buildPaywallWidget(BuildContext c) =>
+                                _ReaderPaywallSection(
+                                  theme: t,
+                                  detail: detail,
+                                  isLoggedIn:
+                                      ref.watch(authProvider).isLoggedIn,
+                                  onRequireAuth: () async {
+                                    final ok = await showAsbAuthModal(
+                                      context,
+                                      themeOverride: _readerModalTheme(),
+                                    );
+                                    if (ok && mounted) await _load();
+                                  },
+                                  onPurchase: ({
+                                    required specialTier,
+                                    required euroLane,
+                                  }) {
+                                    if (detail != null) {
+                                      final hasSpecial = detail.specialPrice >
+                                          detail.activePrice;
+                                      final hasEur = detail.paypal &&
+                                          (detail.paypalPrice ?? 0) > 0;
+                                      showAsbAdaptiveSheet<void>(
+                                        context: context,
+                                        useRootNavigator: true,
+                                        isScrollControlled: true,
+                                        builder: (sheetCtx) => Theme(
+                                          data: _readerModalTheme(),
+                                          child: CheckoutSheet(
+                                            slug: widget.slug,
+                                            title: title,
+                                            price: detail.activePrice,
+                                            specialPrice: detail.specialPrice,
+                                            hasPaypal: detail.paypal,
+                                            paypalPrice: detail.paypalPrice,
+                                            specialPaypalPrice:
+                                                detail.specialPaypalPrice,
+                                            preselectedSpecialTier: hasSpecial
+                                                ? specialTier
+                                                : null,
+                                            preselectedEuroLane:
+                                                hasEur ? euroLane : null,
+                                            returnTo: detail.url.isNotEmpty
+                                                ? detail.url
+                                                : (widget.initialWork?.url
+                                                            .isNotEmpty ==
+                                                        true
+                                                    ? widget.initialWork!.url
+                                                    : '/'),
+                                            onUnlocked: () {
+                                              unawaited(_load());
+                                            },
+                                          ),
+                                        ),
+                                      );
+                                    } else {
+                                      Navigator.of(context).maybePop();
+                                    }
+                                  },
+                                  onExitToWork: _exitReader,
+                                  onRefresh: () => unawaited(_load()),
+                                );
+
+                            return ReaderHorizontalView(
+                              pages: _pages,
+                              controller: _pageController!,
+                              currentSpread: _currentSpread,
+                              settings: settings,
+                              isDoubleSpread: isDoubleSpread,
+                              isMobile: isMobile,
+                              chromeVisible: _chromeVisible,
+                              isSampleLocked: _isSampleLocked,
+                              topInset: topInset,
+                              bottomInset: bottomInset,
+                              topChromeHeight: topChromeH,
+                              bottomChromeHeight: bottomChromeH,
+                              gutter: gutter,
+                              contentPaddingTop: padTop,
+                              contentPaddingBottom: padBottom,
+                              hasActiveSelection: _selection != null,
+                              onToggleChrome: _handleProseTap,
+                              onSpreadChanged: _onHorizontalSpreadChanged,
+                              buildCover: buildCoverWidget,
+                              buildBlockSlice: (c, entry, g, lh) => _buildBlock(
+                                entry.block!,
+                                entry.blockIndex!,
+                                settings,
+                                isMobile: isMobile,
+                                gutter: g,
+                                sliceEntry: entry,
+                                sliceLineHeightPx: lh,
+                              ),
+                              buildFigurePage: (c, entry) => _buildBlock(
+                                entry.block!,
+                                entry.blockIndex!,
+                                settings,
+                                isMobile: isMobile,
+                                gutter: 0,
+                                isStandaloneFigure: true,
+                              ),
+                              buildFootnotes: (c, entry) {
+                                final fns = _doc!.footnotes;
+                                final s = (entry.footnoteStart ?? 0)
+                                    .clamp(0, fns.length);
+                                final e = (entry.footnoteEnd ?? fns.length)
+                                    .clamp(s, fns.length);
+                                return _ReaderFootnotesBlock(
+                                  footnotes: fns.sublist(s, e),
+                                  theme: t,
+                                  onTapBackref: _jumpToFootnote,
+                                  onOpenHref: _handleFootnoteLink,
+                                  horizontalPageMode: true,
+                                  showHeading: entry.showFootnotesHeading,
+                                  totalFootnotesCount: fns.length,
+                                );
+                              },
+                              buildPaywall: buildPaywallWidget,
+                              buildEndSection: (c) => _ReaderEndSection(
+                                footnotes: const [],
+                                showEndMark: true,
+                                horizontalCentered: true,
+                                isPremium: isPremiumWork,
+                                workTitle: title,
+                                creatorName: translator.isNotEmpty
+                                    ? translator
+                                    : author,
+                                theme: t,
+                                onTapBackref: _jumpToFootnote,
+                                onOpenHref: _handleFootnoteLink,
+                                onOpenTip: (amount) => _openReaderTip(
+                                  workTitle: title,
+                                  creatorName: translator.isNotEmpty
+                                      ? translator
+                                      : author,
+                                  isTranslator: translator.isNotEmpty,
+                                  initialAmount: amount,
+                                ),
+                              ),
+                              onPointerDownForSelection:
+                                  _handleMousePointerDown,
+                              onPointerMoveForSelection:
+                                  _handleMousePointerMove,
+                              onPointerUpForSelection: _handleMousePointerEnd,
+                              onPointerCancelForSelection:
+                                  _handleMousePointerEnd,
+                              onCtrlWheel: _handleReaderCtrlWheel,
+                            );
+                          },
+                        )
+                      : GestureDetector(
                     behavior: HitTestBehavior.translucent,
                     onTap: _handleProseTap,
                     child: Listener(
@@ -3574,8 +4702,33 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                   ),
                 ),
 
+              // Soft non-blocking scrim on mobile vertical chrome reveal.
+              if (!_loading &&
+                  _error == null &&
+                  !isHorizontal &&
+                  !isDesktopNative)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: AnimatedOpacity(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      opacity: (_chromeVisible && !_sheetOpen) ? 1.0 : 0.0,
+                      child: ColoredBox(
+                        color: Colors.black.withValues(
+                          alpha: t == ReaderThemeKind.dark ? 0.16 : 0.06,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+
               // Hidden-chrome thin 2px bottom progress edge + muted percentage
-              if (!_loading && _error == null && !showBottomBar && !_sheetOpen)
+              // (vertical mode only; horizontal renders its own clean indicator).
+              if (!_loading &&
+                  _error == null &&
+                  !showBottomBar &&
+                  !_sheetOpen &&
+                  !isHorizontal)
                 ReaderHiddenProgressEdge(
                   theme: t,
                   progressPercent: _scrollPercent,
@@ -3583,11 +4736,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                   isSampleLocked: _isSampleLocked,
                 ),
 
-              // Floating Top Charcoal Pill (hidden on open, revealed on tap or error)
+              // Full-width Theme-Shifted Top Bar (hidden on open, revealed on tap or error)
               AnimatedPositioned(
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
-                top: showTopBar ? topInset + 14 : -92,
+                top: showTopBar ? 0 : -(topInset + 64),
                 left: 0,
                 right: 0,
                 child: AnimatedOpacity(
@@ -3595,21 +4748,22 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                   opacity: showTopBar ? 1.0 : 0.0,
                   child: IgnorePointer(
                     ignoring: !showTopBar,
-                    child: Center(
-                      child: ReaderTopBarPill(
-                        theme: t,
-                        isOfflineSaved: _isOfflineSaved,
-                        onClose: _exitReader,
-                        onSettings: _openSettingsSheet,
-                        onToc: () => _openTocSheet(settings),
-                        onSearch: () => _openSearchSheet(settings),
-                        onNotebook: () => _openNotebookSheet(settings),
-                        onToggleOffline: _toggleOffline,
-                        isFullscreen: _isDesktopFullscreen,
-                        onToggleFullscreen: isDesktopNative
-                            ? () => unawaited(_toggleDesktopFullscreen())
-                            : null,
-                      ),
+                    child: ReaderTopBarPill(
+                      theme: t,
+                      isOfflineSaved: _isOfflineSaved,
+                      onClose: _exitReader,
+                      onSettings: _openSettingsSheet,
+                      onToc: () => _openTocSheet(settings),
+                      onSearch: () => _openSearchSheet(settings),
+                      onNotebook: () => _openNotebookSheet(settings),
+                      onToggleOffline: _toggleOffline,
+                      isFullscreen: _isDesktopFullscreen,
+                      onToggleFullscreen: isDesktopNative
+                          ? () => unawaited(_toggleDesktopFullscreen())
+                          : null,
+                      workTitle: title,
+                      workAuthor: author,
+                      topInset: topInset,
                     ),
                   ),
                 ),
@@ -3618,7 +4772,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
               // Non-modal Floating RTL Note Card
               if (_activeNote != null)
                 Positioned(
-                  bottom: bottomInset + (showBottomBar ? 104 : 64),
+                  bottom: bottomInset + (showBottomBar ? 92 : 64),
                   left: 16,
                   right: 16,
                   child: Center(
@@ -3634,11 +4788,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
               // Custom 1:1 Asb touch-selection handles + floating toolbar
               ..._buildSelectionOverlay(settings, topInset),
 
-              // Floating Bottom Progress Pill (hidden on open, revealed on tap)
+              // Full-width Theme-Shifted Bottom Progress Bar (hidden on open, revealed on tap)
               AnimatedPositioned(
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
-                bottom: showBottomBar ? bottomInset + 20 : -92,
+                bottom: showBottomBar ? 0 : -(bottomInset + 84),
                 left: 0,
                 right: 0,
                 child: AnimatedOpacity(
@@ -3646,13 +4800,31 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                   opacity: showBottomBar ? 1.0 : 0.0,
                   child: IgnorePointer(
                     ignoring: !showBottomBar,
-                    child: Center(
-                      child: ReaderBottomProgressPill(
-                        theme: t,
-                        progressPercent: _scrollPercent,
-                        onSeekPercent: _seekToPercent,
-                        isSampleLocked: _isSampleLocked,
-                      ),
+                    child: Builder(
+                      builder: (_) {
+                        final totalSpreads = spreadCountForPages(
+                          _pages.length,
+                          isDoubleSpread: _lastDoubleSpread,
+                          hasStandaloneEnd: hasStandaloneEndPage(_pages),
+                        );
+                        final safeSpread = totalSpreads > 0
+                            ? _currentSpread.clamp(0, totalSpreads - 1).toInt()
+                            : 0;
+                        return ReaderBottomProgressPill(
+                          theme: t,
+                          progressPercent: _scrollPercent,
+                          onSeekPercent: _seekToPercent,
+                          isSampleLocked: _isSampleLocked,
+                          currentPage: isHorizontal && totalSpreads > 0
+                              ? (safeSpread + 1)
+                              : null,
+                          secondPage: null,
+                          totalPages: isHorizontal && totalSpreads > 0
+                              ? totalSpreads
+                              : null,
+                          bottomInset: bottomInset,
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -3680,9 +4852,15 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     int plainOffset, {
     required bool isEnd,
   }) {
-    final ro = _proseRichTextKeys[blockIdx]?.currentContext?.findRenderObject();
-    if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) return null;
-    final spanOff = plainOffsetToSpanOffset(block, plainOffset);
+    final mountedPara = _mountedParagraphForBlock(
+      blockIdx,
+      plainOffsetHint: plainOffset,
+    );
+    if (mountedPara == null) return null;
+    final ro = mountedPara.ro;
+    final localPlain = (plainOffset - mountedPara.startChar)
+        .clamp(0, mountedPara.sliceBlock.plainText.length);
+    final spanOff = plainOffsetToSpanOffset(mountedPara.sliceBlock, localPlain);
     final totalSpanLen = ro.text.toPlainText().length;
     final clampedSpanOff = spanOff.clamp(0, totalSpanLen);
     final caretPos = TextPosition(offset: clampedSpanOff);
@@ -3844,6 +5022,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     ReaderSettings settings, {
     required bool isMobile,
     required double gutter,
+    ReaderPageEntry? sliceEntry,
+    double sliceLineHeightPx = 0.0,
+    bool isStandaloneFigure = false,
   }) {
     final t = settings.theme;
     final effectiveSize =
@@ -3860,6 +5041,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         );
 
     if (block.type == ReaderBlockType.divider) {
+      if (sliceEntry != null && sliceLineHeightPx > 0) {
+        return SizedBox(height: sliceLineHeightPx);
+      }
       return withGutter(
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 28),
@@ -3871,6 +5055,16 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     }
 
     if (block.type == ReaderBlockType.horizontalRule) {
+      if (sliceEntry != null && sliceLineHeightPx > 0) {
+        return withGutter(
+          SizedBox(
+            height: sliceLineHeightPx,
+            child: Center(
+              child: Divider(height: 1, thickness: 1, color: t.border),
+            ),
+          ),
+        );
+      }
       return withGutter(
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 28),
@@ -4018,21 +5212,33 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       final size = readerHeadingFontSize(block.type, effectiveSize);
       final headingFlash = activeJumpFlash?.isHeading ?? false;
       final headingColor = resolveColorClass(block.colorClass) ?? AsbColors.ochre;
+      final headingText = Text(
+        block.plainText,
+        style: TextStyle(
+          fontFamily: AsbFonts.display,
+          fontSize: size,
+          fontWeight: FontWeight.w700,
+          color: headingColor,
+          height: 1.6,
+          backgroundColor:
+              headingFlash ? AsbColors.ochre.withValues(alpha: 0.24) : null,
+        ),
+      );
+      if (sliceEntry != null && sliceEntry.estimatedHeight > 0) {
+        return withGutter(
+          SizedBox(
+            height: sliceEntry.estimatedHeight,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: headingText,
+            ),
+          ),
+        );
+      }
       return withGutter(
         Padding(
           padding: const EdgeInsets.only(top: 40, bottom: 16),
-          child: Text(
-            block.plainText,
-            style: TextStyle(
-              fontFamily: AsbFonts.display,
-              fontSize: size,
-              fontWeight: FontWeight.w700,
-              color: headingColor,
-              height: 1.6,
-              backgroundColor:
-                  headingFlash ? AsbColors.ochre.withValues(alpha: 0.24) : null,
-            ),
-          ),
+          child: headingText,
         ),
       );
     }
@@ -4041,53 +5247,76 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       final imgUrl = block.imageUrl.isNotEmpty
           ? AppConfig.resolveSiteUrl(block.imageUrl)
           : '';
+      final imageWidget = ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: CachedNetworkImage(
+          cacheManager: AsbImageCacheManager.instance,
+          imageUrl: imgUrl,
+          fit: BoxFit.contain,
+          errorWidget: (_, _, _) => Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 18,
+            ),
+            decoration: BoxDecoration(
+              color: t.cardSurface,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: t.border),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.image_not_supported_outlined,
+                  size: 18,
+                  color: t.textSecondary,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'تصویر در حالت آفلاین در دسترس نیست',
+                  style: TextStyle(
+                    fontFamily: AsbFonts.ui,
+                    fontSize: 12.5,
+                    color: t.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
       return withGutter(
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16),
+          padding: EdgeInsets.symmetric(
+            vertical: isStandaloneFigure ? 0 : 16,
+          ),
           child: Column(
+            mainAxisSize:
+                isStandaloneFigure ? MainAxisSize.min : MainAxisSize.max,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (imgUrl.isNotEmpty)
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: CachedNetworkImage(
-                    cacheManager: AsbImageCacheManager.instance,
-                    imageUrl: imgUrl,
-                    fit: BoxFit.contain,
-                    errorWidget: (_, _, _) => Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 18,
-                      ),
-                      decoration: BoxDecoration(
-                        color: t.cardSurface,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: t.border),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.image_not_supported_outlined,
-                            size: 18,
-                            color: t.textSecondary,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'تصویر در حالت آفلاین در دسترس نیست',
-                            style: TextStyle(
-                              fontFamily: AsbFonts.ui,
-                              fontSize: 12.5,
-                              color: t.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
+                MouseRegion(
+                  cursor: SystemMouseCursors.zoomIn,
+                  child: GestureDetector(
+                    onTap: () => _openImageLightbox(
+                      imgUrl,
+                      block.plainText,
+                      t,
                     ),
+                    child: isStandaloneFigure
+                        ? ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxHeight:
+                                  MediaQuery.sizeOf(context).height * 0.62,
+                            ),
+                            child: imageWidget,
+                          )
+                        : imageWidget,
                   ),
                 ),
               if (block.plainText.isNotEmpty) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 Text(
                   block.plainText,
                   textAlign: TextAlign.center,
@@ -4240,20 +5469,54 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       );
     }
 
-    final blockHighlights = _highlights
-        .where((h) => h.paragraphId == block.id)
-        .toList(growable: false);
-    final blockNotes =
-        _notes.where((n) => n.paragraphId == block.id).toList(growable: false);
-    final hasBookmark = _bookmarks.any((b) => b.paragraphId == block.id);
+    final blockHighlights = sliceEntry != null
+        ? sliceHighlightsForRange(
+            _highlights
+                .where((h) => h.paragraphId == block.id)
+                .toList(growable: false),
+            sliceEntry.startChar,
+            sliceEntry.endChar,
+          )
+        : _highlights
+            .where((h) => h.paragraphId == block.id)
+            .toList(growable: false);
+    final blockNotes = sliceEntry != null
+        ? sliceNotesForRange(
+            _notes
+                .where((n) => n.paragraphId == block.id)
+                .toList(growable: false),
+            sliceEntry.startChar,
+            sliceEntry.endChar,
+            isContinuation: sliceEntry.isContinuation,
+          )
+        : _notes
+            .where((n) => n.paragraphId == block.id)
+            .toList(growable: false);
+    final hasBookmark = (sliceEntry == null || !sliceEntry.isContinuation) &&
+        _bookmarks.any((b) => b.paragraphId == block.id);
     final isLeavingBookmark = _leavingBookmarkIds.contains(block.id);
     final isPaywallLocked = (_loaded?.isPaywallLocked ?? false) ||
         (_loaded?.lockedHeadings.isNotEmpty ?? false);
 
+    final fullSelectionSlice =
+        _selection?.sliceForBlock(blockIdx, _doc?.blocks[blockIdx].plainText.length ?? block.plainText.length);
+    final ({int start, int end})? effectiveSelectionSlice;
+    if (sliceEntry != null && fullSelectionSlice != null) {
+      final s = (fullSelectionSlice.start - sliceEntry.startChar)
+          .clamp(0, block.plainText.length);
+      final e = (fullSelectionSlice.end - sliceEntry.startChar)
+          .clamp(0, block.plainText.length);
+      effectiveSelectionSlice = e > s ? (start: s, end: e) : null;
+    } else {
+      effectiveSelectionSlice = fullSelectionSlice;
+    }
+
     return ReaderSelectableParagraph(
       block: block,
-      richTextKey: _richTextKeyFor(blockIdx),
-      selectionSlice: _selection?.sliceForBlock(blockIdx, block.plainText.length),
+      richTextKey: sliceEntry != null
+          ? _registerSliceKey(sliceEntry)
+          : _richTextKeyFor(blockIdx),
+      selectionSlice: effectiveSelectionSlice,
       hasActiveSelection: _selection != null,
       gutterWidth: gutter,
       indentWidth: isMobile ? 24.0 : 40.0,
@@ -4266,7 +5529,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       activeFootnoteId: _activeFootnoteId,
       jumpFlash: activeJumpFlash,
       onTapProse: _handleProseTap,
-      onLongPressAt: (globalPos) => _beginSelectionAt(blockIdx, globalPos),
+      onLongPressAt: (globalPos) => _beginSelectionAt(
+        blockIdx,
+        globalPos,
+        sliceEntry: sliceEntry,
+      ),
       onTapHighlight: (h) {
         if (_wasJustClearingSelection()) return;
         _removeHighlight(h);
@@ -4465,6 +5732,7 @@ class _ReaderCoverHeader extends StatelessWidget {
     required this.screenWidth,
     required this.minHeight,
     required this.theme,
+    this.showBottomDivider = true,
   });
 
   final String title;
@@ -4481,6 +5749,7 @@ class _ReaderCoverHeader extends StatelessWidget {
   final double screenWidth;
   final double minHeight;
   final ReaderThemeKind theme;
+  final bool showBottomDivider;
 
   @override
   Widget build(BuildContext context) {
@@ -4631,22 +5900,24 @@ class _ReaderCoverHeader extends StatelessWidget {
                   color: theme.textSecondary,
                 ),
               ),
-            const SizedBox(height: 28),
-            Container(
-              width: math.min(160.0, screenWidth * 0.44),
-              height: 1,
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    Color(0x00D49A00),
-                    Color(0x8CD49A00),
-                    Color(0x00D49A00),
-                  ],
-                  stops: [0.0, 0.5, 1.0],
+            if (showBottomDivider) ...[
+              const SizedBox(height: 28),
+              Container(
+                width: math.min(160.0, screenWidth * 0.44),
+                height: 1,
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      Color(0x00D49A00),
+                      Color(0x8CD49A00),
+                      Color(0x00D49A00),
+                    ],
+                    stops: [0.0, 0.5, 1.0],
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 4),
+              const SizedBox(height: 4),
+            ],
           ],
         ),
       ),
@@ -4661,12 +5932,18 @@ class _ReaderFootnotesBlock extends StatefulWidget {
     required this.theme,
     required this.onTapBackref,
     this.onOpenHref,
+    this.horizontalPageMode = false,
+    this.showHeading = true,
+    this.totalFootnotesCount,
   });
 
   final List<ReaderFootnote> footnotes;
   final ReaderThemeKind theme;
   final ValueChanged<ReaderFootnote> onTapBackref;
   final ValueChanged<String>? onOpenHref;
+  final bool horizontalPageMode;
+  final bool showHeading;
+  final int? totalFootnotesCount;
 
   @override
   State<_ReaderFootnotesBlock> createState() => _ReaderFootnotesBlockState();
@@ -4698,7 +5975,31 @@ class _ReaderFootnotesBlockState extends State<_ReaderFootnotesBlock> {
       r.dispose();
     }
     _recognizers.clear();
-    final heading = widget.footnotes.length == 1 ? 'پانویس' : 'پانویس‌ها';
+    final effectiveTotal = widget.totalFootnotesCount ?? widget.footnotes.length;
+    final heading = effectiveTotal == 1 ? 'پانویس' : 'پانویس‌ها';
+
+    if (widget.horizontalPageMode) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.showHeading)
+            Padding(
+              padding: const EdgeInsets.only(top: 12, bottom: 16),
+              child: Text(
+                heading,
+                style: const TextStyle(
+                  fontFamily: AsbFonts.display,
+                  fontSize: 17.6,
+                  fontWeight: FontWeight.w700,
+                  color: AsbColors.ochre,
+                  height: 1.5,
+                ),
+              ),
+            ),
+          for (final fn in widget.footnotes) _buildFootnoteItem(fn),
+        ],
+      );
+    }
 
     return Container(
       margin: const EdgeInsets.only(top: 48),
@@ -4830,6 +6131,7 @@ class _ReaderEndSection extends StatefulWidget {
     this.footnotesKey,
     required this.footnotes,
     required this.showEndMark,
+    this.horizontalCentered = false,
     this.isPremium = true,
     this.workTitle = '',
     this.creatorName = '',
@@ -4842,6 +6144,7 @@ class _ReaderEndSection extends StatefulWidget {
   final GlobalKey? footnotesKey;
   final List<ReaderFootnote> footnotes;
   final bool showEndMark;
+  final bool horizontalCentered;
   final bool isPremium;
   final String workTitle;
   final String creatorName;
@@ -4870,7 +6173,9 @@ class _ReaderEndSectionState extends State<_ReaderEndSection> {
           ),
         if (widget.showEndMark)
           Padding(
-            padding: const EdgeInsets.only(top: 56, bottom: 32),
+            padding: widget.horizontalCentered
+                ? const EdgeInsets.symmetric(vertical: 16)
+                : const EdgeInsets.only(top: 56, bottom: 32),
             child: Column(
               children: [
                 _endHairline(),

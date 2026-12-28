@@ -39,11 +39,10 @@ abstract final class ReaderOverlaySvgs {
       '</svg>';
 
   static const String notebook =
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
-      '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>'
-      '<path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>'
-      '<line x1="9" y1="7" x2="17" y2="7"/><line x1="9" y1="11" x2="14" y2="11"/>'
-      '</svg>';
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/>'
+      '<rect width="16" height="20" x="4" y="2" rx="2"/>'
+      '<path d="M9.5 8h5"/></svg>';
 
   static const String offlineDownload =
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
@@ -123,21 +122,25 @@ abstract final class ReaderOverlaySvgs {
 }
 
 /// Floating charcoal top bar mirrored 1:1 from `#ereader-top-bar`:
-/// Exit × (38x38) | divider | Settings (38x38) | TOC (36x36) | Search (36x36) |
-/// Notebook دفترچه‌ی من (36x36) | Offline download (38x38).
+/// Full-width theme-shifted top bar for the Asb reader:
+/// Center dot-separated tools (`× • ⚙ • [⛶ •] ≡ • 🔍 • 📓`) with NO download button.
+/// On wide desktop, work title sits at start (right) and author sits at end (left).
 class ReaderTopBarPill extends StatelessWidget {
   const ReaderTopBarPill({
     super.key,
     required this.theme,
-    required this.isOfflineSaved,
+    this.isOfflineSaved = false,
     required this.onClose,
     required this.onSettings,
     required this.onToc,
     required this.onSearch,
     required this.onNotebook,
-    required this.onToggleOffline,
+    this.onToggleOffline,
     this.isFullscreen = false,
     this.onToggleFullscreen,
+    this.workTitle = '',
+    this.workAuthor = '',
+    this.topInset = 0.0,
   });
 
   final ReaderThemeKind theme;
@@ -147,103 +150,174 @@ class ReaderTopBarPill extends StatelessWidget {
   final VoidCallback onToc;
   final VoidCallback onSearch;
   final VoidCallback onNotebook;
-  final VoidCallback onToggleOffline;
+  final VoidCallback? onToggleOffline;
   final bool isFullscreen;
   final VoidCallback? onToggleFullscreen;
+  final String workTitle;
+  final String workAuthor;
+  final double topInset;
+
+  Widget _brandDot() => Container(
+        width: 1,
+        height: 14,
+        margin: const EdgeInsets.symmetric(horizontal: 5),
+        color: AsbColors.ochre.withValues(alpha: 0.28),
+      );
 
   @override
   Widget build(BuildContext context) {
-    return MediaQuery.withNoTextScaling(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: theme.pillBg,
-          borderRadius: BorderRadius.circular(28),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x59000000),
-              blurRadius: 30,
-              offset: Offset(0, 12),
-            ),
-          ],
+    final screenW = MediaQuery.sizeOf(context).width;
+    final showDesktopMeta = isDesktopNative &&
+        screenW >= 760 &&
+        (workTitle.trim().isNotEmpty || workAuthor.trim().isNotEmpty);
+    final iconColor = theme.textPrimary;
+    final splash = AsbColors.ochre.withValues(alpha: 0.14);
+
+    final toolsRow = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _PillSvgIcon(
+          svg: ReaderOverlaySvgs.close,
+          tooltip: 'خروج از حالت مطالعه',
+          size: 36,
+          iconSize: 19,
+          color: iconColor,
+          splashColor: AsbColors.highlightRed.withValues(alpha: 0.18),
+          onTap: onClose,
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _PillSvgIcon(
-              svg: ReaderOverlaySvgs.close,
-              tooltip: 'خروج از حالت مطالعه',
-              size: 38,
-              iconSize: 20,
-              splashColor: AsbColors.highlightRed.withValues(alpha: 0.25),
-              onTap: onClose,
+        _brandDot(),
+        _PillSvgIcon(
+          svg: ReaderOverlaySvgs.settingsGear,
+          tooltip: 'تنظیمات مطالعه',
+          size: 36,
+          iconSize: 18,
+          color: iconColor,
+          splashColor: splash,
+          onTap: onSettings,
+        ),
+        if (onToggleFullscreen != null) ...[
+          _brandDot(),
+          _PillSvgIcon(
+            svg: isFullscreen
+                ? ReaderOverlaySvgs.exitFullscreen
+                : ReaderOverlaySvgs.enterFullscreen,
+            tooltip: isFullscreen
+                ? 'خروج از تمام‌صفحه (\u2066Esc\u2069)'
+                : 'نمای تمام‌صفحه (\u2066F11\u2069)',
+            size: 36,
+            iconSize: 18,
+            color: isFullscreen ? AsbColors.ochre : iconColor,
+            splashColor: splash,
+            onTap: onToggleFullscreen!,
+          ),
+        ],
+        _brandDot(),
+        _PillSvgIcon(
+          svg: ReaderOverlaySvgs.tocList,
+          tooltip: 'فهرست مطالب',
+          size: 36,
+          iconSize: 18,
+          color: iconColor,
+          splashColor: splash,
+          onTap: onToc,
+        ),
+        _brandDot(),
+        _PillSvgIcon(
+          svg: ReaderOverlaySvgs.search,
+          tooltip: 'جست‌وجو در متن',
+          size: 36,
+          iconSize: 18,
+          color: iconColor,
+          splashColor: splash,
+          onTap: onSearch,
+        ),
+        _brandDot(),
+        _PillSvgIcon(
+          svg: ReaderOverlaySvgs.notebook,
+          tooltip: 'دفترچه‌ی من',
+          size: 36,
+          iconSize: 18,
+          color: iconColor,
+          splashColor: splash,
+          onTap: onNotebook,
+        ),
+      ],
+    );
+
+    final sideMaxW = math.max(80.0, (screenW - 360.0) / 2.0);
+    final effectiveTop = isDesktopNative
+        ? topInset
+        : (topInset > 26.0 ? topInset - 6.0 : math.max(topInset, 8.0));
+    final rowHeight = isDesktopNative ? 52.0 : 46.0;
+
+    return MediaQuery.withNoTextScaling(
+      child: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Container(
+          width: double.infinity,
+          height: effectiveTop + rowHeight,
+          padding: EdgeInsets.only(top: effectiveTop, left: 16, right: 16),
+          decoration: BoxDecoration(
+            color: theme.barBackground,
+            border: Border(
+              bottom: BorderSide(color: theme.barBorder, width: 1),
             ),
-            Container(
-              width: 1,
-              height: 20,
-              margin: const EdgeInsets.symmetric(horizontal: 4),
-              color: Colors.white24,
-            ),
-            _PillSvgIcon(
-              svg: ReaderOverlaySvgs.settingsGear,
-              tooltip: 'تنظیمات مطالعه',
-              size: 38,
-              iconSize: 18,
-              onTap: onSettings,
-            ),
-            if (onToggleFullscreen != null) ...[
-              const SizedBox(width: 6),
-              _PillSvgIcon(
-                svg: isFullscreen
-                    ? ReaderOverlaySvgs.exitFullscreen
-                    : ReaderOverlaySvgs.enterFullscreen,
-                tooltip: isFullscreen
-                    ? 'خروج از تمام‌صفحه (\u2066Esc\u2069)'
-                    : 'نمای تمام‌صفحه (\u2066F11\u2069)',
-                size: 36,
-                iconSize: 18,
-                color: isFullscreen ? AsbColors.ochre : Colors.white,
-                onTap: onToggleFullscreen!,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(
+                  alpha: theme == ReaderThemeKind.dark ? 0.34 : 0.08,
+                ),
+                blurRadius: 16,
+                offset: const Offset(0, 4),
               ),
             ],
-            const SizedBox(width: 6),
-            _PillSvgIcon(
-              svg: ReaderOverlaySvgs.tocList,
-              tooltip: 'فهرست مطالب',
-              size: 36,
-              iconSize: 18,
-              onTap: onToc,
-            ),
-            const SizedBox(width: 6),
-            _PillSvgIcon(
-              svg: ReaderOverlaySvgs.search,
-              tooltip: 'جست‌وجو در متن',
-              size: 36,
-              iconSize: 18,
-              onTap: onSearch,
-            ),
-            const SizedBox(width: 6),
-            _PillSvgIcon(
-              svg: ReaderOverlaySvgs.notebook,
-              tooltip: 'دفترچه‌ی من',
-              size: 36,
-              iconSize: 18,
-              onTap: onNotebook,
-            ),
-            const SizedBox(width: 6),
-            _PillSvgIcon(
-              svg: isOfflineSaved
-                  ? ReaderOverlaySvgs.offlineSaved
-                  : ReaderOverlaySvgs.offlineDownload,
-              tooltip: isOfflineSaved
-                  ? 'حذف نسخه‌ی آفلاین'
-                  : 'ذخیره برای مطالعه‌ی آفلاین',
-              size: 38,
-              iconSize: 18,
-              color: isOfflineSaved ? AsbColors.ochre : Colors.white,
-              onTap: onToggleOffline,
-            ),
-          ],
+          ),
+          child: showDesktopMeta
+              ? Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Center(child: toolsRow),
+                    if (workTitle.trim().isNotEmpty)
+                      PositionedDirectional(
+                        start: 4,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: sideMaxW),
+                          child: Text(
+                            workTitle.trim(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: AsbFonts.display,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: theme.textPrimary,
+                              height: 1.2,
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (workAuthor.trim().isNotEmpty)
+                      PositionedDirectional(
+                        end: 4,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: sideMaxW),
+                          child: Text(
+                            workAuthor.trim(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: AsbFonts.ui,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w500,
+                              color: theme.textSecondary,
+                              height: 1.2,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                )
+              : Center(child: toolsRow),
         ),
       ),
     );
@@ -298,7 +372,10 @@ class _PillSvgIcon extends StatelessWidget {
   }
 }
 
-/// Revealed bottom pill matching `#ereader-progress-footer` (`320×38`, `border-radius: 20`).
+/// Full-width theme-shifted bottom progress bar:
+/// - Horizontal mode: `صفحه‌ی X از Y` on the right, percentage on the left,
+///   and a crisp RTL ochre scrubber beneath.
+/// - Vertical mode: full-width RTL ochre scrubber + percentage on the left.
 class ReaderBottomProgressPill extends StatelessWidget {
   const ReaderBottomProgressPill({
     super.key,
@@ -306,12 +383,20 @@ class ReaderBottomProgressPill extends StatelessWidget {
     required this.progressPercent,
     required this.onSeekPercent,
     this.isSampleLocked = false,
+    this.currentPage,
+    this.secondPage,
+    this.totalPages,
+    this.bottomInset = 0.0,
   });
 
   final ReaderThemeKind theme;
   final double progressPercent;
   final ValueChanged<double> onSeekPercent;
   final bool isSampleLocked;
+  final int? currentPage;
+  final int? secondPage;
+  final int? totalPages;
+  final double bottomInset;
 
   void _handleSeek(BuildContext context, Offset localPosition, double width) {
     if (width <= 0) return;
@@ -319,92 +404,209 @@ class ReaderBottomProgressPill extends StatelessWidget {
     onSeekPercent((fraction.clamp(0.0, 1.0)) * 100.0);
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final pct = progressPercent.round().clamp(0, 100);
-    final screenW = MediaQuery.sizeOf(context).width;
-    final pillW = math.min(320.0, screenW - 40.0);
-
-    return MediaQuery.withNoTextScaling(
-      child: Container(
-        width: pillW,
-        height: 38,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        decoration: BoxDecoration(
-          color: theme.pillBg,
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x40000000),
-              blurRadius: 24,
-              offset: Offset(0, 8),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: LayoutBuilder(
-                builder: (ctx, constraints) {
-                  final trackW = constraints.maxWidth;
-                  return MouseRegion(
-                    cursor: SystemMouseCursors.click,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTapDown: (d) => _handleSeek(ctx, d.localPosition, trackW),
-                      onHorizontalDragUpdate: (d) =>
-                          _handleSeek(ctx, d.localPosition, trackW),
-                    child: SizedBox(
-                      height: 30,
-                      child: Center(
-                        child: Container(
-                          height: 2,
-                          width: trackW,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                          alignment: AlignmentDirectional.centerStart,
-                          child: FractionallySizedBox(
-                            widthFactor:
-                                (progressPercent / 100.0).clamp(0.0, 1.0),
-                            child: Container(
-                              height: 2,
-                              decoration: BoxDecoration(
-                                color: AsbColors.ochre,
-                                borderRadius: BorderRadius.circular(2),
-                              ),
-                            ),
-                          ),
+  Widget _buildTrack(BuildContext context) {
+    final frac = (progressPercent / 100.0).clamp(0.0, 1.0);
+    return LayoutBuilder(
+      builder: (ctx, constraints) {
+        final trackW = constraints.maxWidth;
+        const thumbSize = 12.0;
+        final thumbRight = ((trackW - thumbSize) * frac)
+            .clamp(0.0, math.max(0.0, trackW - thumbSize))
+            .toDouble();
+        return MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (d) => _handleSeek(ctx, d.localPosition, trackW),
+            onHorizontalDragUpdate: (d) =>
+                _handleSeek(ctx, d.localPosition, trackW),
+            child: SizedBox(
+              height: 24,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Container(
+                    height: 3,
+                    width: trackW,
+                    decoration: BoxDecoration(
+                      color: theme.barBorder,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    alignment: AlignmentDirectional.centerStart,
+                    child: FractionallySizedBox(
+                      widthFactor: frac,
+                      child: Container(
+                        height: 3,
+                        decoration: BoxDecoration(
+                          color: AsbColors.ochre,
+                          borderRadius: BorderRadius.circular(999),
                         ),
                       ),
                     ),
+                  ),
+                  if (!isSampleLocked)
+                    PositionedDirectional(
+                      start: thumbRight,
+                      child: Container(
+                        width: thumbSize,
+                        height: thumbSize,
+                        decoration: BoxDecoration(
+                          color: AsbColors.ochre,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 1.8),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x33000000),
+                              blurRadius: 4,
+                              offset: Offset(0, 1),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                  );
-                },
+                ],
               ),
             ),
-            const SizedBox(width: 10),
-            ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 34),
-              child: Text(
-                isSampleLocked
-                    ? 'نمونه'
-                    : '${PersianUtils.toPersianDigits(pct)}٪',
-                textDirection:
-                    isSampleLocked ? TextDirection.rtl : TextDirection.ltr,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: AsbFonts.ui,
-                  color: Colors.white.withValues(alpha: 0.88),
-                  fontSize: 12,
-                  height: 1.0,
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pct = progressPercent.round().clamp(0, 100);
+    final hasPages =
+        currentPage != null && totalPages != null && totalPages! > 0;
+    final bottomPad = math.max(bottomInset + 4.0, 14.0);
+
+    if (hasPages) {
+      final pStr =
+          PersianUtils.toPersianDigits(currentPage!.clamp(1, totalPages!));
+      final tStr = PersianUtils.toPersianDigits(totalPages!);
+      final pageLabel = isSampleLocked
+          ? 'نمونه'
+          : (secondPage != null
+              ? 'صفحه‌ی $pStr و ${PersianUtils.toPersianDigits(secondPage!.clamp(1, totalPages!))} از $tStr'
+              : 'صفحه‌ی $pStr از $tStr');
+
+      return MediaQuery.withNoTextScaling(
+        child: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Container(
+            width: double.infinity,
+            padding: EdgeInsets.fromLTRB(20, 10, 20, bottomPad),
+            decoration: BoxDecoration(
+              color: theme.barBackground,
+              border: Border(
+                top: BorderSide(color: theme.barBorder, width: 1),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(
+                    alpha: theme == ReaderThemeKind.dark ? 0.34 : 0.08,
+                  ),
+                  blurRadius: 16,
+                  offset: const Offset(0, -4),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      pageLabel,
+                      textDirection: TextDirection.rtl,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        color: theme.textSecondary,
+                        fontSize: 12,
+                        height: 1.2,
+                        fontWeight: FontWeight.w500,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    const Spacer(),
+                    if (!isSampleLocked)
+                      Text(
+                        '${PersianUtils.toPersianDigits(pct)}٪',
+                        textDirection: TextDirection.ltr,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          color: theme.textPrimary,
+                          fontSize: 12,
+                          height: 1.2,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                _buildTrack(context),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return MediaQuery.withNoTextScaling(
+      child: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Container(
+          width: double.infinity,
+          padding: EdgeInsets.fromLTRB(20, 8, 20, bottomPad),
+          decoration: BoxDecoration(
+            color: theme.barBackground,
+            border: Border(
+              top: BorderSide(color: theme.barBorder, width: 1),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(
+                  alpha: theme == ReaderThemeKind.dark ? 0.34 : 0.08,
+                ),
+                blurRadius: 16,
+                offset: const Offset(0, -4),
+              ),
+            ],
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(child: _buildTrack(context)),
+              const SizedBox(width: 14),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 36),
+                child: SizedBox(
+                  height: 24,
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      isSampleLocked
+                          ? 'نمونه'
+                          : '${PersianUtils.toPersianDigits(pct)}٪',
+                      textDirection:
+                          isSampleLocked ? TextDirection.rtl : TextDirection.ltr,
+                      textAlign: TextAlign.start,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.ui,
+                        color: theme.textPrimary,
+                        fontSize: 12,
+                        height: 1.2,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -899,6 +1101,11 @@ class ReaderSettingsSheet extends StatefulWidget {
     required this.onIncreaseFont,
     required this.onLineHeight,
     this.onWidthKind,
+    this.onNavigationMode,
+    this.onPageTurnAnimation,
+    this.onDesktopSpread,
+    this.onFollowDeviceBrightness,
+    this.onReaderBrightness,
   });
 
   final ReaderSettings settings;
@@ -908,6 +1115,11 @@ class ReaderSettingsSheet extends StatefulWidget {
   final VoidCallback onIncreaseFont;
   final ValueChanged<double> onLineHeight;
   final ValueChanged<ReaderWidthKind>? onWidthKind;
+  final ValueChanged<ReaderNavigationMode>? onNavigationMode;
+  final ValueChanged<bool>? onPageTurnAnimation;
+  final ValueChanged<ReaderPageSpread>? onDesktopSpread;
+  final ValueChanged<bool>? onFollowDeviceBrightness;
+  final ValueChanged<double>? onReaderBrightness;
 
   @override
   State<ReaderSettingsSheet> createState() => _ReaderSettingsSheetState();
@@ -915,6 +1127,7 @@ class ReaderSettingsSheet extends StatefulWidget {
 
 class _ReaderSettingsSheetState extends State<ReaderSettingsSheet> {
   final ScrollController _scrollController = ScrollController();
+  int _activeTab = 0;
 
   @override
   void dispose() {
@@ -922,12 +1135,50 @@ class _ReaderSettingsSheetState extends State<ReaderSettingsSheet> {
     super.dispose();
   }
 
+  Widget _buildTabButton(String label, int index, ReaderThemeKind t) {
+    final active = _activeTab == index;
+    return Expanded(
+      child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
+        onTap: () => setState(() => _activeTab = index),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: active ? AsbColors.ochre : t.border,
+                width: active ? 2.2 : 1.0,
+              ),
+            ),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontFamily: AsbFonts.ui,
+              fontSize: 13.5,
+              fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+              color: active ? AsbColors.ochre : t.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final settings = widget.settings;
     final t = settings.theme;
     final screenH = MediaQuery.sizeOf(context).height;
-    final maxH = math.min(screenH * 0.82, 620.0);
+    final screenW = MediaQuery.sizeOf(context).width;
+    final maxH = isDesktopNative
+        ? math.min(screenH * 0.86, 560.0)
+        : math.min(screenH * 0.56, 440.0);
+    final isHorizontal =
+        settings.navigationMode == ReaderNavigationMode.horizontal;
+    final hasLayoutTab = widget.onNavigationMode != null ||
+        widget.onFollowDeviceBrightness != null;
 
     return _SheetFrame(
       theme: t,
@@ -935,203 +1186,315 @@ class _ReaderSettingsSheetState extends State<ReaderSettingsSheet> {
       desktopTitle: 'تنظیمات مطالعه',
       child: ScrollConfiguration(
         behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-        child: Builder(
-          builder: (scrollCtx) {
-            final scrollBody = SingleChildScrollView(
-              controller: _scrollController,
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
-              child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _SettingLabel(label: 'رنگ زمینه', theme: t),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    _ThemeSwatchTile(
-                      label: 'روشن',
-                      fill: AsbColors.lightSurface,
-                      textColor: AsbColors.lightTextPrimary,
-                      active: settings.theme == ReaderThemeKind.light,
-                      theme: t,
-                      onTap: () => widget.onTheme(ReaderThemeKind.light),
-                    ),
-                    const SizedBox(width: 10),
-                    _ThemeSwatchTile(
-                      label: 'کاغذ',
-                      fill: AsbColors.sepiaBody,
-                      textColor: AsbColors.sepiaTextPrimary,
-                      active: settings.theme == ReaderThemeKind.sepia,
-                      theme: t,
-                      onTap: () => widget.onTheme(ReaderThemeKind.sepia),
-                    ),
-                    const SizedBox(width: 10),
-                    _ThemeSwatchTile(
-                      label: 'شب',
-                      fill: AsbColors.readerDarkBody,
-                      textColor: AsbColors.darkTextPrimary,
-                      active: settings.theme == ReaderThemeKind.dark,
-                      theme: t,
-                      onTap: () => widget.onTheme(ReaderThemeKind.dark),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                _SettingLabel(label: 'نوع قلم', theme: t),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    for (var i = 0; i < ReaderFontKind.values.length; i++) ...[
-                      if (i > 0) const SizedBox(width: 8),
-                      Expanded(
-                        child: _FontChoiceChip(
-                          font: ReaderFontKind.values[i],
-                          active: settings.font == ReaderFontKind.values[i],
-                          theme: t,
-                          onTap: () => widget.onFont(ReaderFontKind.values[i]),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 18),
-                _SettingLabel(label: 'اندازه‌ی قلم', theme: t),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _SizeStepButton(
-                        label: '−الف',
-                        theme: t,
-                        onTap: widget.onDecreaseFont,
-                      ),
-                    ),
-                    SizedBox(
-                      width: 64,
-                      child: Text(
-                        PersianUtils.toPersianDigits(settings.fontSize.round()),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          color: t.textPrimary,
-                          fontSize: 15,
-                          height: 1.1,
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: _SizeStepButton(
-                        label: '+الف',
-                        theme: t,
-                        onTap: widget.onIncreaseFont,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                _SettingLabel(label: 'فاصله‌ی سطرها', theme: t),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    for (var i = 0;
-                        i < readerLineHeightPresets.length;
-                        i++) ...[
-                      if (i > 0) const SizedBox(width: 8),
-                      Expanded(
-                        child: _LeadingPresetButton(
-                          preset: readerLineHeightPresets[i],
-                          active: (settings.lineHeight -
-                                      readerLineHeightPresets[i])
-                                  .abs() <
-                              0.04,
-                          theme: t,
-                          onTap: () =>
-                              widget.onLineHeight(readerLineHeightPresets[i]),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                if (widget.onWidthKind != null &&
-                    MediaQuery.sizeOf(context).width >= 820) ...[
-                  const SizedBox(height: 18),
-                  _SettingLabel(label: 'عرض متن', theme: t),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      for (var i = 0;
-                          i < ReaderWidthKind.values.length;
-                          i++) ...[
-                        if (i > 0) const SizedBox(width: 8),
-                        Expanded(
-                          child: MouseRegion(
-                            cursor: SystemMouseCursors.click,
-                            child: GestureDetector(
-                              onTap: () => widget
-                                  .onWidthKind!(ReaderWidthKind.values[i]),
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 160),
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 10),
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: settings.widthKind ==
-                                          ReaderWidthKind.values[i]
-                                      ? AsbColors.ochre.withValues(alpha: 0.14)
-                                      : t.cardSurface,
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(
-                                    color: settings.widthKind ==
-                                            ReaderWidthKind.values[i]
-                                        ? AsbColors.ochre
-                                        : t.border,
-                                  ),
-                                ),
-                                child: Text(
-                                  ReaderWidthKind.values[i].label,
-                                  style: TextStyle(
-                                    fontFamily: AsbFonts.ui,
-                                    fontSize: 13,
-                                    height: 1.1,
-                                    fontWeight: settings.widthKind ==
-                                            ReaderWidthKind.values[i]
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                                    color: settings.widthKind ==
-                                            ReaderWidthKind.values[i]
-                                        ? AsbColors.ochre
-                                        : t.textPrimary,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (hasLayoutTab)
+              Row(
+                children: [
+                  _buildTabButton('ظاهر متن', 0, t),
+                  _buildTabButton('صفحه‌آرایی', 1, t),
                 ],
-              ],
+              ),
+            Flexible(
+              child: Builder(
+                builder: (scrollCtx) {
+                  final scrollBody = SingleChildScrollView(
+                    controller: _scrollController,
+                    padding: const EdgeInsets.fromLTRB(18, 10, 18, 14),
+                    child: _activeTab == 0 || !hasLayoutTab
+                        ? _buildAppearanceTab(context, settings, t, screenW)
+                        : _buildLayoutTab(
+                            context,
+                            settings,
+                            t,
+                            screenW,
+                            isHorizontal,
+                          ),
+                  );
+                  if (!isDesktopNative) return scrollBody;
+                  return RawScrollbar(
+                    controller: _scrollController,
+                    scrollbarOrientation: ScrollbarOrientation.right,
+                    thumbVisibility: false,
+                    interactive: true,
+                    radius: const Radius.circular(999),
+                    thickness: 4.5,
+                    crossAxisMargin: 5,
+                    mainAxisMargin: 20,
+                    thumbColor: AsbColors.ochre.withValues(alpha: 0.45),
+                    child: scrollBody,
+                  );
+                },
+              ),
             ),
-          );
-            if (!isDesktopNative) return scrollBody;
-            return RawScrollbar(
-              controller: _scrollController,
-              scrollbarOrientation: ScrollbarOrientation.right,
-              thumbVisibility: false,
-              interactive: true,
-              radius: const Radius.circular(999),
-              thickness: 4.5,
-              crossAxisMargin: 5,
-              mainAxisMargin: 20,
-              thumbColor: AsbColors.ochre.withValues(alpha: 0.45),
-              child: scrollBody,
-            );
-          },
+          ],
         ),
       ),
+    );
+  }
+
+  Widget _buildAppearanceTab(
+    BuildContext context,
+    ReaderSettings settings,
+    ReaderThemeKind t,
+    double screenW,
+  ) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SettingLabel(label: 'رنگ زمینه', theme: t),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            _ThemeSwatchTile(
+              label: 'روشن',
+              fill: AsbColors.lightSurface,
+              textColor: AsbColors.lightTextPrimary,
+              active: settings.theme == ReaderThemeKind.light,
+              theme: t,
+              onTap: () => widget.onTheme(ReaderThemeKind.light),
+            ),
+            const SizedBox(width: 10),
+            _ThemeSwatchTile(
+              label: 'کاغذ',
+              fill: AsbColors.sepiaBody,
+              textColor: AsbColors.sepiaTextPrimary,
+              active: settings.theme == ReaderThemeKind.sepia,
+              theme: t,
+              onTap: () => widget.onTheme(ReaderThemeKind.sepia),
+            ),
+            const SizedBox(width: 10),
+            _ThemeSwatchTile(
+              label: 'شب',
+              fill: AsbColors.readerDarkBody,
+              textColor: AsbColors.darkTextPrimary,
+              active: settings.theme == ReaderThemeKind.dark,
+              theme: t,
+              onTap: () => widget.onTheme(ReaderThemeKind.dark),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        _SettingLabel(label: 'نوع قلم', theme: t),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            for (var i = 0; i < ReaderFontKind.values.length; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              Expanded(
+                child: _FontChoiceChip(
+                  font: ReaderFontKind.values[i],
+                  active: settings.font == ReaderFontKind.values[i],
+                  theme: t,
+                  onTap: () => widget.onFont(ReaderFontKind.values[i]),
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 10),
+        _SettingLabel(label: 'اندازه‌ی قلم', theme: t),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Expanded(
+              child: _SizeStepButton(
+                label: '−الف',
+                theme: t,
+                onTap: widget.onDecreaseFont,
+              ),
+            ),
+            SizedBox(
+              width: 64,
+              child: Text(
+                PersianUtils.toPersianDigits(settings.fontSize.round()),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: AsbFonts.ui,
+                  color: t.textPrimary,
+                  fontSize: 15,
+                  height: 1.1,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+            Expanded(
+              child: _SizeStepButton(
+                label: '+الف',
+                theme: t,
+                onTap: widget.onIncreaseFont,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        _SettingLabel(label: 'فاصله‌ی سطرها', theme: t),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            for (var i = 0; i < readerLineHeightPresets.length; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              Expanded(
+                child: _LeadingPresetButton(
+                  preset: readerLineHeightPresets[i],
+                  active:
+                      (settings.lineHeight - readerLineHeightPresets[i]).abs() <
+                          0.04,
+                  theme: t,
+                  onTap: () => widget.onLineHeight(readerLineHeightPresets[i]),
+                ),
+              ),
+            ],
+          ],
+        ),
+        if (widget.onWidthKind != null && screenW >= 820) ...[
+          const SizedBox(height: 10),
+          _SettingLabel(label: 'عرض متن', theme: t),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              for (var i = 0; i < ReaderWidthKind.values.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(
+                  child: _SegmentedOptionButton(
+                    label: ReaderWidthKind.values[i].label,
+                    active: settings.widthKind == ReaderWidthKind.values[i],
+                    theme: t,
+                    onTap: () => widget.onWidthKind!(ReaderWidthKind.values[i]),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildLayoutTab(
+    BuildContext context,
+    ReaderSettings settings,
+    ReaderThemeKind t,
+    double screenW,
+    bool isHorizontal,
+  ) {
+    final dimSlider = settings.followDeviceBrightness;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.onNavigationMode != null) ...[
+          _SettingLabel(label: 'شیوه‌ی مطالعه', theme: t),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              for (var i = 0; i < ReaderNavigationMode.values.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(
+                  child: _SegmentedOptionButton(
+                    label: ReaderNavigationMode.values[i].label,
+                    active: settings.navigationMode ==
+                        ReaderNavigationMode.values[i],
+                    theme: t,
+                    onTap: () => widget.onNavigationMode!(
+                      ReaderNavigationMode.values[i],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+        if (isHorizontal && widget.onPageTurnAnimation != null) ...[
+          const SizedBox(height: 16),
+          _SwitchSettingRow(
+            label: 'انیمیشن ورق زدن',
+            value: settings.pageTurnAnimation,
+            theme: t,
+            onChanged: widget.onPageTurnAnimation!,
+          ),
+        ],
+        if (isHorizontal &&
+            isDesktopNative &&
+            screenW >= 980 &&
+            widget.onDesktopSpread != null) ...[
+          const SizedBox(height: 16),
+          _SettingLabel(label: 'نمایش صفحه', theme: t),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              for (var i = 0; i < ReaderPageSpread.values.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(
+                  child: _SegmentedOptionButton(
+                    label: ReaderPageSpread.values[i].label,
+                    active:
+                        settings.desktopSpread == ReaderPageSpread.values[i],
+                    theme: t,
+                    onTap: () => widget.onDesktopSpread!(
+                      ReaderPageSpread.values[i],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+        if (widget.onFollowDeviceBrightness != null &&
+            widget.onReaderBrightness != null) ...[
+          const SizedBox(height: 16),
+          _SettingLabel(label: 'روشنایی صفحه', theme: t),
+          const SizedBox(height: 8),
+          _SwitchSettingRow(
+            label: 'پیروی از نور دستگاه',
+            value: settings.followDeviceBrightness,
+            theme: t,
+            onChanged: widget.onFollowDeviceBrightness!,
+          ),
+          const SizedBox(height: 6),
+          Opacity(
+            opacity: dimSlider ? 0.45 : 1.0,
+            child: Row(
+              children: [
+                Icon(
+                  Icons.brightness_low_rounded,
+                  size: 18,
+                  color: t.textSecondary,
+                ),
+                Expanded(
+                  child: SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      activeTrackColor: AsbColors.ochre,
+                      inactiveTrackColor: t.barBorder,
+                      thumbColor: AsbColors.ochre,
+                      overlayColor: AsbColors.ochre.withValues(alpha: 0.16),
+                      trackHeight: 3,
+                      thumbShape: const RoundSliderThumbShape(
+                        enabledThumbRadius: 7,
+                      ),
+                    ),
+                    child: Slider(
+                      value: settings.readerBrightness.clamp(0.0, 1.0),
+                      min: 0.0,
+                      max: 1.0,
+                      onChanged: (v) => widget.onReaderBrightness!(v),
+                    ),
+                  ),
+                ),
+                Icon(
+                  Icons.brightness_high_rounded,
+                  size: 18,
+                  color: t.textSecondary,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -1152,6 +1515,180 @@ class _SettingLabel extends StatelessWidget {
         fontSize: 13,
         fontWeight: FontWeight.w600,
       ),
+    );
+  }
+}
+
+class _SegmentedOptionButton extends StatelessWidget {
+  const _SegmentedOptionButton({
+    required this.label,
+    required this.active,
+    required this.theme,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool active;
+  final ReaderThemeKind theme;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: active
+                ? AsbColors.ochre.withValues(alpha: 0.14)
+                : theme.background,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: active ? AsbColors.ochre : theme.border,
+              width: active ? 1.5 : 1,
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontFamily: AsbFonts.ui,
+              fontSize: 13,
+              height: 1.15,
+              fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+              color: active ? AsbColors.ochre : theme.textPrimary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Standard Persian RTL toggle switch:
+/// - OFF (`false`): knob on the RIGHT (`AlignmentDirectional.centerStart`), muted theme track.
+/// - ON (`true`): knob on the LEFT (`AlignmentDirectional.centerEnd`), Asb ochre `#D49A00` track.
+class AsbReaderSwitch extends StatelessWidget {
+  const AsbReaderSwitch({
+    super.key,
+    required this.value,
+    required this.theme,
+    required this.onChanged,
+  });
+
+  final bool value;
+  final ReaderThemeKind theme;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final offTrack = switch (theme) {
+      ReaderThemeKind.light => const Color(0xFFD8D1C0),
+      ReaderThemeKind.sepia => const Color(0xFFCBBFA0),
+      ReaderThemeKind.dark => const Color(0xFF303030),
+    };
+    final offBorder = switch (theme) {
+      ReaderThemeKind.light => const Color(0xFFC7BEA8),
+      ReaderThemeKind.sepia => const Color(0xFFB9AB87),
+      ReaderThemeKind.dark => const Color(0xFF424242),
+    };
+    final offKnob = switch (theme) {
+      ReaderThemeKind.light => Colors.white,
+      ReaderThemeKind.sepia => const Color(0xFFFAF5E8),
+      ReaderThemeKind.dark => const Color(0xFFC8C8C8),
+    };
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => onChanged(!value),
+          child: Semantics(
+            toggled: value,
+            button: true,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              width: 48,
+              height: 28,
+              padding: const EdgeInsets.all(2.5),
+              decoration: BoxDecoration(
+                color: value ? AsbColors.ochre : offTrack,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: value ? AsbColors.ochre : offBorder,
+                  width: 1.2,
+                ),
+              ),
+              child: AnimatedAlign(
+                duration: const Duration(milliseconds: 190),
+                curve: Curves.easeOutCubic,
+                alignment: value
+                    ? AlignmentDirectional.centerEnd
+                    : AlignmentDirectional.centerStart,
+                child: Container(
+                  width: 21,
+                  height: 21,
+                  decoration: BoxDecoration(
+                    color: value ? Colors.white : offKnob,
+                    shape: BoxShape.circle,
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x33000000),
+                        blurRadius: 4,
+                        offset: Offset(0, 1),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SwitchSettingRow extends StatelessWidget {
+  const _SwitchSettingRow({
+    required this.label,
+    required this.value,
+    required this.theme,
+    required this.onChanged,
+  });
+
+  final String label;
+  final bool value;
+  final ReaderThemeKind theme;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontFamily: AsbFonts.ui,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w500,
+              color: theme.textPrimary,
+            ),
+          ),
+        ),
+        AsbReaderSwitch(
+          value: value,
+          theme: theme,
+          onChanged: onChanged,
+        ),
+      ],
     );
   }
 }
@@ -1181,7 +1718,7 @@ class _ThemeSwatchTile extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Container(
-          height: 44,
+          height: 38,
           decoration: BoxDecoration(
             color: fill,
             borderRadius: BorderRadius.circular(12),
@@ -1227,7 +1764,7 @@ class _FontChoiceChip extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Container(
-        height: 42,
+        height: 38,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: active
@@ -1274,7 +1811,7 @@ class _SizeStepButton extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Container(
-        height: 44,
+        height: 38,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: theme.background,
@@ -1316,7 +1853,7 @@ class _LeadingPresetButton extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Container(
-        height: 42,
+        height: 38,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: active
