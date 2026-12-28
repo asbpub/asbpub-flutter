@@ -147,6 +147,18 @@ extension ReaderThemeKindX on ReaderThemeKind {
         ReaderThemeKind.dark => AsbColors.darkTextSecondary,
       };
 
+  Color get barBackground => switch (this) {
+        ReaderThemeKind.light => const Color(0xFFF1EAD8),
+        ReaderThemeKind.sepia => const Color(0xFFDFD4B8),
+        ReaderThemeKind.dark => const Color(0xFF1C1C1C),
+      };
+
+  Color get barBorder => switch (this) {
+        ReaderThemeKind.light => const Color(0xFFDCD3BC),
+        ReaderThemeKind.sepia => const Color(0xFFCCBC94),
+        ReaderThemeKind.dark => const Color(0xFF2C2C2C),
+      };
+
   Color get pillBg => this == ReaderThemeKind.dark
       ? const Color(0xFF444444)
       : const Color(0xFF222222);

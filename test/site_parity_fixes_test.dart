@@ -234,8 +234,12 @@ void main() {
       1.0,
     );
 
-    // 3. Tap the noted word -> floating note card opens AND chrome bars hide!
-    await tester.ensureVisible(proseFinder);
+    // 3. Scroll the noted word into clear mid-screen view (below the full-width top bar)
+    // and tap it -> floating note card opens AND chrome bars hide!
+    await Scrollable.ensureVisible(
+      tester.element(proseFinder),
+      alignment: 0.4,
+    );
     await tester.pumpAndSettle();
     final rpAfter = tester.renderObject<RenderParagraph>(proseFinder);
     final boxesAfter = rpAfter.getBoxesForSelection(
@@ -1000,7 +1004,8 @@ void main() {
               ),
               Positioned(
                 top: 40,
-                left: 20,
+                left: 0,
+                right: 0,
                 child: ReaderBottomProgressPill(
                   theme: ReaderThemeKind.dark,
                   progressPercent: 99,

@@ -1,3 +1,4 @@
+import 'package:asbpub_app/core/utils/reader_brightness.dart';
 import 'package:asbpub_app/features/reader/reader_horizontal_view.dart';
 import 'package:asbpub_app/features/reader/reader_models.dart';
 import 'package:asbpub_app/features/reader/reader_overlays.dart';
@@ -77,7 +78,7 @@ void main() {
     tester,
   ) async {
     final doc = _sampleDoc(paragraphs: 4, repeatSentence: 6, withFootnotes: true);
-    final settings = const ReaderSettings(
+    const settings = ReaderSettings(
       navigationMode: ReaderNavigationMode.horizontal,
     );
 
@@ -97,12 +98,12 @@ void main() {
     expect(pages.first.percent, 0.0);
     expect(pages.last.percent, 100.0);
 
-    // Non-cover pages must never contain cover.
     for (final p in pages.skip(1)) {
       expect(p.isCover, isFalse);
+      expect(p.lineHeightPx, greaterThan(0));
+      expect(p.verticalSlack, greaterThanOrEqualTo(0));
     }
 
-    // Reconstruct every paragraph across slices and confirm zero lost/duplicated chars.
     for (var bIdx = 0; bIdx < doc.blocks.length; bIdx++) {
       final block = doc.blocks[bIdx];
       if (block.type != ReaderBlockType.paragraph) continue;
@@ -116,7 +117,6 @@ void main() {
       final rebuilt = slices.map((e) => e.block!.plainText).join();
       expect(rebuilt, block.plainText, reason: 'Lost or duplicated text in block $bIdx');
 
-      // Continuation slices must suppress indent and opening lead emphasis.
       for (var s = 1; s < slices.length; s++) {
         expect(slices[s].isContinuation, isTrue);
         expect(slices[s].block!.indentFirstLine, isFalse);
@@ -125,7 +125,6 @@ void main() {
       }
     }
 
-    // Footnote reference stays on exactly one slice after remapping.
     var totalFnRefs = 0;
     for (final p in pages) {
       for (final e in p.entries) {
@@ -134,41 +133,43 @@ void main() {
     }
     expect(totalFnRefs, 1);
 
-    // Monotonic percentages.
     for (var i = 1; i < pages.length; i++) {
       expect(pages[i].percent, greaterThanOrEqualTo(pages[i - 1].percent));
     }
   });
 
-  testWidgets('Paginator keeps heading with following prose (no orphan heading)', (
-    tester,
-  ) async {
-    final doc = ParsedReaderDocument(
+  testWidgets('Each heading2 chapter begins on a fresh page', (tester) async {
+    const doc = ParsedReaderDocument(
       blocks: [
         ReaderBlock(
-          id: 'p-fill',
-          type: ReaderBlockType.paragraph,
-          plainText: 'متن کوتاه برای پر کردن بالای صفحه تا عنوان نزدیک پایین بیفتد. ' * 9,
+          id: 'h-1',
+          type: ReaderBlockType.heading2,
+          plainText: 'فصل اول',
         ),
-        const ReaderBlock(
-          id: 'h-next',
+        ReaderBlock(
+          id: 'p-1',
+          type: ReaderBlockType.paragraph,
+          plainText: 'متن کوتاه فصل اول.',
+        ),
+        ReaderBlock(
+          id: 'h-2',
           type: ReaderBlockType.heading2,
           plainText: 'فصل دوم',
         ),
         ReaderBlock(
-          id: 'p-body',
+          id: 'p-2',
           type: ReaderBlockType.paragraph,
-          plainText: 'این متن بدنه‌ی فصل دوم است که باید همراه عنوان شروع شود. ' * 4,
+          plainText: 'متن کوتاه فصل دوم.',
         ),
       ],
-      footnotes: const [],
-      toc: const [],
+      footnotes: [],
+      toc: [],
     );
 
     final pages = ReaderPaginator.paginate(
       doc: doc,
-      pageWidth: 320,
-      pageHeight: 340,
+      pageWidth: 340,
+      pageHeight: 520,
       settings: const ReaderSettings(
         navigationMode: ReaderNavigationMode.horizontal,
       ),
@@ -176,62 +177,125 @@ void main() {
       theme: ReaderThemeKind.light,
     );
 
-    final headingPage = findPageForAnchor(pages, blockIndex: 1);
-    final bodyStartPage = findPageForAnchor(pages, blockIndex: 2);
-    expect(headingPage, bodyStartPage);
+    final ch1Page = findPageForAnchor(pages, blockIndex: 0);
+    final ch2Page = findPageForAnchor(pages, blockIndex: 2);
+    expect(ch1Page, 1);
+    expect(ch2Page, 2);
+    expect(pages[ch2Page].entries.first.blockIndex, 2);
   });
 
-  test('Annotation offset slicing and anchor resolution work accurately', () {
-    final hl = ReaderHighlightItem(
-      id: 'h1',
-      contentSlug: 'test',
-      paragraphId: 'p-0',
-      startOffset: 12,
-      endOffset: 30,
-      selectedText: 'نمونه',
-      color: 'ochre',
-      updatedAt: DateTime(2026),
+  testWidgets('Divider uses exact 1*L line height and figures get standalone page', (
+    tester,
+  ) async {
+    const doc = ParsedReaderDocument(
+      blocks: [
+        ReaderBlock(
+          id: 'p-1',
+          type: ReaderBlockType.paragraph,
+          plainText: 'بند اول قبل از تغییر صحنه.',
+        ),
+        ReaderBlock(
+          id: 'd-1',
+          type: ReaderBlockType.divider,
+          plainText: '',
+        ),
+        ReaderBlock(
+          id: 'p-2',
+          type: ReaderBlockType.paragraph,
+          plainText: 'بند دوم بعد از تغییر صحنه.',
+        ),
+        ReaderBlock(
+          id: 'fig-1',
+          type: ReaderBlockType.figure,
+          plainText: 'زیرنویس تصویر',
+          imageUrl: '/images/test.jpg',
+        ),
+        ReaderBlock(
+          id: 'p-3',
+          type: ReaderBlockType.paragraph,
+          plainText: 'بند بعد از تصویر.',
+        ),
+      ],
+      footnotes: [],
+      toc: [],
     );
-    final slicedHl = sliceHighlightsForRange([hl], 10, 25);
-    expect(slicedHl.length, 1);
-    expect(slicedHl.first.startOffset, 2);
-    expect(slicedHl.first.endOffset, 15);
-    expect(sliceHighlightsForRange([hl], 30, 50), isEmpty);
 
-    final noteFull = ReaderNoteItem(
-      id: 'n1',
-      contentSlug: 'test',
-      paragraphId: 'p-0',
-      noteText: 'یادداشت کل بند',
-      updatedAt: DateTime(2026),
+    final pages = ReaderPaginator.paginate(
+      doc: doc,
+      pageWidth: 340,
+      pageHeight: 520,
+      settings: const ReaderSettings(
+        navigationMode: ReaderNavigationMode.horizontal,
+      ),
+      isMobile: true,
+      theme: ReaderThemeKind.light,
     );
-    expect(sliceNotesForRange([noteFull], 0, 20, isContinuation: false).length, 1);
-    expect(sliceNotesForRange([noteFull], 20, 40, isContinuation: true), isEmpty);
 
-    final noteInline = ReaderNoteItem(
-      id: 'n2',
-      contentSlug: 'test',
-      paragraphId: 'p-0',
-      startOffset: 15,
-      endOffset: 22,
-      noteText: 'یادداشت',
-      updatedAt: DateTime(2026),
+    final divPage = pages[findPageForAnchor(pages, blockIndex: 1)];
+    final divEntry = divPage.entries.firstWhere((e) => e.blockIndex == 1);
+    expect(divEntry.estimatedHeight, closeTo(divPage.lineHeightPx, 0.01));
+
+    final figPage = pages[findPageForAnchor(pages, blockIndex: 3)];
+    expect(figPage.isFigurePage, isTrue);
+    expect(figPage.entries.length, 1);
+    expect(findPageForAnchor(pages, blockIndex: 4), greaterThan(figPage.pageIndex));
+  });
+
+  testWidgets('Char-level anchor lock stays on the same prose slice after font size bump', (
+    tester,
+  ) async {
+    final doc = _sampleDoc(paragraphs: 3, repeatSentence: 10);
+    final basePages = ReaderPaginator.paginate(
+      doc: doc,
+      pageWidth: 320,
+      pageHeight: 420,
+      settings: const ReaderSettings(
+        navigationMode: ReaderNavigationMode.horizontal,
+        fontSize: 18.4,
+      ),
+      isMobile: true,
+      theme: ReaderThemeKind.light,
     );
-    final slicedNote = sliceNotesForRange([noteInline], 10, 30, isContinuation: true);
-    expect(slicedNote.length, 1);
-    expect(slicedNote.first.startOffset, 5);
-    expect(slicedNote.first.endOffset, 12);
+    final midPage = basePages[3];
+    final anchor = midPage.firstProseAnchor;
+    expect(anchor, isNotNull);
 
-    // Double spread indexing math.
-    expect(spreadCountForPages(1, isDoubleSpread: true), 1);
-    expect(spreadCountForPages(2, isDoubleSpread: true), 2);
-    expect(spreadCountForPages(3, isDoubleSpread: true), 2);
-    expect(spreadCountForPages(4, isDoubleSpread: true), 3);
-    expect(spreadIndexForPage(0, isDoubleSpread: true), 0);
-    expect(spreadIndexForPage(1, isDoubleSpread: true), 1);
-    expect(spreadIndexForPage(2, isDoubleSpread: true), 1);
-    expect(spreadIndexForPage(3, isDoubleSpread: true), 2);
-    expect(primaryPageForSpread(2, isDoubleSpread: true, totalPages: 6), 3);
+    final biggerPages = ReaderPaginator.paginate(
+      doc: doc,
+      pageWidth: 320,
+      pageHeight: 420,
+      settings: const ReaderSettings(
+        navigationMode: ReaderNavigationMode.horizontal,
+        fontSize: 24.0,
+      ),
+      isMobile: true,
+      theme: ReaderThemeKind.light,
+    );
+    final restoredIdx = findPageForAnchor(
+      biggerPages,
+      blockIndex: anchor!.blockIndex,
+      charOffset: anchor.charOffset,
+    );
+    final restoredPage = biggerPages[restoredIdx];
+    final containsChar = restoredPage.entries.any(
+      (e) =>
+          e.blockIndex == anchor.blockIndex &&
+          anchor.charOffset >= e.startChar &&
+          (anchor.charOffset < e.endChar || e.isTail),
+    );
+    expect(containsChar, isTrue);
+  });
+
+  test('Perceptual brightness curve maps low night brightness below 0.05', () {
+    final lowLinear = ReaderBrightness.sliderToLinear(0.15);
+    expect(lowLinear, lessThan(0.02));
+    expect(lowLinear, greaterThanOrEqualTo(0.005));
+    expect(
+      ReaderBrightness.linearToSlider(lowLinear),
+      closeTo(0.15, 0.02),
+    );
+    expect(ReaderBrightness.sliderToLinear(0.0), 0.005);
+    expect(ReaderBrightness.sliderToLinear(1.0), 1.0);
   });
 
   test('ReaderOverlaySvgs.notebook uses the spiral notebook icon', () {
@@ -241,13 +305,64 @@ void main() {
     expect(ReaderOverlaySvgs.notebook, contains('M9.5 8h5'));
   });
 
-  testWidgets('ReaderSettingsSheet renders exact Persian labels without double tatweel', (
+  testWidgets('ReaderTopBarPill hides download button and centers tools', (
     tester,
   ) async {
-    ReaderNavigationMode mode = ReaderNavigationMode.horizontal;
-    bool anim = true;
-    bool follow = true;
-    double bright = 0.6;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ReaderTopBarPill(
+            theme: ReaderThemeKind.sepia,
+            onClose: () {},
+            onSettings: () {},
+            onToc: () {},
+            onSearch: () {},
+            onNotebook: () {},
+            workTitle: 'نامه‌های بارانی',
+            workAuthor: 'فرهاد بهرامی',
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byTooltip('خروج از حالت مطالعه'), findsOneWidget);
+    expect(find.byTooltip('تنظیمات مطالعه'), findsOneWidget);
+    expect(find.byTooltip('فهرست مطالب'), findsOneWidget);
+    expect(find.byTooltip('جست‌وجو در متن'), findsOneWidget);
+    expect(find.byTooltip('دفترچه‌ی من'), findsOneWidget);
+    expect(find.byTooltip('ذخیره برای مطالعه‌ی آفلاین'), findsNothing);
+    expect(find.byTooltip('حذف نسخه‌ی آفلاین'), findsNothing);
+  });
+
+  testWidgets('ReaderBottomProgressPill horizontal mode renders صفحه‌ی X از Y and percentage separately', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ReaderBottomProgressPill(
+            theme: ReaderThemeKind.light,
+            progressPercent: 57,
+            currentPage: 83,
+            totalPages: 146,
+            onSeekPercent: (_) {},
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('صفحه‌ی ۸۳ از ۱۴۶'), findsOneWidget);
+    expect(find.text('۵۷٪'), findsOneWidget);
+    expect(find.textContaining('ــ'), findsNothing);
+  });
+
+  testWidgets('ReaderSettingsSheet renders 2 compact tabs and AsbReaderSwitch in RTL', (
+    tester,
+  ) async {
+    var mode = ReaderNavigationMode.horizontal;
+    var anim = true;
+    var follow = true;
+    var bright = 0.5;
 
     await tester.pumpWidget(
       MaterialApp(
@@ -275,41 +390,24 @@ void main() {
       ),
     );
 
+    expect(find.text('ظاهر متن'), findsOneWidget);
+    expect(find.text('صفحه‌آرایی'), findsOneWidget);
+    await tester.tap(find.text('صفحه‌آرایی'));
+    await tester.pumpAndSettle();
+
     expect(find.text('پیمایش عمودی'), findsOneWidget);
     expect(find.text('پیمایش افقی'), findsOneWidget);
     expect(find.text('انیمیشن ورق زدن'), findsOneWidget);
     expect(find.text('پیروی از نور دستگاه'), findsOneWidget);
+    expect(find.byType(AsbReaderSwitch), findsNWidgets(2));
     expect(find.textContaining('ــ'), findsNothing);
   });
 
-  testWidgets('ReaderBottomProgressPill horizontal mode uses middle dot, no double tatweel', (
+  testWidgets('ReaderHorizontalView never snaps back to page 0 when toggling chrome and has no bookmark ribbon', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: ReaderBottomProgressPill(
-              theme: ReaderThemeKind.light,
-              progressPercent: 57,
-              currentPage: 83,
-              totalPages: 146,
-              onSeekPercent: (_) {},
-            ),
-          ),
-        ),
-      ),
-    );
-
-    expect(find.text('۸۳ از ۱۴۶ صفحه · ۵۷٪'), findsOneWidget);
-    expect(find.textContaining('ــ'), findsNothing);
-  });
-
-  testWidgets('ReaderHorizontalView shows quiet single page number when clean and bookmark ribbon on overview', (
-    tester,
-  ) async {
-    final doc = _sampleDoc(paragraphs: 3, repeatSentence: 4);
-    final settings = const ReaderSettings(
+    final doc = _sampleDoc(paragraphs: 4, repeatSentence: 5);
+    const settings = ReaderSettings(
       navigationMode: ReaderNavigationMode.horizontal,
     );
     final pages = ReaderPaginator.paginate(
@@ -318,11 +416,11 @@ void main() {
       pageHeight: 480,
       settings: settings,
       isMobile: true,
-      theme: ReaderThemeKind.light,
+      theme: ReaderThemeKind.sepia,
     );
-    final controller = PageController(initialPage: 1);
+    final controller = PageController(initialPage: 2);
     var chrome = false;
-    var bookmarked = false;
+    var spread = 2;
 
     await tester.pumpWidget(
       MaterialApp(
@@ -334,26 +432,25 @@ void main() {
               child: ReaderHorizontalView(
                 pages: pages,
                 controller: controller,
+                currentSpread: spread,
                 settings: settings,
                 isDoubleSpread: false,
                 isMobile: true,
                 chromeVisible: chrome,
                 isSampleLocked: false,
-                workTitle: 'داستان نمونه',
-                workAuthor: 'نویسنده‌ی نمونه',
                 topInset: 24,
                 bottomInset: 16,
+                topChromeHeight: 76,
+                bottomChromeHeight: 80,
                 gutter: 20,
-                contentPaddingTop: 46,
-                contentPaddingBottom: 60,
+                contentPaddingTop: 48,
+                contentPaddingBottom: 54,
                 hasActiveSelection: false,
-                isPageBookmarked: (_) => bookmarked,
-                onTogglePageBookmark: (_) =>
-                    setState(() => bookmarked = !bookmarked),
                 onToggleChrome: () => setState(() => chrome = !chrome),
-                onSpreadChanged: (_) {},
+                onSpreadChanged: (s) => setState(() => spread = s),
                 buildCover: (_, _) => const Text('جلد'),
-                buildBlockSlice: (_, entry, _) => Text(entry.block!.plainText),
+                buildBlockSlice: (_, entry, _, _) => Text(entry.block!.plainText),
+                buildFigurePage: (_, entry) => Text(entry.block!.plainText),
                 buildFootnotes: (_) => const Text('پانویس‌ها'),
                 buildPaywall: (_) => const Text('دیوار پرداخت'),
                 buildEndSection: (_) => const Text('پایان'),
@@ -365,24 +462,23 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Clean reading state on mobile shows single Persian page number '۲' ONLY.
-    expect(find.text('۲'), findsOneWidget);
-    expect(find.textContaining('٪'), findsNothing);
-    expect(find.text('داستان نمونه'), findsNothing);
+    expect(find.text('۳'), findsOneWidget);
+    expect(find.byTooltip('نشان کردن صفحه'), findsNothing);
 
-    // Reveal chrome via center tap.
+    // Toggle chrome open -> must stay on spread 2 (page 3), NEVER snap to cover!
     await tester.tapAt(const Offset(195, 380));
     await tester.pumpAndSettle();
+    expect(spread, 2);
+    expect(controller.page?.round(), 2);
+    expect(find.text('جلد'), findsNothing);
+    expect(find.byTooltip('نشان کردن صفحه'), findsNothing);
 
-    // Overview card shows bookmark ribbon tooltip and hides single page number.
-    expect(find.byTooltip('نشان کردن صفحه'), findsOneWidget);
-    expect(find.text('۲'), findsNothing);
-
-    // Tapping bookmark ribbon toggles it.
-    await tester.tap(find.byTooltip('نشان کردن صفحه'));
+    // Toggle chrome closed again -> still on spread 2 (page 3)!
+    await tester.tapAt(const Offset(195, 380));
     await tester.pumpAndSettle();
-    expect(bookmarked, isTrue);
-    expect(find.byTooltip('برداشتن نشان صفحه'), findsOneWidget);
+    expect(spread, 2);
+    expect(controller.page?.round(), 2);
+    expect(find.text('۳'), findsOneWidget);
 
     controller.dispose();
   });

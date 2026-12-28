@@ -8,7 +8,7 @@ import 'reader_models.dart';
 import 'reader_settings_provider.dart';
 import 'reader_touch_selection.dart';
 
-enum ReaderPageEntryKind { cover, blockSlice, footnotes, paywall, endSection }
+enum ReaderPageEntryKind { cover, blockSlice, figurePage, footnotes, paywall, endSection }
 
 class ReaderPageEntry {
   const ReaderPageEntry({
@@ -37,14 +37,22 @@ class ReaderPageData {
     required this.pageIndex,
     required this.entries,
     required this.percent,
+    this.lineHeightPx = 0.0,
+    this.verticalSlack = 0.0,
   });
 
   final int pageIndex;
   final List<ReaderPageEntry> entries;
   final double percent;
+  final double lineHeightPx;
+  final double verticalSlack;
 
   bool get isCover =>
       entries.isNotEmpty && entries.first.kind == ReaderPageEntryKind.cover;
+
+  bool get isFigurePage =>
+      entries.length == 1 &&
+      entries.first.kind == ReaderPageEntryKind.figurePage;
 
   bool get isEndOrPaywall =>
       entries.isNotEmpty &&
@@ -62,6 +70,22 @@ class ReaderPageData {
   int? get firstBlockIndex {
     for (final e in entries) {
       if (e.blockIndex != null) return e.blockIndex;
+    }
+    return null;
+  }
+
+  ({String paragraphId, int blockIndex, int charOffset})? get firstProseAnchor {
+    for (final e in entries) {
+      if (e.kind == ReaderPageEntryKind.blockSlice &&
+          e.block != null &&
+          e.blockIndex != null &&
+          e.block!.id.isNotEmpty) {
+        return (
+          paragraphId: e.block!.id,
+          blockIndex: e.blockIndex!,
+          charOffset: e.startChar,
+        );
+      }
     }
     return null;
   }
@@ -432,13 +456,14 @@ class ReaderPaginator {
     required bool isMobile,
     bool isContinuation = false,
     bool isTail = true,
+    bool isAtPageTop = false,
   }) {
     if (block.type == ReaderBlockType.divider ||
         block.type == ReaderBlockType.horizontalRule) {
-      return (top: 28.0, bottom: 28.0);
+      return (top: 0.0, bottom: 0.0);
     }
     if (block.isHeading) {
-      return (top: 40.0, bottom: 16.0);
+      return (top: isAtPageTop ? 12.0 : 24.0, bottom: 12.0);
     }
     if (block.type == ReaderBlockType.figure) {
       return (top: 16.0, bottom: 16.0);
@@ -609,19 +634,27 @@ class ReaderPaginator {
     required double indentWidth,
     required bool isMobile,
     required TextScaler textScaler,
+    required double lineHeightPx,
+    bool isAtPageTop = false,
   }) {
     final style = _baseStyleForBlock(block, settings, theme, isMobile: isMobile);
-    final margins = _verticalMarginsForBlock(block, isMobile: isMobile);
+    final margins = _verticalMarginsForBlock(
+      block,
+      isMobile: isMobile,
+      isAtPageTop: isAtPageTop,
+    );
     if (block.type == ReaderBlockType.divider ||
         block.type == ReaderBlockType.horizontalRule) {
-      return margins.top + 8.0 + margins.bottom;
+      // Exact 1-line scene break aligned on the baseline grid.
+      return lineHeightPx;
     }
     if (block.type == ReaderBlockType.figure) {
       final capH = block.plainText.isEmpty ? 0.0 : 28.0;
       return margins.top + math.min(280.0, pageWidth * 0.62) + capH + margins.bottom;
     }
     if (block.type == ReaderBlockType.details) {
-      return margins.top + 56.0 + margins.bottom;
+      final raw = margins.top + 56.0 + margins.bottom;
+      return (raw / lineHeightPx).ceil() * lineHeightPx;
     }
     if (block.type == ReaderBlockType.admonition) {
       final innerW = math.max(40.0, pageWidth - 47.0);
@@ -638,7 +671,8 @@ class ReaderPaginator {
       );
       final h = res.painter.height;
       res.painter.dispose();
-      return margins.top + 28.0 + titleH + h + margins.bottom;
+      final raw = margins.top + 28.0 + titleH + h + margins.bottom;
+      return (raw / lineHeightPx).ceil() * lineHeightPx;
     }
     if (block.type == ReaderBlockType.pullquote) {
       final maxW = math.min(isMobile ? 270.0 : 340.0, pageWidth);
@@ -653,7 +687,8 @@ class ReaderPaginator {
       );
       final h = res.painter.height;
       res.painter.dispose();
-      return margins.top + 42.0 + h + margins.bottom;
+      final raw = margins.top + 42.0 + h + margins.bottom;
+      return (raw / lineHeightPx).ceil() * lineHeightPx;
     }
     if (block.type == ReaderBlockType.poem) {
       final res = _layoutTextBlock(
@@ -667,7 +702,8 @@ class ReaderPaginator {
       );
       final h = res.painter.height;
       res.painter.dispose();
-      return margins.top + 34.0 + h + margins.bottom;
+      final raw = margins.top + 34.0 + h + margins.bottom;
+      return (raw / lineHeightPx).ceil() * lineHeightPx;
     }
     if (block.type == ReaderBlockType.listItem) {
       final res = _layoutTextBlock(
@@ -681,7 +717,8 @@ class ReaderPaginator {
       );
       final h = res.painter.height;
       res.painter.dispose();
-      return margins.top + h + margins.bottom;
+      final raw = margins.top + h + margins.bottom;
+      return (raw / lineHeightPx).ceil() * lineHeightPx;
     }
 
     final widthDelta =
@@ -698,11 +735,14 @@ class ReaderPaginator {
     );
     final h = res.painter.height;
     res.painter.dispose();
-    return margins.top + boxPad + h + margins.bottom;
+    final raw = margins.top + boxPad + h + margins.bottom;
+    return (raw / lineHeightPx).ceil() * lineHeightPx;
   }
 
-  /// Paginates [doc] into deterministic pages where Page 0 is always the
-  /// isolated cover page and prose blocks split strictly on complete lines.
+  /// Paginates [doc] onto a strict baseline grid (`L = effectiveSize * lineHeight`)
+  /// where Page 0 is always the isolated cover, every `##` chapter begins on a
+  /// fresh page, scene breaks occupy exactly `1 * L`, figures get their own
+  /// standalone illustration page, and prose splits strictly on complete lines.
   static List<ReaderPageData> paginate({
     required ParsedReaderDocument doc,
     required double pageWidth,
@@ -721,8 +761,13 @@ class ReaderPaginator {
         settings.font.effectiveFontSize(settings.fontSize, isMobile: isMobile);
     final effectiveLineH = effectiveSize *
         settings.font.effectiveLineHeight(settings.lineHeight, isMobile: isMobile);
-    // Reserve ~2 lines for keep-with-next heading protection.
-    final minKeepWithHeading = effectiveLineH * 2.0 + 4.0;
+    final scaledLineH = math.max(12.0, textScaler.scale(effectiveLineH));
+
+    // Quantize prose page budget onto exact multiples of one body line height.
+    final gridLines = math.max(4, (safeH / scaledLineH).floor());
+    final gridH = gridLines * scaledLineH;
+    final slack = math.max(0.0, safeH - gridH);
+    final minKeepWithHeading = scaledLineH * 2.0;
 
     final rawPages = <List<ReaderPageEntry>>[];
 
@@ -760,8 +805,34 @@ class ReaderPaginator {
       }
 
       final block = doc.blocks[i];
+
+      // Figures get their own standalone illustration plate page.
+      if (block.type == ReaderBlockType.figure) {
+        flushPage();
+        rawPages.add([
+          ReaderPageEntry(
+            kind: ReaderPageEntryKind.figurePage,
+            blockIndex: i,
+            block: block,
+            startChar: 0,
+            endChar: block.plainText.length,
+            isContinuation: false,
+            isTail: true,
+            estimatedHeight: safeH,
+          ),
+        ]);
+        continue;
+      }
+
+      // Every ## chapter heading starts cleanly at the top of a fresh page.
+      if (block.type == ReaderBlockType.heading2 && currentEntries.isNotEmpty) {
+        flushPage();
+      }
+
       if (!_isSplittableProse(block)) {
-        final h = _measureBlockContentHeight(
+        final isDivider = block.type == ReaderBlockType.divider ||
+            block.type == ReaderBlockType.horizontalRule;
+        var h = _measureBlockContentHeight(
           block,
           settings: settings,
           theme: theme,
@@ -769,17 +840,34 @@ class ReaderPaginator {
           indentWidth: indentWidth,
           isMobile: isMobile,
           textScaler: textScaler,
+          lineHeightPx: scaledLineH,
+          isAtPageTop: currentEntries.isEmpty,
         );
 
-        // Headings should not sit orphaned at the bottom of a page.
-        final extraNeeded = block.isHeading ? h + minKeepWithHeading : h;
-        final canAvoidOverflow =
-            currentEntries.isNotEmpty && (usedH + extraNeeded > safeH);
-        if (canAvoidOverflow) {
+        // Keep dividers from stranding with fewer than 2 lines below them.
+        if (isDivider && currentEntries.isNotEmpty) {
+          if (usedH + scaledLineH + 2.0 * scaledLineH > gridH + 0.5) {
+            flushPage();
+          }
+        } else if (block.isHeading && currentEntries.isNotEmpty) {
+          if (usedH + h + minKeepWithHeading > gridH + 0.5) {
+            flushPage();
+            h = _measureBlockContentHeight(
+              block,
+              settings: settings,
+              theme: theme,
+              pageWidth: safeW,
+              indentWidth: indentWidth,
+              isMobile: isMobile,
+              textScaler: textScaler,
+              lineHeightPx: scaledLineH,
+              isAtPageTop: true,
+            );
+          }
+        } else if (currentEntries.isNotEmpty && usedH + h > gridH + 0.5) {
           flushPage();
         }
-        // Headings at the top of a fresh page have tighter visual top spacing
-        // when rendered, so estimate conservatively without over-pushing.
+
         currentEntries.add(
           ReaderPageEntry(
             kind: ReaderPageEntryKind.blockSlice,
@@ -789,11 +877,11 @@ class ReaderPaginator {
             endChar: block.plainText.length,
             isContinuation: false,
             isTail: true,
-            estimatedHeight: math.min(h, safeH),
+            estimatedHeight: math.min(h, gridH),
           ),
         );
         usedH += h;
-        if (usedH >= safeH) {
+        if (usedH >= gridH - 0.5) {
           flushPage();
         }
         continue;
@@ -841,7 +929,7 @@ class ReaderPaginator {
         final painter = res.painter;
         final lines = painter.computeLineMetrics();
         final fullH = margins.top + boxPad + painter.height + margins.bottom;
-        final remaining = safeH - usedH;
+        final remaining = gridH - usedH;
 
         // Whole remaining block fits cleanly on this page.
         if (fullH <= remaining + 0.5) {
@@ -866,7 +954,7 @@ class ReaderPaginator {
           break;
         }
 
-        // Compute how many complete lines fit in the remaining height.
+        // Compute how many complete lines fit in the remaining grid height.
         final availTextH = remaining -
             margins.top -
             (block.type == ReaderBlockType.blockquote ? 10.0 : 0.0);
@@ -892,11 +980,10 @@ class ReaderPaginator {
             flushPage();
             continue;
           }
-          // Empty page and even line 1 exceeds safeH: force 1 line so we
-          // always make forward progress.
           fitLineCount = 1;
-          lastFitBottom =
-              lines.isNotEmpty ? (lines.first.baseline + lines.first.descent) : safeH;
+          lastFitBottom = lines.isNotEmpty
+              ? (lines.first.baseline + lines.first.descent)
+              : gridH;
         }
 
         // Find the exact end character offset of the last fitting complete line.
@@ -910,7 +997,6 @@ class ReaderPaginator {
         var localCut = spanOffsetToPlainOffset(sliceSource, boundary.end);
         painter.dispose();
 
-        // Guard against any non-advancing offset from complex bidi runs.
         final slicePlainLen = sliceSource.plainText.length;
         if (localCut <= 0) {
           localCut = slicePlainLen;
@@ -999,6 +1085,8 @@ class ReaderPaginator {
           percent: total <= 1
               ? 0.0
               : (idx / (total - 1) * 100.0).clamp(0.0, 100.0),
+          lineHeightPx: scaledLineH,
+          verticalSlack: slack,
         ),
     ];
   }

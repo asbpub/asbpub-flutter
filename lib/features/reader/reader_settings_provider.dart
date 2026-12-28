@@ -35,7 +35,7 @@ class ReaderSettings {
     this.pageTurnAnimation = true,
     this.desktopSpread = ReaderPageSpread.single,
     this.followDeviceBrightness = true,
-    this.readerBrightness = 0.6,
+    this.readerBrightness = 0.5,
   });
 
   final ReaderThemeKind theme;
@@ -106,7 +106,7 @@ class ReaderSettingsNotifier extends Notifier<ReaderSettings> {
         desktopSpread:
             ReaderPageSpreadX.fromKey(prefs.getString(_prefDesktopSpread)),
         followDeviceBrightness: prefs.getBool(_prefFollowBrightness) ?? true,
-        readerBrightness: (prefs.getDouble(_prefBrightness) ?? 0.6).clamp(0.05, 1.0),
+        readerBrightness: (prefs.getDouble(_prefBrightness) ?? 0.5).clamp(0.0, 1.0),
       );
       hasFont = explicitFont;
     } catch (_) {}
@@ -230,7 +230,7 @@ class ReaderSettingsNotifier extends Notifier<ReaderSettings> {
   }
 
   Future<void> setReaderBrightness(double value) async {
-    final clamped = value.clamp(0.05, 1.0);
+    final clamped = value.clamp(0.0, 1.0);
     state = state.copyWith(
       readerBrightness: clamped,
       followDeviceBrightness: false,
