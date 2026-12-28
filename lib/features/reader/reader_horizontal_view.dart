@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
@@ -12,10 +13,30 @@ import 'reader_models.dart';
 import 'reader_paginator.dart';
 import 'reader_settings_provider.dart';
 
+/// Whether the last page is a standalone `endSection` (`پایان`) page.
+bool hasStandaloneEndPage(List<ReaderPageData> pages) {
+  if (pages.length <= 1) return false;
+  final last = pages.last;
+  return last.entries.length == 1 &&
+      last.entries.first.kind == ReaderPageEntryKind.endSection;
+}
+
 /// Maps a 0-based page index to its 0-based spread index.
-int spreadIndexForPage(int pageIndex, {required bool isDoubleSpread}) {
+int spreadIndexForPage(
+  int pageIndex, {
+  required bool isDoubleSpread,
+  bool hasStandaloneEnd = false,
+  int? totalPages,
+}) {
   if (pageIndex <= 0) return 0;
   if (!isDoubleSpread) return pageIndex;
+  if (hasStandaloneEnd && totalPages != null && totalPages > 1) {
+    if (pageIndex >= totalPages - 1) {
+      final midCount = math.max(0, totalPages - 2);
+      final midSpreads = (midCount + 1) ~/ 2;
+      return 1 + midSpreads;
+    }
+  }
   return 1 + ((pageIndex - 1) ~/ 2);
 }
 
@@ -24,17 +45,33 @@ int primaryPageForSpread(
   int spreadIndex, {
   required bool isDoubleSpread,
   required int totalPages,
+  bool hasStandaloneEnd = false,
 }) {
   if (totalPages <= 0) return 0;
   if (spreadIndex <= 0) return 0;
   if (!isDoubleSpread) return spreadIndex.clamp(0, totalPages - 1);
+  if (hasStandaloneEnd && totalPages > 1) {
+    final midCount = math.max(0, totalPages - 2);
+    final midSpreads = (midCount + 1) ~/ 2;
+    if (spreadIndex >= 1 + midSpreads) return totalPages - 1;
+    return (2 * spreadIndex - 1).clamp(0, math.max(0, totalPages - 2));
+  }
   return (2 * spreadIndex - 1).clamp(0, totalPages - 1);
 }
 
 /// Total number of spreads for [totalPages] pages.
-int spreadCountForPages(int totalPages, {required bool isDoubleSpread}) {
+int spreadCountForPages(
+  int totalPages, {
+  required bool isDoubleSpread,
+  bool hasStandaloneEnd = false,
+}) {
   if (totalPages <= 0) return 0;
   if (!isDoubleSpread || totalPages == 1) return totalPages;
+  if (hasStandaloneEnd) {
+    final midCount = math.max(0, totalPages - 2);
+    final midSpreads = (midCount + 1) ~/ 2;
+    return 1 + midSpreads + 1;
+  }
   return 1 + ((totalPages - 1 + 1) ~/ 2);
 }
 
@@ -126,8 +163,6 @@ class _ReaderHorizontalViewState extends State<ReaderHorizontalView> {
       ValueKey<String>('asb-horizontal-pageview');
 
   late int _currentSpread;
-  bool _hoverLeftEdge = false;
-  bool _hoverRightEdge = false;
   DateTime _lastWheelTurnAt = DateTime.fromMillisecondsSinceEpoch(0);
   double? _lastPointerUpGlobalX;
 
@@ -150,6 +185,7 @@ class _ReaderHorizontalViewState extends State<ReaderHorizontalView> {
       spreadCountForPages(
             widget.pages.length,
             isDoubleSpread: widget.isDoubleSpread,
+            hasStandaloneEnd: hasStandaloneEndPage(widget.pages),
           ) -
           1,
     );
@@ -172,6 +208,7 @@ class _ReaderHorizontalViewState extends State<ReaderHorizontalView> {
   int get _totalSpreads => spreadCountForPages(
         widget.pages.length,
         isDoubleSpread: widget.isDoubleSpread,
+        hasStandaloneEnd: hasStandaloneEndPage(widget.pages),
       );
 
   void _goToSpread(int target) {
@@ -246,27 +283,13 @@ class _ReaderHorizontalViewState extends State<ReaderHorizontalView> {
     if (totalPages == 0) return const SizedBox.shrink();
 
     final isCoverSpread = _currentSpread == 0;
-    final overviewActive =
-        widget.chromeVisible && !widget.isDoubleSpread && !isDesktopNative;
     final showCleanBottom = !widget.chromeVisible && !isCoverSpread;
+    final showMobileScrim = widget.chromeVisible && !isDesktopNative;
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final fullW = constraints.maxWidth;
         final fullH = constraints.maxHeight;
-
-        // Calculate exact corridor strictly between top & bottom full-width bars.
-        final availOverviewH = math.max(
-          140.0,
-          fullH - widget.topChromeHeight - widget.bottomChromeHeight - 24.0,
-        );
-        final targetScale = overviewActive
-            ? math.min(0.84, availOverviewH / math.max(1.0, fullH)).clamp(0.54, 0.84)
-            : 1.0;
-        final targetCenterY =
-            widget.topChromeHeight + 12.0 + availOverviewH / 2.0;
-        final targetShiftY =
-            overviewActive ? (targetCenterY - fullH / 2.0) : 0.0;
 
         // Keep Stack children order 100% FIXED so PageView NEVER remounts!
         return Listener(
@@ -279,48 +302,12 @@ class _ReaderHorizontalViewState extends State<ReaderHorizontalView> {
           onPointerDown: widget.onPointerDownForSelection,
           onPointerMove: widget.onPointerMoveForSelection,
           onPointerCancel: widget.onPointerCancelForSelection,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            color: overviewActive ? t.barBackground : t.background,
+          child: ColoredBox(
+            color: t.background,
             child: Stack(
               fit: StackFit.expand,
               children: [
-                // Slot 0: Adjacent right peek (previous page in RTL overview).
-                Positioned.fill(
-                  child: (overviewActive && _currentSpread > 0)
-                      ? _buildOverviewPeek(
-                          page: widget.pages[primaryPageForSpread(
-                            _currentSpread - 1,
-                            isDoubleSpread: false,
-                            totalPages: totalPages,
-                          )],
-                          side: _PeekSide.right,
-                          fullW: fullW,
-                          fullH: fullH,
-                          scale: targetScale,
-                          shiftY: targetShiftY,
-                        )
-                      : const SizedBox.shrink(),
-                ),
-                // Slot 1: Adjacent left peek (next page in RTL overview).
-                Positioned.fill(
-                  child: (overviewActive && _currentSpread + 1 < totalSpreads)
-                      ? _buildOverviewPeek(
-                          page: widget.pages[primaryPageForSpread(
-                            _currentSpread + 1,
-                            isDoubleSpread: false,
-                            totalPages: totalPages,
-                          )],
-                          side: _PeekSide.left,
-                          fullW: fullW,
-                          fullH: fullH,
-                          scale: targetScale,
-                          shiftY: targetShiftY,
-                        )
-                      : const SizedBox.shrink(),
-                ),
-                // Slot 2: Main RTL PageView with fixed key (never unmounts on chrome toggle!).
+                // Slot 0: Main RTL PageView with fixed key (never unmounts on chrome toggle!).
                 Positioned.fill(
                   child: Directionality(
                     textDirection: TextDirection.rtl,
@@ -344,88 +331,53 @@ class _ReaderHorizontalViewState extends State<ReaderHorizontalView> {
                           onTapProse: () => _handleProseTapWithZone(fullW),
                         );
 
-                        // Calm Asb lithographic depth for active turn when animated.
-                        double turnDepth = 0.0;
+                        // Layered paper-sheet glide: outgoing top sheet glides away
+                        // while the underlying next sheet rises gently into place.
+                        double depth = 0.0;
+                        double offsetX = 0.0;
                         if (widget.settings.pageTurnAnimation &&
-                            !overviewActive &&
                             widget.controller.hasClients &&
                             widget.controller.position.haveDimensions) {
                           final rawPage = widget.controller.page ??
                               _currentSpread.toDouble();
-                          final delta = (spreadIdx - rawPage).abs();
-                          turnDepth = delta.clamp(0.0, 1.0);
+                          final signedDelta = spreadIdx - rawPage;
+                          if (signedDelta > 0.001 && signedDelta < 1.0) {
+                            depth = signedDelta.clamp(0.0, 1.0);
+                            offsetX = -fullW * 0.10 * depth;
+                          }
                         }
-                        final turnScale = 1.0 - (0.014 * turnDepth);
+                        final turnScale = 1.0 - (0.018 * depth);
+                        final dimAlpha =
+                            (t == ReaderThemeKind.dark ? 0.22 : 0.07) * depth;
 
-                        return TweenAnimationBuilder<double>(
-                          tween: Tween<double>(end: overviewActive ? 1.0 : 0.0),
-                          duration: const Duration(milliseconds: 220),
-                          curve: Curves.easeOutCubic,
-                          builder: (context, tAnim, child) {
-                            final curScale = overviewActive
-                                ? (1.0 - (1.0 - targetScale) * tAnim)
-                                : turnScale;
-                            final curShiftY = targetShiftY * tAnim;
-                            final borderOpacity = tAnim;
-                            final radius = 14.0 * tAnim;
-                            return Transform.translate(
-                              offset: Offset(0, curShiftY),
-                              child: Transform.scale(
-                                scale: curScale,
-                                child: Container(
-                                  width: fullW,
-                                  height: fullH,
-                                  decoration: BoxDecoration(
-                                    color: t.background,
-                                    borderRadius: BorderRadius.circular(radius),
-                                    boxShadow: borderOpacity > 0.02
-                                        ? [
-                                            BoxShadow(
-                                              color: Colors.black.withValues(
-                                                alpha: (t == ReaderThemeKind.dark
-                                                        ? 0.48
-                                                        : 0.14) *
-                                                    borderOpacity,
-                                              ),
-                                              blurRadius: 24,
-                                              offset: const Offset(0, 10),
-                                            ),
-                                          ]
-                                        : null,
-                                  ),
-                                  foregroundDecoration: borderOpacity > 0.02
-                                      ? BoxDecoration(
-                                          borderRadius:
-                                              BorderRadius.circular(radius),
-                                          border: Border.all(
-                                            color: t.barBorder.withValues(
-                                              alpha: borderOpacity,
-                                            ),
-                                            width: 1.2,
-                                          ),
-                                        )
-                                      : null,
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(
-                                      math.max(0.0, radius - 1.0),
-                                    ),
-                                    child: child,
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
+                        final content = Container(
+                          width: fullW,
+                          height: fullH,
+                          color: t.background,
+                          foregroundDecoration: dimAlpha > 0.002
+                              ? BoxDecoration(
+                                  color: Colors.black.withValues(alpha: dimAlpha),
+                                )
+                              : null,
                           child: pageViewChild,
+                        );
+
+                        if (depth <= 0.001) return content;
+                        return Transform.translate(
+                          offset: Offset(offsetX, 0),
+                          child: Transform.scale(
+                            scale: turnScale,
+                            child: content,
+                          ),
                         );
                       },
                     ),
                   ),
                 ),
-                // Slot 3: Calm warm edge shadow during page turn.
+                // Slot 1: Calm warm edge shadow during page turn.
                 Positioned.fill(
                   child: IgnorePointer(
                     child: (widget.settings.pageTurnAnimation &&
-                            !overviewActive &&
                             widget.controller.hasClients &&
                             widget.controller.position.haveDimensions)
                         ? CustomPaint(
@@ -438,77 +390,58 @@ class _ReaderHorizontalViewState extends State<ReaderHorizontalView> {
                         : const SizedBox.shrink(),
                   ),
                 ),
-                // Slot 4: Desktop right hover edge arrow (previous page in RTL).
+                // Slot 2: Soft non-blocking scrim on mobile chrome reveal (fixed page, no Fidibo shrink).
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: AnimatedOpacity(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      opacity: showMobileScrim ? 1.0 : 0.0,
+                      child: ColoredBox(
+                        color: Colors.black.withValues(
+                          alpha: t == ReaderThemeKind.dark ? 0.16 : 0.06,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                // Slot 3: Desktop right edge arrow (previous page in RTL, Home-style faint -> ochre hover).
                 Positioned(
-                  right: 0,
-                  top: 84,
-                  bottom: 84,
-                  width: 56,
-                  child: (isDesktopNative && !widget.hasActiveSelection)
-                      ? MouseRegion(
-                          onEnter: (_) => setState(() => _hoverRightEdge = true),
-                          onExit: (_) => setState(() => _hoverRightEdge = false),
-                          cursor: _currentSpread > 0
-                              ? SystemMouseCursors.click
-                              : SystemMouseCursors.basic,
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.translucent,
-                            onTap: _currentSpread > 0
-                                ? () => _goToSpread(_currentSpread - 1)
-                                : null,
-                            child: Center(
-                              child: AnimatedOpacity(
-                                duration: const Duration(milliseconds: 160),
-                                opacity:
-                                    (_hoverRightEdge && _currentSpread > 0)
-                                        ? 1.0
-                                        : 0.0,
-                                child: _EdgeArrowButton(
-                                  theme: t,
-                                  isRight: true,
-                                ),
-                              ),
-                            ),
+                  right: 16,
+                  top: 0,
+                  bottom: 0,
+                  child: (isDesktopNative &&
+                          !widget.hasActiveSelection &&
+                          _currentSpread > 0)
+                      ? Center(
+                          child: _EdgeArrowButton(
+                            theme: t,
+                            isRight: true,
+                            tooltip: 'صفحه‌ی قبل',
+                            onTap: () => _goToSpread(_currentSpread - 1),
                           ),
                         )
                       : const SizedBox.shrink(),
                 ),
-                // Slot 5: Desktop left hover edge arrow (next page in RTL).
+                // Slot 4: Desktop left edge arrow (next page in RTL, Home-style faint -> ochre hover).
                 Positioned(
-                  left: 0,
-                  top: 84,
-                  bottom: 84,
-                  width: 56,
-                  child: (isDesktopNative && !widget.hasActiveSelection)
-                      ? MouseRegion(
-                          onEnter: (_) => setState(() => _hoverLeftEdge = true),
-                          onExit: (_) => setState(() => _hoverLeftEdge = false),
-                          cursor: _currentSpread + 1 < totalSpreads
-                              ? SystemMouseCursors.click
-                              : SystemMouseCursors.basic,
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.translucent,
-                            onTap: _currentSpread + 1 < totalSpreads
-                                ? () => _goToSpread(_currentSpread + 1)
-                                : null,
-                            child: Center(
-                              child: AnimatedOpacity(
-                                duration: const Duration(milliseconds: 160),
-                                opacity: (_hoverLeftEdge &&
-                                        _currentSpread + 1 < totalSpreads)
-                                    ? 1.0
-                                    : 0.0,
-                                child: _EdgeArrowButton(
-                                  theme: t,
-                                  isRight: false,
-                                ),
-                              ),
-                            ),
+                  left: 16,
+                  top: 0,
+                  bottom: 0,
+                  child: (isDesktopNative &&
+                          !widget.hasActiveSelection &&
+                          _currentSpread + 1 < totalSpreads)
+                      ? Center(
+                          child: _EdgeArrowButton(
+                            theme: t,
+                            isRight: false,
+                            tooltip: 'صفحه‌ی بعد',
+                            onTap: () => _goToSpread(_currentSpread + 1),
                           ),
                         )
                       : const SizedBox.shrink(),
                 ),
-                // Slot 6: Clean reading bottom indicator — single Persian page number ONLY!
+                // Slot 5: Clean reading bottom indicator — single Persian page number ONLY!
                 Positioned(
                   left: 0,
                   right: 0,
@@ -544,84 +477,6 @@ class _ReaderHorizontalViewState extends State<ReaderHorizontalView> {
     );
   }
 
-  Widget _buildOverviewPeek({
-    required ReaderPageData page,
-    required _PeekSide side,
-    required double fullW,
-    required double fullH,
-    required double scale,
-    required double shiftY,
-  }) {
-    final t = widget.settings.theme;
-    final shiftX = side == _PeekSide.left
-        ? -fullW * (scale + 0.045)
-        : fullW * (scale + 0.045);
-    return IgnorePointer(
-      child: Transform.translate(
-        offset: Offset(shiftX, shiftY),
-        child: Transform.scale(
-          scale: scale,
-          child: Container(
-            width: fullW,
-            height: fullH,
-            decoration: BoxDecoration(
-              color: t.background.withValues(
-                alpha: t == ReaderThemeKind.dark ? 0.78 : 0.88,
-              ),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: t.barBorder.withValues(alpha: 0.85),
-              ),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(13),
-              child: Opacity(
-                opacity: 0.36,
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    widget.gutter,
-                    widget.contentPaddingTop + page.verticalSlack / 2.0,
-                    widget.gutter,
-                    widget.contentPaddingBottom + page.verticalSlack / 2.0,
-                  ),
-                  child: (page.isCover || page.isFigurePage)
-                      ? const SizedBox.shrink()
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          mainAxisAlignment: MainAxisAlignment.start,
-                          children: [
-                            for (final e in page.entries.take(4))
-                              if (e.block != null)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 10),
-                                  child: Text(
-                                    e.block!.plainText,
-                                    maxLines: 3,
-                                    overflow: TextOverflow.clip,
-                                    style: TextStyle(
-                                      fontFamily:
-                                          widget.settings.font.fontFamily,
-                                      fontSize: widget.settings.font
-                                          .effectiveFontSize(
-                                        widget.settings.fontSize,
-                                        isMobile: widget.isMobile,
-                                      ),
-                                      height: 1.7,
-                                      color: t.textSecondary,
-                                    ),
-                                  ),
-                                ),
-                          ],
-                        ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildSpread(
     BuildContext context, {
     required int spreadIdx,
@@ -632,13 +487,17 @@ class _ReaderHorizontalViewState extends State<ReaderHorizontalView> {
     final t = widget.settings.theme;
     final totalPages = widget.pages.length;
     final isCover = spreadIdx == 0;
+    final standaloneEnd = hasStandaloneEndPage(widget.pages);
     final rightIdx = primaryPageForSpread(
       spreadIdx,
       isDoubleSpread: widget.isDoubleSpread,
       totalPages: totalPages,
+      hasStandaloneEnd: standaloneEnd,
     );
 
-    if (!widget.isDoubleSpread || isCover) {
+    if (!widget.isDoubleSpread ||
+        isCover ||
+        (standaloneEnd && rightIdx == totalPages - 1)) {
       final page = widget.pages[rightIdx];
       return _buildSinglePageContent(
         context,
@@ -650,7 +509,8 @@ class _ReaderHorizontalViewState extends State<ReaderHorizontalView> {
       );
     }
 
-    final leftIdx = rightIdx + 1 < totalPages ? rightIdx + 1 : null;
+    final maxPairedIdx = standaloneEnd ? totalPages - 2 : totalPages - 1;
+    final leftIdx = rightIdx + 1 <= maxPairedIdx ? rightIdx + 1 : null;
     final halfW = (fullW - 1.0) / 2.0;
 
     return Row(
@@ -871,42 +731,78 @@ class _ReaderHorizontalViewState extends State<ReaderHorizontalView> {
   }
 }
 
-enum _PeekSide { left, right }
-
-class _EdgeArrowButton extends StatelessWidget {
+class _EdgeArrowButton extends StatefulWidget {
   const _EdgeArrowButton({
     required this.theme,
     required this.isRight,
+    required this.tooltip,
+    required this.onTap,
   });
 
   final ReaderThemeKind theme;
   final bool isRight;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  static const String _prevChevronSvg =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M9 4 L17 12 L9 20"/>'
+      '</svg>';
+
+  static const String _nextChevronSvg =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">'
+      '<path d="M15 4 L7 12 L15 20"/>'
+      '</svg>';
+
+  @override
+  State<_EdgeArrowButton> createState() => _EdgeArrowButtonState();
+}
+
+class _EdgeArrowButtonState extends State<_EdgeArrowButton> {
+  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 34,
-      height: 52,
-      decoration: BoxDecoration(
-        color: theme.barBackground.withValues(alpha: 0.92),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: theme.barBorder),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(
-              alpha: theme == ReaderThemeKind.dark ? 0.35 : 0.08,
+    final t = widget.theme;
+    return AnimatedOpacity(
+      duration: const Duration(milliseconds: 160),
+      opacity: _hovered ? 1.0 : 0.24,
+      child: Tooltip(
+        message: widget.tooltip,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: _hovered
+                    ? AsbColors.ochre
+                    : t.barBackground.withValues(alpha: 0.65),
+                borderRadius: BorderRadius.circular(AsbSpacing.radiusMd),
+                border: Border.all(
+                  color: _hovered ? AsbColors.ochre : t.barBorder,
+                ),
+              ),
+              alignment: Alignment.center,
+              child: SvgPicture.string(
+                widget.isRight
+                    ? _EdgeArrowButton._prevChevronSvg
+                    : _EdgeArrowButton._nextChevronSvg,
+                width: 19,
+                height: 19,
+                colorFilter: ColorFilter.mode(
+                  _hovered ? const Color(0xFF1A1408) : t.textPrimary,
+                  BlendMode.srcIn,
+                ),
+              ),
             ),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
           ),
-        ],
-      ),
-      child: Directionality(
-        textDirection: TextDirection.ltr,
-        child: Icon(
-          isRight ? Icons.chevron_right_rounded : Icons.chevron_left_rounded,
-          color: theme.textSecondary,
-          size: 22,
         ),
       ),
     );
@@ -930,7 +826,7 @@ class _AsbPageTurnShadowPainter extends CustomPainter {
 
     final foldX = size.width * frac;
     final strength = math.sin(frac * math.pi);
-    final shadowW = 42.0 * (0.4 + 0.6 * strength);
+    final shadowW = 38.0 * (0.4 + 0.6 * strength);
 
     final shadowRect = Rect.fromLTWH(
       (foldX - shadowW).clamp(0.0, size.width),

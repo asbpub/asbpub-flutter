@@ -245,19 +245,32 @@ class ReaderTopBarPill extends StatelessWidget {
     );
 
     final sideMaxW = math.max(80.0, (screenW - 360.0) / 2.0);
+    final effectiveTop = isDesktopNative
+        ? topInset
+        : (topInset > 26.0 ? topInset - 6.0 : math.max(topInset, 8.0));
+    final rowHeight = isDesktopNative ? 52.0 : 46.0;
 
     return MediaQuery.withNoTextScaling(
       child: Directionality(
         textDirection: TextDirection.rtl,
         child: Container(
           width: double.infinity,
-          height: topInset + 52.0,
-          padding: EdgeInsets.only(top: topInset, left: 16, right: 16),
+          height: effectiveTop + rowHeight,
+          padding: EdgeInsets.only(top: effectiveTop, left: 16, right: 16),
           decoration: BoxDecoration(
             color: theme.barBackground,
             border: Border(
               bottom: BorderSide(color: theme.barBorder, width: 1),
             ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(
+                  alpha: theme == ReaderThemeKind.dark ? 0.34 : 0.08,
+                ),
+                blurRadius: 16,
+                offset: const Offset(0, 4),
+              ),
+            ],
           ),
           child: showDesktopMeta
               ? Stack(
@@ -488,6 +501,15 @@ class ReaderBottomProgressPill extends StatelessWidget {
               border: Border(
                 top: BorderSide(color: theme.barBorder, width: 1),
               ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(
+                    alpha: theme == ReaderThemeKind.dark ? 0.34 : 0.08,
+                  ),
+                  blurRadius: 16,
+                  offset: const Offset(0, -4),
+                ),
+              ],
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -543,25 +565,34 @@ class ReaderBottomProgressPill extends StatelessWidget {
             border: Border(
               top: BorderSide(color: theme.barBorder, width: 1),
             ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(
+                  alpha: theme == ReaderThemeKind.dark ? 0.34 : 0.08,
+                ),
+                blurRadius: 16,
+                offset: const Offset(0, -4),
+              ),
+            ],
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(child: _buildTrack(context)),
-              const SizedBox(width: 12),
+              const SizedBox(width: 14),
               ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 38),
+                constraints: const BoxConstraints(minWidth: 36),
                 child: SizedBox(
                   height: 24,
                   child: Align(
-                    alignment: AlignmentDirectional.centerEnd,
+                    alignment: AlignmentDirectional.centerStart,
                     child: Text(
                       isSampleLocked
                           ? 'نمونه'
                           : '${PersianUtils.toPersianDigits(pct)}٪',
                       textDirection:
                           isSampleLocked ? TextDirection.rtl : TextDirection.ltr,
-                      textAlign: TextAlign.end,
+                      textAlign: TextAlign.start,
                       style: TextStyle(
                         fontFamily: AsbFonts.ui,
                         color: theme.textPrimary,

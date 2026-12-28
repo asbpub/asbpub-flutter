@@ -764,6 +764,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       final totalSpreads = spreadCountForPages(
         _pages.length,
         isDoubleSpread: _lastDoubleSpread,
+        hasStandaloneEnd: hasStandaloneEndPage(_pages),
       );
       final curSpread =
           (_pageController!.page?.round() ?? _pageController!.initialPage)
@@ -982,6 +983,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     final targetSpread = spreadIndexForPage(
       anchorPage,
       isDoubleSpread: isDoubleSpread,
+      hasStandaloneEnd: hasStandaloneEndPage(nextPages),
+      totalPages: nextPages.length,
     );
     _paginationCacheKey = key;
     _activeSlices.clear();
@@ -1002,6 +1005,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
             spreadCountForPages(
                   _pages.length,
                   isDoubleSpread: _lastDoubleSpread,
+                  hasStandaloneEnd: hasStandaloneEndPage(_pages),
                 ) -
                 1,
           );
@@ -1014,15 +1018,18 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   void _onHorizontalSpreadChanged(int spread) {
     final doc = _doc;
     if (doc == null || _pages.isEmpty) return;
+    final standaloneEnd = hasStandaloneEndPage(_pages);
     final pageIdx = primaryPageForSpread(
       spread,
       isDoubleSpread: _lastDoubleSpread,
       totalPages: _pages.length,
+      hasStandaloneEnd: standaloneEnd,
     );
     final page = _pages[pageIdx];
     final totalSpreads = spreadCountForPages(
       _pages.length,
       isDoubleSpread: _lastDoubleSpread,
+      hasStandaloneEnd: standaloneEnd,
     );
     final spreadPct = totalSpreads <= 1
         ? 0.0
@@ -1088,6 +1095,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     final targetSpread = spreadIndexForPage(
       clampedPage,
       isDoubleSpread: _lastDoubleSpread,
+      hasStandaloneEnd: hasStandaloneEndPage(_pages),
+      totalPages: _pages.length,
     );
     final ctrl = _pageController;
     if (ctrl != null && ctrl.hasClients) {
@@ -2121,6 +2130,53 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     );
   }
 
+  Future<void> _restoreVerticalAfterModeSwitch({
+    required String anchorId,
+    required int? anchorBlockIndex,
+    required double fallbackPercent,
+  }) async {
+    try {
+      for (var attempt = 0; attempt < 6; attempt++) {
+        if (!mounted || _disposing) return;
+        if (_scrollController.hasClients &&
+            _scrollController.position.maxScrollExtent > 0) {
+          break;
+        }
+        await WidgetsBinding.instance.endOfFrame;
+      }
+      if (!mounted || _disposing) return;
+      final doc = _doc;
+      if (doc != null &&
+          anchorBlockIndex != null &&
+          anchorBlockIndex >= 0 &&
+          anchorBlockIndex < doc.blocks.length &&
+          _scrollController.hasClients) {
+        await _jumpToTarget(anchorBlockIndex, flash: false, instant: true);
+        if (mounted && _scrollController.hasClients) {
+          await WidgetsBinding.instance.endOfFrame;
+          if (!mounted || !_scrollController.hasClients) return;
+          final weighted = _computeWeightedReadingState(doc);
+          setState(() {
+            _scrollPercent = !_isSampleLocked && _hasReachedStoryEnd(doc)
+                ? 100.0
+                : (weighted.pct > 0.0 ? weighted.pct : fallbackPercent);
+            _lastBlockIndex = anchorBlockIndex;
+            _lastCharOffset = 0;
+            if (anchorId.startsWith('p-')) _lastParagraphId = anchorId;
+          });
+        }
+        return;
+      }
+      await _scrollToParagraphId(
+        anchorId,
+        fallbackPercent: fallbackPercent,
+        instant: true,
+      );
+    } finally {
+      _isRestoringScroll = false;
+    }
+  }
+
   void _syncScrollProgressNow() {
     if (!_scrollController.hasClients) return;
     final max = _scrollController.position.maxScrollExtent;
@@ -2140,6 +2196,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       }
       final topBlockIdx = weighted.topBlockIdx;
       if (!_isRestoringScroll) {
+        _lastBlockIndex = topBlockIdx;
+        _lastCharOffset = 0;
         final blockId = _resolveVisibleParagraphId(doc, topBlockIdx);
         if (blockId.isNotEmpty) {
           _lastParagraphId = blockId;
@@ -3701,17 +3759,33 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       final prevMode = _lastAppliedNavMode!;
       _lastAppliedNavMode = settings.navigationMode;
       if (settings.navigationMode == ReaderNavigationMode.horizontal) {
+        if (_scrollController.hasClients &&
+            _scrollController.position.maxScrollExtent > 0) {
+          final w = _computeWeightedReadingState(_doc!);
+          _lastBlockIndex = w.topBlockIdx;
+          _lastCharOffset = 0;
+          _scrollPercent = w.pct;
+          final bId = _resolveVisibleParagraphId(_doc!, w.topBlockIdx);
+          if (bId.isNotEmpty) _lastParagraphId = bId;
+        }
+        _pageController?.dispose();
+        _pageController = null;
         _paginationCacheKey = '';
       } else if (prevMode == ReaderNavigationMode.horizontal) {
         final anchorId = _lastParagraphId;
+        final anchorBlock = _lastBlockIndex;
         final anchorPct = _scrollPercent;
+        _isRestoringScroll = true;
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted) return;
+          if (!mounted) {
+            _isRestoringScroll = false;
+            return;
+          }
           unawaited(
-            _scrollToParagraphId(
-              anchorId,
+            _restoreVerticalAfterModeSwitch(
+              anchorId: anchorId,
+              anchorBlockIndex: anchorBlock,
               fallbackPercent: anchorPct,
-              instant: true,
             ),
           );
         });
@@ -4628,6 +4702,26 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                   ),
                 ),
 
+              // Soft non-blocking scrim on mobile vertical chrome reveal.
+              if (!_loading &&
+                  _error == null &&
+                  !isHorizontal &&
+                  !isDesktopNative)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: AnimatedOpacity(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      opacity: (_chromeVisible && !_sheetOpen) ? 1.0 : 0.0,
+                      child: ColoredBox(
+                        color: Colors.black.withValues(
+                          alpha: t == ReaderThemeKind.dark ? 0.16 : 0.06,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+
               // Hidden-chrome thin 2px bottom progress edge + muted percentage
               // (vertical mode only; horizontal renders its own clean indicator).
               if (!_loading &&
@@ -4711,6 +4805,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                         final totalSpreads = spreadCountForPages(
                           _pages.length,
                           isDoubleSpread: _lastDoubleSpread,
+                          hasStandaloneEnd: hasStandaloneEndPage(_pages),
                         );
                         final safeSpread = totalSpreads > 0
                             ? _currentSpread.clamp(0, totalSpreads - 1).toInt()

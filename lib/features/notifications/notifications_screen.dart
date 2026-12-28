@@ -191,7 +191,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       minPadding: wide ? 24 : 16,
     );
     final topPad = asbPageTopPadding(context, mobile: 18, desktop: 26);
-    final items = _applyFilterAndSort(inbox.items);
+    final items = _applyFilterAndSort(inbox.archiveItems);
 
     Widget content;
     if (!auth.isLoggedIn) {

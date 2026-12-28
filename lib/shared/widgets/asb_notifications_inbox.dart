@@ -14,7 +14,7 @@ import '../../features/auth/auth_provider.dart';
 import 'asb_icons.dart';
 import 'asb_toast.dart';
 
-const String kAsbEmptyNotificationsText = 'اعلان جدیدی ندارید.';
+const String kAsbEmptyNotificationsText = 'اعلان تازه‌ای ندارید.';
 
 String asbNotifKindLabel(String kind, String code) {
   return switch (kind) {
@@ -96,6 +96,7 @@ class AsbNotificationCard extends StatelessWidget {
     required this.item,
     required this.onTap,
     required this.onCopyCode,
+    this.onDismiss,
     this.surfaceColor,
     this.timeText,
     this.compact = true,
@@ -104,6 +105,7 @@ class AsbNotificationCard extends StatelessWidget {
   final AsbInboxNotification item;
   final VoidCallback onTap;
   final VoidCallback onCopyCode;
+  final VoidCallback? onDismiss;
   final Color? surfaceColor;
   final String? timeText;
   final bool compact;
@@ -180,6 +182,32 @@ class AsbNotificationCard extends StatelessWidget {
                     decoration: const BoxDecoration(
                       color: AsbColors.ochre,
                       shape: BoxShape.circle,
+                    ),
+                  ),
+                ],
+                if (onDismiss != null) ...[
+                  const SizedBox(width: 4),
+                  Tooltip(
+                    message: 'رد کردن اعلان',
+                    child: Material(
+                      color: Colors.transparent,
+                      borderRadius: BorderRadius.circular(6),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        mouseCursor: SystemMouseCursors.click,
+                        hoverColor:
+                            AsbColors.highlightRed.withValues(alpha: 0.14),
+                        onTap: onDismiss,
+                        child: SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: Icon(
+                            Icons.close_rounded,
+                            size: 14,
+                            color: palette.textMuted,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -403,7 +431,7 @@ class AsbNotificationBellButton extends ConsumerWidget {
     if (!auth.isLoggedIn) return const SizedBox.shrink();
 
     final unread = ref.watch(
-      notificationsInboxProvider.select((s) => s.unreadCount),
+      notificationsInboxProvider.select((s) => s.popoverUnreadCount),
     );
     final badgeText = unread > 99
         ? '۹۹+'
@@ -514,7 +542,9 @@ class _AsbNotificationsPanelState
     final palette = context.asb;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final state = ref.watch(notificationsInboxProvider);
-    final previewItems = state.items.take(8).toList(growable: false);
+    final popoverItems = state.popoverItems;
+    final popoverUnread = popoverItems.length;
+    final previewItems = popoverItems.take(8).toList(growable: false);
 
     return Container(
       constraints: BoxConstraints(
@@ -566,7 +596,7 @@ class _AsbNotificationsPanelState
                       color: palette.textPrimary,
                     ),
                   ),
-                  if (state.unreadCount > 0) ...[
+                  if (popoverUnread > 0) ...[
                     const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -578,7 +608,7 @@ class _AsbNotificationsPanelState
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
-                        '${PersianUtils.toPersianDigits('${state.unreadCount}')} خوانده‌نشده',
+                        '${PersianUtils.toPersianDigits('$popoverUnread')} تازه',
                         style: const TextStyle(
                           fontFamily: AsbFonts.ui,
                           fontSize: 11.2,
@@ -589,7 +619,7 @@ class _AsbNotificationsPanelState
                     ),
                   ],
                   const Spacer(),
-                  if (state.unreadCount > 0)
+                  if (popoverUnread > 0)
                     TextButton(
                       onPressed: () => ref
                           .read(notificationsInboxProvider.notifier)
@@ -698,6 +728,12 @@ class _AsbNotificationsPanelState
                                       ),
                                     ),
                                     onCopyCode: () => _copyCode(context, item),
+                                    onDismiss: () => unawaited(
+                                      ref
+                                          .read(notificationsInboxProvider
+                                              .notifier)
+                                          .dismissFromPopover(item.id),
+                                    ),
                                   );
                                 },
                               ),
@@ -722,6 +758,12 @@ class _AsbNotificationsPanelState
                                     ),
                                   ),
                                   onCopyCode: () => _copyCode(context, item),
+                                  onDismiss: () => unawaited(
+                                    ref
+                                        .read(
+                                            notificationsInboxProvider.notifier)
+                                        .dismissFromPopover(item.id),
+                                  ),
                                 );
                               },
                             ),

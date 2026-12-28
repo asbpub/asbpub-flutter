@@ -1,3 +1,4 @@
+import 'package:asbpub_app/core/providers/notifications_inbox_provider.dart';
 import 'package:asbpub_app/core/utils/reader_brightness.dart';
 import 'package:asbpub_app/features/reader/reader_horizontal_view.dart';
 import 'package:asbpub_app/features/reader/reader_models.dart';
@@ -533,5 +534,111 @@ void main() {
     expect(find.text('۳'), findsOneWidget);
 
     controller.dispose();
+  });
+
+  test('Standalone End page math works for both even and odd middle page counts', () {
+    // 4 pages: [cover(0), p1(1), p2(2), end(3)] -> 3 spreads (0, 1={1,2}, 2={3})
+    expect(
+      spreadCountForPages(4, isDoubleSpread: true, hasStandaloneEnd: true),
+      3,
+    );
+    expect(
+      primaryPageForSpread(0, isDoubleSpread: true, totalPages: 4, hasStandaloneEnd: true),
+      0,
+    );
+    expect(
+      primaryPageForSpread(1, isDoubleSpread: true, totalPages: 4, hasStandaloneEnd: true),
+      1,
+    );
+    expect(
+      primaryPageForSpread(2, isDoubleSpread: true, totalPages: 4, hasStandaloneEnd: true),
+      3,
+    );
+    expect(
+      spreadIndexForPage(3, isDoubleSpread: true, hasStandaloneEnd: true, totalPages: 4),
+      2,
+    );
+
+    // 5 pages: [cover(0), p1(1), p2(2), p3(3), end(4)] -> 4 spreads (0, 1={1,2}, 2={3}, 3={4})
+    expect(
+      spreadCountForPages(5, isDoubleSpread: true, hasStandaloneEnd: true),
+      4,
+    );
+    expect(
+      primaryPageForSpread(2, isDoubleSpread: true, totalPages: 5, hasStandaloneEnd: true),
+      3,
+    );
+    expect(
+      primaryPageForSpread(3, isDoubleSpread: true, totalPages: 5, hasStandaloneEnd: true),
+      4,
+    );
+    expect(
+      spreadIndexForPage(4, isDoubleSpread: true, hasStandaloneEnd: true, totalPages: 5),
+      3,
+    );
+  });
+
+  test('Notifications quick popover keeps 7-day unread + unredeemed gifts, archive keeps 60 days', () {
+    final now = DateTime.utc(2026, 12, 28, 12);
+    const freshUnread = AsbInboxNotification(
+      id: '1',
+      kind: 'new_works',
+      title: 'تازه',
+      body: '',
+      link: '/',
+      code: '',
+      createdAt: '2026-12-25T12:00:00Z',
+      read: false,
+    );
+    const freshRead = AsbInboxNotification(
+      id: '2',
+      kind: 'new_works',
+      title: 'خوانده‌شده',
+      body: '',
+      link: '/',
+      code: '',
+      createdAt: '2026-12-27T12:00:00Z',
+      read: true,
+    );
+    const staleUnread = AsbInboxNotification(
+      id: '3',
+      kind: 'reading_pick',
+      title: 'قدیمی‌تر از ۷ روز',
+      body: '',
+      link: '/',
+      code: '',
+      createdAt: '2026-12-10T12:00:00Z',
+      read: false,
+    );
+    const staleUnredeemedGift = AsbInboxNotification(
+      id: '4',
+      kind: 'gift',
+      title: 'هدیه‌ی دریافت‌نشده',
+      body: '',
+      link: '/library?gift=G1',
+      code: '',
+      giftCode: 'G1',
+      giftStatus: 'pending',
+      createdAt: '2026-09-01T12:00:00Z',
+      read: false,
+    );
+    const veryOldRead = AsbInboxNotification(
+      id: '5',
+      kind: 'news',
+      title: 'قدیمی‌تر از ۶۰ روز',
+      body: '',
+      link: '/',
+      code: '',
+      createdAt: '2026-09-01T12:00:00Z',
+      read: true,
+    );
+
+    expect(isQuickPopoverNotification(freshUnread, now: now), isTrue);
+    expect(isQuickPopoverNotification(freshRead, now: now), isFalse);
+    expect(isQuickPopoverNotification(staleUnread, now: now), isFalse);
+    expect(isQuickPopoverNotification(staleUnredeemedGift, now: now), isTrue);
+    expect(isArchiveNotification(staleUnread, now: now), isTrue);
+    expect(isArchiveNotification(veryOldRead, now: now), isFalse);
+    expect(isArchiveNotification(staleUnredeemedGift, now: now), isTrue);
   });
 }
