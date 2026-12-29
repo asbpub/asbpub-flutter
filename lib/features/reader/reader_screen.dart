@@ -56,6 +56,7 @@ import 'reader_selectable_paragraph.dart';
 import 'reader_settings_provider.dart';
 import 'reader_sync_service.dart';
 import 'reader_touch_selection.dart';
+import 'reader_vertical_view.dart';
 
 export 'reader_selectable_paragraph.dart' show extractQuoteStyledParagraphs;
 
@@ -101,7 +102,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   List<double> _cumWeights = const [];
   int _seekGeneration = 0;
 
-  // Horizontal pagination state
+  // Unified pagination state (vertical & horizontal)
   PageController? _pageController;
   List<ReaderPageData> _pages = const [];
   String _paginationCacheKey = '';
@@ -111,6 +112,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   int _lastCharOffset = 0;
   ReaderNavigationMode? _lastAppliedNavMode;
   bool _lastDoubleSpread = false;
+  double _lastVerticalViewportH = 0.0;
   String _lastBrightnessKey = '';
   double? _initialSystemBrightness;
 
@@ -933,16 +935,18 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     }
   }
 
-  void _ensureHorizontalPagination({
+  void _ensurePagination({
     required ParsedReaderDocument doc,
     required ReaderSettings settings,
     required double pageWidth,
     required double pageHeight,
     required bool isMobile,
+    required bool isHorizontal,
     required bool isDoubleSpread,
     required bool isPaywallLocked,
     required TextScaler textScaler,
   }) {
+    final effectiveDouble = isHorizontal && isDoubleSpread;
     final key = [
       doc.blocks.length,
       doc.footnotes.length,
@@ -953,9 +957,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       settings.fontSize.toStringAsFixed(1),
       settings.lineHeight.toStringAsFixed(2),
       settings.widthKind.name,
-      settings.desktopSpread.name,
+      effectiveDouble ? settings.desktopSpread.name : 'single',
       isMobile ? 1 : 0,
-      isDoubleSpread ? 1 : 0,
+      effectiveDouble ? 1 : 0,
       textScaler.scale(10).round(),
     ].join('|');
     if (key == _paginationCacheKey && _pages.isNotEmpty) return;
@@ -971,8 +975,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       hasFootnotes: doc.footnotes.isNotEmpty,
       textScaler: textScaler,
     );
-    // Lock onto exact (blockIndex, charOffset) so font/leading tweaks keep the
-    // exact first visible line anchored at the top of the screen!
+    // Lock onto exact (blockIndex, charOffset) so font/leading/mode tweaks keep
+    // the exact first visible line anchored at the top of the screen!
     final anchorPage = findPageForAnchor(
       nextPages,
       paragraphId: _lastParagraphId,
@@ -982,7 +986,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     );
     final targetSpread = spreadIndexForPage(
       anchorPage,
-      isDoubleSpread: isDoubleSpread,
+      isDoubleSpread: effectiveDouble,
       hasStandaloneEnd: hasStandaloneEndPage(nextPages),
       totalPages: nextPages.length,
     );
@@ -991,27 +995,143 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     _pages = nextPages;
     _currentPageIndex = anchorPage;
     _currentSpread = targetSpread;
-    _lastDoubleSpread = isDoubleSpread;
+    _lastDoubleSpread = effectiveDouble;
 
-    if (_pageController == null) {
-      _pageController = PageController(initialPage: targetSpread);
-    } else {
-      final ctrl = _pageController!;
+    if (isHorizontal) {
+      if (_pageController == null) {
+        _pageController = PageController(initialPage: targetSpread);
+      } else {
+        final ctrl = _pageController!;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || ctrl != _pageController) return;
+          if (ctrl.hasClients) {
+            final maxSpread = math.max(
+              0,
+              spreadCountForPages(
+                    _pages.length,
+                    isDoubleSpread: _lastDoubleSpread,
+                    hasStandaloneEnd: hasStandaloneEndPage(_pages),
+                  ) -
+                  1,
+            );
+            ctrl.jumpToPage(targetSpread.clamp(0, maxSpread).toInt());
+          }
+        });
+      }
+    } else if (_lastVerticalViewportH > 0) {
+      final extent = verticalPageExtent(_lastVerticalViewportH);
+      final targetOff = anchorPage * extent;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || ctrl != _pageController) return;
-        if (ctrl.hasClients) {
-          final maxSpread = math.max(
-            0,
-            spreadCountForPages(
-                  _pages.length,
-                  isDoubleSpread: _lastDoubleSpread,
-                  hasStandaloneEnd: hasStandaloneEndPage(_pages),
-                ) -
-                1,
-          );
-          ctrl.jumpToPage(targetSpread.clamp(0, maxSpread).toInt());
+        if (!mounted || !_scrollController.hasClients) return;
+        final curMode = ref.read(readerSettingsProvider).navigationMode;
+        if (curMode != ReaderNavigationMode.vertical) return;
+        final max = _scrollController.position.maxScrollExtent;
+        _isRestoringScroll = true;
+        try {
+          _scrollController.jumpTo(targetOff.clamp(0.0, max));
+        } finally {
+          _isRestoringScroll = false;
         }
       });
+    }
+  }
+
+  void _onVerticalPageIndexChanged(int pageIdx) {
+    final doc = _doc;
+    if (doc == null || _pages.isEmpty) return;
+    final clamped = pageIdx.clamp(0, _pages.length - 1).toInt();
+    final page = _pages[clamped];
+    final totalPages = _pages.length;
+    final pagePct = totalPages <= 1
+        ? 0.0
+        : (clamped / (totalPages - 1) * 100.0).clamp(0.0, 100.0);
+    final pId = page.primaryParagraphId;
+    final anchor = page.firstProseAnchor;
+    final isEndReached = !_isSampleLocked &&
+        (clamped >= totalPages - 1 ||
+            page.entries.any((e) => e.kind == ReaderPageEntryKind.endSection));
+    final topBlockIdx = page.firstBlockIndex ??
+        (isEndReached ? math.max(0, doc.blocks.length - 1) : 0);
+    final nextTocId = resolveActiveReaderTocId(
+      doc.toc,
+      topBlockIdx,
+      footnotesVisible: page.hasFootnotesEntry,
+      sourcesStartBlockIndex: doc.sourcesStartBlockIndex,
+    );
+
+    if (mounted) {
+      setState(() {
+        _currentPageIndex = clamped;
+        _scrollPercent = isEndReached ? 100.0 : pagePct;
+        if (pId.isNotEmpty) _lastParagraphId = pId;
+        if (anchor != null) {
+          _lastBlockIndex = anchor.blockIndex;
+          _lastCharOffset = anchor.charOffset;
+        } else if (page.isCover) {
+          _lastBlockIndex = null;
+          _lastCharOffset = 0;
+        }
+        _activeTocId = nextTocId;
+      });
+    }
+
+    if (_isRestoringScroll) return;
+    _blockProgressSaveUntilScroll = false;
+    if (clamped > 0) _hasUserScrolled = true;
+    _timeTracker?.touch();
+
+    if (widget.initialHtmlOverride == null) {
+      if (isEndReached && !_hasAutoCompletedThisSession) {
+        _hasAutoCompletedThisSession = true;
+        _progressDebounce?.cancel();
+        _persistProgressNow(forceCompleted: true);
+      } else {
+        _progressDebounce?.cancel();
+        _progressDebounce = Timer(
+          const Duration(milliseconds: 900),
+          _persistProgressNow,
+        );
+      }
+    }
+  }
+
+  void _jumpToVerticalPage(
+    int pageIndex, {
+    bool instant = false,
+  }) {
+    if (_pages.isEmpty) return;
+    final clampedPage = pageIndex.clamp(0, _pages.length - 1).toInt();
+    final extent = _lastVerticalViewportH > 0
+        ? verticalPageExtent(_lastVerticalViewportH)
+        : 0.0;
+    if (extent > 0 && _scrollController.hasClients) {
+      final max = _scrollController.position.maxScrollExtent;
+      final target = (clampedPage * extent).clamp(0.0, max);
+      if (instant) {
+        _scrollController.jumpTo(target);
+      } else {
+        unawaited(
+          _scrollController.animateTo(
+            target,
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+          ),
+        );
+      }
+    }
+    _onVerticalPageIndexChanged(clampedPage);
+  }
+
+  void _jumpToReaderPage(
+    int pageIndex, {
+    bool instant = false,
+  }) {
+    final isHoriz = ref.read(readerSettingsProvider).navigationMode ==
+        ReaderNavigationMode.horizontal;
+    if (isHoriz) {
+      _jumpToHorizontalPage(pageIndex, instant: instant);
+    } else {
+      _jumpToVerticalPage(pageIndex, instant: instant);
     }
   }
 
@@ -1118,9 +1238,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   ({int blockIdx, int plainOffset})? _hitTestProseOffset(Offset globalPos) {
     final doc = _doc;
     if (doc == null) return null;
-    final isHoriz = ref.read(readerSettingsProvider).navigationMode ==
-        ReaderNavigationMode.horizontal;
-    if (isHoriz) {
+    if (_pages.isNotEmpty) {
       for (final meta in _activeSlices.values) {
         final ro = meta.key.currentContext?.findRenderObject();
         if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) continue;
@@ -1246,9 +1364,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     int blockIdx, {
     int? plainOffsetHint,
   }) {
-    final isHoriz = ref.read(readerSettingsProvider).navigationMode ==
-        ReaderNavigationMode.horizontal;
-    if (isHoriz) {
+    if (_pages.isNotEmpty) {
       ({int startChar, ReaderBlock sliceBlock, RenderParagraph ro})? fallback;
       for (final meta in _activeSlices.values) {
         if (meta.blockIdx != blockIdx) continue;
@@ -1404,9 +1520,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     RenderParagraph? hitRp;
     var bestDist = double.infinity;
 
-    final isHoriz = ref.read(readerSettingsProvider).navigationMode ==
-        ReaderNavigationMode.horizontal;
-    if (isHoriz) {
+    if (_pages.isNotEmpty) {
       for (final meta in _activeSlices.values) {
         final ro = meta.key.currentContext?.findRenderObject();
         if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) continue;
@@ -1539,10 +1653,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       (n) =>
           n.id != excludeNoteId &&
           n.paragraphId == paragraphId &&
-          n.startOffset != null &&
-          n.endOffset != null &&
-          start < n.endOffset! &&
-          end > n.startOffset!,
+          ((n.startOffset == null || n.endOffset == null) ||
+              (start < n.endOffset! && end > n.startOffset!)),
     );
   }
 
@@ -1551,14 +1663,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     int start,
     int end, {
     required bool forNote,
+    String? excludeNoteId,
   }) {
     final hitsNote = _notes.any(
       (n) =>
+          n.id != excludeNoteId &&
           n.paragraphId == paragraphId &&
-          n.startOffset != null &&
-          n.endOffset != null &&
-          start < n.endOffset! &&
-          end > n.startOffset!,
+          ((n.startOffset == null || n.endOffset == null) ||
+              (start < n.endOffset! && end > n.startOffset!)),
     );
     if (hitsNote) {
       return 'این بخش دارای یادداشت است؛ برای تغییر، روی آن بزنید.';
@@ -1836,10 +1948,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     bool instant = false,
   }) async {
     final doc = _doc;
-    final isHoriz =
-        ref.read(readerSettingsProvider).navigationMode ==
-            ReaderNavigationMode.horizontal;
-    if (doc != null && isHoriz && _pages.isNotEmpty) {
+    if (doc != null && _pages.isNotEmpty) {
       final target = findPageForAnchor(
         _pages,
         paragraphId: paragraphId,
@@ -1847,7 +1956,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       );
       _isRestoringScroll = true;
       try {
-        _jumpToHorizontalPage(target, instant: true);
+        _jumpToReaderPage(target, instant: true);
       } finally {
         _isRestoringScroll = false;
         if (mounted && _awaitingInitialRestore) {
@@ -2133,38 +2242,31 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   Future<void> _restoreVerticalAfterModeSwitch({
     required String anchorId,
     required int? anchorBlockIndex,
+    required int anchorCharOffset,
+    required int fallbackPageIndex,
     required double fallbackPercent,
   }) async {
     try {
       for (var attempt = 0; attempt < 6; attempt++) {
         if (!mounted || _disposing) return;
-        if (_scrollController.hasClients &&
-            _scrollController.position.maxScrollExtent > 0) {
+        if (_scrollController.hasClients && _pages.isNotEmpty) {
           break;
         }
         await WidgetsBinding.instance.endOfFrame;
       }
       if (!mounted || _disposing) return;
-      final doc = _doc;
-      if (doc != null &&
-          anchorBlockIndex != null &&
-          anchorBlockIndex >= 0 &&
-          anchorBlockIndex < doc.blocks.length &&
-          _scrollController.hasClients) {
-        await _jumpToTarget(anchorBlockIndex, flash: false, instant: true);
-        if (mounted && _scrollController.hasClients) {
-          await WidgetsBinding.instance.endOfFrame;
-          if (!mounted || !_scrollController.hasClients) return;
-          final weighted = _computeWeightedReadingState(doc);
-          setState(() {
-            _scrollPercent = !_isSampleLocked && _hasReachedStoryEnd(doc)
-                ? 100.0
-                : (weighted.pct > 0.0 ? weighted.pct : fallbackPercent);
-            _lastBlockIndex = anchorBlockIndex;
-            _lastCharOffset = 0;
-            if (anchorId.startsWith('p-')) _lastParagraphId = anchorId;
-          });
-        }
+      if (_pages.isNotEmpty && _scrollController.hasClients) {
+        final target = findPageForAnchor(
+          _pages,
+          paragraphId: anchorId,
+          blockIndex: anchorBlockIndex,
+          charOffset: anchorCharOffset,
+          percent: fallbackPercent,
+        );
+        _jumpToVerticalPage(
+          target >= 0 ? target : fallbackPageIndex,
+          instant: true,
+        );
         return;
       }
       await _scrollToParagraphId(
@@ -2181,6 +2283,16 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     if (!_scrollController.hasClients) return;
     final max = _scrollController.position.maxScrollExtent;
     if (max <= 0) return;
+
+    if (_pages.isNotEmpty && _lastVerticalViewportH > 0) {
+      final extent = verticalPageExtent(_lastVerticalViewportH);
+      final idx = ((_scrollController.offset + extent * 0.35) / extent)
+          .floor()
+          .clamp(0, _pages.length - 1)
+          .toInt();
+      _onVerticalPageIndexChanged(idx);
+      return;
+    }
 
     final doc = _doc;
     var reachedEndNow = false;
@@ -2298,12 +2410,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   void _seekToPercent(double pct) {
     final clampedPct = pct.clamp(0.0, 100.0);
     if (clampedPct > 0) _hasUserScrolled = true;
-    final isHoriz =
-        ref.read(readerSettingsProvider).navigationMode ==
-            ReaderNavigationMode.horizontal;
-    if (isHoriz && _pages.isNotEmpty) {
+    if (_pages.isNotEmpty) {
       final targetPage = findPageForAnchor(_pages, percent: clampedPct);
-      _jumpToHorizontalPage(targetPage, instant: true);
+      _jumpToReaderPage(targetPage, instant: true);
       return;
     }
     if (!_scrollController.hasClients) return;
@@ -2379,10 +2488,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     bool alive() =>
         mounted && (shouldContinue == null || shouldContinue());
 
-    final isHoriz =
-        ref.read(readerSettingsProvider).navigationMode ==
-            ReaderNavigationMode.horizontal;
-    if (isHoriz && _pages.isNotEmpty) {
+    if (_pages.isNotEmpty) {
       int? targetOffset = startOffset;
       if (targetOffset == null &&
           (footnoteId != null || footnoteNumber != null)) {
@@ -2399,7 +2505,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         blockIndex: index,
         charOffset: targetOffset,
       );
-      _jumpToHorizontalPage(targetPage, instant: instant);
+      _jumpToReaderPage(targetPage, instant: instant);
       if (!mounted || !flash) return;
       _flashTimer?.cancel();
       setState(() {
@@ -2639,11 +2745,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     final doc = _doc;
     if (doc == null) return;
     if (note.isTitleNote) {
-      final isHoriz =
-          ref.read(readerSettingsProvider).navigationMode ==
-              ReaderNavigationMode.horizontal;
-      if (isHoriz && _pages.isNotEmpty) {
-        _jumpToHorizontalPage(0);
+      if (_pages.isNotEmpty) {
+        _jumpToReaderPage(0);
         return;
       }
       if (_scrollController.hasClients) {
@@ -2816,12 +2919,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   }
 
   Future<void> _scrollToFootnotes() async {
-    final isHoriz =
-        ref.read(readerSettingsProvider).navigationMode ==
-            ReaderNavigationMode.horizontal;
-    if (isHoriz && _pages.isNotEmpty) {
+    if (_pages.isNotEmpty) {
       final fnPage = findFootnotesPageIndex(_pages);
-      if (fnPage != null) _jumpToHorizontalPage(fnPage);
+      if (fnPage != null) _jumpToReaderPage(fnPage);
       return;
     }
     final srcIdx = _doc?.sourcesStartBlockIndex;
@@ -2867,14 +2967,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   }
 
   Future<void> _scrollToEndKey(GlobalKey key) async {
-    final isHoriz =
-        ref.read(readerSettingsProvider).navigationMode ==
-            ReaderNavigationMode.horizontal;
-    if (isHoriz && _pages.isNotEmpty) {
+    if (_pages.isNotEmpty) {
       final target = key == _paywallSectionKey
           ? (findPaywallPageIndex(_pages) ?? _pages.length - 1)
           : (findFootnotesPageIndex(_pages) ?? _pages.length - 1);
-      _jumpToHorizontalPage(target);
+      _jumpToReaderPage(target);
       return;
     }
     if (!_scrollController.hasClients) return;
@@ -3758,23 +3855,18 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         _doc != null) {
       final prevMode = _lastAppliedNavMode!;
       _lastAppliedNavMode = settings.navigationMode;
+      // Preserve exact page/anchor when switching Vertical <-> Horizontal.
       if (settings.navigationMode == ReaderNavigationMode.horizontal) {
-        if (_scrollController.hasClients &&
-            _scrollController.position.maxScrollExtent > 0) {
-          final w = _computeWeightedReadingState(_doc!);
-          _lastBlockIndex = w.topBlockIdx;
-          _lastCharOffset = 0;
-          _scrollPercent = w.pct;
-          final bId = _resolveVisibleParagraphId(_doc!, w.topBlockIdx);
-          if (bId.isNotEmpty) _lastParagraphId = bId;
-        }
         _pageController?.dispose();
         _pageController = null;
         _paginationCacheKey = '';
       } else if (prevMode == ReaderNavigationMode.horizontal) {
         final anchorId = _lastParagraphId;
         final anchorBlock = _lastBlockIndex;
+        final anchorChar = _lastCharOffset;
+        final anchorPage = _currentPageIndex;
         final anchorPct = _scrollPercent;
+        _paginationCacheKey = '';
         _isRestoringScroll = true;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) {
@@ -3785,6 +3877,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
             _restoreVerticalAfterModeSwitch(
               anchorId: anchorId,
               anchorBlockIndex: anchorBlock,
+              anchorCharOffset: anchorChar,
+              fallbackPageIndex: anchorPage,
               fallbackPercent: anchorPct,
             ),
           );
@@ -3849,9 +3943,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         detail?.isPremium ?? summary?.isPremium ?? catalogWork?.isPremium ?? false;
     final isPaywallLocked = (_loaded?.isPaywallLocked ?? false) ||
         (_loaded?.lockedHeadings.isNotEmpty ?? false);
-    final showEndSection = (_doc?.footnotes.isNotEmpty ?? false) ||
-        !isPaywallLocked ||
-        isPaywallLocked;
 
     return Focus(
       focusNode: _readerFocusNode,
@@ -4142,331 +4233,57 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
               else if (_doc != null)
                 Opacity(
                   opacity: _awaitingInitialRestore ? 0.0 : 1.0,
-                  child: isHorizontal
-                      ? LayoutBuilder(
-                          builder: (ctx, constraints) {
-                            final viewW = constraints.maxWidth;
-                            final viewH = constraints.maxHeight;
-                            final isDoubleSpread = isDesktopNative &&
-                                viewW >= 980.0 &&
-                                settings.desktopSpread ==
-                                    ReaderPageSpread.double;
-                            final colFullW =
-                                isDoubleSpread ? (viewW - 1.0) / 2.0 : viewW;
-                            final maxColW = isMobile
-                                ? 700.0
-                                : (isDoubleSpread
-                                    ? 640.0
-                                    : settings.widthKind.maxWidth);
-                            final innerW =
-                                math.min(colFullW, maxColW) - gutter * 2.0;
-                            final topChromeH = topInset + 52.0;
-                            final bottomChromeH = bottomInset + 64.0;
-                            final padTop = isDesktopNative
-                                ? 58.0
-                                : topInset + 18.0;
-                            final padBottom = isDesktopNative
-                                ? 56.0
-                                : bottomInset + 36.0;
-                            final innerH =
-                                math.max(160.0, viewH - padTop - padBottom);
-                            _ensureHorizontalPagination(
-                              doc: _doc!,
-                              settings: settings,
-                              pageWidth: innerW,
-                              pageHeight: innerH,
-                              isMobile: isMobile,
-                              isDoubleSpread: isDoubleSpread,
-                              isPaywallLocked: isPaywallLocked,
-                              textScaler: MediaQuery.textScalerOf(ctx),
-                            );
+                  child: LayoutBuilder(
+                    builder: (ctx, constraints) {
+                      final viewW = constraints.maxWidth;
+                      final viewH = constraints.maxHeight;
+                      _lastVerticalViewportH = viewH;
+                      final isDoubleSpread = isHorizontal &&
+                          isDesktopNative &&
+                          viewW >= 980.0 &&
+                          settings.desktopSpread == ReaderPageSpread.double;
+                      final colFullW =
+                          isDoubleSpread ? (viewW - 1.0) / 2.0 : viewW;
+                      final maxColW = isMobile
+                          ? 700.0
+                          : (isDoubleSpread
+                              ? 640.0
+                              : settings.widthKind.maxWidth);
+                      final innerW =
+                          math.min(colFullW, maxColW) - gutter * 2.0;
+                      final topChromeH = topInset + 52.0;
+                      final bottomChromeH = bottomInset + 64.0;
+                      final padTop = isDesktopNative
+                          ? 58.0
+                          : topInset + 18.0;
+                      final padBottom = isDesktopNative
+                          ? 56.0
+                          : bottomInset + 36.0;
+                      final innerH =
+                          math.max(160.0, viewH - padTop - padBottom);
+                      _ensurePagination(
+                        doc: _doc!,
+                        settings: settings,
+                        pageWidth: innerW,
+                        pageHeight: innerH,
+                        isMobile: isMobile,
+                        isHorizontal: isHorizontal,
+                        isDoubleSpread: isDoubleSpread,
+                        isPaywallLocked: isPaywallLocked,
+                        textScaler: MediaQuery.textScalerOf(ctx),
+                      );
 
-                            Widget buildCoverWidget(
-                              BuildContext c,
-                              double availableH,
-                            ) =>
-                                _ReaderCoverHeader(
-                                  title: title,
-                                  titleNote: detail?.titleNote ?? '',
-                                  isTitleNoteActive:
-                                      _activeFootnoteId == 'fn-title',
-                                  onTapTitleNote:
-                                      (detail?.titleNote.trim() ?? '').isEmpty
-                                          ? null
-                                          : (starCtx) {
-                                              final doc = _doc;
-                                              if (doc == null) return;
-                                              ReaderFootnote? existing;
-                                              for (final f in doc.footnotes) {
-                                                if (f.isTitleNote) {
-                                                  existing = f;
-                                                  break;
-                                                }
-                                              }
-                                              final note = existing ??
-                                                  ReaderHtmlParser
-                                                      .parseTitleNote(
-                                                    detail!.titleNote,
-                                                  );
-                                              final numberedCount = doc
-                                                  .footnotes
-                                                  .where((f) => !f.isTitleNote)
-                                                  .length;
-                                              setState(() {
-                                                _activeNote = null;
-                                                _activeFootnoteId =
-                                                    _activeFootnoteId ==
-                                                                note.id &&
-                                                            _footnotePopover
-                                                                .isOpen
-                                                        ? null
-                                                        : note.id;
-                                              });
-                                              _footnotePopover.toggle(
-                                                context: context,
-                                                anchorContext: starCtx,
-                                                note: note,
-                                                totalCount:
-                                                    doc.footnotes.isNotEmpty
-                                                        ? doc.footnotes.length
-                                                        : 1,
-                                                numberedCount: numberedCount,
-                                                readerTheme: settings.theme,
-                                                onOpenIndex: (doc.footnotes
-                                                                .length >=
-                                                            2 &&
-                                                        !isPaywallLocked)
-                                                    ? () => unawaited(
-                                                          _scrollToFootnotes(),
-                                                        )
-                                                    : null,
-                                                onOpenHref: _handleFootnoteLink,
-                                                onDismissed: () {
-                                                  if (mounted &&
-                                                      !_disposing &&
-                                                      _activeFootnoteId ==
-                                                          note.id) {
-                                                    setState(
-                                                      () => _activeFootnoteId =
-                                                          null,
-                                                    );
-                                                  }
-                                                },
-                                              );
-                                            },
-                                  author: author,
-                                  translator: translator,
-                                  editor: detail?.editor ?? '',
-                                  designer: detail?.designer ?? '',
-                                  formattedDate: detail?.formattedDate ?? '',
-                                  readingTime: detail?.readingTime ?? 0,
-                                  coverUrl: coverUrl,
-                                  screenWidth:
-                                      isDoubleSpread ? viewW : media.size.width,
-                                  minHeight:
-                                      availableH.clamp(320.0, 540.0),
-                                  theme: t,
-                                  showBottomDivider: false,
-                                );
-
-                            Widget buildPaywallWidget(BuildContext c) =>
-                                _ReaderPaywallSection(
-                                  theme: t,
-                                  detail: detail,
-                                  isLoggedIn:
-                                      ref.watch(authProvider).isLoggedIn,
-                                  onRequireAuth: () async {
-                                    final ok = await showAsbAuthModal(
-                                      context,
-                                      themeOverride: _readerModalTheme(),
-                                    );
-                                    if (ok && mounted) await _load();
-                                  },
-                                  onPurchase: ({
-                                    required specialTier,
-                                    required euroLane,
-                                  }) {
-                                    if (detail != null) {
-                                      final hasSpecial = detail.specialPrice >
-                                          detail.activePrice;
-                                      final hasEur = detail.paypal &&
-                                          (detail.paypalPrice ?? 0) > 0;
-                                      showAsbAdaptiveSheet<void>(
-                                        context: context,
-                                        useRootNavigator: true,
-                                        isScrollControlled: true,
-                                        builder: (sheetCtx) => Theme(
-                                          data: _readerModalTheme(),
-                                          child: CheckoutSheet(
-                                            slug: widget.slug,
-                                            title: title,
-                                            price: detail.activePrice,
-                                            specialPrice: detail.specialPrice,
-                                            hasPaypal: detail.paypal,
-                                            paypalPrice: detail.paypalPrice,
-                                            specialPaypalPrice:
-                                                detail.specialPaypalPrice,
-                                            preselectedSpecialTier: hasSpecial
-                                                ? specialTier
-                                                : null,
-                                            preselectedEuroLane:
-                                                hasEur ? euroLane : null,
-                                            returnTo: detail.url.isNotEmpty
-                                                ? detail.url
-                                                : (widget.initialWork?.url
-                                                            .isNotEmpty ==
-                                                        true
-                                                    ? widget.initialWork!.url
-                                                    : '/'),
-                                            onUnlocked: () {
-                                              unawaited(_load());
-                                            },
-                                          ),
-                                        ),
-                                      );
-                                    } else {
-                                      Navigator.of(context).maybePop();
-                                    }
-                                  },
-                                  onExitToWork: _exitReader,
-                                  onRefresh: () => unawaited(_load()),
-                                );
-
-                            return ReaderHorizontalView(
-                              pages: _pages,
-                              controller: _pageController!,
-                              currentSpread: _currentSpread,
-                              settings: settings,
-                              isDoubleSpread: isDoubleSpread,
-                              isMobile: isMobile,
-                              chromeVisible: _chromeVisible,
-                              isSampleLocked: _isSampleLocked,
-                              topInset: topInset,
-                              bottomInset: bottomInset,
-                              topChromeHeight: topChromeH,
-                              bottomChromeHeight: bottomChromeH,
-                              gutter: gutter,
-                              contentPaddingTop: padTop,
-                              contentPaddingBottom: padBottom,
-                              hasActiveSelection: _selection != null,
-                              onToggleChrome: _handleProseTap,
-                              onSpreadChanged: _onHorizontalSpreadChanged,
-                              buildCover: buildCoverWidget,
-                              buildBlockSlice: (c, entry, g, lh) => _buildBlock(
-                                entry.block!,
-                                entry.blockIndex!,
-                                settings,
-                                isMobile: isMobile,
-                                gutter: g,
-                                sliceEntry: entry,
-                                sliceLineHeightPx: lh,
-                              ),
-                              buildFigurePage: (c, entry) => _buildBlock(
-                                entry.block!,
-                                entry.blockIndex!,
-                                settings,
-                                isMobile: isMobile,
-                                gutter: 0,
-                                isStandaloneFigure: true,
-                              ),
-                              buildFootnotes: (c, entry) {
-                                final fns = _doc!.footnotes;
-                                final s = (entry.footnoteStart ?? 0)
-                                    .clamp(0, fns.length);
-                                final e = (entry.footnoteEnd ?? fns.length)
-                                    .clamp(s, fns.length);
-                                return _ReaderFootnotesBlock(
-                                  footnotes: fns.sublist(s, e),
-                                  theme: t,
-                                  onTapBackref: _jumpToFootnote,
-                                  onOpenHref: _handleFootnoteLink,
-                                  horizontalPageMode: true,
-                                  showHeading: entry.showFootnotesHeading,
-                                  totalFootnotesCount: fns.length,
-                                );
-                              },
-                              buildPaywall: buildPaywallWidget,
-                              buildEndSection: (c) => _ReaderEndSection(
-                                footnotes: const [],
-                                showEndMark: true,
-                                horizontalCentered: true,
-                                isPremium: isPremiumWork,
-                                workTitle: title,
-                                creatorName: translator.isNotEmpty
-                                    ? translator
-                                    : author,
-                                theme: t,
-                                onTapBackref: _jumpToFootnote,
-                                onOpenHref: _handleFootnoteLink,
-                                onOpenTip: (amount) => _openReaderTip(
-                                  workTitle: title,
-                                  creatorName: translator.isNotEmpty
-                                      ? translator
-                                      : author,
-                                  isTranslator: translator.isNotEmpty,
-                                  initialAmount: amount,
-                                ),
-                              ),
-                              onPointerDownForSelection:
-                                  _handleMousePointerDown,
-                              onPointerMoveForSelection:
-                                  _handleMousePointerMove,
-                              onPointerUpForSelection: _handleMousePointerEnd,
-                              onPointerCancelForSelection:
-                                  _handleMousePointerEnd,
-                              onCtrlWheel: _handleReaderCtrlWheel,
-                            );
-                          },
-                        )
-                      : GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    onTap: _handleProseTap,
-                    child: Listener(
-                      behavior: HitTestBehavior.translucent,
-                      onPointerDown: _handleMousePointerDown,
-                      onPointerMove: _handleMousePointerMove,
-                      onPointerUp: _handleMousePointerEnd,
-                      onPointerCancel: _handleMousePointerEnd,
-                      child: Builder(
-                        builder: (context) {
-                          final baseDesktopW = settings.widthKind.maxWidth;
-                          final fontScale = settings.fontSize > 22.0
-                              ? (1.0 + ((settings.fontSize - 22.0) / 18.4) * 0.35)
-                              : 1.0;
-                          final maxProseW = isMobile
-                              ? 700.0
-                              : (baseDesktopW * fontScale).clamp(
-                                  620.0,
-                                  math.max(660.0, media.size.width - 64.0),
-                                );
-                          final centerPad = math.max(
-                            0.0,
-                            (media.size.width - maxProseW) / 2.0,
-                          );
-                          return ListView.builder(
-                        controller: _scrollController,
-                        physics: const ReaderCtrlZoomBlockScrollPhysics(),
-                        cacheExtent: 900.0,
-                        padding: EdgeInsets.fromLTRB(
-                          centerPad,
-                          topInset + 26,
-                          centerPad,
-                          bottomInset + 104,
-                        ),
-                        itemCount: _doc!.blocks.length +
-                            1 +
-                            (showEndSection ? 1 : 0),
-                        itemBuilder: (context, index) {
-                          if (index == 0) {
-                            return Padding(
-                              padding: EdgeInsets.symmetric(horizontal: gutter),
-                              child: _ReaderCoverHeader(
-                                title: title,
-                                titleNote: detail?.titleNote ?? '',
-                                isTitleNoteActive:
-                                    _activeFootnoteId == 'fn-title',
-                                onTapTitleNote: (detail?.titleNote.trim() ?? '')
-                                        .isEmpty
+                      Widget buildCoverWidget(
+                        BuildContext c,
+                        double availableH,
+                      ) =>
+                          _ReaderCoverHeader(
+                            title: title,
+                            titleNote: detail?.titleNote ?? '',
+                            isTitleNoteActive:
+                                _activeFootnoteId == 'fn-title',
+                            onTapTitleNote:
+                                (detail?.titleNote.trim() ?? '').isEmpty
                                     ? null
                                     : (starCtx) {
                                         final doc = _doc;
@@ -4502,13 +4319,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                               : 1,
                                           numberedCount: numberedCount,
                                           readerTheme: settings.theme,
-                                          onOpenIndex: (doc.footnotes.length >=
-                                                      2 &&
-                                                  !isPaywallLocked)
-                                              ? () => unawaited(
-                                                    _scrollToFootnotes(),
-                                                  )
-                                              : null,
+                                          onOpenIndex:
+                                              (doc.footnotes.length >= 2 &&
+                                                      !isPaywallLocked)
+                                                  ? () => unawaited(
+                                                        _scrollToFootnotes(),
+                                                      )
+                                                  : null,
                                           onOpenHref: _handleFootnoteLink,
                                           onDismissed: () {
                                             if (mounted &&
@@ -4521,204 +4338,220 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                           },
                                         );
                                       },
-                                author: author,
-                                translator: translator,
-                                editor: detail?.editor ?? '',
-                                designer: detail?.designer ?? '',
-                                formattedDate: detail?.formattedDate ?? '',
-                                readingTime: detail?.readingTime ?? 0,
-                                coverUrl: coverUrl,
-                                screenWidth: media.size.width,
-                                minHeight: (media.size.height * 0.68).clamp(
-                                  340.0,
-                                  540.0,
-                                ),
-                                theme: t,
-                              ),
-                            );
-                          }
-                          final blockIdx = index - 1;
-                          if (blockIdx >= _doc!.blocks.length) {
-                            final footnotesAtEnd =
-                                _doc!.sourcesStartBlockIndex == null &&
-                                    _doc!.footnotes.isNotEmpty;
-                            return Padding(
-                              padding: EdgeInsets.symmetric(horizontal: gutter),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  if (isPaywallLocked) ...[
-                                    KeyedSubtree(
-                                      key: _paywallSectionKey,
-                                      child: _ReaderPaywallSection(
-                                        theme: t,
-                                        detail: detail,
-                                        isLoggedIn:
-                                            ref.watch(authProvider).isLoggedIn,
-                                        onRequireAuth: () async {
-                                          final ok = await showAsbAuthModal(
-                                            context,
-                                            themeOverride: _readerModalTheme(),
-                                          );
-                                          if (ok && mounted) {
-                                            await _load();
-                                          }
-                                        },
-                                        onPurchase: ({
-                                          required specialTier,
-                                          required euroLane,
-                                        }) {
-                                          if (detail != null) {
-                                            final hasSpecial =
-                                                detail.specialPrice >
-                                                    detail.activePrice;
-                                            final hasEur = detail.paypal &&
-                                                (detail.paypalPrice ?? 0) > 0;
-                                            showAsbAdaptiveSheet<void>(
-                                              context: context,
-                                              useRootNavigator: true,
-                                              isScrollControlled: true,
-                                              builder: (sheetCtx) => Theme(
-                                                data: _readerModalTheme(),
-                                                child: CheckoutSheet(
-                                                slug: widget.slug,
-                                                title: title,
-                                                price: detail.activePrice,
-                                                specialPrice:
-                                                    detail.specialPrice,
-                                                hasPaypal: detail.paypal,
-                                                paypalPrice: detail.paypalPrice,
-                                                specialPaypalPrice:
-                                                    detail.specialPaypalPrice,
-                                                preselectedSpecialTier:
-                                                    hasSpecial
-                                                        ? specialTier
-                                                        : null,
-                                                preselectedEuroLane:
-                                                    hasEur ? euroLane : null,
-                                                returnTo: detail.url.isNotEmpty
-                                                    ? detail.url
-                                                    : (widget.initialWork?.url
-                                                                .isNotEmpty ==
-                                                            true
-                                                        ? widget
-                                                            .initialWork!.url
-                                                        : '/'),
-                                                onUnlocked: () {
-                                                  unawaited(_load());
-                                                },
-                                                ),
-                                              ),
-                                            );
-                                          } else {
-                                            Navigator.of(context).maybePop();
-                                          }
-                                        },
-                                        onExitToWork: _exitReader,
-                                        onRefresh: () => unawaited(_load()),
-                                      ),
-                                    ),
-                                    if (_doc!.footnotes.isNotEmpty)
-                                      _ReaderFootnotesBlock(
-                                        key: _footnotesSectionKey,
-                                        footnotes: _doc!.footnotes,
-                                        theme: t,
-                                        onTapBackref: _jumpToFootnote,
-                                        onOpenHref: _handleFootnoteLink,
-                                      ),
-                                  ] else
-                                    _ReaderEndSection(
-                                      footnotesKey: footnotesAtEnd
-                                          ? _footnotesSectionKey
-                                          : null,
-                                      footnotes: footnotesAtEnd
-                                          ? _doc!.footnotes
-                                          : const [],
-                                      showEndMark: true,
-                                      isPremium: isPremiumWork,
-                                      workTitle: title,
-                                      creatorName: translator.isNotEmpty
-                                          ? translator
-                                          : author,
-                                      theme: t,
-                                      onTapBackref: _jumpToFootnote,
-                                      onOpenHref: _handleFootnoteLink,
-                                      onOpenTip: (amount) => _openReaderTip(
-                                        workTitle: title,
-                                        creatorName: translator.isNotEmpty
-                                            ? translator
-                                            : author,
-                                        isTranslator: translator.isNotEmpty,
-                                        initialAmount: amount,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            );
-                          }
-                          final block = _doc!.blocks[blockIdx];
-                          final key = _blockKeys.putIfAbsent(
-                            blockIdx,
-                            () => GlobalKey(),
+                            author: author,
+                            translator: translator,
+                            editor: detail?.editor ?? '',
+                            designer: detail?.designer ?? '',
+                            formattedDate: detail?.formattedDate ?? '',
+                            readingTime: detail?.readingTime ?? 0,
+                            coverUrl: coverUrl,
+                            screenWidth:
+                                isDoubleSpread ? viewW : media.size.width,
+                            minHeight: availableH.clamp(320.0, 540.0),
+                            theme: t,
+                            showBottomDivider: false,
                           );
-                          final blockWidget = KeyedSubtree(
-                            key: key,
-                            child: _buildBlock(
-                              block,
-                              blockIdx,
-                              settings,
-                              isMobile: isMobile,
-                              gutter: gutter,
+
+                      Widget buildPaywallWidget(BuildContext c) =>
+                          _ReaderPaywallSection(
+                            theme: t,
+                            detail: detail,
+                            isLoggedIn: ref.watch(authProvider).isLoggedIn,
+                            onRequireAuth: () async {
+                              final ok = await showAsbAuthModal(
+                                context,
+                                themeOverride: _readerModalTheme(),
+                              );
+                              if (ok && mounted) await _load();
+                            },
+                            onPurchase: ({
+                              required specialTier,
+                              required euroLane,
+                            }) {
+                              if (detail != null) {
+                                final hasSpecial =
+                                    detail.specialPrice > detail.activePrice;
+                                final hasEur = detail.paypal &&
+                                    (detail.paypalPrice ?? 0) > 0;
+                                showAsbAdaptiveSheet<void>(
+                                  context: context,
+                                  useRootNavigator: true,
+                                  isScrollControlled: true,
+                                  builder: (sheetCtx) => Theme(
+                                    data: _readerModalTheme(),
+                                    child: CheckoutSheet(
+                                      slug: widget.slug,
+                                      title: title,
+                                      price: detail.activePrice,
+                                      specialPrice: detail.specialPrice,
+                                      hasPaypal: detail.paypal,
+                                      paypalPrice: detail.paypalPrice,
+                                      specialPaypalPrice:
+                                          detail.specialPaypalPrice,
+                                      preselectedSpecialTier:
+                                          hasSpecial ? specialTier : null,
+                                      preselectedEuroLane:
+                                          hasEur ? euroLane : null,
+                                      returnTo: detail.url.isNotEmpty
+                                          ? detail.url
+                                          : (widget.initialWork?.url
+                                                      .isNotEmpty ==
+                                                  true
+                                              ? widget.initialWork!.url
+                                              : '/'),
+                                      onUnlocked: () {
+                                        unawaited(_load());
+                                      },
+                                    ),
+                                  ),
+                                );
+                              } else {
+                                Navigator.of(context).maybePop();
+                              }
+                            },
+                            onExitToWork: _exitReader,
+                            onRefresh: () => unawaited(_load()),
+                          );
+
+                      Widget buildFootnotesWidget(
+                        BuildContext c,
+                        ReaderPageEntry entry,
+                      ) {
+                        final fns = _doc!.footnotes;
+                        final s =
+                            (entry.footnoteStart ?? 0).clamp(0, fns.length);
+                        final e = (entry.footnoteEnd ?? fns.length)
+                            .clamp(s, fns.length);
+                        return _ReaderFootnotesBlock(
+                          key: entry.showFootnotesHeading
+                              ? _footnotesSectionKey
+                              : null,
+                          footnotes: fns.sublist(s, e),
+                          theme: t,
+                          onTapBackref: _jumpToFootnote,
+                          onOpenHref: _handleFootnoteLink,
+                          horizontalPageMode: true,
+                          showHeading: entry.showFootnotesHeading,
+                          totalFootnotesCount: fns.length,
+                        );
+                      }
+
+                      Widget buildEndWidget(BuildContext c) =>
+                          _ReaderEndSection(
+                            footnotes: const [],
+                            showEndMark: true,
+                            horizontalCentered: true,
+                            isPremium: isPremiumWork,
+                            workTitle: title,
+                            creatorName:
+                                translator.isNotEmpty ? translator : author,
+                            theme: t,
+                            onTapBackref: _jumpToFootnote,
+                            onOpenHref: _handleFootnoteLink,
+                            onOpenTip: (amount) => _openReaderTip(
+                              workTitle: title,
+                              creatorName:
+                                  translator.isNotEmpty ? translator : author,
+                              isTranslator: translator.isNotEmpty,
+                              initialAmount: amount,
                             ),
                           );
-                          if (_doc!.sourcesStartBlockIndex == blockIdx &&
-                              !isPaywallLocked &&
-                              _doc!.footnotes.isNotEmpty) {
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: gutter,
-                                  ),
-                                  child: _ReaderFootnotesBlock(
-                                    key: _footnotesSectionKey,
-                                    footnotes: _doc!.footnotes,
-                                    theme: t,
-                                    onTapBackref: _jumpToFootnote,
-                                    onOpenHref: _handleFootnoteLink,
-                                  ),
-                                ),
-                                blockWidget,
-                              ],
-                            );
-                          }
-                          return blockWidget;
-                        },
-                      );
-                        },
-                      ),
-                    ),
-                  ),
-                ),
 
-              // Soft non-blocking scrim on mobile vertical chrome reveal.
-              if (!_loading &&
-                  _error == null &&
-                  !isHorizontal &&
-                  !isDesktopNative)
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: AnimatedOpacity(
-                      duration: const Duration(milliseconds: 220),
-                      curve: Curves.easeOutCubic,
-                      opacity: (_chromeVisible && !_sheetOpen) ? 1.0 : 0.0,
-                      child: ColoredBox(
-                        color: Colors.black.withValues(
-                          alpha: t == ReaderThemeKind.dark ? 0.16 : 0.06,
+                      if (isHorizontal) {
+                        return ReaderHorizontalView(
+                          pages: _pages,
+                          controller: _pageController!,
+                          currentSpread: _currentSpread,
+                          settings: settings,
+                          isDoubleSpread: isDoubleSpread,
+                          isMobile: isMobile,
+                          chromeVisible: _chromeVisible,
+                          isSampleLocked: _isSampleLocked,
+                          topInset: topInset,
+                          bottomInset: bottomInset,
+                          topChromeHeight: topChromeH,
+                          bottomChromeHeight: bottomChromeH,
+                          gutter: gutter,
+                          contentPaddingTop: padTop,
+                          contentPaddingBottom: padBottom,
+                          hasActiveSelection: _selection != null,
+                          onToggleChrome: _handleProseTap,
+                          onSpreadChanged: _onHorizontalSpreadChanged,
+                          buildCover: buildCoverWidget,
+                          buildBlockSlice: (c, entry, g, lh) => _buildBlock(
+                            entry.block!,
+                            entry.blockIndex!,
+                            settings,
+                            isMobile: isMobile,
+                            gutter: g,
+                            sliceEntry: entry,
+                            sliceLineHeightPx: lh,
+                          ),
+                          buildFigurePage: (c, entry) => _buildBlock(
+                            entry.block!,
+                            entry.blockIndex!,
+                            settings,
+                            isMobile: isMobile,
+                            gutter: 0,
+                            isStandaloneFigure: true,
+                          ),
+                          buildFootnotes: buildFootnotesWidget,
+                          buildPaywall: buildPaywallWidget,
+                          buildEndSection: buildEndWidget,
+                          onPointerDownForSelection: _handleMousePointerDown,
+                          onPointerMoveForSelection: _handleMousePointerMove,
+                          onPointerUpForSelection: _handleMousePointerEnd,
+                          onPointerCancelForSelection: _handleMousePointerEnd,
+                          onCtrlWheel: _handleReaderCtrlWheel,
+                        );
+                      }
+
+                      return ReaderPaginatedVerticalView(
+                        pages: _pages,
+                        scrollController: _scrollController,
+                        settings: settings,
+                        isMobile: isMobile,
+                        chromeVisible: _chromeVisible && !_sheetOpen,
+                        isSampleLocked: _isSampleLocked,
+                        topInset: topInset,
+                        bottomInset: bottomInset,
+                        topChromeHeight: topChromeH,
+                        bottomChromeHeight: bottomChromeH,
+                        gutter: gutter,
+                        contentPaddingTop: padTop,
+                        contentPaddingBottom: padBottom,
+                        hasActiveSelection: _selection != null,
+                        onToggleChrome: _handleProseTap,
+                        onPageIndexChanged: _onVerticalPageIndexChanged,
+                        buildCover: buildCoverWidget,
+                        buildBlockSlice: (c, entry, g, lh) => _buildBlock(
+                          entry.block!,
+                          entry.blockIndex!,
+                          settings,
+                          isMobile: isMobile,
+                          gutter: g,
+                          sliceEntry: entry,
+                          sliceLineHeightPx: lh,
                         ),
-                      ),
-                    ),
+                        buildFigurePage: (c, entry) => _buildBlock(
+                          entry.block!,
+                          entry.blockIndex!,
+                          settings,
+                          isMobile: isMobile,
+                          gutter: 0,
+                          isStandaloneFigure: true,
+                        ),
+                        buildFootnotes: buildFootnotesWidget,
+                        buildPaywall: buildPaywallWidget,
+                        buildEndSection: buildEndWidget,
+                        onPointerDownForSelection: _handleMousePointerDown,
+                        onPointerMoveForSelection: _handleMousePointerMove,
+                        onPointerUpForSelection: _handleMousePointerEnd,
+                        onPointerCancelForSelection: _handleMousePointerEnd,
+                        onCtrlWheel: _handleReaderCtrlWheel,
+                        scrollPhysics: const ReaderCtrlZoomBlockScrollPhysics(),
+                      );
+                    },
                   ),
                 ),
 
@@ -4810,18 +4643,23 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                         final safeSpread = totalSpreads > 0
                             ? _currentSpread.clamp(0, totalSpreads - 1).toInt()
                             : 0;
+                        final safeVertPage = _pages.isNotEmpty
+                            ? _currentPageIndex
+                                .clamp(0, _pages.length - 1)
+                                .toInt()
+                            : 0;
                         return ReaderBottomProgressPill(
                           theme: t,
                           progressPercent: _scrollPercent,
                           onSeekPercent: _seekToPercent,
                           isSampleLocked: _isSampleLocked,
-                          currentPage: isHorizontal && totalSpreads > 0
-                              ? (safeSpread + 1)
-                              : null,
+                          currentPage: isHorizontal
+                              ? (totalSpreads > 0 ? safeSpread + 1 : null)
+                              : (_pages.isNotEmpty ? safeVertPage + 1 : null),
                           secondPage: null,
-                          totalPages: isHorizontal && totalSpreads > 0
-                              ? totalSpreads
-                              : null,
+                          totalPages: isHorizontal
+                              ? (totalSpreads > 0 ? totalSpreads : null)
+                              : (_pages.isNotEmpty ? _pages.length : null),
                           bottomInset: bottomInset,
                         );
                       },
@@ -5032,8 +4870,31 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     final effectiveHeight =
         settings.font.effectiveLineHeight(settings.lineHeight, isMobile: isMobile);
 
-    final activeJumpFlash =
-        _jumpFlash?.blockIndex == blockIdx ? _jumpFlash : null;
+    ReaderJumpFlashState? activeJumpFlash;
+    if (_jumpFlash?.blockIndex == blockIdx) {
+      final jf = _jumpFlash!;
+      if (sliceEntry != null &&
+          jf.startOffset != null &&
+          jf.endOffset != null) {
+        final ns = (jf.startOffset! - sliceEntry.startChar)
+            .clamp(0, block.plainText.length);
+        final ne = (jf.endOffset! - sliceEntry.startChar)
+            .clamp(0, block.plainText.length);
+        activeJumpFlash = ne > ns
+            ? ReaderJumpFlashState(
+                blockIndex: jf.blockIndex,
+                startOffset: ns,
+                endOffset: ne,
+                footnoteId: jf.footnoteId,
+                footnoteNumber: jf.footnoteNumber,
+                isBookmark: jf.isBookmark,
+                isHeading: jf.isHeading,
+              )
+            : null;
+      } else {
+        activeJumpFlash = jf;
+      }
+    }
 
     Widget withGutter(Widget child) => Padding(
           padding: EdgeInsets.symmetric(horizontal: gutter),
@@ -5536,15 +5397,19 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       ),
       onTapHighlight: (h) {
         if (_wasJustClearingSelection()) return;
-        _removeHighlight(h);
+        final canonical =
+            _highlights.where((item) => item.id == h.id).firstOrNull ?? h;
+        _removeHighlight(canonical);
       },
       onTapNote: (note) {
         if (_wasJustClearingSelection()) return;
+        final canonical =
+            _notes.where((item) => item.id == note.id).firstOrNull ?? note;
         setState(() {
           _footnotePopover.dismiss();
           _activeFootnoteId = null;
           _chromeVisible = false;
-          _activeNote = note;
+          _activeNote = canonical;
         });
       },
       onTapBookmarkRibbon: () => _removeBookmark(block.id),
@@ -6128,7 +5993,6 @@ class _ReaderFootnotesBlockState extends State<_ReaderFootnotesBlock> {
 
 class _ReaderEndSection extends StatefulWidget {
   const _ReaderEndSection({
-    this.footnotesKey,
     required this.footnotes,
     required this.showEndMark,
     this.horizontalCentered = false,
@@ -6141,7 +6005,6 @@ class _ReaderEndSection extends StatefulWidget {
     this.onOpenTip,
   });
 
-  final GlobalKey? footnotesKey;
   final List<ReaderFootnote> footnotes;
   final bool showEndMark;
   final bool horizontalCentered;
@@ -6165,7 +6028,6 @@ class _ReaderEndSectionState extends State<_ReaderEndSection> {
       children: [
         if (widget.footnotes.isNotEmpty)
           _ReaderFootnotesBlock(
-            key: widget.footnotesKey,
             footnotes: widget.footnotes,
             theme: widget.theme,
             onTapBackref: widget.onTapBackref,

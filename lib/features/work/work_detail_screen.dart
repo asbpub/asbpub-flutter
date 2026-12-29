@@ -1217,10 +1217,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
       (n) =>
           n.id != excludeNoteId &&
           n.paragraphId == paragraphId &&
-          n.startOffset != null &&
-          n.endOffset != null &&
-          start < n.endOffset! &&
-          end > n.startOffset!,
+          ((n.startOffset == null || n.endOffset == null) ||
+              (start < n.endOffset! && end > n.startOffset!)),
     );
   }
 
@@ -1229,14 +1227,14 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
     int start,
     int end, {
     required bool forNote,
+    String? excludeNoteId,
   }) {
     final hitsNote = _inlineNotes.any(
       (n) =>
+          n.id != excludeNoteId &&
           n.paragraphId == paragraphId &&
-          n.startOffset != null &&
-          n.endOffset != null &&
-          start < n.endOffset! &&
-          end > n.startOffset!,
+          ((n.startOffset == null || n.endOffset == null) ||
+              (start < n.endOffset! && end > n.startOffset!)),
     );
     if (hitsNote) {
       return 'این بخش دارای یادداشت است؛ برای تغییر، روی آن بزنید.';
@@ -1374,6 +1372,17 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
   }) async {
     final pId = existing?.paragraphId ?? paragraphId;
     if (pId == null) return;
+    if (existing == null &&
+        startOffset != null &&
+        endOffset != null &&
+        _hasInlineAnnotationOverlap(pId, startOffset, endOffset)) {
+      showAsbToast(
+        context,
+        _inlineOverlapErrorMessage(pId, startOffset, endOffset, forNote: true),
+        duration: const Duration(milliseconds: 2200),
+      );
+      return;
+    }
     if (_activeInlineNote != null) {
       setState(() => _activeInlineNote = null);
     }
@@ -1391,6 +1400,17 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
       ),
     );
     if (!mounted || savedText == null || savedText.isEmpty) return;
+    if (existing == null &&
+        startOffset != null &&
+        endOffset != null &&
+        _hasInlineAnnotationOverlap(pId, startOffset, endOffset)) {
+      showAsbToast(
+        context,
+        _inlineOverlapErrorMessage(pId, startOffset, endOffset, forNote: true),
+        duration: const Duration(milliseconds: 2200),
+      );
+      return;
+    }
 
     final uuid = ReaderSyncService.generateUuid();
     final note = ReaderNoteItem(
@@ -1502,7 +1522,11 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
       }
     }
     if (existing != null) {
-      await _removeInlineBookmark(firstBlock.id);
+      showAsbToast(
+        context,
+        'این بخش از قبل نشان دارد.',
+        duration: const Duration(milliseconds: 2000),
+      );
       return;
     }
     setState(() {
@@ -6253,7 +6277,7 @@ class _StoryShelfPickerSheetState extends State<_StoryShelfPickerSheet> {
   }
 }
 
-class _NeighborWorkCard extends StatelessWidget {
+class _NeighborWorkCard extends StatefulWidget {
   const _NeighborWorkCard({
     required this.label,
     required this.isPrev,
@@ -6269,27 +6293,38 @@ class _NeighborWorkCard extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_NeighborWorkCard> createState() => _NeighborWorkCardState();
+}
+
+class _NeighborWorkCardState extends State<_NeighborWorkCard> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    final arrowBtn = Container(
+    final arrowBtn = AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOut,
       width: 28,
       height: 28,
       decoration: BoxDecoration(
-        color: palette.surface,
+        color: _hovered ? AsbColors.ochre : palette.surface,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
-          color: AsbColors.ochre.withValues(alpha: 0.45),
+          color: _hovered
+              ? AsbColors.ochre
+              : AsbColors.ochre.withValues(alpha: 0.45),
         ),
       ),
       alignment: Alignment.center,
       child: AsbSvgIcon(
-        isPrev ? AsbIcons.chevronRight : AsbIcons.chevronLeft,
+        widget.isPrev ? AsbIcons.chevronRight : AsbIcons.chevronLeft,
         size: 16,
-        color: palette.accentHover,
+        color: _hovered ? const Color(0xFF1A1408) : palette.accentHover,
       ),
     );
     final labelText = Text(
-      label,
+      widget.label,
       style: TextStyle(
         fontFamily: AsbFonts.ui,
         fontSize: 12,
@@ -6297,87 +6332,109 @@ class _NeighborWorkCard extends StatelessWidget {
       ),
     );
 
-    return Material(
-      color: palette.surface,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        mouseCursor: SystemMouseCursors.click,
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(11, 11, 11, 14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: palette.border),
+    final bgColor = _hovered
+        ? Color.alphaBlend(
+            AsbColors.ochre.withValues(alpha: 0.05),
+            palette.surface,
+          )
+        : palette.surface;
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+        transform: Matrix4.translationValues(0, _hovered ? -2.0 : 0.0, 0),
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: _hovered ? AsbColors.ochre : palette.border,
           ),
-          child: Column(
-            children: [
-              Row(
-                children: isPrev
-                    ? [arrowBtn, const Spacer(), labelText]
-                    : [labelText, const Spacer(), arrowBtn],
-              ),
-              const SizedBox(height: 11),
-              if (isMagazine)
-                SizedBox(
-                  width: double.infinity,
-                  child: AsbRoundedFrame(
-                    radius: 6,
-                    border: Border.all(color: palette.border),
-                    child: AspectRatio(
-                      aspectRatio: 4 / 3,
-                      child: work.fullCoverUrl.isNotEmpty
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(14),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            mouseCursor: SystemMouseCursors.click,
+            hoverColor: Colors.transparent,
+            onTap: widget.onTap,
+            borderRadius: BorderRadius.circular(14),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(11, 11, 11, 14),
+              child: Column(
+                children: [
+                  Row(
+                    children: widget.isPrev
+                        ? [arrowBtn, const Spacer(), labelText]
+                        : [labelText, const Spacer(), arrowBtn],
+                  ),
+                  const SizedBox(height: 11),
+                  if (widget.isMagazine)
+                    SizedBox(
+                      width: double.infinity,
+                      child: AsbRoundedFrame(
+                        radius: 6,
+                        border: Border.all(color: palette.border),
+                        child: AspectRatio(
+                          aspectRatio: 4 / 3,
+                          child: widget.work.fullCoverUrl.isNotEmpty
+                              ? CachedNetworkImage(
+                                  cacheManager: AsbImageCacheManager.instance,
+                                  imageUrl: widget.work.fullCoverUrl,
+                                  fit: BoxFit.cover,
+                                )
+                              : ColoredBox(color: palette.surfaceAlt),
+                        ),
+                      ),
+                    )
+                  else
+                    AsbRoundedFrame(
+                      width: 72,
+                      height: 96,
+                      radius: 6,
+                      border: Border.all(color: palette.border),
+                      child: widget.work.fullCoverUrl.isNotEmpty
                           ? CachedNetworkImage(
                               cacheManager: AsbImageCacheManager.instance,
-                              imageUrl: work.fullCoverUrl,
+                              imageUrl: widget.work.fullCoverUrl,
                               fit: BoxFit.cover,
                             )
                           : ColoredBox(color: palette.surfaceAlt),
                     ),
+                  const SizedBox(height: 11),
+                  Text(
+                    widget.work.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: AsbFonts.primary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: palette.textPrimary,
+                    ),
                   ),
-                )
-              else
-                AsbRoundedFrame(
-                  width: 72,
-                  height: 96,
-                  radius: 6,
-                  border: Border.all(color: palette.border),
-                  child: work.fullCoverUrl.isNotEmpty
-                      ? CachedNetworkImage(
-                          cacheManager: AsbImageCacheManager.instance,
-                          imageUrl: work.fullCoverUrl,
-                          fit: BoxFit.cover,
-                        )
-                      : ColoredBox(color: palette.surfaceAlt),
-                ),
-              const SizedBox(height: 11),
-              Text(
-                work.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: AsbFonts.primary,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: palette.textPrimary,
-                ),
+                  if (widget.work.author.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      widget.work.author,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: AsbFonts.primary,
+                        fontSize: 12,
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                  ],
+                ],
               ),
-              if (work.author.isNotEmpty) ...[
-                const SizedBox(height: 2),
-                Text(
-                  work.author,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: AsbFonts.primary,
-                    fontSize: 12,
-                    color: palette.textSecondary,
-                  ),
-                ),
-              ],
-            ],
+            ),
           ),
         ),
       ),

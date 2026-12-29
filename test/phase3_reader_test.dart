@@ -183,9 +183,19 @@ void main() {
     expect(boxes, isNotEmpty);
     await tester.tapAt(rp.localToGlobal(boxes.first.toRect().center));
     await tester.pumpAndSettle();
-    // Singular heading 'پانویس' appears in both floating fn-card and footnotes section
-    expect(find.text('پانویس'), findsNWidgets(2));
-    expect(find.textContaining('Ronald Colman'), findsNWidgets(2));
+    // Floating fn-card popover shows singular 'پانویس' and Ronald Colman on the prose page
+    expect(find.text('پانویس'), findsOneWidget);
+    expect(find.textContaining('Ronald Colman'), findsOneWidget);
+
+    // Dismiss popover, then scroll down to the standalone footnotes page & end page
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -640));
+    await tester.pumpAndSettle();
+    expect(find.text('پانویس'), findsOneWidget);
+    expect(find.textContaining('Ronald Colman'), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, -640));
+    await tester.pumpAndSettle();
     expect(find.text('پایان'), findsOneWidget);
   });
 

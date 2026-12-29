@@ -283,7 +283,8 @@ class _ReaderSelectableParagraphState
     Offset globalPosition, {
     required double pad,
   }) {
-    final ro = widget.richTextKey.currentContext?.findRenderObject();
+    final roCtx = widget.richTextKey.currentContext;
+    final ro = (roCtx != null && roCtx.mounted) ? roCtx.findRenderObject() : null;
     if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) return null;
     final baseFontSize = widget.baseStyle.fontSize ?? 18.0;
     final lift = baseFontSize * 0.22;
@@ -337,7 +338,8 @@ class _ReaderSelectableParagraphState
       widget.onTapFootnoteRef(fnHit.globalRect, fnHit.ref);
       return;
     }
-    final ro = widget.richTextKey.currentContext?.findRenderObject();
+    final roCtx = widget.richTextKey.currentContext;
+    final ro = (roCtx != null && roCtx.mounted) ? roCtx.findRenderObject() : null;
     if (ro is RenderParagraph && ro.attached && ro.hasSize) {
       final local = ro.globalToLocal(details.globalPosition);
 
@@ -421,7 +423,8 @@ class _ReaderSelectableParagraphState
     List<TextBox> jumpBoxes = const [];
     final slice = widget.selectionSlice;
     final jf = widget.jumpFlash;
-    final ro = widget.richTextKey.currentContext?.findRenderObject();
+    final roCtx = widget.richTextKey.currentContext;
+    final ro = (roCtx != null && roCtx.mounted) ? roCtx.findRenderObject() : null;
     if (ro is RenderParagraph && ro.attached && ro.hasSize) {
       if (slice != null) {
         selectionBoxes = ro.getBoxesForSelection(
@@ -718,7 +721,8 @@ class ReaderFootnoteSuperscriptPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final ro = richTextKey.currentContext?.findRenderObject();
+    final roCtx = richTextKey.currentContext;
+    final ro = (roCtx != null && roCtx.mounted) ? roCtx.findRenderObject() : null;
     if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) return;
 
     final supSize = (baseFontSize * 0.65).clamp(9.5, 13.0);
@@ -818,7 +822,8 @@ class ReaderNoteHighlightPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final ro = richTextKey.currentContext?.findRenderObject();
+    final roCtx = richTextKey.currentContext;
+    final ro = (roCtx != null && roCtx.mounted) ? roCtx.findRenderObject() : null;
     if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) return;
 
     final fillPaint = Paint()

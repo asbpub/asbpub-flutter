@@ -12,6 +12,7 @@ import '../../core/utils/platform_utils.dart';
 import 'reader_models.dart';
 import 'reader_paginator.dart';
 import 'reader_settings_provider.dart';
+import 'reader_vertical_view.dart';
 
 /// Whether the last page is a standalone `endSection` (`پایان`) page.
 bool hasStandaloneEndPage(List<ReaderPageData> pages) {
@@ -284,7 +285,6 @@ class _ReaderHorizontalViewState extends State<ReaderHorizontalView> {
 
     final isCoverSpread = _currentSpread == 0;
     final showCleanBottom = !widget.chromeVisible && !isCoverSpread;
-    final showMobileScrim = widget.chromeVisible && !isDesktopNative;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -303,105 +303,106 @@ class _ReaderHorizontalViewState extends State<ReaderHorizontalView> {
           onPointerMove: widget.onPointerMoveForSelection,
           onPointerCancel: widget.onPointerCancelForSelection,
           child: ColoredBox(
-            color: t.background,
+            color: readerStageBackdrop(t),
             child: Stack(
               fit: StackFit.expand,
               children: [
-                // Slot 0: Main RTL PageView with fixed key (never unmounts on chrome toggle!).
+                // Slot 0: Back-step animated card wrapping RTL PageView & edge shadow
+                // with fixed keys (never unmounts or reflows on chrome toggle!).
                 Positioned.fill(
-                  child: Directionality(
-                    textDirection: TextDirection.rtl,
-                    child: PageView.builder(
-                      key: _kPageViewKey,
-                      controller: widget.controller,
-                      physics: widget.hasActiveSelection
-                          ? const NeverScrollableScrollPhysics()
-                          : const PageScrollPhysics(),
-                      itemCount: totalSpreads,
-                      onPageChanged: (spread) {
-                        setState(() => _currentSpread = spread);
-                        widget.onSpreadChanged(spread);
-                      },
-                      itemBuilder: (ctx, spreadIdx) {
-                        final pageViewChild = _buildSpread(
-                          ctx,
-                          spreadIdx: spreadIdx,
-                          fullW: fullW,
-                          fullH: fullH,
-                          onTapProse: () => _handleProseTapWithZone(fullW),
-                        );
+                  child: ReaderBackStepStage(
+                    theme: t,
+                    chromeVisible: widget.chromeVisible,
+                    viewportHeight: fullH,
+                    topChromeHeight: widget.topChromeHeight,
+                    bottomChromeHeight: widget.bottomChromeHeight,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Positioned.fill(
+                          child: Directionality(
+                            textDirection: TextDirection.rtl,
+                            child: PageView.builder(
+                              key: _kPageViewKey,
+                              controller: widget.controller,
+                              physics: widget.hasActiveSelection
+                                  ? const NeverScrollableScrollPhysics()
+                                  : const PageScrollPhysics(),
+                              itemCount: totalSpreads,
+                              onPageChanged: (spread) {
+                                setState(() => _currentSpread = spread);
+                                widget.onSpreadChanged(spread);
+                              },
+                              itemBuilder: (ctx, spreadIdx) {
+                                final pageViewChild = _buildSpread(
+                                  ctx,
+                                  spreadIdx: spreadIdx,
+                                  fullW: fullW,
+                                  fullH: fullH,
+                                  onTapProse: () => _handleProseTapWithZone(fullW),
+                                );
 
-                        // Layered paper-sheet glide: outgoing top sheet glides away
-                        // while the underlying next sheet rises gently into place.
-                        double depth = 0.0;
-                        double offsetX = 0.0;
-                        if (widget.settings.pageTurnAnimation &&
-                            widget.controller.hasClients &&
-                            widget.controller.position.haveDimensions) {
-                          final rawPage = widget.controller.page ??
-                              _currentSpread.toDouble();
-                          final signedDelta = spreadIdx - rawPage;
-                          if (signedDelta > 0.001 && signedDelta < 1.0) {
-                            depth = signedDelta.clamp(0.0, 1.0);
-                            offsetX = -fullW * 0.10 * depth;
-                          }
-                        }
-                        final turnScale = 1.0 - (0.018 * depth);
-                        final dimAlpha =
-                            (t == ReaderThemeKind.dark ? 0.22 : 0.07) * depth;
+                                // Layered paper-sheet glide: outgoing top sheet glides away
+                                // while the underlying next sheet rises gently into place.
+                                double depth = 0.0;
+                                double offsetX = 0.0;
+                                if (widget.settings.pageTurnAnimation &&
+                                    widget.controller.hasClients &&
+                                    widget.controller.positions.length == 1 &&
+                                    widget.controller.position.haveDimensions) {
+                                  final rawPage = widget.controller.page ??
+                                      _currentSpread.toDouble();
+                                  final signedDelta = spreadIdx - rawPage;
+                                  if (signedDelta > 0.001 && signedDelta < 1.0) {
+                                    depth = signedDelta.clamp(0.0, 1.0);
+                                    offsetX = -fullW * 0.10 * depth;
+                                  }
+                                }
+                                final turnScale = 1.0 - (0.018 * depth);
+                                final dimAlpha =
+                                    (t == ReaderThemeKind.dark ? 0.22 : 0.07) * depth;
 
-                        final content = Container(
-                          width: fullW,
-                          height: fullH,
-                          color: t.background,
-                          foregroundDecoration: dimAlpha > 0.002
-                              ? BoxDecoration(
-                                  color: Colors.black.withValues(alpha: dimAlpha),
-                                )
-                              : null,
-                          child: pageViewChild,
-                        );
+                                final content = Container(
+                                  width: fullW,
+                                  height: fullH,
+                                  color: t.background,
+                                  foregroundDecoration: dimAlpha > 0.002
+                                      ? BoxDecoration(
+                                          color: Colors.black.withValues(alpha: dimAlpha),
+                                        )
+                                      : null,
+                                  child: pageViewChild,
+                                );
 
-                        if (depth <= 0.001) return content;
-                        return Transform.translate(
-                          offset: Offset(offsetX, 0),
-                          child: Transform.scale(
-                            scale: turnScale,
-                            child: content,
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-                // Slot 1: Calm warm edge shadow during page turn.
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: (widget.settings.pageTurnAnimation &&
-                            widget.controller.hasClients &&
-                            widget.controller.position.haveDimensions)
-                        ? CustomPaint(
-                            painter: _AsbPageTurnShadowPainter(
-                              pageOffset: widget.controller.page ??
-                                  _currentSpread.toDouble(),
-                              isDark: t == ReaderThemeKind.dark,
+                                if (depth <= 0.001) return content;
+                                return Transform.translate(
+                                  offset: Offset(offsetX, 0),
+                                  child: Transform.scale(
+                                    scale: turnScale,
+                                    child: content,
+                                  ),
+                                );
+                              },
                             ),
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                ),
-                // Slot 2: Soft non-blocking scrim on mobile chrome reveal (fixed page, no Fidibo shrink).
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: AnimatedOpacity(
-                      duration: const Duration(milliseconds: 220),
-                      curve: Curves.easeOutCubic,
-                      opacity: showMobileScrim ? 1.0 : 0.0,
-                      child: ColoredBox(
-                        color: Colors.black.withValues(
-                          alpha: t == ReaderThemeKind.dark ? 0.16 : 0.06,
+                          ),
                         ),
-                      ),
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: (widget.settings.pageTurnAnimation &&
+                                    widget.controller.hasClients &&
+                                    widget.controller.positions.length == 1 &&
+                                    widget.controller.position.haveDimensions)
+                                ? CustomPaint(
+                                    painter: _AsbPageTurnShadowPainter(
+                                      pageOffset: widget.controller.page ??
+                                          _currentSpread.toDouble(),
+                                      isDark: t == ReaderThemeKind.dark,
+                                    ),
+                                  )
+                                : const SizedBox.shrink(),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),

@@ -668,6 +668,18 @@ class ReaderSyncService {
     );
   }
 
+  static bool _rangesOverlap(
+    int? aStart,
+    int? aEnd,
+    int? bStart,
+    int? bEnd,
+  ) {
+    if (aStart == null || aEnd == null || bStart == null || bEnd == null) {
+      return true;
+    }
+    return aStart < bEnd && aEnd > bStart;
+  }
+
   /// Loads annotations instantly from Drift SQLite, deduplicating any legacy
   /// overlapping/note-backing rows so the reader always reflects 1:1 state.
   Future<ReaderAnnotationsBundle> loadLocalAnnotations(String slug) async {
@@ -676,22 +688,30 @@ class ReaderSyncService {
     final rawBookmarks = await _db.getActiveBookmarks(slug);
     final progress = await _db.getProgress(slug);
 
-    final notesByKey = <String, LocalNote>{};
+    final dedupedNotes = <LocalNote>[];
     for (final n in rawNotes) {
-      final key = (n.startOffset != null && n.endOffset != null)
-          ? '${n.paragraphId}:${n.startOffset}:${n.endOffset}'
-          : n.id;
-      final existing = notesByKey[key];
-      if (existing == null) {
-        notesByKey[key] = n;
-      } else if (_preferNoteRow(n, existing)) {
-        await _softDeleteNoteRow(existing);
-        notesByKey[key] = n;
+      final overlapIdx = dedupedNotes.indexWhere(
+        (existing) =>
+            existing.paragraphId == n.paragraphId &&
+            _rangesOverlap(
+              existing.startOffset,
+              existing.endOffset,
+              n.startOffset,
+              n.endOffset,
+            ),
+      );
+      if (overlapIdx < 0) {
+        dedupedNotes.add(n);
       } else {
-        await _softDeleteNoteRow(n);
+        final existing = dedupedNotes[overlapIdx];
+        if (_preferNoteRow(n, existing)) {
+          await _softDeleteNoteRow(existing);
+          dedupedNotes[overlapIdx] = n;
+        } else {
+          await _softDeleteNoteRow(n);
+        }
       }
     }
-    final dedupedNotes = notesByKey.values.toList();
 
     final noteRefIds = <String>{
       for (final n in dedupedNotes) ...[
@@ -699,34 +719,49 @@ class ReaderSyncService {
         if (n.remoteId != null) n.remoteId!,
       ],
     };
-    final noteSpanKeys = <String>{
-      for (final n in dedupedNotes)
-        if (n.startOffset != null && n.endOffset != null)
-          '${n.paragraphId}:${n.startOffset}:${n.endOffset}',
-    };
 
-    final hlBySpan = <String, LocalHighlight>{};
+    final dedupedHighlights = <LocalHighlight>[];
     for (final h in rawHighlights) {
-      final spanKey = '${h.paragraphId}:${h.startOffset}:${h.endOffset}';
+      final overlapsNote = dedupedNotes.any(
+        (n) =>
+            n.paragraphId == h.paragraphId &&
+            _rangesOverlap(
+              n.startOffset,
+              n.endOffset,
+              h.startOffset,
+              h.endOffset,
+            ),
+      );
       final isNoteBacking = h.color == 'pink' ||
           noteRefIds.contains(h.id) ||
           (h.remoteId != null && noteRefIds.contains(h.remoteId)) ||
-          noteSpanKeys.contains(spanKey);
+          overlapsNote;
       if (isNoteBacking) {
         await _softDeleteHighlightRow(h);
         continue;
       }
-      final existing = hlBySpan[spanKey];
-      if (existing == null) {
-        hlBySpan[spanKey] = h;
-      } else if (_preferHighlightRow(h, existing)) {
-        await _softDeleteHighlightRow(existing);
-        hlBySpan[spanKey] = h;
+      final overlapIdx = dedupedHighlights.indexWhere(
+        (existing) =>
+            existing.paragraphId == h.paragraphId &&
+            _rangesOverlap(
+              existing.startOffset,
+              existing.endOffset,
+              h.startOffset,
+              h.endOffset,
+            ),
+      );
+      if (overlapIdx < 0) {
+        dedupedHighlights.add(h);
       } else {
-        await _softDeleteHighlightRow(h);
+        final existing = dedupedHighlights[overlapIdx];
+        if (_preferHighlightRow(h, existing)) {
+          await _softDeleteHighlightRow(existing);
+          dedupedHighlights[overlapIdx] = h;
+        } else {
+          await _softDeleteHighlightRow(h);
+        }
       }
     }
-    final dedupedHighlights = hlBySpan.values.toList();
 
     final bmByPara = <String, LocalBookmark>{};
     for (final b in rawBookmarks) {

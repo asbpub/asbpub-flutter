@@ -681,9 +681,9 @@ class ReaderHiddenProgressEdge extends StatelessWidget {
   }
 }
 
-/// Custom dark floating selection bar replacing Android's native Copy/Share popup.
-/// Mirrored 1:1 from `#text-selection-tooltip.is-floating.show`:
-/// 3 color dots (26x26) | 1x22 divider | Note | Bookmark | Share Quote.
+/// Floating theme-shifted selection bar replacing Android's native Copy/Share popup.
+/// Matches the reader bar shade across Light (`#F1EAD8`), Sepia (`#DFD4B8`), and
+/// Dark (`#1C1C1C`): 3 color dots (26x26) | 1x22 divider | Note | Bookmark | Share Quote.
 class ReaderSelectionPill extends StatelessWidget {
   const ReaderSelectionPill({
     super.key,
@@ -704,6 +704,13 @@ class ReaderSelectionPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = theme == ReaderThemeKind.dark;
+    final dotBorder = isDark
+        ? Colors.white.withValues(alpha: 0.22)
+        : theme.textPrimary.withValues(alpha: 0.16);
+    final iconColor = theme.textPrimary;
+    final splash = AsbColors.ochre.withValues(alpha: 0.14);
+
     return Material(
       color: Colors.transparent,
       child: Directionality(
@@ -711,13 +718,16 @@ class ReaderSelectionPill extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
-            color: theme.pillBg,
+            color: theme.barBackground,
             borderRadius: BorderRadius.circular(26),
-            boxShadow: const [
+            border: Border.all(color: theme.barBorder, width: 1),
+            boxShadow: [
               BoxShadow(
-                color: Color(0x61000000),
-                blurRadius: 28,
-                offset: Offset(0, 10),
+                color: isDark
+                    ? const Color(0x73000000)
+                    : const Color(0x26000000),
+                blurRadius: isDark ? 28 : 24,
+                offset: Offset(0, isDark ? 10 : 8),
               ),
             ],
           ),
@@ -726,16 +736,19 @@ class ReaderSelectionPill extends StatelessWidget {
             children: [
               _ColorDot(
                 color: const Color(0xFFD49A00),
+                borderColor: dotBorder,
                 tooltip: 'برجسته‌سازی با رنگ اخرایی',
                 onTap: () => onHighlight('ochre'),
               ),
               _ColorDot(
                 color: const Color(0xFFD94848),
+                borderColor: dotBorder,
                 tooltip: 'برجسته‌سازی با رنگ قرمز',
                 onTap: () => onHighlight('red'),
               ),
               _ColorDot(
                 color: const Color(0xFF34AAE1),
+                borderColor: dotBorder,
                 tooltip: 'برجسته‌سازی با رنگ آبی',
                 onTap: () => onHighlight('blue'),
               ),
@@ -743,13 +756,15 @@ class ReaderSelectionPill extends StatelessWidget {
                 width: 1,
                 height: 22,
                 margin: const EdgeInsets.symmetric(horizontal: 4),
-                color: Colors.white.withValues(alpha: 0.2),
+                color: theme.barBorder,
               ),
               _PillSvgIcon(
                 svg: ReaderOverlaySvgs.noteIcon,
                 tooltip: 'افزودن یادداشت',
                 size: 36,
                 iconSize: 20,
+                color: iconColor,
+                splashColor: splash,
                 onTap: onAddNote,
               ),
               const SizedBox(width: 2),
@@ -760,7 +775,8 @@ class ReaderSelectionPill extends StatelessWidget {
                 tooltip: 'نشان کردن این بخش',
                 size: 36,
                 iconSize: 20,
-                color: isBookmarked ? AsbColors.ochre : Colors.white,
+                color: isBookmarked ? AsbColors.ochre : iconColor,
+                splashColor: splash,
                 onTap: onToggleBookmark,
               ),
               const SizedBox(width: 2),
@@ -769,6 +785,8 @@ class ReaderSelectionPill extends StatelessWidget {
                 tooltip: 'اشتراک‌گذاری نقل‌قول',
                 size: 36,
                 iconSize: 20,
+                color: iconColor,
+                splashColor: splash,
                 onTap: onShareQuote,
               ),
             ],
@@ -782,11 +800,13 @@ class ReaderSelectionPill extends StatelessWidget {
 class _ColorDot extends StatelessWidget {
   const _ColorDot({
     required this.color,
+    required this.borderColor,
     required this.tooltip,
     required this.onTap,
   });
 
   final Color color;
+  final Color borderColor;
   final String tooltip;
   final VoidCallback onTap;
 
@@ -806,7 +826,7 @@ class _ColorDot extends StatelessWidget {
               color: color,
               shape: BoxShape.circle,
               border: Border.all(
-                color: Colors.white.withValues(alpha: 0.25),
+                color: borderColor,
                 width: 2,
               ),
             ),
