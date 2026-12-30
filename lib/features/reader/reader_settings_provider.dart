@@ -17,6 +17,14 @@ const _prefBrightness = 'asb_reader_brightness';
 
 const readerLineHeightPresets = [0.9, 1.0, 1.12, 1.26];
 
+/// Snaps any reader font size (including legacy decimal values like 18.4 or 19.2)
+/// onto clean even integers in `14..34`.
+double normalizeReaderFontSize(double raw) {
+  final clamped = raw.clamp(14.0, 34.0);
+  final even = (clamped / 2.0).round() * 2;
+  return even.clamp(14, 34).toDouble();
+}
+
 double _normalizeLeadingScale(double? raw) {
   if (raw == null) return 1.0;
   // Migrate legacy absolute Flutter line-height values (e.g. 1.65..2.35).
@@ -28,7 +36,7 @@ class ReaderSettings {
   const ReaderSettings({
     this.theme = ReaderThemeKind.light,
     this.font = ReaderFontKind.vazirmatn,
-    this.fontSize = 18.4,
+    this.fontSize = 18.0,
     this.lineHeight = 1.0,
     this.widthKind = ReaderWidthKind.standard,
     this.navigationMode = ReaderNavigationMode.vertical,
@@ -97,7 +105,7 @@ class ReaderSettingsNotifier extends Notifier<ReaderSettings> {
       state = ReaderSettings(
         theme: ReaderThemeKindX.fromKey(prefs.getString(_prefTheme)),
         font: ReaderFontKindX.fromKey(prefs.getString(_prefFont)),
-        fontSize: (prefs.getDouble(_prefSize) ?? 18.4).clamp(14.4, 34.0),
+        fontSize: normalizeReaderFontSize(prefs.getDouble(_prefSize) ?? 18.0),
         lineHeight: _normalizeLeadingScale(prefs.getDouble(_prefLineHeight)),
         widthKind: ReaderWidthKindX.fromKey(prefs.getString(_prefWidth)),
         navigationMode:
@@ -138,9 +146,9 @@ class ReaderSettingsNotifier extends Notifier<ReaderSettings> {
       if (!hasSize && row['font_size'] != null) {
         final rawSize = (row['font_size'] as num).toDouble();
         // Web stores rem (0.9..1.8); convert rem -> px (16px baseline)
-        final px = rawSize <= 4.0
-            ? (rawSize * 16.0).clamp(14.4, 34.0)
-            : rawSize.clamp(14.4, 34.0);
+        final px = normalizeReaderFontSize(
+          rawSize <= 4.0 ? rawSize * 16.0 : rawSize,
+        );
         next = next.copyWith(fontSize: px);
         await prefs.setDouble(_prefSize, px);
         changed = true;
@@ -168,19 +176,23 @@ class ReaderSettingsNotifier extends Notifier<ReaderSettings> {
   }
 
   Future<void> increaseFontSize() async {
-    final next = (state.fontSize + 1.6).clamp(14.4, 34.0);
+    final next = normalizeReaderFontSize(
+      normalizeReaderFontSize(state.fontSize) + 2.0,
+    );
     state = state.copyWith(fontSize: next);
     await _persist();
   }
 
   Future<void> decreaseFontSize() async {
-    final next = (state.fontSize - 1.6).clamp(14.4, 34.0);
+    final next = normalizeReaderFontSize(
+      normalizeReaderFontSize(state.fontSize) - 2.0,
+    );
     state = state.copyWith(fontSize: next);
     await _persist();
   }
 
   Future<void> resetFontSize() async {
-    state = state.copyWith(fontSize: 18.4);
+    state = state.copyWith(fontSize: 18.0);
     await _persist();
   }
 

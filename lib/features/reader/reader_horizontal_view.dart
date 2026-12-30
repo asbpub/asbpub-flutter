@@ -15,6 +15,10 @@ import 'reader_paginator.dart';
 import 'reader_settings_provider.dart';
 import 'reader_vertical_view.dart';
 
+/// Outer horizontal clearance reserved on desktop horizontal mode so prose
+/// never touches or slips under the left/right edge-arrow buttons (16..56px).
+const double kDesktopHorizontalArrowSafeInset = 56.0;
+
 /// Whether the last page is a standalone `endSection` (`پایان`) page.
 bool hasStandaloneEndPage(List<ReaderPageData> pages) {
   if (pages.length <= 1) return false;
@@ -582,73 +586,87 @@ class _ReaderHorizontalViewState extends State<ReaderHorizontalView> {
       hasStandaloneEnd: standaloneEnd,
     );
 
+    final outerSafe = isDesktopNative ? kDesktopHorizontalArrowSafeInset : 0.0;
+    final usableW = math.max(160.0, fullW - outerSafe * 2.0);
+
+    Widget wrapSafe(Widget child) => outerSafe > 0
+        ? Padding(
+            padding: EdgeInsets.symmetric(horizontal: outerSafe),
+            child: child,
+          )
+        : child;
+
     if (!widget.isDoubleSpread ||
         isCover ||
         (standaloneEnd && rightIdx == totalPages - 1)) {
       final page = widget.pages[rightIdx];
-      return _buildSinglePageContent(
-        context,
-        page: page,
-        fullW: fullW,
-        fullH: fullH,
-        onTapProse: onTapProse,
-        isDoubleHalf: false,
+      return wrapSafe(
+        _buildSinglePageContent(
+          context,
+          page: page,
+          fullW: usableW,
+          fullH: fullH,
+          onTapProse: onTapProse,
+          isDoubleHalf: false,
+        ),
       );
     }
 
     final maxPairedIdx = standaloneEnd ? totalPages - 2 : totalPages - 1;
     final leftIdx = rightIdx + 1 <= maxPairedIdx ? rightIdx + 1 : null;
-    final halfW = (fullW - 1.0) / 2.0;
+    final halfW = (usableW - 1.0) / 2.0;
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: _buildSinglePageContent(
-            context,
-            page: widget.pages[rightIdx],
-            fullW: halfW,
-            fullH: fullH,
-            onTapProse: onTapProse,
-            isDoubleHalf: true,
-          ),
-        ),
-        Container(
-          width: 1,
-          margin: EdgeInsets.symmetric(
-            vertical: math.max(widget.contentPaddingTop, 28.0),
-          ),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                t.barBorder.withValues(alpha: 0.0),
-                t.barBorder.withValues(alpha: 0.85),
-                t.barBorder.withValues(alpha: 0.85),
-                t.barBorder.withValues(alpha: 0.0),
-              ],
-              stops: const [0.0, 0.12, 0.88, 1.0],
+    return wrapSafe(
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: _buildSinglePageContent(
+              context,
+              page: widget.pages[rightIdx],
+              fullW: halfW,
+              fullH: fullH,
+              onTapProse: onTapProse,
+              isDoubleHalf: true,
             ),
           ),
-        ),
-        Expanded(
-          child: leftIdx != null
-              ? _buildSinglePageContent(
-                  context,
-                  page: widget.pages[leftIdx],
-                  fullW: halfW,
-                  fullH: fullH,
-                  onTapProse: onTapProse,
-                  isDoubleHalf: true,
-                )
-              : GestureDetector(
-                  behavior: HitTestBehavior.translucent,
-                  onTap: onTapProse,
-                  child: const SizedBox.expand(),
-                ),
-        ),
-      ],
+          Container(
+            width: 1,
+            margin: EdgeInsets.symmetric(
+              vertical: math.max(widget.contentPaddingTop, 28.0),
+            ),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  t.barBorder.withValues(alpha: 0.0),
+                  t.barBorder.withValues(alpha: 0.85),
+                  t.barBorder.withValues(alpha: 0.85),
+                  t.barBorder.withValues(alpha: 0.0),
+                ],
+                stops: const [0.0, 0.12, 0.88, 1.0],
+              ),
+            ),
+          ),
+          Expanded(
+            child: leftIdx != null
+                ? _buildSinglePageContent(
+                    context,
+                    page: widget.pages[leftIdx],
+                    fullW: halfW,
+                    fullH: fullH,
+                    onTapProse: onTapProse,
+                    isDoubleHalf: true,
+                  )
+                : GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onTap: onTapProse,
+                    child: const SizedBox.expand(),
+                  ),
+          ),
+        ],
+      ),
     );
   }
 

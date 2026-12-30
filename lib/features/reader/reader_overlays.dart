@@ -252,7 +252,7 @@ class ReaderTopBarPill extends StatelessWidget {
 
     final sideMaxW = math.max(80.0, (screenW - 360.0) / 2.0);
     final effectiveTop = isDesktopNative
-        ? topInset
+        ? 0.0
         : (topInset > 26.0 ? topInset - 6.0 : math.max(topInset, 8.0));
     final rowHeight = isDesktopNative ? 52.0 : 46.0;
 
@@ -1379,22 +1379,46 @@ class _ReaderSettingsSheetState extends State<ReaderSettingsSheet> {
         ),
         if (widget.onWidthKind != null && screenW >= 820) ...[
           const SizedBox(height: 10),
-          _SettingLabel(label: 'عرض متن', theme: t),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              for (var i = 0; i < ReaderWidthKind.values.length; i++) ...[
-                if (i > 0) const SizedBox(width: 8),
-                Expanded(
-                  child: _SegmentedOptionButton(
-                    label: ReaderWidthKind.values[i].label,
-                    active: settings.widthKind == ReaderWidthKind.values[i],
-                    theme: t,
-                    onTap: () => widget.onWidthKind!(ReaderWidthKind.values[i]),
+          Builder(
+            builder: (context) {
+              final isDoubleDesktop = isDesktopNative &&
+                  settings.navigationMode == ReaderNavigationMode.horizontal &&
+                  settings.desktopSpread == ReaderPageSpread.double;
+              return IgnorePointer(
+                ignoring: isDoubleDesktop,
+                child: AnimatedOpacity(
+                  duration: const Duration(milliseconds: 160),
+                  opacity: isDoubleDesktop ? 0.38 : 1.0,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _SettingLabel(label: 'عرض متن', theme: t),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          for (var i = 0;
+                              i < ReaderWidthKind.values.length;
+                              i++) ...[
+                            if (i > 0) const SizedBox(width: 8),
+                            Expanded(
+                              child: _SegmentedOptionButton(
+                                label: ReaderWidthKind.values[i].label,
+                                active: settings.widthKind ==
+                                    ReaderWidthKind.values[i],
+                                theme: t,
+                                onTap: () => widget
+                                    .onWidthKind!(ReaderWidthKind.values[i]),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ],
+              );
+            },
           ),
         ],
       ],

@@ -570,4 +570,155 @@ void main() {
     expect(bundle.highlights, hasLength(1));
     expect(bundle.highlights.first.id, 'h-b');
   });
+
+  test('ReaderSettingsNotifier steps font size in clean even integers 14..34',
+      () async {
+    expect(normalizeReaderFontSize(14.4), 14.0);
+    expect(normalizeReaderFontSize(18.4), 18.0);
+    expect(normalizeReaderFontSize(19.2), 20.0);
+    expect(normalizeReaderFontSize(20.8), 20.0);
+    expect(normalizeReaderFontSize(34.0), 34.0);
+
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final notifier = container.read(readerSettingsProvider.notifier);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(container.read(readerSettingsProvider).fontSize, 18.0);
+
+    final up = <double>[container.read(readerSettingsProvider).fontSize];
+    for (var i = 0; i < 10; i++) {
+      await notifier.increaseFontSize();
+      up.add(container.read(readerSettingsProvider).fontSize);
+    }
+    expect(
+      up.toSet().toList()..sort(),
+      [18.0, 20.0, 22.0, 24.0, 26.0, 28.0, 30.0, 32.0, 34.0],
+    );
+
+    for (var i = 0; i < 12; i++) {
+      await notifier.decreaseFontSize();
+    }
+    expect(container.read(readerSettingsProvider).fontSize, 14.0);
+
+    await notifier.resetFontSize();
+    expect(container.read(readerSettingsProvider).fontSize, 18.0);
+  });
+
+  testWidgets('Desktop macOS double spread keeps prose inside arrow and bar safe zones',
+      (tester) async {
+    tester.view.physicalSize = const Size(1080, 720);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: const Directionality(
+            textDirection: TextDirection.rtl,
+            child: ReaderScreen(
+              slug: 'test-macos-safe-zone',
+              initialHtmlOverride: _multiPageStoryHtml,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await container
+        .read(readerSettingsProvider.notifier)
+        .setNavigationMode(ReaderNavigationMode.horizontal);
+    await container
+        .read(readerSettingsProvider.notifier)
+        .setDesktopSpread(ReaderPageSpread.double);
+    await tester.pumpAndSettle();
+
+    final pv = tester.widget<PageView>(find.byType(PageView));
+    pv.controller!.jumpToPage(1);
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(540, 360));
+    await tester.pumpAndSettle();
+
+    final ch1Rect = tester.getRect(find.text('فصل اول'));
+    final ch2Rect = tester.getRect(find.text('فصل دوم'));
+    for (final rect in [ch1Rect, ch2Rect]) {
+      expect(rect.left, greaterThanOrEqualTo(kDesktopHorizontalArrowSafeInset));
+      expect(
+        rect.right,
+        lessThanOrEqualTo(1080.0 - kDesktopHorizontalArrowSafeInset),
+      );
+      expect(rect.top, greaterThanOrEqualTo(76.0));
+      expect(rect.bottom, lessThanOrEqualTo(720.0 - 88.0));
+    }
+
+    final topBar = tester.getSize(find.byType(ReaderTopBarPill));
+    expect(topBar.height, 52.0);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('Desktop ReaderSettingsSheet dims and disables عرض متن only in double spread',
+      (tester) async {
+    tester.view.physicalSize = const Size(1080, 720);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    for (final tc in [
+      (
+        mode: ReaderNavigationMode.horizontal,
+        spread: ReaderPageSpread.double,
+        expectDisabled: true,
+      ),
+      (
+        mode: ReaderNavigationMode.horizontal,
+        spread: ReaderPageSpread.single,
+        expectDisabled: false,
+      ),
+      (
+        mode: ReaderNavigationMode.vertical,
+        spread: ReaderPageSpread.double,
+        expectDisabled: false,
+      ),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AsbTheme.light(),
+          home: Scaffold(
+            body: ReaderSettingsSheet(
+              settings: ReaderSettings(
+                navigationMode: tc.mode,
+                desktopSpread: tc.spread,
+              ),
+              onTheme: (_) {},
+              onFont: (_) {},
+              onDecreaseFont: () {},
+              onIncreaseFont: () {},
+              onLineHeight: (_) {},
+              onWidthKind: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final labelFinder = find.text('عرض متن');
+      expect(labelFinder, findsOneWidget);
+      final opacity = tester.widget<AnimatedOpacity>(
+        find
+            .ancestor(of: labelFinder, matching: find.byType(AnimatedOpacity))
+            .first,
+      );
+      final ignore = tester.widget<IgnorePointer>(
+        find
+            .ancestor(of: labelFinder, matching: find.byType(IgnorePointer))
+            .first,
+      );
+      expect(opacity.opacity, tc.expectDisabled ? 0.38 : 1.0);
+      expect(ignore.ignoring, tc.expectDisabled);
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 }

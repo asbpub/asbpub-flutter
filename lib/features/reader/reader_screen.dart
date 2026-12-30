@@ -4242,8 +4242,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                           isDesktopNative &&
                           viewW >= 980.0 &&
                           settings.desktopSpread == ReaderPageSpread.double;
-                      final colFullW =
-                          isDoubleSpread ? (viewW - 1.0) / 2.0 : viewW;
+                      final horizEdgeSafe = (isHorizontal && isDesktopNative)
+                          ? kDesktopHorizontalArrowSafeInset
+                          : 0.0;
+                      final usableViewW =
+                          math.max(160.0, viewW - horizEdgeSafe * 2.0);
+                      final colFullW = isDoubleSpread
+                          ? (usableViewW - 1.0) / 2.0
+                          : usableViewW;
                       final maxColW = isMobile
                           ? 700.0
                           : (isDoubleSpread
@@ -4251,13 +4257,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                               : settings.widthKind.maxWidth);
                       final innerW =
                           math.min(colFullW, maxColW) - gutter * 2.0;
-                      final topChromeH = topInset + 52.0;
+                      final topChromeH =
+                          isDesktopNative ? 52.0 : (topInset + 52.0);
                       final bottomChromeH = bottomInset + 64.0;
                       final padTop = isDesktopNative
-                          ? 58.0
+                          ? 76.0
                           : topInset + 18.0;
                       final padBottom = isDesktopNative
-                          ? 56.0
+                          ? 88.0
                           : bottomInset + 36.0;
                       final innerH =
                           math.max(160.0, viewH - padTop - padBottom);
