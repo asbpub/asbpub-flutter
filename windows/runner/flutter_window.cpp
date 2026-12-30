@@ -744,6 +744,8 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       if (wparam != 0) {
         force_quit_ = true;
         RemoveTrayIcon();
+        ::DestroyWindow(hwnd);
+        ::PostQuitMessage(0);
       }
       return 0;
     case WM_CLOSE:

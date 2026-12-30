@@ -325,7 +325,7 @@ class UpdateService {
       await Process.start(filePath, const [], mode: ProcessStartMode.detached);
       if (desktopInstallerLauncher == null) {
         Future<void>.delayed(
-          const Duration(milliseconds: 450),
+          const Duration(milliseconds: 200),
           () => exit(0),
         );
       }

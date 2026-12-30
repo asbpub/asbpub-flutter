@@ -42,7 +42,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 Name: "persian"; MessagesFile: "compiler:Default.isl,Persian.isl"
 
 [Files]
-Source: "{#BuildDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#BuildDir}\*"; DestDir: "{app}"; Flags: ignoreversion overwritereadonly recursesubdirs createallsubdirs
 Source: "..\..\assets\fonts\Arad-Regular.ttf"; Flags: dontcopy
 Source: "..\..\assets\fonts\Arad-Medium.ttf"; Flags: dontcopy
 Source: "..\..\assets\fonts\Arad-SemiBold.ttf"; Flags: dontcopy
@@ -81,6 +81,7 @@ function RemoveFontResourceEx(lpszFilename: string; fl: DWORD; pdv: Integer): BO
 
 var
   AradFontsLoaded: Boolean;
+  AsbElevating: Boolean;
   WebIcon, TgIcon, IgIcon, XIcon: TBitmapImage;
   WebLabel, TgLabel, IgLabel, XLabel: TNewStaticText;
   Sep1, Sep2, Sep3: TNewStaticText;
@@ -117,6 +118,7 @@ var
   FontDir: String;
 begin
   AradFontsLoaded := False;
+  AsbElevating := False;
   try
     ExtractTemporaryFile('Arad-Regular.ttf');
     ExtractTemporaryFile('Arad-Medium.ttf');
@@ -378,8 +380,171 @@ begin
   end;
 end;
 
+function HasCmdSwitch(const SwitchName: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+  begin
+    if CompareText(ParamStr(I), SwitchName) = 0 then
+    begin
+      Result := True;
+      Exit;
+    end;
+  end;
+end;
+
+function NearestExistingDir(const DirPath: String): String;
+var
+  Cur, Parent: String;
+begin
+  Cur := RemoveBackslashUnlessRoot(DirPath);
+  while (Cur <> '') and (not DirExists(Cur)) do
+  begin
+    Parent := RemoveBackslashUnlessRoot(ExtractFileDir(Cur));
+    if (Parent = '') or (CompareText(Parent, Cur) = 0) then
+      Break;
+    Cur := Parent;
+  end;
+  Result := Cur;
+end;
+
+function CanWriteToDir(const DirPath: String): Boolean;
+var
+  CheckDir, ProbeFile: String;
+begin
+  Result := False;
+  CheckDir := NearestExistingDir(DirPath);
+  if (CheckDir = '') or (not DirExists(CheckDir)) then
+    Exit;
+  ProbeFile := AddBackslash(CheckDir) + '.asbpub_write_probe.tmp';
+  if SaveStringToFile(ProbeFile, 'ok', False) then
+  begin
+    DeleteFile(ProbeFile);
+    Result := True;
+  end;
+end;
+
+function CanReplaceExistingFile(const FilePath: String): Boolean;
+var
+  TmpPath: String;
+begin
+  if not FileExists(FilePath) then
+  begin
+    Result := True;
+    Exit;
+  end;
+  TmpPath := FilePath + '.asb_lockcheck';
+  if FileExists(TmpPath) then
+    DeleteFile(TmpPath);
+  if RenameFile(FilePath, TmpPath) then
+  begin
+    RenameFile(TmpPath, FilePath);
+    Result := True;
+  end
+  else
+    Result := False;
+end;
+
+function CanWriteInstallTarget(const TargetDir: String): Boolean;
+var
+  Base: String;
+begin
+  if not CanWriteToDir(TargetDir) then
+  begin
+    Result := False;
+    Exit;
+  end;
+  Base := AddBackslash(TargetDir);
+  if not CanReplaceExistingFile(Base + 'app_links_plugin.dll') then
+  begin
+    Result := False;
+    Exit;
+  end;
+  if not CanReplaceExistingFile(Base + 'asbpub_app.exe') then
+  begin
+    Result := False;
+    Exit;
+  end;
+  Result := True;
+end;
+
+procedure StopRunningAsbPub(const TargetDir: String);
+var
+  ResultCode, Attempt: Integer;
+  Base: String;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM asbpub_app.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Base := AddBackslash(TargetDir);
+  for Attempt := 1 to 15 do
+  begin
+    if CanReplaceExistingFile(Base + 'app_links_plugin.dll') and
+       CanReplaceExistingFile(Base + 'asbpub_app.exe') then
+      Exit;
+    Sleep(200);
+  end;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  TargetDir, ElevateParams: String;
+  ErrCode: Integer;
+begin
+  Result := True;
+  if CurPageID = wpReady then
+  begin
+    TargetDir := RemoveBackslashUnlessRoot(WizardDirValue);
+    StopRunningAsbPub(TargetDir);
+    if not CanWriteInstallTarget(TargetDir) then
+    begin
+      if (not IsAdmin) and (not HasCmdSwitch('/ASB_ELEVATED')) then
+      begin
+        ElevateParams := '/DIR="' + TargetDir + '" /ASB_ELEVATED';
+        if ShellExec('runas', ExpandConstant('{srcexe}'), ElevateParams, '', SW_SHOWNORMAL, ewNoWait, ErrCode) then
+        begin
+          AsbElevating := True;
+          WizardForm.Close;
+          Result := False;
+          Exit;
+        end;
+      end;
+      MsgBox(
+        'امکان نوشتن در پوشه‌ی نصب وجود ندارد. لطفاً نصب‌کننده را با دسترسی مدیر اجرا کنید یا پوشه‌ی دیگری انتخاب کنید.',
+        mbError,
+        MB_OK
+      );
+      Result := False;
+    end;
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  TargetDir: String;
+begin
+  TargetDir := RemoveBackslashUnlessRoot(ExpandConstant('{app}'));
+  StopRunningAsbPub(TargetDir);
+  if not CanWriteInstallTarget(TargetDir) then
+    Result := 'امکان نوشتن در پوشه‌ی نصب وجود ندارد. لطفاً نصب‌کننده را با دسترسی مدیر اجرا کنید یا پوشه‌ی دیگری انتخاب کنید.'
+  else
+    Result := '';
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  StopRunningAsbPub(RemoveBackslashUnlessRoot(ExpandConstant('{app}')));
+  Result := True;
+end;
+
 procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
 begin
+  if AsbElevating then
+  begin
+    Cancel := True;
+    Confirm := False;
+    Exit;
+  end;
   Confirm := False;
   Cancel := AskPersianYesNo(
     'خروج از نصب',

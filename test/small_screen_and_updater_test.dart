@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:asbpub_app/core/network/api_client.dart';
 import 'package:asbpub_app/core/services/update_service.dart';
@@ -305,5 +306,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
+  });
+
+  test(
+      'Windows installer and runner prevent app_links_plugin.dll Access is denied during in-place update',
+      () {
+    final issFile = File('windows/installer/asbpub.iss');
+    final issBytes = issFile.readAsBytesSync();
+    expect(issBytes.length >= 3, isTrue);
+    expect(issBytes[0], 0xEF);
+    expect(issBytes[1], 0xBB);
+    expect(issBytes[2], 0xBF);
+
+    final iss = issFile.readAsStringSync();
+    expect(iss, contains('overwritereadonly'));
+    expect(iss, contains('StopRunningAsbPub'));
+    expect(iss, contains('taskkill.exe'));
+    expect(iss, contains('CanWriteInstallTarget'));
+    expect(iss, contains("ShellExec('runas'"));
+    expect(iss, contains('PrepareToInstall'));
+    expect(iss, contains('InitializeUninstall'));
+
+    final cpp = File('windows/runner/flutter_window.cpp').readAsStringSync();
+    expect(
+      cpp,
+      contains('case WM_ENDSESSION:'),
+    );
+    final endSessionIdx = cpp.indexOf('case WM_ENDSESSION:');
+    final closeIdx = cpp.indexOf('case WM_CLOSE:', endSessionIdx);
+    final endSessionBlock = cpp.substring(endSessionIdx, closeIdx);
+    expect(endSessionBlock, contains('::DestroyWindow(hwnd);'));
+    expect(endSessionBlock, contains('::PostQuitMessage(0);'));
   });
 }
