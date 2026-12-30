@@ -330,6 +330,18 @@ void main() {
     expect(iss, contains('VersionInfoProductVersion={#AppVer}'));
     expect(iss, contains('VersionInfoDescription='));
 
+    final islFile = File('windows/installer/Persian.isl');
+    final islBytes = islFile.readAsBytesSync();
+    expect(islBytes.length >= 3, isTrue);
+    expect(islBytes[0], 0xEF);
+    expect(islBytes[1], 0xBB);
+    expect(islBytes[2], 0xBF);
+
+    final isl = islFile.readAsStringSync();
+    expect(isl, contains('WizardReady=آماده‌ی شروع'));
+    expect(isl, contains('ReadyLabel1=همه‌چیز برای نصب [name] روی رایانه‌ی شما آماده است.'));
+    expect(isl, contains('ReadyLabel2b=برای ادامه، دکمه‌ی «نصب» را بزنید.'));
+
     final cpp = File('windows/runner/flutter_window.cpp').readAsStringSync();
     expect(
       cpp,

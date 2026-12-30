@@ -849,9 +849,30 @@ class ReaderPaginator {
     final indentWidth = isMobile ? 24.0 : 40.0;
     final effectiveSize =
         settings.font.effectiveFontSize(settings.fontSize, isMobile: isMobile);
-    final effectiveLineH = effectiveSize *
+    final effectiveLeading =
         settings.font.effectiveLineHeight(settings.lineHeight, isMobile: isMobile);
-    final scaledLineH = math.max(12.0, textScaler.scale(effectiveLineH));
+    final effectiveLineH = effectiveSize * effectiveLeading;
+    final lineProbe = TextPainter(
+      text: TextSpan(
+        text: 'آ',
+        style: TextStyle(
+          fontFamily: settings.font.fontFamily,
+          fontSize: effectiveSize,
+          height: effectiveLeading,
+        ),
+      ),
+      textDirection: TextDirection.rtl,
+      textScaler: textScaler,
+    )..layout();
+    final probeMetrics = lineProbe.computeLineMetrics();
+    final measuredLineH = probeMetrics.isNotEmpty
+        ? probeMetrics.first.height
+        : lineProbe.height;
+    lineProbe.dispose();
+    final scaledLineH = math.max(
+      12.0,
+      measuredLineH > 0 ? measuredLineH : textScaler.scale(effectiveLineH),
+    );
 
     // Quantize prose page budget onto exact multiples of one body line height.
     final gridLines = math.max(4, (safeH / scaledLineH).floor());
@@ -1048,11 +1069,11 @@ class ReaderPaginator {
           painter.height,
           lines.fold<double>(0.0, (a, lm) => a + lm.height),
         );
-        final fullH = margins.top + boxPad + exactTextH + margins.bottom + 0.5;
+        final fullH = margins.top + boxPad + exactTextH + margins.bottom;
         final remaining = gridH - usedH;
 
         // Whole remaining block fits cleanly on this page.
-        if (fullH <= remaining - 0.5) {
+        if (fullH <= remaining + 0.25) {
           painter.dispose();
           final entryBlock = charCursor == 0 && !isContinuation
               ? block
@@ -1083,38 +1104,11 @@ class ReaderPaginator {
         var cumLineH = 0.0;
         for (final lm in lines) {
           final nextCum = cumLineH + lm.height;
-          if (nextCum <= availTextH - 0.5) {
+          if (nextCum <= availTextH + 0.25) {
             fitLineCount += 1;
             cumLineH = nextCum;
           } else {
             break;
-          }
-        }
-
-        final totalLines = lines.length;
-        // Widow & orphan control (2-line rule):
-        // 1. Never leave a single orphan line at the bottom of a non-empty page.
-        // 2. Keep short 2-3 line paragraphs intact on the next page when a
-        //    fresh page can fit them (avoids 2+1 splits like a lone trailing line).
-        if (currentEntries.isNotEmpty &&
-            fitLineCount > 0 &&
-            fitLineCount < totalLines) {
-          final remLines = totalLines - fitLineCount;
-          if (fitLineCount == 1 ||
-              (totalLines == 3 && remLines == 1 && gridLines >= 3)) {
-            painter.dispose();
-            flushPage();
-            continue;
-          }
-        }
-        // 3. For 4+ line paragraphs (even on a fresh page), if only 1 widow
-        //    line would spill onto the next page, pull 1 line forward so the
-        //    next page starts with at least 2 lines.
-        if (fitLineCount >= 3 && (totalLines - fitLineCount) == 1) {
-          fitLineCount -= 1;
-          cumLineH = 0.0;
-          for (var k = 0; k < fitLineCount; k++) {
-            cumLineH += lines[k].height;
           }
         }
 
