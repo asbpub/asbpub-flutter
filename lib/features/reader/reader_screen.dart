@@ -999,7 +999,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
 
     if (isHorizontal) {
       if (_pageController == null) {
-        _pageController = PageController(initialPage: targetSpread);
+        _pageController = PageController(
+          initialPage: targetSpread,
+          viewportFraction:
+              isDesktopNative ? 1.0 : kMobileHorizontalViewportFraction,
+        );
       } else {
         final ctrl = _pageController!;
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -4261,11 +4265,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                           isDesktopNative ? 52.0 : (topInset + 52.0);
                       final bottomChromeH = bottomInset + 64.0;
                       final padTop = isDesktopNative
-                          ? 76.0
+                          ? 60.0
                           : topInset + 18.0;
                       final padBottom = isDesktopNative
-                          ? 88.0
-                          : bottomInset + 36.0;
+                          ? 70.0
+                          : bottomInset + 38.0;
                       final innerH =
                           math.max(160.0, viewH - padTop - padBottom);
                       _ensurePagination(

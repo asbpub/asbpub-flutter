@@ -326,6 +326,9 @@ void main() {
     expect(iss, contains("ShellExec('runas'"));
     expect(iss, contains('PrepareToInstall'));
     expect(iss, contains('InitializeUninstall'));
+    expect(iss, contains('VersionInfoVersion={#AppVer}.{#AppCode}'));
+    expect(iss, contains('VersionInfoProductVersion={#AppVer}'));
+    expect(iss, contains('VersionInfoDescription='));
 
     final cpp = File('windows/runner/flutter_window.cpp').readAsStringSync();
     expect(

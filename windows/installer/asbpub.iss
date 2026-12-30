@@ -4,11 +4,21 @@
 #ifndef AppVer
   #define AppVer "0.2.13"
 #endif
+#ifndef AppCode
+  #define AppCode "0"
+#endif
 
 [Setup]
 AppId={{B9F2E4D1-7A63-4C8B-9F2E-5A18D3C7E901}}
 AppName=نشر اسب
 AppVersion={#AppVer}
+VersionInfoVersion={#AppVer}.{#AppCode}
+VersionInfoTextVersion={#AppVer}
+VersionInfoProductName=نشر اسب
+VersionInfoProductVersion={#AppVer}
+VersionInfoDescription=نصب‌کننده‌ی نشر اسب (نسخه‌ی {#AppVer})
+VersionInfoCompany=نشر اسب (asbpub.org)
+VersionInfoCopyright=نشر اسب
 AppPublisher=نشر اسب (asbpub.org)
 AppPublisherURL=https://www.asbpub.org/
 AppSupportURL=https://www.asbpub.org/

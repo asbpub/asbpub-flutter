@@ -1091,6 +1091,33 @@ class ReaderPaginator {
           }
         }
 
+        final totalLines = lines.length;
+        // Widow & orphan control (2-line rule):
+        // 1. Never leave a single orphan line at the bottom of a non-empty page.
+        // 2. Keep short 2-3 line paragraphs intact on the next page when a
+        //    fresh page can fit them (avoids 2+1 splits like a lone trailing line).
+        if (currentEntries.isNotEmpty &&
+            fitLineCount > 0 &&
+            fitLineCount < totalLines) {
+          final remLines = totalLines - fitLineCount;
+          if (fitLineCount == 1 ||
+              (totalLines == 3 && remLines == 1 && gridLines >= 3)) {
+            painter.dispose();
+            flushPage();
+            continue;
+          }
+        }
+        // 3. For 4+ line paragraphs (even on a fresh page), if only 1 widow
+        //    line would spill onto the next page, pull 1 line forward so the
+        //    next page starts with at least 2 lines.
+        if (fitLineCount >= 3 && (totalLines - fitLineCount) == 1) {
+          fitLineCount -= 1;
+          cumLineH = 0.0;
+          for (var k = 0; k < fitLineCount; k++) {
+            cumLineH += lines[k].height;
+          }
+        }
+
         // If no complete line fits on a non-empty page, push to next page.
         if (fitLineCount == 0) {
           painter.dispose();

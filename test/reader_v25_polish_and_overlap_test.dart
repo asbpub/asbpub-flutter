@@ -104,7 +104,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('فصل اول'), findsOneWidget);
     final pageTwoText = tester.widget<Text>(find.text('۲').first);
-    expect(pageTwoText.style?.fontSize, 12.0);
+    expect(pageTwoText.style?.fontSize, 12.5);
     expect(pageTwoText.style?.fontWeight, FontWeight.w500);
     expect(pageTwoText.style?.fontFeatures, contains(const FontFeature.tabularFigures()));
 
@@ -656,8 +656,8 @@ void main() {
         rect.right,
         lessThanOrEqualTo(1080.0 - kDesktopHorizontalArrowSafeInset),
       );
-      expect(rect.top, greaterThanOrEqualTo(76.0));
-      expect(rect.bottom, lessThanOrEqualTo(720.0 - 88.0));
+      expect(rect.top, greaterThanOrEqualTo(60.0));
+      expect(rect.bottom, lessThanOrEqualTo(720.0 - 70.0));
     }
 
     final topBar = tester.getSize(find.byType(ReaderTopBarPill));
@@ -801,5 +801,49 @@ void main() {
     await tester.tapAt(Offset(cardRect.left + 4, cardRect.top - 24));
     await tester.pumpAndSettle();
     expect(isScaledBack(), isFalse, reason: 'Close button dismiss must not step page back');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('Mobile horizontal mode keeps neighbor page mounted at rest on cover when chrome opens',
+      (tester) async {
+    tester.view.physicalSize = const Size(412, 760);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: const Directionality(
+            textDirection: TextDirection.rtl,
+            child: ReaderScreen(
+              slug: 'test-mobile-neighbor-peek',
+              initialHtmlOverride: _multiPageStoryHtml,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await container
+        .read(readerSettingsProvider.notifier)
+        .setNavigationMode(ReaderNavigationMode.horizontal);
+    await tester.pumpAndSettle();
+
+    final pv = tester.widget<PageView>(find.byType(PageView));
+    expect(
+      pv.controller!.viewportFraction,
+      closeTo(kMobileHorizontalViewportFraction, 0.001),
+    );
+
+    // Open chrome on cover (page 0): chapter 1 (next page) stays mounted at rest!
+    await tester.tapAt(const Offset(206, 380));
+    await tester.pumpAndSettle();
+
+    expect(find.text('فصل اول'), findsOneWidget);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 }

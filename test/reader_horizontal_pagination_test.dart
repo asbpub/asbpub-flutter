@@ -645,4 +645,166 @@ void main() {
     expect(isArchiveNotification(veryOldRead, now: now), isFalse);
     expect(isArchiveNotification(staleUnredeemedGift, now: now), isTrue);
   });
+
+  testWidgets('Widow and orphan control prevents lone 1-line splits without dropping characters', (
+    tester,
+  ) async {
+    const settings = ReaderSettings(
+      navigationMode: ReaderNavigationMode.horizontal,
+    );
+    const pageWidth = 300.0;
+    final lineH = settings.font.effectiveFontSize(settings.fontSize, isMobile: true) *
+        settings.font.effectiveLineHeight(settings.lineHeight, isMobile: true);
+    final baseStyle = TextStyle(
+      fontFamily: settings.font.fontFamily,
+      fontSize: settings.font.effectiveFontSize(settings.fontSize, isMobile: true),
+      height: settings.font.effectiveLineHeight(settings.lineHeight, isMobile: true),
+    );
+
+    int measureLines(String text, {bool withIndent = false}) {
+      final tp = TextPainter(
+        text: TextSpan(
+          children: [
+            if (withIndent)
+              const WidgetSpan(child: SizedBox(width: 24, height: 1)),
+            TextSpan(text: text),
+          ],
+          style: baseStyle,
+        ),
+        textDirection: TextDirection.rtl,
+      );
+      if (withIndent) {
+        tp.setPlaceholderDimensions(
+          const [PlaceholderDimensions(size: Size(24, 1), alignment: PlaceholderAlignment.baseline, baseline: TextBaseline.alphabetic)],
+        );
+      }
+      tp.layout(maxWidth: pageWidth);
+      final count = tp.computeLineMetrics().length;
+      tp.dispose();
+      return count;
+    }
+
+    String buildParagraphOfLines(int targetLines, String seed) {
+      var text = seed;
+      while (measureLines(text, withIndent: true) < targetLines) {
+        text = '$text $seed';
+      }
+      final words = text.split(' ');
+      while (words.length > 2) {
+        final shorter = words.sublist(0, words.length - 1).join(' ');
+        if (measureLines(shorter, withIndent: true) < targetLines) break;
+        words.removeLast();
+      }
+      return words.join(' ');
+    }
+
+    // 1. 3-line paragraph placed where only 2 lines remain on page 1 (gridLines = 6)
+    final pFill3 = buildParagraphOfLines(
+      4,
+      'سطر اول پرکننده‌ی صفحه است برای رسیدن دقیق به مرز پایین.',
+    );
+    final pThree = buildParagraphOfLines(
+      3,
+      'ببین پاتریک، بذار یه چیزی بهت بگم گرفتی چی می‌گم؟',
+    );
+    expect(measureLines(pThree, withIndent: true), 3);
+
+    final doc3 = ParsedReaderDocument(
+      blocks: [
+        ReaderBlock(
+          id: 'p-fill-3',
+          type: ReaderBlockType.paragraph,
+          plainText: pFill3,
+          indentFirstLine: true,
+        ),
+        ReaderBlock(
+          id: 'p-three',
+          type: ReaderBlockType.paragraph,
+          plainText: pThree,
+          indentFirstLine: true,
+        ),
+      ],
+      footnotes: const [],
+      toc: const [],
+    );
+
+    final pages3 = ReaderPaginator.paginate(
+      doc: doc3,
+      pageWidth: pageWidth,
+      pageHeight: lineH * 6.0 + 2.0,
+      settings: settings,
+      isMobile: true,
+      theme: ReaderThemeKind.light,
+    );
+
+    final slices3 = pages3
+        .expand((p) => p.entries)
+        .where((e) => e.blockIndex == 1)
+        .toList();
+    expect(
+      slices3.map((e) => e.block!.plainText).join(),
+      pThree,
+      reason: 'Zero characters may be lost or duplicated for 3-line paragraph',
+    );
+    expect(
+      slices3.length,
+      1,
+      reason: '3-line paragraph must stay intact on next page instead of 2+1 split',
+    );
+
+    // 2. 5-line paragraph placed where only 4 lines remain on page 1 (gridLines = 6)
+    final pFill5 = buildParagraphOfLines(
+      2,
+      'مقدمه‌ی کوتاه دو سطری برای آزمایش کنترل بیوه در صفحه‌ی بعد.',
+    );
+    final pFive = buildParagraphOfLines(
+      5,
+      'در این بند پنج سطری نمی‌خواهیم تنها یک سطر آخر به صفحه‌ی بعد بیفتد.',
+    );
+    expect(measureLines(pFive, withIndent: true), 5);
+
+    final doc5 = ParsedReaderDocument(
+      blocks: [
+        ReaderBlock(
+          id: 'p-fill-5',
+          type: ReaderBlockType.paragraph,
+          plainText: pFill5,
+          indentFirstLine: true,
+        ),
+        ReaderBlock(
+          id: 'p-five',
+          type: ReaderBlockType.paragraph,
+          plainText: pFive,
+          indentFirstLine: true,
+        ),
+      ],
+      footnotes: const [],
+      toc: const [],
+    );
+
+    final pages5 = ReaderPaginator.paginate(
+      doc: doc5,
+      pageWidth: pageWidth,
+      pageHeight: lineH * 6.0 + 2.0,
+      settings: settings,
+      isMobile: true,
+      theme: ReaderThemeKind.light,
+    );
+
+    final slices5 = pages5
+        .expand((p) => p.entries)
+        .where((e) => e.blockIndex == 1)
+        .toList();
+    expect(
+      slices5.map((e) => e.block!.plainText).join(),
+      pFive,
+      reason: 'Zero characters may be lost or duplicated for 5-line paragraph',
+    );
+    expect(slices5.length, 2);
+    expect(
+      measureLines(slices5.last.block!.plainText, withIndent: false),
+      greaterThanOrEqualTo(2),
+      reason: 'Last slice of 5-line paragraph must carry at least 2 lines',
+    );
+  });
 }

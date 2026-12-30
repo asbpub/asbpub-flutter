@@ -17,6 +17,17 @@ import 'reader_settings_provider.dart';
 /// vertical reading mode.
 const double kVerticalPageSeparatorHeight = 8.0;
 
+/// Unified page-number font size across horizontal & vertical modes.
+double readerPageNumberFontSize({required bool isDesktop}) =>
+    isDesktop ? 13.5 : 12.5;
+
+/// Unified bottom offset for the subtle page number indicator.
+double readerPageNumberBottomOffset({
+  required bool isDesktop,
+  required double bottomInset,
+}) =>
+    isDesktop ? 22.0 : math.max(bottomInset + 6.0, 16.0);
+
 /// Exact scroll stride per page in [ReaderPaginatedVerticalView].
 double verticalPageExtent(double viewportHeight) =>
     math.max(160.0, viewportHeight) + kVerticalPageSeparatorHeight;
@@ -330,7 +341,10 @@ class _ReaderPaginatedVerticalViewState
                                 Positioned(
                                   left: 0,
                                   right: 0,
-                                  bottom: math.max(widget.bottomInset, 12.0),
+                                  bottom: readerPageNumberBottomOffset(
+                                    isDesktop: isDesktopNative,
+                                    bottomInset: widget.bottomInset,
+                                  ),
                                   child: IgnorePointer(
                                     child: MediaQuery.withNoTextScaling(
                                       child: Text(
@@ -340,7 +354,9 @@ class _ReaderPaginatedVerticalViewState
                                         textAlign: TextAlign.center,
                                         style: TextStyle(
                                           fontFamily: AsbFonts.ui,
-                                          fontSize: 12.0,
+                                          fontSize: readerPageNumberFontSize(
+                                            isDesktop: isDesktopNative,
+                                          ),
                                           fontWeight: FontWeight.w500,
                                           height: 1.0,
                                           color: t.textSecondary.withValues(

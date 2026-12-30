@@ -19,6 +19,10 @@ import 'reader_vertical_view.dart';
 /// never touches or slips under the left/right edge-arrow buttons (16..56px).
 const double kDesktopHorizontalArrowSafeInset = 56.0;
 
+/// Viewport fraction used by mobile horizontal `PageController` so adjacent
+/// neighbor pages stay permanently painted at rest when chrome opens.
+const double kMobileHorizontalViewportFraction = 0.78;
+
 /// Whether the last page is a standalone `endSection` (`پایان`) page.
 bool hasStandaloneEndPage(List<ReaderPageData> pages) {
   if (pages.length <= 1) return false;
@@ -300,6 +304,9 @@ class _ReaderHorizontalViewState extends State<ReaderHorizontalView> {
 
         final isDark = t == ReaderThemeKind.dark;
         final desktop = isDesktopNative;
+        final vf =
+            desktop ? 1.0 : widget.controller.viewportFraction.clamp(0.5, 1.0);
+        final pageViewW = fullW / vf;
         final availH = math.max(
           180.0,
           fullH - widget.topChromeHeight - widget.bottomChromeHeight - 20.0,
@@ -357,121 +364,161 @@ class _ReaderHorizontalViewState extends State<ReaderHorizontalView> {
                             clipBehavior: Clip.none,
                             children: [
                               Positioned.fill(
-                                child: Directionality(
-                                  textDirection: TextDirection.rtl,
-                                  child: PageView.builder(
-                                    key: _kPageViewKey,
-                                    controller: widget.controller,
-                                    clipBehavior:
-                                        desktop ? Clip.hardEdge : Clip.none,
-                                    allowImplicitScrolling: !desktop,
-                                    physics: widget.hasActiveSelection
-                                        ? const NeverScrollableScrollPhysics()
-                                        : const PageScrollPhysics(),
-                                    itemCount: totalSpreads,
-                                    onPageChanged: (spread) {
-                                      setState(() => _currentSpread = spread);
-                                      widget.onSpreadChanged(spread);
-                                    },
-                                    itemBuilder: (ctx, spreadIdx) {
-                                      final pageViewChild = _buildSpread(
-                                        ctx,
-                                        spreadIdx: spreadIdx,
-                                        fullW: fullW,
-                                        fullH: fullH,
-                                        onTapProse: () =>
-                                            _handleProseTapWithZone(fullW),
-                                      );
+                                child: OverflowBox(
+                                  alignment: Alignment.center,
+                                  minWidth: pageViewW,
+                                  maxWidth: pageViewW,
+                                  minHeight: fullH,
+                                  maxHeight: fullH,
+                                  child: SizedBox(
+                                    width: pageViewW,
+                                    height: fullH,
+                                    child: Directionality(
+                                      textDirection: TextDirection.rtl,
+                                      child: PageView.builder(
+                                        key: _kPageViewKey,
+                                        controller: widget.controller,
+                                        padEnds: true,
+                                        clipBehavior: desktop
+                                            ? Clip.hardEdge
+                                            : Clip.none,
+                                        allowImplicitScrolling: !desktop,
+                                        physics: widget.hasActiveSelection
+                                            ? const NeverScrollableScrollPhysics()
+                                            : const PageScrollPhysics(),
+                                        itemCount: totalSpreads,
+                                        onPageChanged: (spread) {
+                                          setState(
+                                              () => _currentSpread = spread);
+                                          widget.onSpreadChanged(spread);
+                                        },
+                                        itemBuilder: (ctx, spreadIdx) {
+                                          final pageViewChild = _buildSpread(
+                                            ctx,
+                                            spreadIdx: spreadIdx,
+                                            fullW: fullW,
+                                            fullH: fullH,
+                                            onTapProse: () =>
+                                                _handleProseTapWithZone(fullW),
+                                          );
 
-                                      final hasPage =
-                                          widget.controller.hasClients &&
+                                          final hasPage = widget
+                                                  .controller.hasClients &&
                                               widget.controller.positions
                                                       .length ==
                                                   1 &&
                                               widget.controller.position
                                                   .haveDimensions;
-                                      final rawPage = hasPage
-                                          ? (widget.controller.page ??
-                                              _currentSpread.toDouble())
-                                          : _currentSpread.toDouble();
+                                          final rawPage = hasPage
+                                              ? (widget.controller.page ??
+                                                  _currentSpread.toDouble())
+                                              : _currentSpread.toDouble();
+                                          final distance =
+                                              (spreadIdx - rawPage)
+                                                  .abs()
+                                                  .clamp(0.0, 1.0);
 
-                                      // When chrome is open on mobile, shift neighbors
-                                      // outward so real adjacent pages peek cleanly.
-                                      // When chrome is closed, apply subtle paper glide.
-                                      double depth = 0.0;
-                                      double offsetX = 0.0;
-                                      if (showFrame) {
-                                        offsetX = (spreadIdx - rawPage) *
-                                            (-18.0 * p);
-                                      } else if (widget
-                                              .settings.pageTurnAnimation &&
-                                          hasPage) {
-                                        final signedDelta = spreadIdx - rawPage;
-                                        if (signedDelta > 0.001 &&
-                                            signedDelta < 1.0) {
-                                          depth = signedDelta.clamp(0.0, 1.0);
-                                          offsetX = -fullW * 0.10 * depth;
-                                        }
-                                      }
-                                      final turnScale = 1.0 - (0.018 * depth);
-                                      final dimAlpha =
-                                          (isDark ? 0.22 : 0.07) * depth;
+                                          // When chrome is open on mobile, keep
+                                          // real adjacent pages permanently
+                                          // painted at rest, gently scaled and
+                                          // faded, brightening smoothly as they
+                                          // swipe to center. When closed, apply
+                                          // subtle paper glide.
+                                          double depth = 0.0;
+                                          double offsetX = 0.0;
+                                          double turnScale = 1.0;
+                                          double cardOpacity = 1.0;
+                                          double dimAlpha = 0.0;
+                                          if (showFrame) {
+                                            final neighborFade = p * distance;
+                                            turnScale =
+                                                1.0 - (0.08 * neighborFade);
+                                            cardOpacity =
+                                                (1.0 - 0.26 * neighborFade)
+                                                    .clamp(0.65, 1.0);
+                                          } else if (widget
+                                                  .settings.pageTurnAnimation &&
+                                              hasPage) {
+                                            final signedDelta =
+                                                spreadIdx - rawPage;
+                                            if (signedDelta > 0.001 &&
+                                                signedDelta < 1.0) {
+                                              depth =
+                                                  signedDelta.clamp(0.0, 1.0);
+                                              offsetX = -fullW * 0.10 * depth;
+                                            }
+                                            turnScale = 1.0 - (0.018 * depth);
+                                            dimAlpha =
+                                                (isDark ? 0.22 : 0.07) * depth;
+                                          }
 
-                                      return Transform.translate(
-                                        offset: Offset(offsetX, 0),
-                                        child: Transform.scale(
-                                          scale: turnScale,
-                                          child: DecoratedBox(
-                                            decoration: BoxDecoration(
-                                              borderRadius:
-                                                  BorderRadius.circular(radius),
-                                              border: showFrame
-                                                  ? Border.all(
-                                                      color: t.barBorder
-                                                          .withValues(alpha: p),
-                                                      width: 1,
-                                                    )
-                                                  : null,
-                                              boxShadow: showFrame
-                                                  ? [
-                                                      BoxShadow(
-                                                        color: Colors.black
-                                                            .withValues(
-                                                          alpha: (isDark
-                                                                  ? 0.45
-                                                                  : 0.16) *
-                                                              p,
-                                                        ),
-                                                        blurRadius: 24 * p,
-                                                        offset:
-                                                            Offset(0, 8 * p),
-                                                      ),
-                                                    ]
-                                                  : null,
-                                            ),
-                                            child: ClipRRect(
-                                              borderRadius:
-                                                  BorderRadius.circular(radius),
-                                              child: Container(
-                                                width: fullW,
-                                                height: fullH,
-                                                color: t.background,
-                                                foregroundDecoration:
-                                                    dimAlpha > 0.002
-                                                        ? BoxDecoration(
-                                                            color: Colors.black
+                                          return Transform.translate(
+                                            offset: Offset(offsetX, 0),
+                                            child: Transform.scale(
+                                              scale: turnScale,
+                                              child: Opacity(
+                                                opacity: cardOpacity,
+                                                child: DecoratedBox(
+                                                  decoration: BoxDecoration(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            radius),
+                                                    border: showFrame
+                                                        ? Border.all(
+                                                            color: t.barBorder
                                                                 .withValues(
-                                                              alpha: dimAlpha,
-                                                            ),
+                                                                    alpha: p),
+                                                            width: 1,
                                                           )
                                                         : null,
-                                                child: pageViewChild,
+                                                    boxShadow: showFrame
+                                                        ? [
+                                                            BoxShadow(
+                                                              color: Colors
+                                                                  .black
+                                                                  .withValues(
+                                                                alpha: (isDark
+                                                                        ? 0.45
+                                                                        : 0.16) *
+                                                                    p,
+                                                              ),
+                                                              blurRadius:
+                                                                  24 * p,
+                                                              offset: Offset(
+                                                                  0, 8 * p),
+                                                            ),
+                                                          ]
+                                                        : null,
+                                                  ),
+                                                  child: ClipRRect(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            radius),
+                                                    child: Container(
+                                                      width: fullW,
+                                                      height: fullH,
+                                                      color: t.background,
+                                                      foregroundDecoration:
+                                                          dimAlpha > 0.002
+                                                              ? BoxDecoration(
+                                                                  color: Colors
+                                                                      .black
+                                                                      .withValues(
+                                                                    alpha:
+                                                                        dimAlpha,
+                                                                  ),
+                                                                )
+                                                              : null,
+                                                      child: pageViewChild,
+                                                    ),
+                                                  ),
+                                                ),
                                               ),
                                             ),
-                                          ),
-                                        ),
-                                      );
-                                    },
+                                          );
+                                        },
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -536,7 +583,10 @@ class _ReaderHorizontalViewState extends State<ReaderHorizontalView> {
                 Positioned(
                   left: 0,
                   right: 0,
-                  bottom: math.max(widget.bottomInset, 12.0),
+                  bottom: readerPageNumberBottomOffset(
+                    isDesktop: desktop,
+                    bottomInset: widget.bottomInset,
+                  ),
                   child: IgnorePointer(
                     child: AnimatedOpacity(
                       duration: const Duration(milliseconds: 160),
@@ -549,7 +599,9 @@ class _ReaderHorizontalViewState extends State<ReaderHorizontalView> {
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontFamily: AsbFonts.ui,
-                            fontSize: 12.0,
+                            fontSize: readerPageNumberFontSize(
+                              isDesktop: desktop,
+                            ),
                             fontWeight: FontWeight.w500,
                             height: 1.0,
                             color: t.textSecondary.withValues(alpha: 0.72),
