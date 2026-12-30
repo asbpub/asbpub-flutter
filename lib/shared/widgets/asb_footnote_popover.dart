@@ -78,6 +78,113 @@ List<InlineSpan> buildAsbFootnoteSpans({
   return spans;
 }
 
+final _trailingWordRe = RegExp(r'\S+$');
+
+/// Appends [backrefWidget] to [spans] so the footnote return arrow can never
+/// orphan onto its own line below the final word. When the trailing token is a
+/// `TextSpan` whose final word is at most 28 characters, that word and
+/// [backrefWidget] are bound into one atomic baseline-aligned [WidgetSpan].
+List<InlineSpan> appendNonOrphaningFootnoteBackref({
+  required List<InlineSpan> spans,
+  required TextStyle baseStyle,
+  required TextDirection textDirection,
+  required Widget backrefWidget,
+}) {
+  final out = List<InlineSpan>.from(spans);
+
+  // Trim trailing whitespace across the final text span(s) so the arrow sits
+  // snugly beside the last word instead of wrapping after a trailing space.
+  while (out.isNotEmpty) {
+    final last = out.last;
+    if (last is! TextSpan || (last.children != null && last.children!.isNotEmpty)) {
+      break;
+    }
+    final text = last.text ?? '';
+    final trimmed = text.trimRight();
+    if (trimmed.isEmpty) {
+      out.removeLast();
+      continue;
+    }
+    if (trimmed.length != text.length) {
+      out[out.length - 1] = TextSpan(
+        text: trimmed,
+        style: last.style,
+        recognizer: last.recognizer,
+        mouseCursor: last.mouseCursor,
+        semanticsLabel: last.semanticsLabel,
+      );
+    }
+    break;
+  }
+
+  if (out.isNotEmpty) {
+    final last = out.last;
+    if (last is TextSpan && (last.children == null || last.children!.isEmpty)) {
+      final text = last.text ?? '';
+      final match = _trailingWordRe.firstMatch(text);
+      if (match != null) {
+        final word = match.group(0)!;
+        if (word.length <= 28) {
+          final prefix = text.substring(0, match.start);
+          final wordStyle = last.style ?? baseStyle;
+          if (prefix.isEmpty) {
+            out.removeLast();
+          } else {
+            out[out.length - 1] = TextSpan(
+              text: prefix,
+              style: last.style,
+              recognizer: last.recognizer,
+              mouseCursor: last.mouseCursor,
+              semanticsLabel: last.semanticsLabel,
+            );
+          }
+          final wordWidget = last.recognizer != null
+              ? Text.rich(
+                  TextSpan(
+                    text: word,
+                    style: wordStyle,
+                    recognizer: last.recognizer,
+                    mouseCursor: last.mouseCursor,
+                    semanticsLabel: last.semanticsLabel,
+                  ),
+                  textDirection: textDirection,
+                )
+              : Text(
+                  word,
+                  style: wordStyle,
+                  textDirection: textDirection,
+                );
+          out.add(
+            WidgetSpan(
+              alignment: PlaceholderAlignment.baseline,
+              baseline: TextBaseline.alphabetic,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                textDirection: textDirection,
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  wordWidget,
+                  backrefWidget,
+                ],
+              ),
+            ),
+          );
+          return out;
+        }
+      }
+    }
+  }
+
+  out.add(
+    WidgetSpan(
+      alignment: PlaceholderAlignment.middle,
+      child: backrefWidget,
+    ),
+  );
+  return out;
+}
+
 /// Manages one non-modal anchored floating `.fn-card` footnote popover mirrored
 /// 1:1 from `asbpub/js/src/11-footnote-card.js` & `25-footnotes.css:329-475`.
 class AsbFootnotePopoverController {

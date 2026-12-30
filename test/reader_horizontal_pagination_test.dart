@@ -5,6 +5,7 @@ import 'package:asbpub_app/features/reader/reader_models.dart';
 import 'package:asbpub_app/features/reader/reader_overlays.dart';
 import 'package:asbpub_app/features/reader/reader_paginator.dart';
 import 'package:asbpub_app/features/reader/reader_settings_provider.dart';
+import 'package:asbpub_app/shared/widgets/asb_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -351,11 +352,14 @@ void main() {
     expect(ReaderBrightness.sliderToLinear(1.0), 1.0);
   });
 
-  test('ReaderOverlaySvgs.notebook uses the spiral notebook icon', () {
+  test('ReaderOverlaySvgs.notebook matches AsbIcons.notebook verbatim', () {
     expect(ReaderOverlaySvgs.notebook, contains('M2 6h4'));
     expect(ReaderOverlaySvgs.notebook, contains('M2 18h4'));
     expect(ReaderOverlaySvgs.notebook, contains('rect width="16" height="20"'));
     expect(ReaderOverlaySvgs.notebook, contains('M9.5 8h5'));
+    expect(ReaderOverlaySvgs.notebook, contains('M9.5 12H16'));
+    expect(ReaderOverlaySvgs.notebook, contains('M9.5 16H14'));
+    expect(ReaderOverlaySvgs.notebook, equals(AsbIcons.notebook));
   });
 
   testWidgets('ReaderTopBarPill hides download button and centers tools', (

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -201,7 +202,9 @@ class _ReaderHorizontalViewState extends State<ReaderHorizontalView> {
 
   void _onControllerTick() {
     if (!mounted) return;
-    if (widget.settings.pageTurnAnimation && widget.controller.hasClients) {
+    if ((widget.settings.pageTurnAnimation ||
+            (!isDesktopNative && widget.chromeVisible)) &&
+        widget.controller.hasClients) {
       setState(() {});
     }
   }
@@ -291,6 +294,18 @@ class _ReaderHorizontalViewState extends State<ReaderHorizontalView> {
         final fullW = constraints.maxWidth;
         final fullH = constraints.maxHeight;
 
+        final isDark = t == ReaderThemeKind.dark;
+        final desktop = isDesktopNative;
+        final availH = math.max(
+          180.0,
+          fullH - widget.topChromeHeight - widget.bottomChromeHeight - 20.0,
+        );
+        final targetScale =
+            desktop ? 1.0 : (availH / math.max(1.0, fullH)).clamp(0.76, 0.86);
+        final gapCenterY = widget.topChromeHeight +
+            (fullH - widget.topChromeHeight - widget.bottomChromeHeight) / 2.0;
+        final targetDy = desktop ? 0.0 : (gapCenterY - fullH / 2.0);
+
         // Keep Stack children order 100% FIXED so PageView NEVER remounts!
         return Listener(
           behavior: HitTestBehavior.translucent,
@@ -303,107 +318,178 @@ class _ReaderHorizontalViewState extends State<ReaderHorizontalView> {
           onPointerMove: widget.onPointerMoveForSelection,
           onPointerCancel: widget.onPointerCancelForSelection,
           child: ColoredBox(
-            color: readerStageBackdrop(t),
+            color: desktop ? t.background : readerStageBackdrop(t),
             child: Stack(
               fit: StackFit.expand,
+              clipBehavior: Clip.hardEdge,
               children: [
-                // Slot 0: Back-step animated card wrapping RTL PageView & edge shadow
-                // with fixed keys (never unmounts or reflows on chrome toggle!).
+                // Slot 0: Constant-depth card stage wrapping RTL PageView & edge shadow.
+                // On desktop, scale stays 1.0 and dy stays 0.0 (no back-step).
+                // On mobile, pages step back with Clip.none so neighbors peek left/right.
                 Positioned.fill(
-                  child: ReaderBackStepStage(
-                    theme: t,
-                    chromeVisible: widget.chromeVisible,
-                    viewportHeight: fullH,
-                    topChromeHeight: widget.topChromeHeight,
-                    bottomChromeHeight: widget.bottomChromeHeight,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Positioned.fill(
-                          child: Directionality(
-                            textDirection: TextDirection.rtl,
-                            child: PageView.builder(
-                              key: _kPageViewKey,
-                              controller: widget.controller,
-                              physics: widget.hasActiveSelection
-                                  ? const NeverScrollableScrollPhysics()
-                                  : const PageScrollPhysics(),
-                              itemCount: totalSpreads,
-                              onPageChanged: (spread) {
-                                setState(() => _currentSpread = spread);
-                                widget.onSpreadChanged(spread);
-                              },
-                              itemBuilder: (ctx, spreadIdx) {
-                                final pageViewChild = _buildSpread(
-                                  ctx,
-                                  spreadIdx: spreadIdx,
-                                  fullW: fullW,
-                                  fullH: fullH,
-                                  onTapProse: () => _handleProseTapWithZone(fullW),
-                                );
-
-                                // Layered paper-sheet glide: outgoing top sheet glides away
-                                // while the underlying next sheet rises gently into place.
-                                double depth = 0.0;
-                                double offsetX = 0.0;
-                                if (widget.settings.pageTurnAnimation &&
-                                    widget.controller.hasClients &&
-                                    widget.controller.positions.length == 1 &&
-                                    widget.controller.position.haveDimensions) {
-                                  final rawPage = widget.controller.page ??
-                                      _currentSpread.toDouble();
-                                  final signedDelta = spreadIdx - rawPage;
-                                  if (signedDelta > 0.001 && signedDelta < 1.0) {
-                                    depth = signedDelta.clamp(0.0, 1.0);
-                                    offsetX = -fullW * 0.10 * depth;
-                                  }
-                                }
-                                final turnScale = 1.0 - (0.018 * depth);
-                                final dimAlpha =
-                                    (t == ReaderThemeKind.dark ? 0.22 : 0.07) * depth;
-
-                                final content = Container(
-                                  width: fullW,
-                                  height: fullH,
-                                  color: t.background,
-                                  foregroundDecoration: dimAlpha > 0.002
-                                      ? BoxDecoration(
-                                          color: Colors.black.withValues(alpha: dimAlpha),
-                                        )
-                                      : null,
-                                  child: pageViewChild,
-                                );
-
-                                if (depth <= 0.001) return content;
-                                return Transform.translate(
-                                  offset: Offset(offsetX, 0),
-                                  child: Transform.scale(
-                                    scale: turnScale,
-                                    child: content,
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                        ),
-                        Positioned.fill(
-                          child: IgnorePointer(
-                            child: (widget.settings.pageTurnAnimation &&
-                                    widget.controller.hasClients &&
-                                    widget.controller.positions.length == 1 &&
-                                    widget.controller.position.haveDimensions)
-                                ? CustomPaint(
-                                    painter: _AsbPageTurnShadowPainter(
-                                      pageOffset: widget.controller.page ??
-                                          _currentSpread.toDouble(),
-                                      isDark: t == ReaderThemeKind.dark,
-                                    ),
-                                  )
-                                : const SizedBox.shrink(),
-                          ),
-                        ),
-                      ],
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween<double>(
+                      end: (!desktop && widget.chromeVisible) ? 1.0 : 0.0,
                     ),
+                    duration: const Duration(milliseconds: 240),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, p, _) {
+                      final stageScale = lerpDouble(1.0, targetScale, p)!;
+                      final stageDy = targetDy * p;
+                      final radius = 16.0 * p;
+                      final showFrame = p > 0.005;
+                      final showShadow = p <= 0.01 &&
+                          widget.settings.pageTurnAnimation &&
+                          widget.controller.hasClients &&
+                          widget.controller.positions.length == 1 &&
+                          widget.controller.position.haveDimensions;
+
+                      return Transform.translate(
+                        offset: Offset(0, stageDy),
+                        child: Transform.scale(
+                          scale: stageScale,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            clipBehavior: Clip.none,
+                            children: [
+                              Positioned.fill(
+                                child: Directionality(
+                                  textDirection: TextDirection.rtl,
+                                  child: PageView.builder(
+                                    key: _kPageViewKey,
+                                    controller: widget.controller,
+                                    clipBehavior:
+                                        desktop ? Clip.hardEdge : Clip.none,
+                                    allowImplicitScrolling: !desktop,
+                                    physics: widget.hasActiveSelection
+                                        ? const NeverScrollableScrollPhysics()
+                                        : const PageScrollPhysics(),
+                                    itemCount: totalSpreads,
+                                    onPageChanged: (spread) {
+                                      setState(() => _currentSpread = spread);
+                                      widget.onSpreadChanged(spread);
+                                    },
+                                    itemBuilder: (ctx, spreadIdx) {
+                                      final pageViewChild = _buildSpread(
+                                        ctx,
+                                        spreadIdx: spreadIdx,
+                                        fullW: fullW,
+                                        fullH: fullH,
+                                        onTapProse: () =>
+                                            _handleProseTapWithZone(fullW),
+                                      );
+
+                                      final hasPage =
+                                          widget.controller.hasClients &&
+                                              widget.controller.positions
+                                                      .length ==
+                                                  1 &&
+                                              widget.controller.position
+                                                  .haveDimensions;
+                                      final rawPage = hasPage
+                                          ? (widget.controller.page ??
+                                              _currentSpread.toDouble())
+                                          : _currentSpread.toDouble();
+
+                                      // When chrome is open on mobile, shift neighbors
+                                      // outward so real adjacent pages peek cleanly.
+                                      // When chrome is closed, apply subtle paper glide.
+                                      double depth = 0.0;
+                                      double offsetX = 0.0;
+                                      if (showFrame) {
+                                        offsetX = (spreadIdx - rawPage) *
+                                            (-18.0 * p);
+                                      } else if (widget
+                                              .settings.pageTurnAnimation &&
+                                          hasPage) {
+                                        final signedDelta = spreadIdx - rawPage;
+                                        if (signedDelta > 0.001 &&
+                                            signedDelta < 1.0) {
+                                          depth = signedDelta.clamp(0.0, 1.0);
+                                          offsetX = -fullW * 0.10 * depth;
+                                        }
+                                      }
+                                      final turnScale = 1.0 - (0.018 * depth);
+                                      final dimAlpha =
+                                          (isDark ? 0.22 : 0.07) * depth;
+
+                                      return Transform.translate(
+                                        offset: Offset(offsetX, 0),
+                                        child: Transform.scale(
+                                          scale: turnScale,
+                                          child: DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              borderRadius:
+                                                  BorderRadius.circular(radius),
+                                              border: showFrame
+                                                  ? Border.all(
+                                                      color: t.barBorder
+                                                          .withValues(alpha: p),
+                                                      width: 1,
+                                                    )
+                                                  : null,
+                                              boxShadow: showFrame
+                                                  ? [
+                                                      BoxShadow(
+                                                        color: Colors.black
+                                                            .withValues(
+                                                          alpha: (isDark
+                                                                  ? 0.45
+                                                                  : 0.16) *
+                                                              p,
+                                                        ),
+                                                        blurRadius: 24 * p,
+                                                        offset:
+                                                            Offset(0, 8 * p),
+                                                      ),
+                                                    ]
+                                                  : null,
+                                            ),
+                                            child: ClipRRect(
+                                              borderRadius:
+                                                  BorderRadius.circular(radius),
+                                              child: Container(
+                                                width: fullW,
+                                                height: fullH,
+                                                color: t.background,
+                                                foregroundDecoration:
+                                                    dimAlpha > 0.002
+                                                        ? BoxDecoration(
+                                                            color: Colors.black
+                                                                .withValues(
+                                                              alpha: dimAlpha,
+                                                            ),
+                                                          )
+                                                        : null,
+                                                child: pageViewChild,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ),
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: showShadow
+                                      ? CustomPaint(
+                                          painter: _AsbPageTurnShadowPainter(
+                                            pageOffset:
+                                                widget.controller.page ??
+                                                    _currentSpread.toDouble(),
+                                            isDark: isDark,
+                                          ),
+                                        )
+                                      : const SizedBox.shrink(),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ),
                 // Slot 3: Desktop right edge arrow (previous page in RTL, Home-style faint -> ochre hover).

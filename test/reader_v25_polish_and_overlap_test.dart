@@ -2,6 +2,8 @@ import 'package:asbpub_app/core/database/app_database.dart';
 import 'package:asbpub_app/core/models/work_detail.dart';
 import 'package:asbpub_app/core/network/api_client.dart';
 import 'package:asbpub_app/core/theme/asb_theme.dart';
+import 'package:asbpub_app/core/theme/asb_tokens.dart';
+import 'package:asbpub_app/features/reader/reader_horizontal_view.dart';
 import 'package:asbpub_app/features/reader/reader_models.dart';
 import 'package:asbpub_app/features/reader/reader_overlays.dart';
 import 'package:asbpub_app/features/reader/reader_screen.dart';
@@ -9,6 +11,7 @@ import 'package:asbpub_app/features/reader/reader_settings_provider.dart';
 import 'package:asbpub_app/features/reader/reader_sync_service.dart';
 import 'package:asbpub_app/features/reader/reader_vertical_view.dart';
 import 'package:asbpub_app/features/work/work_detail_screen.dart';
+import 'package:asbpub_app/shared/widgets/asb_footnote_popover.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -91,12 +94,25 @@ void main() {
 
     expect(find.byType(ReaderPaginatedVerticalView), findsOneWidget);
     expect(find.byType(ReaderBackStepStage), findsOneWidget);
+    expect(kVerticalPageSeparatorHeight, 8.0);
 
-    // Scroll to chapter 1 (page 1) and verify inter-page Persian separator exists
-    await tester.drag(find.byType(ListView), const Offset(0, -740));
+    // Scroll to chapter 1 (page 1 = 708px stride) and verify bare Persian page number
+    await tester.drag(find.byType(ListView), const Offset(0, -708));
     await tester.pumpAndSettle();
     expect(find.text('فصل اول'), findsOneWidget);
-    expect(find.text('۲'), findsWidgets);
+    final pageTwoText = tester.widget<Text>(find.text('۲').first);
+    expect(pageTwoText.style?.fontSize, 12.0);
+    expect(pageTwoText.style?.fontWeight, FontWeight.w500);
+    expect(pageTwoText.style?.fontFeatures, contains(const FontFeature.tabularFigures()));
+
+    // Verify no flanking 36x1 dash containers exist inside the vertical view
+    final dashContainers = tester.widgetList<Container>(
+      find.descendant(
+        of: find.byType(ReaderPaginatedVerticalView),
+        matching: find.byType(Container),
+      ),
+    ).where((c) => c.constraints?.maxWidth == 36 && c.constraints?.maxHeight == 1);
+    expect(dashContainers, isEmpty);
 
     // Tap prose -> chrome becomes visible and stage genuinely scales down (< 1.0)
     await tester.tap(find.text('فصل اول'));
@@ -112,7 +128,234 @@ void main() {
       final sx = t.transform.storage[0];
       return sx < 0.95;
     });
-    expect(hasScaledBack, isTrue, reason: 'Page must step back when bars open');
+    expect(hasScaledBack, isTrue, reason: 'Page must step back when bars open on mobile');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('Mobile vertical mode snaps to nearest complete page boundary on chrome open',
+      (tester) async {
+    tester.view.physicalSize = const Size(412, 700);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: const Directionality(
+            textDirection: TextDirection.rtl,
+            child: ReaderScreen(
+              slug: 'test-vertical-snap',
+              initialHtmlOverride: _multiPageStoryHtml,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final listView = tester.widget<ListView>(find.byType(ListView));
+    final controller = listView.controller!;
+    final extent = verticalPageExtent(700);
+    expect(extent, 708.0);
+
+    // Scroll halfway between page 1 (708) and page 2 (1416) -> 900 (< midpoint 1062)
+    controller.jumpTo(900);
+    await tester.pumpAndSettle();
+    expect(controller.offset, closeTo(900.0, 1.0));
+
+    // Open chrome by tapping viewport center -> snaps cleanly to page 1 (708.0) with zero spillover
+    await tester.tapAt(const Offset(206, 350));
+    await tester.pumpAndSettle();
+    expect(controller.offset, closeTo(extent, 1.0));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('Desktop reader never steps back in vertical or horizontal mode',
+      (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: const Directionality(
+            textDirection: TextDirection.rtl,
+            child: ReaderScreen(
+              slug: 'test-desktop-no-backstep',
+              initialHtmlOverride: _multiPageStoryHtml,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Vertical mode: open chrome and confirm no scale < 1.0
+    final vertExtent = verticalPageExtent(800);
+    await tester.drag(find.byType(ListView), Offset(0, -vertExtent));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('فصل اول'));
+    await tester.pumpAndSettle();
+
+    final vertTransforms = tester.widgetList<Transform>(
+      find.descendant(
+        of: find.byType(ReaderBackStepStage),
+        matching: find.byType(Transform),
+      ),
+    );
+    expect(
+      vertTransforms.any((t) => t.transform.storage[0] < 0.99),
+      isFalse,
+      reason: 'Desktop vertical mode must NOT scale back',
+    );
+
+    // Switch to Horizontal mode: confirm no scale < 1.0 and Clip.hardEdge
+    await container
+        .read(readerSettingsProvider.notifier)
+        .setNavigationMode(ReaderNavigationMode.horizontal);
+    await tester.pumpAndSettle();
+
+    final pv = tester.widget<PageView>(find.byType(PageView));
+    expect(pv.clipBehavior, Clip.hardEdge);
+    expect(pv.allowImplicitScrolling, isFalse);
+
+    final horizTransforms = tester.widgetList<Transform>(
+      find.descendant(
+        of: find.byType(ReaderHorizontalView),
+        matching: find.byType(Transform),
+      ),
+    );
+    expect(
+      horizTransforms.any((t) => t.transform.storage[0] < 0.99),
+      isFalse,
+      reason: 'Desktop horizontal mode must NOT scale back',
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('Mobile horizontal mode peeks neighbor pages without remounting PageView',
+      (tester) async {
+    tester.view.physicalSize = const Size(412, 700);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: const Directionality(
+            textDirection: TextDirection.rtl,
+            child: ReaderScreen(
+              slug: 'test-mobile-horiz-peek',
+              initialHtmlOverride: _multiPageStoryHtml,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await container
+        .read(readerSettingsProvider.notifier)
+        .setNavigationMode(ReaderNavigationMode.horizontal);
+    await tester.pumpAndSettle();
+
+    final pvFinder = find.byType(PageView);
+    final pvElementBefore = tester.element(pvFinder);
+    final pvBefore = tester.widget<PageView>(pvFinder);
+    expect(pvBefore.clipBehavior, Clip.none);
+    expect(pvBefore.allowImplicitScrolling, isTrue);
+
+    // Move to page 1 (chapter 1) and open chrome
+    pvBefore.controller!.jumpToPage(1);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('فصل اول'));
+    await tester.pumpAndSettle();
+
+    // Same PageView element instance (zero remount!)
+    expect(tester.element(pvFinder), same(pvElementBefore));
+
+    // Confirm scaled back (< 0.95)
+    final transforms = tester.widgetList<Transform>(
+      find.descendant(
+        of: find.byType(ReaderHorizontalView),
+        matching: find.byType(Transform),
+      ),
+    );
+    expect(
+      transforms.any((t) => t.transform.storage[0] < 0.95),
+      isTrue,
+      reason: 'Mobile horizontal mode must step back to peek neighbors',
+    );
+
+    // Close chrome -> still same PageView element instance
+    await tester.tap(find.text('فصل اول'));
+    await tester.pumpAndSettle();
+    expect(tester.element(pvFinder), same(pvElementBefore));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('Footnote 28 backref arrow never orphans onto its own line across widths 240..330',
+      (tester) async {
+    const fn28Text =
+        'Rachael Ray: مجری آمریکایی برنامه‌های آشپزی و گفت‌وگوی تلویزیونی که به آموزش غذاهای سریع و کم‌هزینه شهرت دارد.';
+    const baseStyle = TextStyle(
+      fontFamily: AsbFonts.primary,
+      fontSize: 14.4,
+      height: 1.8,
+    );
+
+    for (var width = 240.0; width <= 330.0; width += 10.0) {
+      final arrowKey = ValueKey('fn28-arrow-$width');
+      final spans = appendNonOrphaningFootnoteBackref(
+        spans: const [TextSpan(text: fn28Text, style: baseStyle)],
+        baseStyle: baseStyle,
+        textDirection: TextDirection.rtl,
+        backrefWidget: SizedBox(
+          key: arrowKey,
+          width: 22,
+          height: 19,
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Directionality(
+              textDirection: TextDirection.rtl,
+              child: Align(
+                alignment: Alignment.topRight,
+                child: SizedBox(
+                  width: width,
+                  child: Text.rich(
+                    TextSpan(children: spans),
+                    textAlign: TextAlign.start,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final wordRect = tester.getRect(find.text('دارد.'));
+      final arrowRect = tester.getRect(find.byKey(arrowKey));
+      final overlapsVertically =
+          arrowRect.bottom > wordRect.top && arrowRect.top < wordRect.bottom;
+      expect(
+        overlapsVertically,
+        isTrue,
+        reason: 'width=$width: arrow $arrowRect must share line with دارد. $wordRect',
+      );
+    }
   });
 
   testWidgets('Switching Vertical -> Horizontal -> Vertical preserves active chapter page',

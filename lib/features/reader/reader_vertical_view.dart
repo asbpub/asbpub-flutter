@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
@@ -7,13 +8,14 @@ import 'package:flutter/services.dart';
 
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../core/utils/platform_utils.dart';
 import 'reader_models.dart';
 import 'reader_paginator.dart';
 import 'reader_settings_provider.dart';
 
-/// Height of the inter-page separator strip (hairline + centered Persian page
-/// number) between stacked paginated pages in vertical reading mode.
-const double kVerticalPageSeparatorHeight = 40.0;
+/// Height of the subtle tinted divider band between stacked paginated pages in
+/// vertical reading mode.
+const double kVerticalPageSeparatorHeight = 8.0;
 
 /// Exact scroll stride per page in [ReaderPaginatedVerticalView].
 double verticalPageExtent(double viewportHeight) =>
@@ -26,9 +28,10 @@ Color readerStageBackdrop(ReaderThemeKind theme) => switch (theme) {
       ReaderThemeKind.dark => const Color(0xFF0A0A0A),
     };
 
-/// Shared animated back-step / zoom-out card container used by BOTH vertical
-/// and horizontal reader views. Keeps [child] strictly mounted across chrome
-/// toggles so scroll controllers and `PageView` state never reset or reflow.
+/// Shared animated back-step / zoom-out card container used by mobile vertical
+/// reader mode. Keeps [child] strictly mounted across chrome toggles so scroll
+/// controllers never reset or reflow. Disabled on desktop where the viewport is
+/// already large and pages stay full-bleed.
 class ReaderBackStepStage extends StatelessWidget {
   const ReaderBackStepStage({
     super.key,
@@ -37,6 +40,7 @@ class ReaderBackStepStage extends StatelessWidget {
     required this.viewportHeight,
     required this.topChromeHeight,
     required this.bottomChromeHeight,
+    this.enabled = true,
     required this.child,
   });
 
@@ -45,10 +49,14 @@ class ReaderBackStepStage extends StatelessWidget {
   final double viewportHeight;
   final double topChromeHeight;
   final double bottomChromeHeight;
+  final bool enabled;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
+    if (!enabled) {
+      return ColoredBox(color: theme.background, child: child);
+    }
     final fullH = math.max(1.0, viewportHeight);
     final availH = math.max(
       180.0,
@@ -206,6 +214,28 @@ class _ReaderPaginatedVerticalViewState
       oldWidget.scrollController.removeListener(_onScrollTick);
       widget.scrollController.addListener(_onScrollTick);
     }
+    if (!oldWidget.chromeVisible &&
+        widget.chromeVisible &&
+        !isDesktopNative &&
+        widget.scrollController.hasClients &&
+        _lastExtent > 0 &&
+        widget.pages.isNotEmpty) {
+      final offset = widget.scrollController.offset;
+      final snapPage = ((offset + _lastExtent * 0.5) / _lastExtent)
+          .floor()
+          .clamp(0, widget.pages.length - 1)
+          .toInt();
+      final targetOffset = snapPage * _lastExtent;
+      if ((offset - targetOffset).abs() > 1.0) {
+        unawaited(
+          widget.scrollController.animateTo(
+            targetOffset,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+          ),
+        );
+      }
+    }
   }
 
   @override
@@ -257,13 +287,14 @@ class _ReaderPaginatedVerticalViewState
           onPointerUp: widget.onPointerUpForSelection,
           onPointerCancel: widget.onPointerCancelForSelection,
           child: ColoredBox(
-            color: readerStageBackdrop(t),
+            color: isDesktopNative ? t.background : readerStageBackdrop(t),
             child: ReaderBackStepStage(
               theme: t,
               chromeVisible: widget.chromeVisible,
               viewportHeight: fullH,
               topChromeHeight: widget.topChromeHeight,
               bottomChromeHeight: widget.bottomChromeHeight,
+              enabled: !isDesktopNative,
               child: ListView.builder(
                 key: _kListKey,
                 controller: widget.scrollController,
@@ -286,22 +317,57 @@ class _ReaderPaginatedVerticalViewState
                       children: [
                         SizedBox(
                           height: fullH,
-                          child: _buildVerticalPageContent(
-                            ctx,
-                            page: page,
-                            fullW: fullW,
-                            fullH: fullH,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              _buildVerticalPageContent(
+                                ctx,
+                                page: page,
+                                fullW: fullW,
+                                fullH: fullH,
+                              ),
+                              if (!page.isCover && !widget.isSampleLocked)
+                                Positioned(
+                                  left: 0,
+                                  right: 0,
+                                  bottom: math.max(widget.bottomInset, 12.0),
+                                  child: IgnorePointer(
+                                    child: MediaQuery.withNoTextScaling(
+                                      child: Text(
+                                        PersianUtils.toPersianDigits(
+                                          pageIdx + 1,
+                                        ),
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontFamily: AsbFonts.ui,
+                                          fontSize: 12.0,
+                                          fontWeight: FontWeight.w500,
+                                          height: 1.0,
+                                          color: t.textSecondary.withValues(
+                                            alpha: 0.72,
+                                          ),
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                         SizedBox(
                           height: kVerticalPageSeparatorHeight,
-                          child: _VerticalPageSeparator(
-                            theme: t,
-                            pageNumber: pageIdx + 1,
-                            showPageNumber: !page.isCover &&
-                                !widget.isSampleLocked,
-                            showDividerBand: !isLast,
-                          ),
+                          child: isLast
+                              ? const SizedBox.shrink()
+                              : ColoredBox(
+                                  color: readerStageBackdrop(t).withValues(
+                                    alpha: t == ReaderThemeKind.dark
+                                        ? 0.95
+                                        : 0.75,
+                                  ),
+                                ),
                         ),
                       ],
                     ),
@@ -482,82 +548,6 @@ class _ReaderPaginatedVerticalViewState
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _VerticalPageSeparator extends StatelessWidget {
-  const _VerticalPageSeparator({
-    required this.theme,
-    required this.pageNumber,
-    required this.showPageNumber,
-    required this.showDividerBand,
-  });
-
-  final ReaderThemeKind theme;
-  final int pageNumber;
-  final bool showPageNumber;
-  final bool showDividerBand;
-
-  @override
-  Widget build(BuildContext context) {
-    final label = PersianUtils.toPersianDigits(pageNumber);
-    return IgnorePointer(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: Center(
-              child: showPageNumber
-                  ? MediaQuery.withNoTextScaling(
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Container(
-                            width: 36,
-                            height: 1,
-                            color: theme.barBorder.withValues(alpha: 0.7),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            child: Text(
-                              label,
-                              style: TextStyle(
-                                fontFamily: AsbFonts.ui,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w500,
-                                height: 1.0,
-                                color: theme.textSecondary.withValues(
-                                  alpha: 0.78,
-                                ),
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ),
-                          Container(
-                            width: 36,
-                            height: 1,
-                            color: theme.barBorder.withValues(alpha: 0.7),
-                          ),
-                        ],
-                      ),
-                    )
-                  : const SizedBox.shrink(),
-            ),
-          ),
-          if (showDividerBand)
-            Container(
-              height: 8,
-              color: readerStageBackdrop(theme).withValues(
-                alpha: theme == ReaderThemeKind.dark ? 0.95 : 0.7,
-              ),
-            )
-          else
-            const SizedBox(height: 8),
-        ],
       ),
     );
   }

@@ -5914,20 +5914,48 @@ class _ReaderFootnotesBlockState extends State<_ReaderFootnotesBlock> {
       backref = Transform.flip(flipX: true, child: backref);
     }
 
+    final baseStyle = TextStyle(
+      fontFamily: AsbFonts.primary,
+      fontSize: 14.4,
+      color: widget.theme.textSecondary,
+      height: 1.8,
+    );
     final spans = buildAsbFootnoteSpans(
       note: fn,
-      baseStyle: TextStyle(
-        fontFamily: AsbFonts.primary,
-        fontSize: 14.4,
-        color: widget.theme.textSecondary,
-        height: 1.8,
-      ),
+      baseStyle: baseStyle,
       recognizers: _recognizers,
       onOpenHref: widget.onOpenHref,
     );
+    final textDirection = isLtr ? TextDirection.ltr : TextDirection.rtl;
+    final itemSpans = fn.isTitleNote
+        ? spans
+        : appendNonOrphaningFootnoteBackref(
+            spans: spans,
+            baseStyle: baseStyle,
+            textDirection: textDirection,
+            backrefWidget: Tooltip(
+              message: 'بازگشت به متن',
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => widget.onTapBackref(fn),
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      5,
+                      2,
+                      2,
+                      2,
+                    ),
+                    child: backref,
+                  ),
+                ),
+              ),
+            ),
+          );
 
     return Directionality(
-      textDirection: isLtr ? TextDirection.ltr : TextDirection.rtl,
+      textDirection: textDirection,
       child: Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: Row(
@@ -5953,34 +5981,7 @@ class _ReaderFootnotesBlockState extends State<_ReaderFootnotesBlock> {
             const SizedBox(width: 6),
             Expanded(
               child: Text.rich(
-                TextSpan(
-                  children: [
-                    ...spans,
-                    if (!fn.isTitleNote)
-                      WidgetSpan(
-                      alignment: PlaceholderAlignment.middle,
-                      child: Tooltip(
-                        message: 'بازگشت به متن',
-                        child: MouseRegion(
-                          cursor: SystemMouseCursors.click,
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => widget.onTapBackref(fn),
-                            child: Padding(
-                              padding: const EdgeInsetsDirectional.fromSTEB(
-                                6,
-                                4,
-                                6,
-                                4,
-                              ),
-                              child: backref,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                TextSpan(children: itemSpans),
                 textAlign: TextAlign.start,
               ),
             ),

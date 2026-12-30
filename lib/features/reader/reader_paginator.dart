@@ -757,7 +757,6 @@ class ReaderPaginator {
     required TextScaler textScaler,
   }) {
     if (footnotes.isEmpty) return const [];
-    final maxW = math.max(80.0, pageWidth - 36.0);
     final result = <List<ReaderPageEntry>>[];
     const headingH = 55.0; // 12 top + ~27 heading + 16 bottom
     final budget = math.max(80.0, pageHeight - 4.0);
@@ -767,9 +766,18 @@ class ReaderPaginator {
     for (var i = 0; i < footnotes.length; i++) {
       final fn = footnotes[i];
       final isLtr = !_persianRe.hasMatch(fn.text) && _latinRe.hasMatch(fn.text);
+      final numW = fn.isTitleNote ? 18.0 : (fn.number >= 10 ? 32.0 : 24.0);
+      final maxW = math.max(80.0, pageWidth - numW - 8.0);
       final painter = TextPainter(
         text: TextSpan(
-          text: fn.text,
+          children: [
+            TextSpan(text: fn.text),
+            if (!fn.isTitleNote)
+              const WidgetSpan(
+                alignment: PlaceholderAlignment.middle,
+                child: SizedBox(width: 24, height: 15),
+              ),
+          ],
           style: const TextStyle(
             fontFamily: AsbFonts.primary,
             fontSize: 14.4,
@@ -778,7 +786,16 @@ class ReaderPaginator {
         ),
         textDirection: isLtr ? TextDirection.ltr : TextDirection.rtl,
         textScaler: textScaler,
-      )..layout(maxWidth: maxW);
+      );
+      if (!fn.isTitleNote) {
+        painter.setPlaceholderDimensions(const [
+          PlaceholderDimensions(
+            size: Size(24, 15),
+            alignment: PlaceholderAlignment.middle,
+          ),
+        ]);
+      }
+      painter.layout(maxWidth: maxW);
       final itemH = painter.height + 15.0; // 12px bottom pad + 3px safety
       painter.dispose();
 

@@ -92,8 +92,8 @@ void main() {
         .toList();
     expect(initialOpacities, everyElement(0.0));
 
-    // Scroll past full-screen cover page (`100svh`), then tap reading area to reveal pills
-    await tester.drag(find.byType(ListView), const Offset(0, -320));
+    // Scroll past full-screen cover page (`608px` stride), then tap reading area to reveal pills
+    await tester.drag(find.byType(ListView), const Offset(0, -640));
     await tester.pumpAndSettle();
     expect(find.text('فصل اول'), findsOneWidget);
     await tester.tap(find.text('فصل اول'));
@@ -190,11 +190,11 @@ void main() {
     // Dismiss popover, then scroll down to the standalone footnotes page & end page
     await tester.tapAt(const Offset(20, 20));
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView), const Offset(0, -640));
+    await tester.drag(find.byType(ListView), const Offset(0, -608));
     await tester.pumpAndSettle();
     expect(find.text('پانویس'), findsOneWidget);
     expect(find.textContaining('Ronald Colman'), findsOneWidget);
-    await tester.drag(find.byType(ListView), const Offset(0, -640));
+    await tester.drag(find.byType(ListView), const Offset(0, -608));
     await tester.pumpAndSettle();
     expect(find.text('پایان'), findsOneWidget);
   });
