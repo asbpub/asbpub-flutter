@@ -4,14 +4,17 @@ import 'package:asbpub_app/core/network/api_client.dart';
 import 'package:asbpub_app/core/theme/asb_theme.dart';
 import 'package:asbpub_app/core/theme/asb_tokens.dart';
 import 'package:asbpub_app/features/reader/reader_horizontal_view.dart';
+import 'package:asbpub_app/features/reader/reader_html_parser.dart';
 import 'package:asbpub_app/features/reader/reader_models.dart';
 import 'package:asbpub_app/features/reader/reader_overlays.dart';
 import 'package:asbpub_app/features/reader/reader_screen.dart';
 import 'package:asbpub_app/features/reader/reader_settings_provider.dart';
 import 'package:asbpub_app/features/reader/reader_sync_service.dart';
+import 'package:asbpub_app/features/reader/reader_touch_selection.dart';
 import 'package:asbpub_app/features/reader/reader_vertical_view.dart';
 import 'package:asbpub_app/features/work/work_detail_screen.dart';
 import 'package:asbpub_app/shared/widgets/asb_footnote_popover.dart';
+import 'package:flutter/rendering.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -721,4 +724,82 @@ void main() {
       expect(ignore.ignoring, tc.expectDisabled);
     }
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('Dismissing footnote popover never toggles chrome or steps page back',
+      (tester) async {
+    tester.view.physicalSize = const Size(412, 700);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    const fnHtml = '''
+<h2 id="p-fn-h">فصل اول</h2>
+<p id="p-fn-p">راوی درباره‌ی رونالد کولمن<sup id="fnref:1"><a class="footnote-ref" href="#fn:1">1</a></sup> حرف می‌زند.</p>
+<div class="footnote"><ol><li id="fn:1"><p>Ronald Colman: بازیگر بریتانیایی.</p></li></ol></div>
+''';
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AsbTheme.light(),
+          home: const Directionality(
+            textDirection: TextDirection.rtl,
+            child: ReaderScreen(
+              slug: 'test-fn-dismiss-no-chrome',
+              initialHtmlOverride: fnHtml,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Move to page 1 (chapter 1) with chrome hidden
+    await tester.drag(find.byType(ListView), const Offset(0, -708));
+    await tester.pumpAndSettle();
+
+    final parsed = ReaderHtmlParser.parse(fnHtml);
+    final fnRange = footnoteSpanRange(
+      parsed.blocks[1],
+      parsed.blocks[1].footnoteRefs.first,
+    );
+    final fnRichFinder = find.textContaining(
+      footnoteSpanText(1),
+      findRichText: true,
+    );
+    final rp = tester.renderObject<RenderParagraph>(fnRichFinder.first);
+    final boxes = rp.getBoxesForSelection(
+      TextSelection(baseOffset: fnRange.start, extentOffset: fnRange.end),
+    );
+    expect(boxes, isNotEmpty);
+
+    // 1. Open popover -> tap outside -> closes cleanly, stage stays scale == 1.0
+    await tester.tapAt(rp.localToGlobal(boxes.first.toRect().center));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Ronald Colman'), findsOneWidget);
+
+    await tester.tapAt(const Offset(20, 620));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Ronald Colman'), findsNothing);
+
+    bool isScaledBack() => tester
+        .widgetList<Transform>(
+          find.descendant(
+            of: find.byType(ReaderBackStepStage),
+            matching: find.byType(Transform),
+          ),
+        )
+        .any((t) => t.transform.storage[0] < 0.99);
+    expect(isScaledBack(), isFalse, reason: 'Outside dismiss must not step page back');
+
+    // Wait past suppress window, re-open popover -> tap close X -> stays scale == 1.0
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tapAt(rp.localToGlobal(boxes.first.toRect().center));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Ronald Colman'), findsOneWidget);
+
+    final cardRect = tester.getRect(find.textContaining('Ronald Colman'));
+    await tester.tapAt(Offset(cardRect.left + 4, cardRect.top - 24));
+    await tester.pumpAndSettle();
+    expect(isScaledBack(), isFalse, reason: 'Close button dismiss must not step page back');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 }

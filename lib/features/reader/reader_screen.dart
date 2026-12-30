@@ -4335,6 +4335,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                                   : null,
                                           onOpenHref: _handleFootnoteLink,
                                           onDismissed: () {
+                                            _suppressProseTapUntil =
+                                                DateTime.now().add(
+                                              const Duration(milliseconds: 250),
+                                            );
                                             if (mounted &&
                                                 !_disposing &&
                                                 _activeFootnoteId == note.id) {
@@ -5451,6 +5455,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
               : null,
           onOpenHref: _handleFootnoteLink,
           onDismissed: () {
+            _suppressProseTapUntil = DateTime.now().add(
+              const Duration(milliseconds: 250),
+            );
             if (mounted && !_disposing && _activeFootnoteId == tappedId) {
               setState(() => _activeFootnoteId = null);
             }

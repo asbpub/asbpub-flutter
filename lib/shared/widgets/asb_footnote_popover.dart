@@ -384,7 +384,7 @@ class _AsbFootnoteOverlayState extends State<_AsbFootnoteOverlay>
         children: [
           Positioned.fill(
             child: GestureDetector(
-              behavior: HitTestBehavior.translucent,
+              behavior: HitTestBehavior.opaque,
               onTap: widget.onDismiss,
               child: const SizedBox.expand(),
             ),
