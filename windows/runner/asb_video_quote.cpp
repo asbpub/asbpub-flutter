@@ -390,8 +390,12 @@ struct AsbVideoQuoteBridge::Impl {
         MFCreateSourceReaderFromURL(audio_path_w.c_str(), nullptr, &reader);
     if (FAILED(hr) || !reader) return;
 
-    reader->SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS, FALSE);
-    reader->SetStreamSelection(MF_SOURCE_READER_FIRST_AUDIO_STREAM, TRUE);
+    constexpr DWORD kAllStreams = static_cast<DWORD>(MF_SOURCE_READER_ALL_STREAMS);
+    constexpr DWORD kFirstAudioStream =
+        static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM);
+
+    reader->SetStreamSelection(kAllStreams, FALSE);
+    reader->SetStreamSelection(kFirstAudioStream, TRUE);
 
     IMFMediaType* pcm_type = nullptr;
     hr = MFCreateMediaType(&pcm_type);
@@ -403,8 +407,7 @@ struct AsbVideoQuoteBridge::Impl {
       pcm_type->SetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, 16);
       pcm_type->SetUINT32(MF_MT_AUDIO_BLOCK_ALIGNMENT, kFrameBytes);
       pcm_type->SetUINT32(MF_MT_AUDIO_AVG_BYTES_PER_SECOND, kSr * kFrameBytes);
-      hr = reader->SetCurrentMediaType(MF_SOURCE_READER_FIRST_AUDIO_STREAM,
-                                       nullptr, pcm_type);
+      hr = reader->SetCurrentMediaType(kFirstAudioStream, nullptr, pcm_type);
     }
     SafeRelease(&pcm_type);
     if (FAILED(hr)) {
@@ -419,8 +422,8 @@ struct AsbVideoQuoteBridge::Impl {
       DWORD flags = 0;
       LONGLONG ts = 0;
       IMFSample* src_sample = nullptr;
-      hr = reader->ReadSample(MF_SOURCE_READER_FIRST_AUDIO_STREAM, 0,
-                              &stream_idx, &flags, &ts, &src_sample);
+      hr = reader->ReadSample(kFirstAudioStream, 0, &stream_idx, &flags, &ts,
+                              &src_sample);
       if (FAILED(hr)) {
         SafeRelease(&src_sample);
         break;
