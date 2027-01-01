@@ -156,6 +156,21 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
         _OriginFilter.translated => isTranslatedWork(b),
       };
 
+  Widget _buildFilterGroupLabel(AsbPalette palette, String text) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 3),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontFamily: AsbFonts.ui,
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: palette.textMuted,
+        ),
+      ),
+    );
+  }
+
   Future<void> _showFilterPopover(
     BuildContext anchorContext,
     List<WorkSummary> baseItems, {
@@ -237,9 +252,10 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
                 ),
                 Divider(height: 1, color: palette.border),
                 if (useCombinedSegments) ...[
-                  if (showAccessFilter)
+                  if (showAccessFilter) ...[
+                    _buildFilterGroupLabel(palette, 'دسترسی'),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
+                      padding: const EdgeInsets.fromLTRB(4, 0, 4, 2),
                       child: Container(
                         key: const ValueKey<String>('archive_access_filter'),
                         height: _kControlHeight,
@@ -274,8 +290,10 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
                         ),
                       ),
                     ),
+                  ],
+                  _buildFilterGroupLabel(palette, 'نوع اثر'),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+                    padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
                     child: Container(
                       key: const ValueKey<String>('archive_origin_filter'),
                       height: _kControlHeight,
@@ -468,8 +486,15 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
                 ),
                 Divider(height: 1, color: palette.border),
                 if (showAccessFilter) ...[
+                  if (showOriginFilter)
+                    _buildFilterGroupLabel(palette, 'دسترسی'),
                   Padding(
-                    padding: EdgeInsets.fromLTRB(4, 8, 4, showOriginFilter ? 4 : 8),
+                    padding: EdgeInsets.fromLTRB(
+                      4,
+                      showOriginFilter ? 0 : 8,
+                      4,
+                      showOriginFilter ? 2 : 8,
+                    ),
                     child: Container(
                       key: const ValueKey<String>('archive_access_filter'),
                       height: _kControlHeight,
@@ -506,8 +531,9 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
                   ),
                 ],
                 if (showOriginFilter) ...[
+                  _buildFilterGroupLabel(palette, 'نوع اثر'),
                   Padding(
-                    padding: EdgeInsets.fromLTRB(4, showAccessFilter ? 4 : 8, 4, 8),
+                    padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
                     child: Container(
                       key: const ValueKey<String>('archive_origin_filter'),
                       height: _kControlHeight,

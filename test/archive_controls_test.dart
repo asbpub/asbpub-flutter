@@ -232,6 +232,8 @@ void main() {
 
     expect(find.byKey(const ValueKey<String>('archive_access_filter')), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('archive_origin_filter')), findsOneWidget);
+    expect(find.text('دسترسی'), findsOneWidget);
+    expect(find.text('نوع اثر'), findsOneWidget);
 
     await tester.tap(find.text('رایگان'));
     await tester.pumpAndSettle();
