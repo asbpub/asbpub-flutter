@@ -74,6 +74,8 @@ class ReaderSelectableParagraph extends StatefulWidget {
     this.jumpFlash,
     this.enableSelection = true,
     this.allowDropCap = true,
+    this.justifyLastLine = false,
+    this.justifyMaxLines,
     this.textAlignOverride,
     this.marginOverride,
     this.blockquoteBackgroundColor,
@@ -102,6 +104,8 @@ class ReaderSelectableParagraph extends StatefulWidget {
   final ReaderJumpFlashState? jumpFlash;
   final bool enableSelection;
   final bool allowDropCap;
+  final bool justifyLastLine;
+  final int? justifyMaxLines;
   final TextAlign? textAlignOverride;
   final EdgeInsetsGeometry? marginOverride;
   final Color? blockquoteBackgroundColor;
@@ -143,7 +147,7 @@ class _ReaderSelectableParagraphState
     };
   }
 
-  TextSpan _buildParagraphSpan() {
+  TextSpan _buildParagraphSpan({required bool justifyLastLine}) {
     final block = widget.block;
     final text = block.plainText;
     final baseStyle = widget.baseStyle;
@@ -273,6 +277,19 @@ class _ReaderSelectableParagraphState
         ranges.add((ref: f, spanStart: fnStart, spanEnd: cursor));
         children.add(_footnoteRefPlaceholderSpan(fnText, baseFontSize));
       }
+    }
+
+    if (justifyLastLine) {
+      if (!text.endsWith(' ')) {
+        children.add(const TextSpan(text: ' '));
+      }
+      children.add(
+        const WidgetSpan(
+          alignment: PlaceholderAlignment.baseline,
+          baseline: TextBaseline.alphabetic,
+          child: SizedBox(width: 2400, height: 1),
+        ),
+      );
     }
 
     _footnoteSpanRanges = ranges;
@@ -423,27 +440,37 @@ class _ReaderSelectableParagraphState
     List<TextBox> jumpBoxes = const [];
     final slice = widget.selectionSlice;
     final jf = widget.jumpFlash;
-    final roCtx = widget.richTextKey.currentContext;
-    final ro = (roCtx != null && roCtx.mounted) ? roCtx.findRenderObject() : null;
-    if (ro is RenderParagraph && ro.attached && ro.hasSize) {
-      if (slice != null) {
-        selectionBoxes = ro.getBoxesForSelection(
-          TextSelection(
-            baseOffset: plainOffsetToSpanOffset(block, slice.start),
-            extentOffset: plainOffsetToSpanOffset(block, slice.end),
-          ),
-        );
+    final hasJumpRange = jf != null &&
+        jf.startOffset != null &&
+        jf.endOffset != null &&
+        jf.endOffset! > jf.startOffset!;
+    if (slice != null || hasJumpRange) {
+      RenderObject? ro;
+      try {
+        final roCtx = widget.richTextKey.currentContext;
+        if (roCtx != null && roCtx.mounted) {
+          ro = roCtx.findRenderObject();
+        }
+      } catch (_) {
+        ro = null;
       }
-      if (jf != null &&
-          jf.startOffset != null &&
-          jf.endOffset != null &&
-          jf.endOffset! > jf.startOffset!) {
-        jumpBoxes = ro.getBoxesForSelection(
-          TextSelection(
-            baseOffset: plainOffsetToSpanOffset(block, jf.startOffset!),
-            extentOffset: plainOffsetToSpanOffset(block, jf.endOffset!),
-          ),
-        );
+      if (ro is RenderParagraph && ro.attached && ro.hasSize) {
+        if (slice != null) {
+          selectionBoxes = ro.getBoxesForSelection(
+            TextSelection(
+              baseOffset: plainOffsetToSpanOffset(block, slice.start),
+              extentOffset: plainOffsetToSpanOffset(block, slice.end),
+            ),
+          );
+        }
+        if (hasJumpRange) {
+          jumpBoxes = ro.getBoxesForSelection(
+            TextSelection(
+              baseOffset: plainOffsetToSpanOffset(block, jf.startOffset!),
+              extentOffset: plainOffsetToSpanOffset(block, jf.endOffset!),
+            ),
+          );
+        }
       }
     }
 
@@ -451,7 +478,14 @@ class _ReaderSelectableParagraphState
         ? const Color(0x57E2B02A) // rgba(226, 176, 42, 0.34)
         : const Color(0x52D49A00); // rgba(212, 154, 0, 0.32)
 
-    final builtSpan = _buildParagraphSpan();
+    final shouldJustifyLastLine = widget.justifyLastLine &&
+        align == TextAlign.justify &&
+        widget.justifyMaxLines != null &&
+        widget.justifyMaxLines! > 0 &&
+        block.plainText.trim().isNotEmpty;
+    final builtSpan = _buildParagraphSpan(
+      justifyLastLine: shouldJustifyLastLine,
+    );
     final baseFontSize = widget.baseStyle.fontSize ?? 18.0;
 
     final isDark = widget.theme == ReaderThemeKind.dark;
@@ -508,6 +542,8 @@ class _ReaderSelectableParagraphState
               text: builtSpan,
               textAlign: align,
               textDirection: dir,
+              maxLines: shouldJustifyLastLine ? widget.justifyMaxLines : null,
+              overflow: TextOverflow.clip,
               textScaler: MediaQuery.textScalerOf(context),
             ),
           ),

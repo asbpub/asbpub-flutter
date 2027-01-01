@@ -19,6 +19,7 @@ class ReaderPageEntry {
     this.endChar = 0,
     this.isContinuation = false,
     this.isTail = true,
+    this.lineCount = 0,
     this.estimatedHeight = 0.0,
     this.footnoteStart,
     this.footnoteEnd,
@@ -32,6 +33,7 @@ class ReaderPageEntry {
   final int endChar;
   final bool isContinuation;
   final bool isTail;
+  final int lineCount;
   final double estimatedHeight;
   final int? footnoteStart;
   final int? footnoteEnd;
@@ -1087,6 +1089,7 @@ class ReaderPaginator {
               endChar: totalLen,
               isContinuation: isContinuation,
               isTail: true,
+              lineCount: lines.length,
               estimatedHeight: fullH,
             ),
           );
@@ -1129,7 +1132,7 @@ class ReaderPaginator {
         final cutLine = lines[cutLineIdx];
         final probeY = cutLine.baseline - cutLine.ascent * 0.25;
         final pos = painter.getPositionForOffset(
-          Offset(innerW * 0.5, probeY),
+          Offset(cutLine.left + cutLine.width * 0.5, probeY),
         );
         final boundary = painter.getLineBoundary(pos);
         var localCut = spanOffsetToPlainOffset(sliceSource, boundary.end);
@@ -1169,6 +1172,7 @@ class ReaderPaginator {
             endChar: effectiveNext,
             isContinuation: isContinuation,
             isTail: isTail,
+            lineCount: fitLineCount,
             estimatedHeight: entryH,
           ),
         );

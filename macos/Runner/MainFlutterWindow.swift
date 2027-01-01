@@ -1163,7 +1163,7 @@ private final class AsbMacVideoQuoteController: NSObject {
         pcmOut.withUnsafeBytes { raw in
           if let base = raw.baseAddress {
             CMBlockBufferReplaceDataBytes(
-              withSourceBytes: base,
+              with: base,
               blockBuffer: finalBlock,
               offsetIntoDestination: 0,
               dataLength: outBytes

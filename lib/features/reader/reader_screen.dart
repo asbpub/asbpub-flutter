@@ -1264,13 +1264,28 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     _onHorizontalSpreadChanged(targetSpread);
   }
 
+  Rect? _visibleReaderViewportRect() {
+    final ro = _readerStackKey.currentContext?.findRenderObject();
+    if (ro is! RenderBox || !ro.attached || !ro.hasSize) return null;
+    return ro.localToGlobal(Offset.zero) & ro.size;
+  }
+
+  bool _isParagraphHorizontallyVisible(RenderParagraph ro, Rect? viewport) {
+    if (viewport == null) return true;
+    final left = ro.localToGlobal(Offset.zero).dx;
+    final right = left + ro.size.width;
+    return right > viewport.left + 8.0 && left < viewport.right - 8.0;
+  }
+
   ({int blockIdx, int plainOffset})? _hitTestProseOffset(Offset globalPos) {
     final doc = _doc;
     if (doc == null) return null;
     if (_pages.isNotEmpty) {
+      final viewport = _visibleReaderViewportRect();
       for (final meta in _activeSlices.values) {
         final ro = meta.key.currentContext?.findRenderObject();
         if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) continue;
+        if (!_isParagraphHorizontallyVisible(ro, viewport)) continue;
         final topLeft = ro.localToGlobal(Offset.zero);
         final rect = Rect.fromLTWH(
           topLeft.dx,
@@ -1394,7 +1409,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     int? plainOffsetHint,
   }) {
     if (_pages.isNotEmpty) {
-      ({int startChar, ReaderBlock sliceBlock, RenderParagraph ro})? fallback;
+      final viewport = _visibleReaderViewportRect();
+      ({int startChar, ReaderBlock sliceBlock, RenderParagraph ro})? visibleFallback;
+      ({int startChar, ReaderBlock sliceBlock, RenderParagraph ro})? offscreenFallback;
       for (final meta in _activeSlices.values) {
         if (meta.blockIdx != blockIdx) continue;
         final ro = meta.key.currentContext?.findRenderObject();
@@ -1404,14 +1421,20 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
           sliceBlock: meta.sliceBlock,
           ro: ro,
         );
-        if (plainOffsetHint != null &&
+        final isVisible = _isParagraphHorizontallyVisible(ro, viewport);
+        if (isVisible &&
+            plainOffsetHint != null &&
             plainOffsetHint >= meta.startChar &&
             plainOffsetHint <= meta.endChar) {
           return candidate;
         }
-        fallback ??= candidate;
+        if (isVisible) {
+          visibleFallback ??= candidate;
+        } else {
+          offscreenFallback ??= candidate;
+        }
       }
-      return fallback;
+      return visibleFallback ?? offscreenFallback;
     }
     final ro = _proseRichTextKeys[blockIdx]?.currentContext?.findRenderObject();
     if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) return null;
@@ -1550,14 +1573,21 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     var bestDist = double.infinity;
 
     if (_pages.isNotEmpty) {
+      final viewport = _visibleReaderViewportRect();
       for (final meta in _activeSlices.values) {
         final ro = meta.key.currentContext?.findRenderObject();
         if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) continue;
+        if (!_isParagraphHorizontallyVisible(ro, viewport)) continue;
         final topLeft = ro.localToGlobal(Offset.zero);
+        final right = topLeft.dx + ro.size.width;
         final bottom = topLeft.dy + ro.size.height;
-        final dist = target.dy < topLeft.dy
+        final dx = target.dx < topLeft.dx
+            ? topLeft.dx - target.dx
+            : (target.dx > right ? target.dx - right : 0.0);
+        final dy = target.dy < topLeft.dy
             ? topLeft.dy - target.dy
             : (target.dy > bottom ? target.dy - bottom : 0.0);
+        final dist = dx * dx + dy * dy;
         if (dist < bestDist) {
           bestDist = dist;
           hitIdx = meta.blockIdx;
@@ -1572,10 +1602,15 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         final ro = entry.value.currentContext?.findRenderObject();
         if (ro is! RenderParagraph || !ro.attached || !ro.hasSize) continue;
         final topLeft = ro.localToGlobal(Offset.zero);
+        final right = topLeft.dx + ro.size.width;
         final bottom = topLeft.dy + ro.size.height;
-        final dist = target.dy < topLeft.dy
+        final dx = target.dx < topLeft.dx
+            ? topLeft.dx - target.dx
+            : (target.dx > right ? target.dx - right : 0.0);
+        final dy = target.dy < topLeft.dy
             ? topLeft.dy - target.dy
             : (target.dy > bottom ? target.dy - bottom : 0.0);
+        final dist = dx * dx + dy * dy;
         if (dist < bestDist) {
           bestDist = dist;
           hitIdx = entry.key;
@@ -5462,6 +5497,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       isLeavingBookmark: isLeavingBookmark,
       activeFootnoteId: _activeFootnoteId,
       jumpFlash: activeJumpFlash,
+      justifyLastLine:
+          sliceEntry != null && !sliceEntry.isTail && sliceEntry.lineCount > 0,
+      justifyMaxLines:
+          (sliceEntry != null && !sliceEntry.isTail && sliceEntry.lineCount > 0)
+              ? sliceEntry.lineCount
+              : null,
       onTapProse: _handleProseTap,
       onLongPressAt: (globalPos) => _beginSelectionAt(
         blockIdx,
