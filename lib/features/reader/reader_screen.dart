@@ -47,6 +47,7 @@ import '../home/widgets/free_week_widgets.dart';
 import '../library/library_service.dart';
 import '../shell/desktop_top_bar.dart';
 import 'quote_card_sheet.dart';
+import 'video_quote_sheet.dart';
 import 'reader_html_parser.dart';
 import 'reader_horizontal_view.dart';
 import 'reader_models.dart';
@@ -2075,6 +2076,17 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     if (doc == null || sel == null || sel.isEmpty) return;
     final quote = _extractSelectionText(sel, doc);
     final styledParagraphs = _extractSelectionStyledParagraphs(sel, doc);
+    var paragraphIndex = 0;
+    for (var i = 0; i <= sel.startBlockIndex && i < doc.blocks.length; i++) {
+      final type = doc.blocks[i].type;
+      if (type == ReaderBlockType.paragraph ||
+          type == ReaderBlockType.blockquote ||
+          type == ReaderBlockType.listItem ||
+          type == ReaderBlockType.poem ||
+          type == ReaderBlockType.pullquote) {
+        paragraphIndex++;
+      }
+    }
     _clearSelection(cooldown: false);
     if (quote.isEmpty) return;
     if (quote.length > 900) {
@@ -2085,6 +2097,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       quote,
       settings,
       styledParagraphs: styledParagraphs,
+      paragraphIndex: paragraphIndex,
     );
   }
 
@@ -3461,6 +3474,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     String rawQuote,
     ReaderSettings settings, {
     List<List<QuoteStyledRun>>? styledParagraphs,
+    int paragraphIndex = 0,
   }) {
     final quote = rawQuote.trim();
     if (quote.isEmpty) return;
@@ -3485,6 +3499,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     final canonicalUrl = detail?.canonicalUrl.isNotEmpty == true
         ? detail!.canonicalUrl
         : AppConfig.resolveSiteUrl(summary?.url ?? '/${widget.slug}');
+    final coverPath = detail?.cover.isNotEmpty == true
+        ? detail!.cover
+        : (summary?.cover ?? '');
+    final coverUrl =
+        coverPath.isNotEmpty ? AppConfig.resolveSiteUrl(coverPath) : '';
     final isPremium = detail?.isPremium ?? summary?.isPremium ?? false;
     final isUpcoming = detail?.isUpcoming ?? summary?.isUpcoming ?? false;
     final readingTimeMinutes = detail?.readingTime ?? 0;
@@ -3504,11 +3523,26 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       fontFamily: settings.font.fontFamily,
       initialThemeId: settings.theme.name,
     );
-    if (isDesktopNative) {
-      showAsbQuoteCardDesktopDialog(context, sheet);
-      return;
-    }
-    _showReaderSheet<void>((_) => sheet);
+    unawaited(
+      showAsbQuoteShareChooser(
+        context,
+        imageSheet: sheet,
+        quote: quote,
+        bookTitle: title,
+        author: author,
+        translator: translator,
+        editor: editor,
+        canonicalUrl: canonicalUrl,
+        workKey: widget.slug,
+        paragraphIndex: paragraphIndex,
+        coverUrl: coverUrl,
+        isPremium: isPremium,
+        isUpcoming: isUpcoming,
+        readingTimeMinutes: readingTimeMinutes,
+        readingTimeText: readingTimeText,
+        initialThemeId: settings.theme.name,
+      ),
+    );
   }
 
   void _openSettingsSheet() {

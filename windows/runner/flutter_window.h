@@ -9,6 +9,7 @@
 #include <memory>
 #include <string>
 
+#include "asb_video_quote.h"
 #include "win32_window.h"
 
 struct ITaskbarList3;
@@ -48,6 +49,7 @@ class FlutterWindow : public Win32Window {
   // Platform channel handling native Windows notifications (`ir.asbpub.app/push`).
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       push_channel_;
+  std::unique_ptr<AsbVideoQuoteBridge> video_quote_bridge_;
   bool tray_icon_active_ = false;
   bool force_quit_ = false;
   bool notifications_enabled_ = true;

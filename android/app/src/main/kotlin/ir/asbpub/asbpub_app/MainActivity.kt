@@ -98,6 +98,7 @@ class MainActivity : FlutterActivity() {
     private var turnstileChannel: MethodChannel? = null
     private var pushChannel: MethodChannel? = null
     private var smsOtpChannel: MethodChannel? = null
+    private var videoQuoteBridge: AsbVideoQuoteBridge? = null
     private var smsConsentReceiver: BroadcastReceiver? = null
     private var updateProgressSink: EventChannel.EventSink? = null
     @Volatile
@@ -511,6 +512,8 @@ class MainActivity : FlutterActivity() {
             "ir.asbpub.app/landing_webview",
             AsbLandingWebViewFactory(this, flutterEngine.dartExecutor.binaryMessenger),
         )
+
+        videoQuoteBridge = AsbVideoQuoteBridge(this, flutterEngine.dartExecutor.binaryMessenger)
     }
 
     private fun startSmsConsentListener() {
@@ -1242,6 +1245,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        videoQuoteBridge?.release()
+        videoQuoteBridge = null
         stopSmsConsentListener()
         destroyTurnstileViews()
         super.onDestroy()

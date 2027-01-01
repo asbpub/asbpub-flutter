@@ -62,6 +62,7 @@ import '../gift/gift_checkout_sheet.dart';
 import '../home/widgets/free_week_widgets.dart';
 import '../library/library_service.dart';
 import '../reader/quote_card_sheet.dart';
+import '../reader/video_quote_sheet.dart';
 import '../reader/reader_html_parser.dart';
 import '../reader/reader_models.dart';
 import '../reader/reader_overlays.dart';
@@ -1579,12 +1580,30 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
     if (doc == null || sel == null || sel.isEmpty) return;
     final quote = _extractInlineSelectionText(sel, doc);
     final styledParagraphs = extractQuoteStyledParagraphs(sel, doc);
+    var paragraphIndex = 0;
+    for (var i = 0; i <= sel.startBlockIndex && i < doc.blocks.length; i++) {
+      final type = doc.blocks[i].type;
+      if (type == ReaderBlockType.paragraph ||
+          type == ReaderBlockType.blockquote ||
+          type == ReaderBlockType.listItem ||
+          type == ReaderBlockType.poem ||
+          type == ReaderBlockType.pullquote) {
+        paragraphIndex++;
+      }
+    }
     _clearInlineSelection(cooldown: false);
     if (quote.isEmpty) return;
     if (quote.length > 900) {
       showAsbToast(context, 'لطفاً متن کوتاه‌تری انتخاب کنید.', duration: const Duration(milliseconds: 3000));
       return;
     }
+    final detail = _detail;
+    final summary = _resolveSummary();
+    final coverPath = detail?.cover.isNotEmpty == true
+        ? detail!.cover
+        : (summary?.cover ?? '');
+    final coverUrl =
+        coverPath.isNotEmpty ? AppConfig.resolveSiteUrl(coverPath) : '';
     final theme = _inlineReaderTheme;
     final sheet = QuoteCardSheet(
       quote: quote,
@@ -1601,17 +1620,25 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
       fontFamily: AsbFonts.primary,
       initialThemeId: theme.name,
     );
-    if (isDesktopNative) {
-      showAsbQuoteCardDesktopDialog(context, sheet);
-      return;
-    }
-    showAsbAdaptiveSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      desktopMaxWidth: 520.0,
-      barrierColor: Colors.black.withValues(alpha: isDesktopNative ? 0.56 : 0.45),
-      builder: (_) => sheet,
+    unawaited(
+      showAsbQuoteShareChooser(
+        context,
+        imageSheet: sheet,
+        quote: quote,
+        bookTitle: title,
+        author: author,
+        translator: translator,
+        editor: editor,
+        canonicalUrl: canonicalUrl,
+        workKey: widget.slug,
+        paragraphIndex: paragraphIndex,
+        coverUrl: coverUrl,
+        isPremium: isPremium,
+        isUpcoming: isUpcoming,
+        readingTimeMinutes: readingTimeMinutes,
+        readingTimeText: readingTimeText,
+        initialThemeId: theme.name,
+      ),
     );
   }
 

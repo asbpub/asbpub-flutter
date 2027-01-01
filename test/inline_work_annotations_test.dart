@@ -79,6 +79,10 @@ void main() {
     await tester.tap(find.byTooltip('اشتراک‌گذاری نقل‌قول'));
     await tester.pumpAndSettle();
 
+    expect(find.text('اشتراک‌گذاری گزیده'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey<String>('chooser_image_quote')));
+    await tester.pumpAndSettle();
+
     expect(find.byType(QuoteCardSheet), findsOneWidget);
   });
 
@@ -236,6 +240,9 @@ void main() {
 
     expect(find.byType(ReaderSelectionPill), findsOneWidget);
     await tester.tap(find.byTooltip('اشتراک‌گذاری نقل‌قول'));
+    await tester.pumpAndSettle();
+    expect(find.text('اشتراک‌گذاری گزیده'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey<String>('chooser_image_quote')));
     await tester.pumpAndSettle();
     expect(find.byType(QuoteCardSheet), findsOneWidget);
   });

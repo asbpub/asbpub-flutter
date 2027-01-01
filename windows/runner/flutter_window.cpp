@@ -365,6 +365,9 @@ bool FlutterWindow::OnCreate() {
   InitTaskbarList();
   EnsureTrayIcon();
 
+  video_quote_bridge_ = std::make_unique<AsbVideoQuoteBridge>(
+      GetHandle(), flutter_controller_->engine()->messenger());
+
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -654,6 +657,10 @@ void FlutterWindow::OnDestroy() {
     taskbar_list_ = nullptr;
   }
   RemoveTrayIcon();
+  if (video_quote_bridge_) {
+    video_quote_bridge_->Shutdown();
+    video_quote_bridge_ = nullptr;
+  }
   push_channel_ = nullptr;
   system_bars_channel_ = nullptr;
   if (flutter_controller_) {
@@ -687,6 +694,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
   if (activate_instance_msg_ != 0 && message == activate_instance_msg_) {
     RestoreFromTray();
+    return 0;
+  }
+  if (message == kAsbVideoQuoteDispatchMsg && video_quote_bridge_) {
+    video_quote_bridge_->DrainUiCallbacks();
     return 0;
   }
 

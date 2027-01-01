@@ -1,3 +1,4 @@
+import AVFoundation
 import Cocoa
 import FlutterMacOS
 import UserNotifications
@@ -10,6 +11,7 @@ class MainFlutterWindow: NSWindow {
   private var pushChannel: FlutterMethodChannel?
   private var notificationBridge: AsbMacNotificationBridge?
   private var trayController: AsbMacTrayController?
+  private var videoQuoteController: AsbMacVideoQuoteController?
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
@@ -164,6 +166,10 @@ class MainFlutterWindow: NSWindow {
     landingRegistrar.register(
       AsbMacLandingWebViewFactory(messenger: flutterViewController.engine.binaryMessenger),
       withId: "ir.asbpub.app/landing_webview"
+    )
+
+    self.videoQuoteController = AsbMacVideoQuoteController(
+      messenger: flutterViewController.engine.binaryMessenger
     )
 
     RegisterGeneratedPlugins(registry: flutterViewController)
@@ -774,5 +780,464 @@ private class AsbMacLandingWebView: NSView, WKNavigationDelegate {
     DispatchQueue.main.async { [weak self] in
       self?.channel.invokeMethod("onLoadError", arguments: error.localizedDescription)
     }
+  }
+}
+
+private final class AsbMacVideoQuoteController: NSObject {
+  private let channel: FlutterMethodChannel
+  private let encoderQueue = DispatchQueue(label: "ir.asbpub.app.video_quote.encoder")
+  private var audioPlayer: AVAudioPlayer?
+
+  private var assetWriter: AVAssetWriter?
+  private var videoInput: AVAssetWriterInput?
+  private var audioInput: AVAssetWriterInput?
+  private var pixelAdaptor: AVAssetWriterInputPixelBufferAdaptor?
+  private var outputPath: String?
+  private var audioPath: String?
+  private var frameWidth: Int = 720
+  private var frameHeight: Int = 1280
+  private var durationUs: Int64 = 0
+
+  init(messenger: FlutterBinaryMessenger) {
+    self.channel = FlutterMethodChannel(
+      name: "ir.asbpub.app/video_quote",
+      binaryMessenger: messenger
+    )
+    super.init()
+    self.channel.setMethodCallHandler { [weak self] call, result in
+      self?.handle(call, result: result)
+    }
+  }
+
+  private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    let args = call.arguments as? [String: Any]
+    switch call.method {
+    case "audioPlay":
+      let path = (args?["path"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+      let positionMs = max(0, args?["positionMs"] as? Int ?? 0)
+      let loop = args?["loop"] as? Bool ?? true
+      let volume = Float(max(0.0, min(1.0, args?["volume"] as? Double ?? 0.85)))
+      guard !path.isEmpty, FileManager.default.fileExists(atPath: path) else {
+        result(FlutterError(code: "AUDIO_NOT_FOUND", message: "Audio file not found", details: nil))
+        return
+      }
+      audioPlayer?.stop()
+      do {
+        let player = try AVAudioPlayer(contentsOf: URL(fileURLWithPath: path))
+        player.numberOfLoops = loop ? -1 : 0
+        player.volume = volume
+        player.prepareToPlay()
+        if positionMs > 0 && player.duration > 0 {
+          player.currentTime = (Double(positionMs) / 1000.0).truncatingRemainder(dividingBy: player.duration)
+        }
+        player.play()
+        audioPlayer = player
+        result(nil)
+      } catch {
+        result(FlutterError(code: "AUDIO_PLAY_FAILED", message: error.localizedDescription, details: nil))
+      }
+
+    case "audioPause":
+      audioPlayer?.pause()
+      result(nil)
+
+    case "audioStop":
+      audioPlayer?.stop()
+      audioPlayer = nil
+      result(nil)
+
+    case "encoderStart":
+      let outPath = (args?["outputPath"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+      let w = args?["width"] as? Int ?? 720
+      let h = args?["height"] as? Int ?? 1280
+      let bitrate = max(500_000, args?["bitrate"] as? Int ?? 4_000_000)
+      let durMs = max(500, Int64(args?["durationMs"] as? Int ?? 12_000))
+      let aPath = (args?["audioPath"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !outPath.isEmpty else {
+        result(FlutterError(code: "INVALID_ARGS", message: "Missing outputPath", details: nil))
+        return
+      }
+      encoderQueue.async { [weak self] in
+        guard let self = self else { return }
+        self.cancelEncoderLocked()
+        do {
+          try self.startEncoderLocked(
+            outputPath: outPath,
+            width: w,
+            height: h,
+            bitrate: bitrate,
+            durationUs: durMs * 1000,
+            audioPath: (aPath?.isEmpty == false) ? aPath : nil
+          )
+          DispatchQueue.main.async { result(nil) }
+        } catch {
+          self.cancelEncoderLocked()
+          DispatchQueue.main.async {
+            result(FlutterError(code: "ENCODER_START_FAILED", message: error.localizedDescription, details: nil))
+          }
+        }
+      }
+
+    case "encoderAddFrame":
+      guard let typed = args?["rgba"] as? FlutterStandardTypedData else {
+        result(FlutterError(code: "INVALID_FRAME", message: "Missing RGBA bytes", details: nil))
+        return
+      }
+      let rgbaData = typed.data
+      let ptsUs = Int64(args?["ptsUs"] as? Int ?? 0)
+      encoderQueue.async { [weak self] in
+        guard let self = self else { return }
+        do {
+          try self.addFrameLocked(rgbaData: rgbaData, ptsUs: ptsUs)
+          DispatchQueue.main.async { result(nil) }
+        } catch {
+          self.cancelEncoderLocked()
+          DispatchQueue.main.async {
+            result(FlutterError(code: "ENCODER_FRAME_FAILED", message: error.localizedDescription, details: nil))
+          }
+        }
+      }
+
+    case "encoderFinish":
+      encoderQueue.async { [weak self] in
+        guard let self = self else { return }
+        self.finishEncoderLocked { finishResult in
+          DispatchQueue.main.async {
+            switch finishResult {
+            case .success(let path):
+              result(path)
+            case .failure(let err):
+              result(FlutterError(code: "ENCODER_FINISH_FAILED", message: err.localizedDescription, details: nil))
+            }
+          }
+        }
+      }
+
+    case "encoderCancel":
+      encoderQueue.async { [weak self] in
+        self?.cancelEncoderLocked()
+        DispatchQueue.main.async { result(nil) }
+      }
+
+    case "saveVideoToGallery":
+      result(false)
+
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func startEncoderLocked(
+    outputPath: String,
+    width: Int,
+    height: Int,
+    bitrate: Int,
+    durationUs: Int64,
+    audioPath: String?
+  ) throws {
+    let url = URL(fileURLWithPath: outputPath)
+    try? FileManager.default.removeItem(at: url)
+    try FileManager.default.createDirectory(
+      at: url.deletingLastPathComponent(),
+      withIntermediateDirectories: true
+    )
+
+    let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+    writer.shouldOptimizeForNetworkUse = true
+
+    let videoSettings: [String: Any] = [
+      AVVideoCodecKey: AVVideoCodecType.h264,
+      AVVideoWidthKey: width,
+      AVVideoHeightKey: height,
+      AVVideoCompressionPropertiesKey: [
+        AVVideoAverageBitRateKey: bitrate,
+        AVVideoProfileLevelKey: AVVideoProfileLevelH264MainAutoLevel,
+      ],
+    ]
+    let vIn = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
+    vIn.expectsMediaDataInRealTime = false
+
+    let pbAttrs: [String: Any] = [
+      kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA),
+      kCVPixelBufferWidthKey as String: width,
+      kCVPixelBufferHeightKey as String: height,
+    ]
+    let adaptor = AVAssetWriterInputPixelBufferAdaptor(
+      assetWriterInput: vIn,
+      sourcePixelBufferAttributes: pbAttrs
+    )
+    if writer.canAdd(vIn) {
+      writer.add(vIn)
+    }
+
+    var aIn: AVAssetWriterInput?
+    if let aPath = audioPath, FileManager.default.fileExists(atPath: aPath) {
+      let audioSettings: [String: Any] = [
+        AVFormatIDKey: kAudioFormatMPEG4AAC,
+        AVNumberOfChannelsKey: 2,
+        AVSampleRateKey: 44_100,
+        AVEncoderBitRateKey: 96_000,
+      ]
+      let candidate = AVAssetWriterInput(mediaType: .audio, outputSettings: audioSettings)
+      candidate.expectsMediaDataInRealTime = false
+      if writer.canAdd(candidate) {
+        writer.add(candidate)
+        aIn = candidate
+      }
+    }
+
+    guard writer.startWriting() else {
+      throw writer.error ?? NSError(domain: "AsbVideoQuote", code: -1)
+    }
+    writer.startSession(atSourceTime: .zero)
+
+    self.assetWriter = writer
+    self.videoInput = vIn
+    self.audioInput = aIn
+    self.pixelAdaptor = adaptor
+    self.outputPath = outputPath
+    self.audioPath = (aIn != nil) ? audioPath : nil
+    self.frameWidth = width
+    self.frameHeight = height
+    self.durationUs = durationUs
+  }
+
+  private func addFrameLocked(rgbaData: Data, ptsUs: Int64) throws {
+    guard let vIn = videoInput, let adaptor = pixelAdaptor, let pool = adaptor.pixelBufferPool else {
+      throw NSError(domain: "AsbVideoQuote", code: -2, userInfo: [NSLocalizedDescriptionKey: "Encoder not ready"])
+    }
+    let expected = frameWidth * frameHeight * 4
+    guard rgbaData.count >= expected else {
+      throw NSError(domain: "AsbVideoQuote", code: -3, userInfo: [NSLocalizedDescriptionKey: "RGBA buffer too small"])
+    }
+
+    while !vIn.isReadyForMoreMediaData {
+      Thread.sleep(forTimeInterval: 0.004)
+    }
+
+    var pixelBufferOut: CVPixelBuffer?
+    let status = CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pixelBufferOut)
+    guard status == kCVReturnSuccess, let pb = pixelBufferOut else {
+      throw NSError(domain: "AsbVideoQuote", code: Int(status))
+    }
+
+    CVPixelBufferLockBaseAddress(pb, [])
+    defer { CVPixelBufferUnlockBaseAddress(pb, []) }
+    if let baseAddr = CVPixelBufferGetBaseAddress(pb) {
+      let bytesPerRow = CVPixelBufferGetBytesPerRow(pb)
+      let dst = baseAddr.assumingMemoryBound(to: UInt8.self)
+      rgbaData.withUnsafeBytes { rawBuf in
+        guard let src = rawBuf.bindMemory(to: UInt8.self).baseAddress else { return }
+        for y in 0..<frameHeight {
+          let srcRow = src + (y * frameWidth * 4)
+          let dstRow = dst + (y * bytesPerRow)
+          for x in 0..<frameWidth {
+            let o = x * 4
+            dstRow[o + 0] = srcRow[o + 2]  // B
+            dstRow[o + 1] = srcRow[o + 1]  // G
+            dstRow[o + 2] = srcRow[o + 0]  // R
+            dstRow[o + 3] = 255            // A
+          }
+        }
+      }
+    }
+
+    let pts = CMTime(value: ptsUs, timescale: 1_000_000)
+    if !adaptor.append(pb, withPresentationTime: pts) {
+      throw assetWriter?.error ?? NSError(domain: "AsbVideoQuote", code: -4)
+    }
+  }
+
+  private func appendLoopedAudioLocked(audioPath: String, audioInput: AVAssetWriterInput) {
+    let sampleRate: Int64 = 44_100
+    let channels = 2
+    let bytesPerFrame = channels * 2
+    let totalFrames = (durationUs * sampleRate) / 1_000_000
+    let fadeInFrames = Int64(0.25 * Double(sampleRate))
+    let fadeOutFrames = min(Int64(1.8 * Double(sampleRate)), totalFrames / 4)
+
+    var asbd = AudioStreamBasicDescription(
+      mSampleRate: Float64(sampleRate),
+      mFormatID: kAudioFormatLinearPCM,
+      mFormatFlags: kLinearPCMFormatFlagIsSignedInteger | kLinearPCMFormatFlagIsPacked,
+      mBytesPerPacket: UInt32(bytesPerFrame),
+      mFramesPerPacket: 1,
+      mBytesPerFrame: UInt32(bytesPerFrame),
+      mChannelsPerFrame: UInt32(channels),
+      mBitsPerChannel: 16,
+      mReserved: 0
+    )
+    var formatDesc: CMAudioFormatDescription?
+    CMAudioFormatDescriptionCreate(
+      allocator: kCFAllocatorDefault,
+      asbd: &asbd,
+      layoutSize: 0,
+      layout: nil,
+      magicCookieSize: 0,
+      magicCookie: nil,
+      extensions: nil,
+      formatDescriptionOut: &formatDesc
+    )
+    guard let fmtDesc = formatDesc else { return }
+
+    let asset = AVURLAsset(url: URL(fileURLWithPath: audioPath))
+    guard let track = asset.tracks(withMediaType: .audio).first else { return }
+
+    let readerSettings: [String: Any] = [
+      AVFormatIDKey: kAudioFormatLinearPCM,
+      AVLinearPCMBitDepthKey: 16,
+      AVLinearPCMIsBigEndianKey: false,
+      AVLinearPCMIsFloatKey: false,
+      AVLinearPCMIsNonInterleaved: false,
+      AVSampleRateKey: sampleRate,
+      AVNumberOfChannelsKey: channels,
+    ]
+
+    var writtenFrames: Int64 = 0
+    var loops = 0
+    while writtenFrames < totalFrames && loops < 30 {
+      loops += 1
+      guard let reader = try? AVAssetReader(asset: asset) else { break }
+      let output = AVAssetReaderTrackOutput(track: track, outputSettings: readerSettings)
+      guard reader.canAdd(output) else { break }
+      reader.add(output)
+      guard reader.startReading() else { break }
+
+      while writtenFrames < totalFrames, let sbuf = output.copyNextSampleBuffer() {
+        guard let block = CMSampleBufferGetDataBuffer(sbuf) else { continue }
+        var totalLen = 0
+        var dataPtr: UnsafeMutablePointer<Int8>?
+        let status = CMBlockBufferGetDataPointer(
+          block,
+          atOffset: 0,
+          lengthAtOffsetOut: nil,
+          totalLengthOut: &totalLen,
+          dataPointerOut: &dataPtr
+        )
+        guard status == kCMBlockBufferNoErr, let ptr = dataPtr, totalLen >= bytesPerFrame else {
+          continue
+        }
+
+        let availFrames = Int64(totalLen / bytesPerFrame)
+        let takeFrames = min(availFrames, totalFrames - writtenFrames)
+        let outBytes = Int(takeFrames) * bytesPerFrame
+        var pcmOut = Data(count: outBytes)
+        pcmOut.withUnsafeMutableBytes { outRaw in
+          let src16 = UnsafeRawPointer(ptr).bindMemory(to: Int16.self, capacity: Int(takeFrames) * channels)
+          let dst16 = outRaw.bindMemory(to: Int16.self).baseAddress!
+          for f in 0..<takeFrames {
+            let gpos = writtenFrames + f
+            var gain = 0.92
+            if fadeInFrames > 0 && gpos < fadeInFrames {
+              gain *= Double(gpos) / Double(fadeInFrames)
+            }
+            let rem = totalFrames - gpos
+            if fadeOutFrames > 0 && rem < fadeOutFrames {
+              gain *= max(0.0, Double(rem) / Double(fadeOutFrames))
+            }
+            for c in 0..<channels {
+              let idx = Int(f) * channels + c
+              let val = Int(round(Double(src16[idx]) * gain))
+              dst16[idx] = Int16(max(-32768, min(32767, val)))
+            }
+          }
+        }
+
+        while !audioInput.isReadyForMoreMediaData {
+          Thread.sleep(forTimeInterval: 0.004)
+        }
+
+        var outBlock: CMBlockBuffer?
+        let blkStatus = CMBlockBufferCreateWithMemoryBlock(
+          allocator: kCFAllocatorDefault,
+          memoryBlock: nil,
+          blockLength: outBytes,
+          blockAllocator: kCFAllocatorDefault,
+          customBlockSource: nil,
+          offsetToData: 0,
+          dataLength: outBytes,
+          flags: 0,
+          blockBufferOut: &outBlock
+        )
+        guard blkStatus == kCMBlockBufferNoErr, let finalBlock = outBlock else { continue }
+        pcmOut.withUnsafeBytes { raw in
+          if let base = raw.baseAddress {
+            CMBlockBufferReplaceDataBytes(
+              withSourceBytes: base,
+              blockBuffer: finalBlock,
+              offsetIntoDestination: 0,
+              dataLength: outBytes
+            )
+          }
+        }
+
+        var timing = CMSampleTimingInfo(
+          duration: CMTime(value: 1, timescale: CMTimeScale(sampleRate)),
+          presentationTimeStamp: CMTime(value: writtenFrames, timescale: CMTimeScale(sampleRate)),
+          decodeTimeStamp: .invalid
+        )
+        var outSample: CMSampleBuffer?
+        let sbStatus = CMSampleBufferCreate(
+          allocator: kCFAllocatorDefault,
+          dataBuffer: finalBlock,
+          dataReady: true,
+          makeDataReadyCallback: nil,
+          refcon: nil,
+          formatDescription: fmtDesc,
+          sampleCount: Int(takeFrames),
+          sampleTimingEntryCount: 1,
+          sampleTimingArray: &timing,
+          sampleSizeEntryCount: 0,
+          sampleSizeArray: nil,
+          sampleBufferOut: &outSample
+        )
+        if sbStatus == noErr, let finalSample = outSample {
+          audioInput.append(finalSample)
+        }
+        writtenFrames += takeFrames
+      }
+      reader.cancelReading()
+    }
+  }
+
+  private func finishEncoderLocked(completion: @escaping (Result<String, Error>) -> Void) {
+    guard let writer = assetWriter, let outPath = outputPath else {
+      completion(.failure(NSError(domain: "AsbVideoQuote", code: -5, userInfo: [NSLocalizedDescriptionKey: "No active encoder"])))
+      return
+    }
+    videoInput?.markAsFinished()
+    if let aPath = audioPath, let aIn = audioInput {
+      appendLoopedAudioLocked(audioPath: aPath, audioInput: aIn)
+      aIn.markAsFinished()
+    }
+    writer.finishWriting { [weak self] in
+      let err = writer.error
+      let status = writer.status
+      self?.assetWriter = nil
+      self?.videoInput = nil
+      self?.audioInput = nil
+      self?.pixelAdaptor = nil
+      self?.outputPath = nil
+      self?.audioPath = nil
+      if status == .completed {
+        completion(.success(outPath))
+      } else {
+        try? FileManager.default.removeItem(atPath: outPath)
+        completion(.failure(err ?? NSError(domain: "AsbVideoQuote", code: -6)))
+      }
+    }
+  }
+
+  private func cancelEncoderLocked() {
+    assetWriter?.cancelWriting()
+    if let outPath = outputPath {
+      try? FileManager.default.removeItem(atPath: outPath)
+    }
+    assetWriter = nil
+    videoInput = nil
+    audioInput = nil
+    pixelAdaptor = nil
+    outputPath = nil
+    audioPath = nil
   }
 }
