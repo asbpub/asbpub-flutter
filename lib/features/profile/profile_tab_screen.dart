@@ -1002,6 +1002,12 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                     ),
                     Divider(height: 1, color: palette.border),
                     _SettingsRowTile(
+                      svgIcon: AsbIcons.termsDocument,
+                      title: 'قوانین و مقررات',
+                      onTap: () => context.push('/terms'),
+                    ),
+                    Divider(height: 1, color: palette.border),
+                    _SettingsRowTile(
                       svgIcon: AsbIcons.flag,
                       title: 'پیشنهاد شما و گزارش مشکل',
                       onTap: () => showAsbFeedbackSheet(

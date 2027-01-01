@@ -21,8 +21,8 @@ String buildWorkShareSentence({
 }) {
   final cleanTitle = title.trim();
   return isPremium
-      ? '«$cleanTitle» را در نشر اسب مطالعه کنید:'
-      : '«$cleanTitle» را در نشر اسب رایگان مطالعه کنید:';
+      ? '«$cleanTitle» را در نشر اسب بخوانید:'
+      : '«$cleanTitle» را در نشر اسب رایگان بخوانید:';
 }
 
 /// Strips `?query` and `#fragment` from a canonical URL so shared links stay clean.
@@ -42,15 +42,47 @@ String cleanShareCanonicalUrl(String rawUrl) {
   return trimmed.split('#').first.split('?').first.trim();
 }
 
-/// Builds the share-sheet text (`sentence\ncanonicalUrl`) matching `54-work-share-card.js`.
+/// Builds the credit lines (`نوشته‌ی ...` and optional `ترجمه‌ی ...`).
+List<String> _buildWorkShareCredits({
+  String author = '',
+  String translator = '',
+}) {
+  final lines = <String>[];
+  final cleanAuthor = author.trim();
+  final cleanTranslator = translator.trim();
+  if (cleanAuthor.isNotEmpty) lines.add('نوشته‌ی $cleanAuthor');
+  if (cleanTranslator.isNotEmpty) lines.add('ترجمه‌ی $cleanTranslator');
+  return lines;
+}
+
+/// Builds the Telegram/X share text (`sentence\ncredits`) without URL.
+String buildWorkShareLinkText({
+  required String title,
+  required bool isPremium,
+  String author = '',
+  String translator = '',
+}) {
+  final sentence = buildWorkShareSentence(title: title, isPremium: isPremium);
+  final credits = _buildWorkShareCredits(author: author, translator: translator);
+  return [sentence, ...credits].join('\n');
+}
+
+/// Builds the share-sheet text (`sentence\ncanonicalUrl\ncredits`) matching `54-work-share-card.js`.
 String buildWorkShareCaption({
   required String title,
   required bool isPremium,
   required String canonicalUrl,
+  String author = '',
+  String translator = '',
 }) {
   final sentence = buildWorkShareSentence(title: title, isPremium: isPremium);
   final cleanUrl = cleanShareCanonicalUrl(canonicalUrl);
-  return cleanUrl.isNotEmpty ? '$sentence\n$cleanUrl' : sentence;
+  final credits = _buildWorkShareCredits(author: author, translator: translator);
+  return [
+    sentence,
+    if (cleanUrl.isNotEmpty) cleanUrl,
+    ...credits,
+  ].join('\n');
 }
 
 /// Builds the PNG attachment filename (`asbpub-<slug>.png`).
@@ -250,7 +282,7 @@ abstract final class WorkShareCardRenderer {
   }
 
   static void _drawFooterBandText(Canvas canvas, double bandY) {
-    const footLabel = 'در نشر اسب مطالعه کنید:';
+    const footLabel = 'در نشر اسب بخوانید:';
     const domainLabel = 'asbpub.org';
 
     final footPainter = TextPainter(

@@ -1379,16 +1379,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               label: 'پدیدآورنده',
                             ),
                           ),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(minWidth: 92),
-                            child: GoldStatCounter(
-                              isWide: isWide,
-                              value: PersianUtils.toPersianDigits(
-                                communityStats.supporters,
-                              ),
-                              label: 'حامی مالی',
-                            ),
-                          ),
                           if (communityStats.installs.total > 0)
                             ConstrainedBox(
                               constraints: const BoxConstraints(minWidth: 110),

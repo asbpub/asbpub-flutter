@@ -51,6 +51,7 @@ class AsbAppLinkHandler {
     '/collab',
     '/support',
     '/privacy',
+    '/terms',
     '/contact',
     '/gift',
   };

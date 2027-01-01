@@ -123,5 +123,45 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
 
     expect(find.text('لطفاً این بخش را پُر کنید.'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('اطلاعات تماس رسمی'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('اطلاعات تماس رسمی'), findsOneWidget);
+    expect(find.text('امیرمحمد شیرازیان (نشر اسب)'), findsOneWidget);
+    expect(find.text('۰۹۳۰۶۴۷۷۷۴۱'), findsOneWidget);
+    expect(find.text('۳۷۳۱۷۵۳۶۶۱'), findsOneWidget);
+    expect(find.text('همه‌روزه از ساعت ۹ تا ۲۱'), findsOneWidget);
+  });
+
+  testWidgets('Terms page renders 1:1 header, all 7 legal sections, and official Enamad details',
+      (tester) async {
+    await _pumpFramed(
+      tester,
+      const AsbInfoPageScreen(kind: AsbInfoPageKind.terms),
+    );
+
+    expect(find.text('قوانین و مقررات'), findsOneWidget);
+    for (final heading in const [
+      '۱. مشخصات ارائه‌دهنده‌ی خدمات (ماده‌ی ۳۳ قانون تجارت الکترونیکی)',
+      '۲. مشخصات آثار دیجیتال و اطلاعات پیش از خرید (ماده‌ی ۳۳ قانون تجارت الکترونیکی)',
+      '۳. پرداخت و تحویل آنی',
+      '۴. حق انصراف، لغو سفارش و بازگشت وجه (ماده‌ی ۳۷ و ۳۸ قانون تجارت الکترونیکی)',
+      '۵. حساب کاربری و کارت‌های هدیه',
+      '۶. حقوق مالکیت فکری و استفاده‌ی مجاز',
+      '۷. پشتیبانی، پیگیری و ثبت شکایات',
+    ]) {
+      await tester.scrollUntilVisible(
+        find.text(heading),
+        220,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text(heading), findsOneWidget);
+    }
+    expect(find.textContaining('۰۹۳۰۶۴۷۷۷۴۱'), findsWidgets);
+    expect(find.textContaining('۳۷۳۱۷۵۳۶۶۱'), findsWidgets);
+    expect(find.textContaining('asbpub.official@gmail.com'), findsWidgets);
   });
 }

@@ -591,6 +591,7 @@ class _FooterLinksCol extends StatelessWidget {
     ('همکاری با ما', '/collab'),
     ('ارتباط با ما', '/contact'),
     ('حریم خصوصی', '/privacy'),
+    ('قوانین و مقررات', '/terms'),
   ];
 
   @override

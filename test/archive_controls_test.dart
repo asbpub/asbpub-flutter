@@ -12,6 +12,7 @@ WorkSummary _book({
   required String title,
   required String author,
   required String category,
+  String translator = '',
   bool isPremium = false,
   int price = 0,
 }) =>
@@ -20,7 +21,7 @@ WorkSummary _book({
       slug: slug,
       title: title,
       author: author,
-      translator: '',
+      translator: translator,
       url: '/$category/$slug',
       key: '/$category/$slug',
       cover: '',
@@ -213,6 +214,48 @@ void main() {
     expect(find.text('نامه‌ی رایگان'), findsOneWidget);
     expect(find.text('تالار آینه'), findsNothing);
     expect(find.text('رایگان'), findsOneWidget);
+  });
+
+  testWidgets('supports combined تألیفی/ترجمه and رایگان/فروشی filters in category archive',
+      (tester) async {
+    final books = [
+      _book(slug: 'a1', title: 'داستان تألیفی رایگان', author: 'سارا', category: 'short-story/single', translator: '', isPremium: false),
+      _book(slug: 'a2', title: 'داستان ترجمه‌ی رایگان', author: 'ادگار', category: 'short-story/single', translator: 'مهدی', isPremium: false),
+      _book(slug: 'a3', title: 'داستان تألیفی فروشی', author: 'آرش', category: 'short-story/single', translator: '', isPremium: true, price: 70000),
+      _book(slug: 'a4', title: 'داستان ترجمه‌ی فروشی', author: 'فردریک', category: 'short-story/single', translator: 'امیرمحمد', isPremium: true, price: 90000),
+    ];
+    await tester.pumpWidget(_wrapArchive('short-story', books));
+    await tester.pump();
+
+    await tester.tap(find.byKey(const ValueKey<String>('archive_cat_picker_btn')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey<String>('archive_access_filter')), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('archive_origin_filter')), findsOneWidget);
+
+    await tester.tap(find.text('رایگان'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تألیفی'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('داستان تألیفی رایگان'), findsOneWidget);
+    expect(find.text('داستان ترجمه‌ی رایگان'), findsNothing);
+    expect(find.text('داستان تألیفی فروشی'), findsNothing);
+    expect(find.text('داستان ترجمه‌ی فروشی'), findsNothing);
+
+    await tester.tap(find.text('فروشی'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ترجمه'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('داستان ترجمه‌ی فروشی'), findsOneWidget);
+    expect(find.text('داستان تألیفی رایگان'), findsNothing);
+
+    await tester.tap(find.text('پاک کردن'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('داستان تألیفی رایگان'), findsOneWidget);
+    expect(find.text('داستان ترجمه‌ی فروشی'), findsOneWidget);
   });
 
   testWidgets('empty category displays exact website wording', (tester) async {

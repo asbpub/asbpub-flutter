@@ -18,7 +18,7 @@ import '../../shared/widgets/asb_toast.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
 
-enum AsbInfoPageKind { about, collab, support, privacy }
+enum AsbInfoPageKind { about, collab, support, privacy, terms }
 
 const _collabFormUrl =
     'https://docs.google.com/forms/d/e/1FAIpQLSe0zTNlCKoeumO1bMlDun-NpbD3uEr4m0-mJlcwGLImHGy_Ig/viewform';
@@ -34,6 +34,7 @@ class AsbInfoPageScreen extends StatelessWidget {
     return switch (kind) {
       AsbInfoPageKind.collab => const _CollabPage(),
       AsbInfoPageKind.privacy => const _PrivacyPage(),
+      AsbInfoPageKind.terms => const _TermsPage(),
       AsbInfoPageKind.about => const _AboutPage(),
       AsbInfoPageKind.support => const _SupportInfoPage(),
     };
@@ -638,6 +639,182 @@ class _PrivacyPage extends StatelessWidget {
                         Expanded(
                           child: Text(
                             _privacySections[s].items[i],
+                            textAlign: TextAlign.justify,
+                            style: TextStyle(
+                              fontFamily: AsbFonts.primary,
+                              fontSize: listSize,
+                              height: listHeight,
+                              color: palette.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+const _termsSections = <_PrivacySectionData>[
+  _PrivacySectionData(
+    iconSvg: AsbIcons.mapPin,
+    title: '۱. مشخصات ارائه‌دهنده‌ی خدمات (ماده‌ی ۳۳ قانون تجارت الکترونیکی)',
+    items: [
+      'این وبگاه با نام فارسی «نشر اسب» و نام لاتین «Asb Pub» به صاحب‌امتیازی امیرمحمد شیرازیان، در زمینه‌ی انتشار و عرضه‌ی قانونی آثار دیجیتال ادبی فعالیت می‌کند.',
+      'نشانی رسمی: استان قم، شهرستان قم، بخش مرکزی، شهر قنوات، محله‌ی باهنر، کوچه‌ی حاجی‌آباد ۱۸، کوچه‌ی باهنر ۱۳، پلاک ۱۰۰، طبقه‌ی همکف.',
+      'کد پستی: ۳۷۳۱۷۵۳۶۶۱',
+      'شماره‌ی تماس رسمی: ۰۹۳۰۶۴۷۷۷۴۱',
+      'پست الکترونیکی رسمی: asbpub.official@gmail.com',
+    ],
+  ),
+  _PrivacySectionData(
+    iconSvg: AsbIcons.bookOpenSimple,
+    title: '۲. مشخصات آثار دیجیتال و اطلاعات پیش از خرید (ماده‌ی ۳۳ قانون تجارت الکترونیکی)',
+    items: [
+      'همه‌ی آثار عرضه‌شده در نشر اسب به صورت دیجیتال و بدون نسخه‌ی چاپی هستند. پس از خرید، فایل مجزایی مانند PDF یا EPUB ارسال نمی‌شود و اثر خریداری‌شده مستقیم در حساب کاربری و کتاب‌خانه‌ی خریدار در دسترس قرار می‌گیرد.',
+      'بهای نهایی هر اثر به تومان، پیش از پرداخت در صفحه‌ی معرفی همان اثر به صورت شفاف نمایش داده می‌شود. هیچ هزینه‌ی ارسال، بسته‌بندی یا مبلغ پنهان دیگری به قیمت اعلام‌شده اضافه نمی‌شود.',
+      'برای آثار داستانی و کتاب‌های پولی، نمونه‌ی رایگان پیش از خرید در دسترس است تا خریدار بتواند پیش از پرداخت با کیفیت متن و محیط کتاب‌خوان آشنا شود.',
+      'زمان تقریبی مطالعه، نام پدیدآورندگان، معرفی کوتاه اثر و شرایط پیش‌فروش (در صورت پیش‌فروش بودن اثر) در صفحه‌ی هر اثر پیش از انجام معامله درج شده‌است.',
+    ],
+  ),
+  _PrivacySectionData(
+    iconSvg: AsbIcons.privacyCreditCard,
+    title: '۳. پرداخت و تحویل آنی',
+    items: [
+      'پرداخت از طریق درگاه بانکی اینترنتی عضو شبکه‌ی شتاب انجام می‌شود و بلافاصله پس از تأیید پرداخت، سفارش در حساب کاربری خریدار ثبت می‌شود.',
+      'آثار منتشرشده پس از پرداخت موفق به شکل تحویل آنی و خودکار در کتاب‌خانه‌ی کاربر فعال می‌شوند. مطالعه‌ی کتاب‌ها و داستان‌های خریداری‌شده در برنامه‌های بومی نشر اسب (اندروید، ویندوز و مک) و وب‌برنامه‌ی آی‌اواس انجام می‌شود و مقاله‌های مجله‌ی اسب مستقیم روی وبگاه نیز قابل مطالعه‌اند.',
+      'در سفارش‌های پیش‌فروش، تاریخ انتشار مورد انتظار پیش از خرید در صفحه‌ی اثر اعلام می‌شود و اثر در زمان انتشار به صورت خودکار به کتاب‌خانه‌ی خریدار افزوده می‌شود.',
+    ],
+  ),
+  _PrivacySectionData(
+    iconSvg: AsbIcons.refundRotate,
+    title: '۴. حق انصراف، لغو سفارش و بازگشت وجه (ماده‌ی ۳۷ و ۳۸ قانون تجارت الکترونیکی)',
+    items: [
+      'بر اساس ماده‌ی ۳۷ قانون تجارت الکترونیکی، مصرف‌کننده در معاملات از راه دور اصولاً تا ۷ روز کاری حق انصراف از معامله را دارد.',
+      'با توجه به ماده‌ی ۳۸ همین قانون (استثنائات حق انصراف در ارائه‌ی محتوای دیجیتال و خدماتی که تحویل آنی آن‌ها با درخواست خریدار آغاز شده‌است)، برای آثار دیجیتال منتشرشده پس از بررسی نمونه‌ی رایگان و فعال‌سازی آنی دسترسی کامل به متن، امکان انصراف سلیقه‌ای پس از تحویل وجود ندارد.',
+      'در موارد زیر، حق لغو سفارش و بازگشت وجه به صورت کامل و بدون کسر کارمزد محفوظ است:',
+      'پرداخت ناموفق یا کسر وجه تکراری که پس از تأیید بانکی باعث فعال نشدن اثر در کتاب‌خانه شده باشد.',
+      'وجود نقص فنی غیرقابل رفع در ارائه‌ی محتوای خریداری‌شده که مانع دسترسی به اثر شود و از سوی پشتیبانی برطرف نگردد.',
+      'درخواست انصراف از سفارش‌های پیش‌فروش پیش از زمان انتشار اثر (در مهلت ۷ روز کاری مطابق ماده‌ی ۳۷) یا تأخیر غیرموجه در انتشار از تاریخ اعلام‌شده.',
+      'در همه‌ی موارد واجد شرایط، بازگشت وجه پس از بررسی و تأیید درخواست، حداکثر ظرف ۷۲ ساعت کاری به همان حساب یا کارت بانکی مبدأ انجام می‌شود.',
+    ],
+  ),
+  _PrivacySectionData(
+    iconSvg: AsbIcons.privacyCommentGift,
+    title: '۵. حساب کاربری و کارت‌های هدیه',
+    items: [
+      'خرید آثار دیجیتال و نگهداری آن‌ها نیازمند ورود به حساب کاربری معتبر است و مسئولیت حفظ دسترسی به ایمیل و حساب کاربری بر عهده‌ی کاربر است.',
+      'کارت‌ها و کدهای هدیه‌ی صادرشده در نشر اسب پس از ثبت و فعال‌سازی در حساب گیرنده به صورت دائمی در کتاب‌خانه‌ی او قرار می‌گیرند و پیش از فعال‌سازی، غیرقابل تعویض با وجه نقد هستند.',
+      'نحوه‌ی نگهداری و حفاظت از داده‌های کاربران در صفحه‌ی «حریم خصوصی» به طور کامل شرح داده شده‌است.',
+    ],
+  ),
+  _PrivacySectionData(
+    iconSvg: AsbIcons.shieldCheck,
+    title: '۶. حقوق مالکیت فکری و استفاده‌ی مجاز',
+    items: [
+      'حقوق نشر، ترجمه، ویرایش و طراحی همه‌ی آثار منتشرشده در نشر اسب محفوظ است. خرید یک اثر تنها مجوز استفاده‌ی شخصی و غیرتجاری برای همان خریدار است.',
+      'هر گونه بازنشر، نسخه‌برداری کامل، فروش مجدد یا اشتراک‌گذاری غیرمجاز متن آثار خریداری‌شده در بیرون از بستر نشر اسب مجاز نیست.',
+    ],
+  ),
+  _PrivacySectionData(
+    iconSvg: AsbIcons.contactHeadset,
+    title: '۷. پشتیبانی، پیگیری و ثبت شکایات',
+    items: [
+      'برای پیگیری سفارش‌ها، درخواست بازگشت وجه یا ثبت شکایت می‌توانید از صفحه‌ی «ارتباط با ما»، پیام‌گیر تلگرام (@asb_pub_contact)، ایمیل asbpub.official@gmail.com یا شماره‌ی تماس ۰۹۳۰۶۴۷۷۷۴۱ استفاده کنید.',
+      'ساعات پاسخ‌گویی پشتیبانی همه‌روزه از ساعت ۹ تا ۲۱ است و همه‌ی پیام‌ها و شکایات ثبت‌شده حداکثر ظرف ۲۴ ساعت کاری بررسی و پاسخ داده می‌شوند.',
+    ],
+  ),
+];
+
+class _TermsPage extends StatelessWidget {
+  const _TermsPage();
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    final compact = MediaQuery.sizeOf(context).width <= 600;
+    final contentTop = compact ? 4.0 : 6.0;
+    final sectionBottom = compact ? 32.0 : 42.0;
+    final titleGap = compact ? 8.0 : 10.0;
+    final titleBottom = compact ? 14.0 : 18.0;
+    final titleSize = compact ? 16.8 : 18.88;
+    final iconSize = compact ? 22.0 : 26.0;
+    final listSize = compact ? 16.0 : 16.96;
+    final listHeight = compact ? 1.95 : 2.05;
+    final liBottom = compact ? 12.0 : 13.6;
+
+    return _NarrowInfoScaffold(
+      iconSvg: AsbIcons.termsDocument,
+      title: 'قوانین و مقررات',
+      children: [
+        SizedBox(height: contentTop),
+        for (var s = 0; s < _termsSections.length; s++) ...[
+          Padding(
+            padding: EdgeInsets.only(
+              bottom: s == _termsSections.length - 1 ? 0 : sectionBottom,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: EdgeInsets.only(bottom: titleBottom),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      AsbSvgIcon(
+                        _termsSections[s].iconSvg,
+                        size: iconSize,
+                        color: AsbColors.ochre,
+                      ),
+                      SizedBox(width: titleGap),
+                      Expanded(
+                        child: Text(
+                          _termsSections[s].title,
+                          style: TextStyle(
+                            fontFamily: AsbFonts.display,
+                            fontSize: titleSize,
+                            fontWeight: FontWeight.w700,
+                            height: 1.7,
+                            color: palette.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                for (var i = 0; i < _termsSections[s].items.length; i++)
+                  Padding(
+                    padding: EdgeInsetsDirectional.only(
+                      start: compact ? 8 : 10,
+                      bottom: i == _termsSections[s].items.length - 1
+                          ? 0
+                          : liBottom,
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: EdgeInsets.only(
+                            top: listSize * listHeight * 0.42,
+                            left: 10,
+                          ),
+                          child: Container(
+                            width: 6,
+                            height: 6,
+                            decoration: const BoxDecoration(
+                              color: AsbColors.ochre,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            _termsSections[s].items[i],
                             textAlign: TextAlign.justify,
                             style: TextStyle(
                               fontFamily: AsbFonts.primary,
@@ -1460,7 +1637,130 @@ class _ContactPageScreenState extends ConsumerState<ContactPageScreen> {
             ),
           ],
         ),
+        const SizedBox(height: 44),
+        Container(height: 1, color: palette.border),
+        const SizedBox(height: 36),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const AsbSvgIcon(
+                  AsbIcons.mapPin,
+                  size: 20,
+                  color: AsbColors.ochre,
+                ),
+                const SizedBox(width: 8),
+                Text('اطلاعات تماس رسمی', style: sectionTitleStyle),
+              ],
+            ),
+            const SizedBox(height: 18),
+            _OfficialContactRow(
+              label: 'صاحب امتیاز',
+              value: 'امیرمحمد شیرازیان (نشر اسب)',
+            ),
+            _OfficialContactRow(
+              label: 'شماره‌ی تماس',
+              value: '۰۹۳۰۶۴۷۷۷۴۱',
+              isLtr: true,
+              onTap: () => launchUrl(
+                Uri.parse('tel:+989306477741'),
+                mode: LaunchMode.externalApplication,
+              ),
+            ),
+            _OfficialContactRow(
+              label: 'پست الکترونیکی',
+              value: 'asbpub.official@gmail.com',
+              isLtr: true,
+              onTap: () => launchUrl(
+                Uri.parse('mailto:asbpub.official@gmail.com'),
+                mode: LaunchMode.externalApplication,
+              ),
+            ),
+            const _OfficialContactRow(
+              label: 'کد پستی',
+              value: '۳۷۳۱۷۵۳۶۶۱',
+              isLtr: true,
+            ),
+            const _OfficialContactRow(
+              label: 'نشانی',
+              value:
+                  'استان قم، شهرستان قم، بخش مرکزی، شهر قنوات، محله‌ی باهنر، کوچه‌ی حاجی‌آباد ۱۸، کوچه‌ی باهنر ۱۳، پلاک ۱۰۰، طبقه‌ی همکف',
+            ),
+            const _OfficialContactRow(
+              label: 'ساعات پاسخ‌گویی',
+              value: 'همه‌روزه از ساعت ۹ تا ۲۱',
+              showDivider: false,
+            ),
+          ],
+        ),
       ],
+    );
+  }
+}
+
+class _OfficialContactRow extends StatelessWidget {
+  const _OfficialContactRow({
+    required this.label,
+    required this.value,
+    this.isLtr = false,
+    this.onTap,
+    this.showDivider = true,
+  });
+
+  final String label;
+  final String value;
+  final bool isLtr;
+  final VoidCallback? onTap;
+  final bool showDivider;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.asb;
+    final valueWidget = Text(
+      value,
+      textDirection: isLtr ? TextDirection.ltr : TextDirection.rtl,
+      style: TextStyle(
+        fontFamily: AsbFonts.primary,
+        fontSize: 14.4,
+        height: 1.8,
+        fontWeight: onTap != null ? FontWeight.w600 : FontWeight.w400,
+        color: onTap != null ? AsbColors.ochre : palette.textPrimary,
+      ),
+    );
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 11),
+      decoration: showDivider
+          ? BoxDecoration(
+              border: Border(bottom: BorderSide(color: palette.border)),
+            )
+          : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontFamily: AsbFonts.primary,
+              fontSize: 12.6,
+              fontWeight: FontWeight.w700,
+              color: palette.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 4),
+          if (onTap != null)
+            MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onTap,
+                child: valueWidget,
+              ),
+            )
+          else
+            valueWidget,
+        ],
+      ),
     );
   }
 }

@@ -234,6 +234,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
         title: title,
         url: shareUrl,
         isPremium: isPremium,
+        author: author,
+        translator: translator,
         bytesFuture: bytesFuture,
       );
       return;
@@ -253,6 +255,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
           title: title,
           isPremium: isPremium,
           canonicalUrl: shareUrl,
+          author: author,
+          translator: translator,
         );
         await WorkShareCardService.shareWorkCardNative(
           pngFile: file,
@@ -273,6 +277,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
       title: title,
       url: shareUrl,
       isPremium: isPremium,
+      author: author,
+      translator: translator,
       bytesFuture: bytesFuture,
     );
   }
@@ -2839,6 +2845,8 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
             title: title,
             url: shareUrl,
             isPremium: isPremium,
+            author: author,
+            translator: translator,
             bytesFuture: _ensureShareCardPrepared(
               title: title,
               author: author,
@@ -6764,17 +6772,23 @@ Future<void> _openShareModal(
   required String title,
   required String url,
   required bool isPremium,
+  String author = '',
+  String translator = '',
   required Future<Uint8List?> bytesFuture,
 }) {
   final cleanUrl = cleanShareCanonicalUrl(url);
-  final sentenceText = buildWorkShareSentence(
+  final sentenceText = buildWorkShareLinkText(
     title: title,
     isPremium: isPremium,
+    author: author,
+    translator: translator,
   );
   final caption = buildWorkShareCaption(
     title: title,
     isPremium: isPremium,
     canonicalUrl: cleanUrl,
+    author: author,
+    translator: translator,
   );
   final encodedUrl = Uri.encodeComponent(cleanUrl);
   final encodedSentence = Uri.encodeComponent(sentenceText);

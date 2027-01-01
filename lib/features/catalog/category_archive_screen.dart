@@ -16,6 +16,11 @@ import '../../shared/widgets/work_card.dart';
 
 enum _AccessFilter { all, free, paid }
 
+enum _OriginFilter { all, original, translated }
+
+/// Returns true when a work has a non-empty translator credit.
+bool isTranslatedWork(WorkSummary work) => work.translator.trim().isNotEmpty;
+
 enum _ArchiveSort { newest, oldest, popular, title, author }
 
 const _kLatestCategoryOrder = [
@@ -41,6 +46,7 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
   static const double _kControlHeight = kAsbArchiveControlHeight;
 
   _AccessFilter _filter = _AccessFilter.all;
+  _OriginFilter _originFilter = _OriginFilter.all;
   _ArchiveSort _sort = _ArchiveSort.newest;
   String _latestCategory = 'all';
   String? _openPicker;
@@ -115,119 +121,229 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
   }
 
   String _categoryTriggerLabel({required bool hasCategoryMenu}) {
-    final catActive = hasCategoryMenu && _latestCategory != 'all';
-    final catLabel = catActive ? PersianUtils.categoryLabel(_latestCategory) : '';
+    final parts = <String>[];
+    if (hasCategoryMenu && _latestCategory != 'all') {
+      parts.add(PersianUtils.categoryLabel(_latestCategory));
+    }
     final accessText = switch (_filter) {
       _AccessFilter.all => '',
       _AccessFilter.free => 'رایگان',
       _AccessFilter.paid => 'فروشی',
     };
-    if (catActive && accessText.isNotEmpty) {
-      return '$catLabel · $accessText';
+    if (accessText.isNotEmpty) parts.add(accessText);
+    final originText = switch (_originFilter) {
+      _OriginFilter.all => '',
+      _OriginFilter.original => 'تألیفی',
+      _OriginFilter.translated => 'ترجمه',
+    };
+    if (originText.isNotEmpty) parts.add(originText);
+    if (parts.isEmpty) return 'دسته‌بندی';
+    if (hasCategoryMenu && _latestCategory == 'all') {
+      return 'دسته‌بندی · ${parts.join(' · ')}';
     }
-    if (catActive) {
-      return catLabel;
-    }
-    if (accessText.isNotEmpty) {
-      return hasCategoryMenu ? 'دسته‌بندی · $accessText' : accessText;
-    }
-    return 'دسته‌بندی';
+    return parts.join(' · ');
   }
 
-  Future<void> _showAccessPopover(
+  bool _matchesAccess(WorkSummary b, _AccessFilter f) => switch (f) {
+        _AccessFilter.all => true,
+        _AccessFilter.free => !b.isUpcoming && !b.isPremium,
+        _AccessFilter.paid => !b.isUpcoming && b.isPremium,
+      };
+
+  bool _matchesOrigin(WorkSummary b, _OriginFilter f) => switch (f) {
+        _OriginFilter.all => true,
+        _OriginFilter.original => !isTranslatedWork(b),
+        _OriginFilter.translated => isTranslatedWork(b),
+      };
+
+  Future<void> _showFilterPopover(
     BuildContext anchorContext,
-    List<WorkSummary> baseItems,
-  ) async {
+    List<WorkSummary> baseItems, {
+    required bool showAccessFilter,
+    required bool showOriginFilter,
+  }) async {
     setState(() => _openPicker = 'access');
     final palette = context.asb;
+    var localFilter = _filter;
+    var localOrigin = _originFilter;
     final freeCount = baseItems.where((b) => !b.isUpcoming && !b.isPremium).length;
     final paidCount = baseItems.where((b) => !b.isUpcoming && b.isPremium).length;
+    final useCombinedSegments = showOriginFilter;
     try {
       await showAsbAnchoredArchiveDialog<void>(
         context: context,
         anchorContext: anchorContext,
         alignRightEdge: true,
-        minWidth: 210.0,
-        maxWidthCap: 280.0,
-        builder: (dialogCtx) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'دسته‌بندی و دسترسی',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: AsbFonts.ui,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: palette.textMuted,
-                      ),
-                    ),
-                  ),
-                  if (_filter != _AccessFilter.all) ...[
-                    const SizedBox(width: 8),
-                    MouseRegion(
-                      cursor: SystemMouseCursors.click,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () {
-                          if (mounted) {
-                            setState(() => _filter = _AccessFilter.all);
-                          }
-                          Navigator.of(dialogCtx).pop();
-                        },
-                        child: const Text(
-                          'پاک کردن',
+        minWidth: useCombinedSegments ? 244.0 : 210.0,
+        maxWidthCap: 304.0,
+        builder: (dialogCtx) => StatefulBuilder(
+          builder: (_, setPopoverState) {
+            final hasAnyFilter = localFilter != _AccessFilter.all ||
+                localOrigin != _OriginFilter.all;
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'دسته‌بندی و دسترسی',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontFamily: AsbFonts.ui,
-                            fontSize: 11.5,
+                            fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: AsbColors.ochre,
+                            color: palette.textMuted,
                           ),
                         ),
                       ),
+                      if (hasAnyFilter) ...[
+                        const SizedBox(width: 8),
+                        MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () {
+                              setPopoverState(() {
+                                localFilter = _AccessFilter.all;
+                                localOrigin = _OriginFilter.all;
+                              });
+                              if (mounted) {
+                                setState(() {
+                                  _filter = _AccessFilter.all;
+                                  _originFilter = _OriginFilter.all;
+                                });
+                              }
+                              Navigator.of(dialogCtx).pop();
+                            },
+                            child: const Text(
+                              'پاک کردن',
+                              style: TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: AsbColors.ochre,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                Divider(height: 1, color: palette.border),
+                if (useCombinedSegments) ...[
+                  if (showAccessFilter)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
+                      child: Container(
+                        key: const ValueKey<String>('archive_access_filter'),
+                        height: _kControlHeight,
+                        padding: const EdgeInsets.all(3),
+                        decoration: BoxDecoration(
+                          color: palette.surfaceHover,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: palette.border),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final entry in [
+                              (val: _AccessFilter.all, label: 'همه'),
+                              (val: _AccessFilter.free, label: 'رایگان'),
+                              (val: _AccessFilter.paid, label: 'فروشی'),
+                            ])
+                              Expanded(
+                                child: AsbSegmentPillItem(
+                                  label: entry.label,
+                                  selected: localFilter == entry.val,
+                                  compact: true,
+                                  onTap: () {
+                                    setPopoverState(() => localFilter = entry.val);
+                                    if (mounted) {
+                                      setState(() => _filter = entry.val);
+                                    }
+                                  },
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ],
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+                    child: Container(
+                      key: const ValueKey<String>('archive_origin_filter'),
+                      height: _kControlHeight,
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: palette.surfaceHover,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: palette.border),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final entry in [
+                            (val: _OriginFilter.all, label: 'همه'),
+                            (val: _OriginFilter.original, label: 'تألیفی'),
+                            (val: _OriginFilter.translated, label: 'ترجمه'),
+                          ])
+                            Expanded(
+                              child: AsbSegmentPillItem(
+                                label: entry.label,
+                                selected: localOrigin == entry.val,
+                                compact: true,
+                                onTap: () {
+                                  setPopoverState(() => localOrigin = entry.val);
+                                  if (mounted) {
+                                    setState(() => _originFilter = entry.val);
+                                  }
+                                },
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ] else ...[
+                  const SizedBox(height: 4),
+                  for (final opt in [
+                    (
+                      val: _AccessFilter.all,
+                      label: 'همه',
+                      count: baseItems.length,
+                    ),
+                    (
+                      val: _AccessFilter.free,
+                      label: 'رایگان',
+                      count: freeCount,
+                    ),
+                    (
+                      val: _AccessFilter.paid,
+                      label: 'فروشی',
+                      count: paidCount,
+                    ),
+                  ])
+                    AsbArchiveOptionTile(
+                      label: opt.label,
+                      count: opt.count,
+                      selected: _filter == opt.val,
+                      onTap: () {
+                        if (mounted) {
+                          setState(() => _filter = opt.val);
+                        }
+                        Navigator.of(dialogCtx).pop();
+                      },
+                    ),
                 ],
-              ),
-            ),
-            Divider(height: 1, color: palette.border),
-            const SizedBox(height: 4),
-            for (final opt in [
-              (
-                val: _AccessFilter.all,
-                label: 'همه',
-                count: baseItems.length,
-              ),
-              (
-                val: _AccessFilter.free,
-                label: 'رایگان',
-                count: freeCount,
-              ),
-              (
-                val: _AccessFilter.paid,
-                label: 'فروشی',
-                count: paidCount,
-              ),
-            ])
-              AsbArchiveOptionTile(
-                label: opt.label,
-                count: opt.count,
-                selected: _filter == opt.val,
-                onTap: () {
-                  if (mounted) {
-                    setState(() => _filter = opt.val);
-                  }
-                  Navigator.of(dialogCtx).pop();
-                },
-              ),
-          ],
+              ],
+            );
+          },
         ),
       );
     } finally {
@@ -242,29 +358,29 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
     List<WorkSummary> baseItems,
     List<({String slug, String label, int count})> categories,
     bool showAccessFilter,
+    bool showOriginFilter,
   ) async {
     setState(() => _openPicker = 'category');
     final palette = context.asb;
     var localCat = _latestCategory;
     var localFilter = _filter;
+    var localOrigin = _originFilter;
 
     void applyCategoryChoice(String slug, BuildContext dialogCtx) {
       if (!mounted) return;
       setState(() {
         _latestCategory = slug;
-        if (_filter != _AccessFilter.all) {
+        if (_filter != _AccessFilter.all || _originFilter != _OriginFilter.all) {
           final hasMatch = baseItems.any((b) {
             final catOk = slug == 'all' ||
                 b.category.split('/').first.toLowerCase() == slug;
-            if (!catOk) return false;
-            return switch (_filter) {
-              _AccessFilter.all => true,
-              _AccessFilter.free => !b.isUpcoming && !b.isPremium,
-              _AccessFilter.paid => !b.isUpcoming && b.isPremium,
-            };
+            return catOk &&
+                _matchesAccess(b, _filter) &&
+                _matchesOrigin(b, _originFilter);
           });
           if (!hasMatch) {
             _filter = _AccessFilter.all;
+            _originFilter = _OriginFilter.all;
           }
         }
       });
@@ -280,8 +396,9 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
         maxWidthCap: 296.0,
         builder: (dialogCtx) => StatefulBuilder(
           builder: (_, setPopoverState) {
-            final hasAnyFilter =
-                localCat != 'all' || localFilter != _AccessFilter.all;
+            final hasAnyFilter = localCat != 'all' ||
+                localFilter != _AccessFilter.all ||
+                localOrigin != _OriginFilter.all;
             final options = <AsbArchiveSheetOption<String>>[
               AsbArchiveSheetOption<String>(
                 value: 'all',
@@ -329,6 +446,7 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
                                 setState(() {
                                   _latestCategory = 'all';
                                   _filter = _AccessFilter.all;
+                                  _originFilter = _OriginFilter.all;
                                 });
                               }
                               Navigator.of(dialogCtx).pop();
@@ -351,7 +469,7 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
                 Divider(height: 1, color: palette.border),
                 if (showAccessFilter) ...[
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+                    padding: EdgeInsets.fromLTRB(4, 8, 4, showOriginFilter ? 4 : 8),
                     child: Container(
                       key: const ValueKey<String>('archive_access_filter'),
                       height: _kControlHeight,
@@ -386,8 +504,47 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
                       ),
                     ),
                   ),
-                  Divider(height: 1, color: palette.border),
                 ],
+                if (showOriginFilter) ...[
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(4, showAccessFilter ? 4 : 8, 4, 8),
+                    child: Container(
+                      key: const ValueKey<String>('archive_origin_filter'),
+                      height: _kControlHeight,
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: palette.surfaceHover,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: palette.border),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final entry in [
+                            (val: _OriginFilter.all, label: 'همه'),
+                            (val: _OriginFilter.original, label: 'تألیفی'),
+                            (val: _OriginFilter.translated, label: 'ترجمه'),
+                          ])
+                            Expanded(
+                              child: AsbSegmentPillItem(
+                                label: entry.label,
+                                selected: localOrigin == entry.val,
+                                compact: true,
+                                onTap: () {
+                                  setPopoverState(() => localOrigin = entry.val);
+                                  if (mounted) {
+                                    setState(() => _originFilter = entry.val);
+                                  }
+                                },
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+                if (showAccessFilter || showOriginFilter)
+                  Divider(height: 1, color: palette.border),
                 const SizedBox(height: 4),
                 for (final opt in options)
                   AsbArchiveOptionTile(
@@ -441,6 +598,10 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
     final hasPaid = baseItems.any((b) => !b.isUpcoming && b.isPremium);
     final showAccessFilter = hasFree && hasPaid;
 
+    final hasOriginal = baseItems.any((b) => !isTranslatedWork(b));
+    final hasTranslated = baseItems.any((b) => isTranslatedWork(b));
+    final showOriginFilter = hasOriginal && hasTranslated;
+
     final latestCats = _isLatest
         ? _buildLatestCategories(baseItems)
         : const <({String slug, String label, int count})>[];
@@ -455,12 +616,9 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
         final topSlug = b.category.split('/').first.toLowerCase();
         if (topSlug != _latestCategory) return false;
       }
-      if (!showAccessFilter) return true;
-      return switch (_filter) {
-        _AccessFilter.all => true,
-        _AccessFilter.free => !b.isUpcoming && !b.isPremium,
-        _AccessFilter.paid => !b.isUpcoming && b.isPremium,
-      };
+      if (showAccessFilter && !_matchesAccess(b, _filter)) return false;
+      if (showOriginFilter && !_matchesOrigin(b, _originFilter)) return false;
+      return true;
     }).toList();
 
     final originalIndex = <String, int>{
@@ -562,7 +720,7 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        if (showCategoryMenu || showAccessFilter)
+                        if (showCategoryMenu || showAccessFilter || showOriginFilter)
                           Flexible(
                             child: Builder(
                               builder: (catBtnCtx) => AsbArchivePickerTrigger(
@@ -575,7 +733,8 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
                                 ),
                                 isActive: (showCategoryMenu &&
                                         _latestCategory != 'all') ||
-                                    _filter != _AccessFilter.all,
+                                    _filter != _AccessFilter.all ||
+                                    _originFilter != _OriginFilter.all,
                                 isOpen: _openPicker == 'category' ||
                                     _openPicker == 'access',
                                 onTap: () => showCategoryMenu
@@ -584,8 +743,14 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
                                         baseItems,
                                         latestCats,
                                         showAccessFilter,
+                                        showOriginFilter,
                                       )
-                                    : _showAccessPopover(catBtnCtx, baseItems),
+                                    : _showFilterPopover(
+                                        catBtnCtx,
+                                        baseItems,
+                                        showAccessFilter: showAccessFilter,
+                                        showOriginFilter: showOriginFilter,
+                                      ),
                               ),
                             ),
                           )
@@ -663,6 +828,7 @@ class _CategoryArchiveScreenState extends ConsumerState<CategoryArchiveScreen> {
                           onPressed: () {
                             setState(() {
                               _filter = _AccessFilter.all;
+                              _originFilter = _OriginFilter.all;
                               final anyInCat = !_isLatest ||
                                   _latestCategory == 'all' ||
                                   baseItems.any(

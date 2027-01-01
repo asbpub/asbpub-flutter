@@ -214,6 +214,12 @@ GoRouter createAsbRouter({String initialLocation = '/'}) {
                 const AsbInfoPageScreen(kind: AsbInfoPageKind.privacy),
           ),
           GoRoute(
+            path: '/terms',
+            parentNavigatorKey: _shellNavigatorKey,
+            builder: (_, _) =>
+                const AsbInfoPageScreen(kind: AsbInfoPageKind.terms),
+          ),
+          GoRoute(
             path: '/contact',
             parentNavigatorKey: _shellNavigatorKey,
             builder: (_, _) => const ContactPageScreen(),

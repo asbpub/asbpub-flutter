@@ -60,6 +60,18 @@ import 'reader_vertical_view.dart';
 
 export 'reader_selectable_paragraph.dart' show extractQuoteStyledParagraphs;
 
+/// Matches `Ctrl + F` / `Cmd + F` (including Persian layout `Ctrl + ب` via physical key).
+bool isReaderFindShortcut(
+  KeyEvent event, {
+  required bool isCtrlOrMetaPressed,
+  required bool isAltPressed,
+}) {
+  if (event is! KeyDownEvent) return false;
+  if (!isCtrlOrMetaPressed || isAltPressed) return false;
+  return event.logicalKey == LogicalKeyboardKey.keyF ||
+      event.physicalKey == PhysicalKeyboardKey.keyF;
+}
+
 class ReaderScreen extends ConsumerStatefulWidget {
   const ReaderScreen({
     super.key,
@@ -709,6 +721,18 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     final ctrlOrMeta = HardwareKeyboard.instance.isControlPressed ||
         HardwareKeyboard.instance.isMetaPressed;
     if (isDesktopNative && ctrlOrMeta) {
+      if (isReaderFindShortcut(
+        event,
+        isCtrlOrMetaPressed: true,
+        isAltPressed: HardwareKeyboard.instance.isAltPressed,
+      )) {
+        if (!_sheetOpen &&
+            _doc != null &&
+            (ModalRoute.of(context)?.isCurrent ?? true)) {
+          _openSearchSheet(ref.read(readerSettingsProvider));
+        }
+        return KeyEventResult.handled;
+      }
       final fontNotifier = ref.read(readerSettingsProvider.notifier);
       if (key == LogicalKeyboardKey.equal ||
           key == LogicalKeyboardKey.numpadAdd ||

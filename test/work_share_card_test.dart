@@ -47,26 +47,52 @@ Future<ui.Image> _decodePng(Uint8List bytes) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('free work share sentence includes «رایگان» and caption puts URL on next line', () {
+  test('free work share sentence includes «رایگان» and caption appends URL, author, and translator', () {
     expect(
       buildWorkShareSentence(title: 'خودتنهاپندار', isPremium: false),
-      '«خودتنهاپندار» را در نشر اسب رایگان مطالعه کنید:',
+      '«خودتنهاپندار» را در نشر اسب رایگان بخوانید:',
     );
     expect(
       buildWorkShareCaption(
         title: 'خودتنهاپندار',
         isPremium: false,
         canonicalUrl: 'https://www.asbpub.ir/flash-fiction/fredric-brown/solipsist',
+        author: 'فردریک براون',
+        translator: 'امیرمحمد شیرازیان',
       ),
-      '«خودتنهاپندار» را در نشر اسب رایگان مطالعه کنید:\n'
-      'https://www.asbpub.ir/flash-fiction/fredric-brown/solipsist',
+      '«خودتنهاپندار» را در نشر اسب رایگان بخوانید:\n'
+      'https://www.asbpub.ir/flash-fiction/fredric-brown/solipsist\n'
+      'نوشته‌ی فردریک براون\n'
+      'ترجمه‌ی امیرمحمد شیرازیان',
+    );
+    expect(
+      buildWorkShareLinkText(
+        title: 'خودتنهاپندار',
+        isPremium: false,
+        author: 'فردریک براون',
+        translator: 'امیرمحمد شیرازیان',
+      ),
+      '«خودتنهاپندار» را در نشر اسب رایگان بخوانید:\n'
+      'نوشته‌ی فردریک براون\n'
+      'ترجمه‌ی امیرمحمد شیرازیان',
     );
   });
 
-  test('paid work share sentence omits «رایگان»', () {
+  test('paid work share sentence omits «رایگان» and omits translator when non-translated', () {
     expect(
       buildWorkShareSentence(title: 'خروجی غربی', isPremium: true),
-      '«خروجی غربی» را در نشر اسب مطالعه کنید:',
+      '«خروجی غربی» را در نشر اسب بخوانید:',
+    );
+    expect(
+      buildWorkShareCaption(
+        title: 'خروجی غربی',
+        isPremium: true,
+        canonicalUrl: 'https://www.asbpub.org/novel/mohsin-hamid/exit-west',
+        author: 'محسن حامد',
+      ),
+      '«خروجی غربی» را در نشر اسب بخوانید:\n'
+      'https://www.asbpub.org/novel/mohsin-hamid/exit-west\n'
+      'نوشته‌ی محسن حامد',
     );
     expect(
       workShareFilename('exit-west'),

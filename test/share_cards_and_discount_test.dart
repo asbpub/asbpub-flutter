@@ -234,10 +234,15 @@ void main() {
       title: 'خروجی غربی',
       isPremium: true,
       canonicalUrl: 'https://www.asbpub.org/novel/mohsin-hamid/exit-west?foo=bar',
+      author: 'محسن حامد',
+      translator: 'مهدی یزدانی',
     );
     expect(
       workCaption,
-      '«خروجی غربی» را در نشر اسب مطالعه کنید:\nhttps://www.asbpub.org/novel/mohsin-hamid/exit-west',
+      '«خروجی غربی» را در نشر اسب بخوانید:\n'
+      'https://www.asbpub.org/novel/mohsin-hamid/exit-west\n'
+      'نوشته‌ی محسن حامد\n'
+      'ترجمه‌ی مهدی یزدانی',
     );
   });
 
