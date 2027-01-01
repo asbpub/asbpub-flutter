@@ -13,6 +13,7 @@ import '../../../core/providers/currency_preference.dart';
 import '../../../core/services/spotlight_service.dart';
 import '../../../core/theme/asb_tokens.dart';
 import '../../../core/utils/persian_utils.dart';
+import '../../../shared/widgets/asb_close_button.dart';
 import '../../../shared/widgets/asb_icons.dart';
 import '../../../shared/widgets/asb_support_animations.dart';
 import '../../../shared/widgets/asb_toast.dart';
@@ -1690,15 +1691,9 @@ class _FreeWeekDialogState extends ConsumerState<_FreeWeekDialog> {
           children: [
             Align(
               alignment: AlignmentDirectional.topEnd,
-              child: IconButton(
+              child: AsbCloseButton(
+                color: palette.textSecondary,
                 onPressed: _dismiss,
-                visualDensity: VisualDensity.compact,
-                tooltip: 'بستن',
-                icon: AsbSvgIcon(
-                  AsbIcons.close,
-                  size: 18,
-                  color: palette.textSecondary,
-                ),
               ),
             ),
             Row(

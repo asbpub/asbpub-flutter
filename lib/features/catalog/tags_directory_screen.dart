@@ -7,6 +7,7 @@ import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../core/utils/topic_taxonomy.dart';
+import '../../shared/widgets/asb_close_button.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
@@ -224,17 +225,12 @@ class _TagsDirectoryScreenState extends ConsumerState<TagsDirectoryScreen> {
                       size: 20,
                     ),
                     suffixIcon: _searchCtrl.text.isNotEmpty
-                        ? IconButton(
-                            tooltip: 'پاک کردن',
+                        ? AsbCloseButton.fieldClear(
+                            color: palette.textMuted,
                             onPressed: () {
                               _searchCtrl.clear();
                               setState(() {});
                             },
-                            icon: Icon(
-                              Icons.close_rounded,
-                              color: palette.textMuted,
-                              size: 18,
-                            ),
                           )
                         : null,
                     filled: true,

@@ -8,6 +8,7 @@ import '../../../core/models/work_summary.dart';
 import '../../../core/network/asb_image_cache.dart';
 import '../../../core/theme/asb_tokens.dart';
 import '../../../core/utils/persian_utils.dart';
+import '../../../shared/widgets/asb_close_button.dart';
 import '../../../shared/widgets/asb_icons.dart';
 import '../../../shared/widgets/asb_rounded_frame.dart';
 import '../../../shared/widgets/asb_text_context_menu.dart';
@@ -83,23 +84,16 @@ class _LibraryOfflineViewState extends ConsumerState<LibraryOfflineView> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (_query.isNotEmpty)
-                    IconButton(
+                    AsbCloseButton(
                       tooltip: 'پاک کردن',
-                      splashRadius: 16,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(
-                        minWidth: 32,
-                        minHeight: 32,
-                      ),
+                      size: 28,
+                      iconSize: 16,
+                      borderRadius: 7,
+                      color: palette.textMuted,
                       onPressed: () {
                         _searchCtrl.clear();
                         setState(() => _query = '');
                       },
-                      icon: Icon(
-                        Icons.close_rounded,
-                        size: 18,
-                        color: palette.textMuted,
-                      ),
                     ),
                   Padding(
                     padding: const EdgeInsetsDirectional.only(

@@ -473,12 +473,20 @@ void FlutterWindow::HideToTray() {
 void FlutterWindow::RestoreFromTray() {
   HWND hwnd = GetHandle();
   if (!hwnd) return;
-  ::ShowWindow(hwnd, SW_SHOW);
+  ::AllowSetForegroundWindow(ASFW_ANY);
   if (::IsIconic(hwnd)) {
     ::ShowWindow(hwnd, SW_RESTORE);
+  } else {
+    ::ShowWindow(hwnd, SW_SHOW);
   }
   ::BringWindowToTop(hwnd);
-  ::SetForegroundWindow(hwnd);
+  if (!::SetForegroundWindow(hwnd)) {
+    ::SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0,
+                   SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+    ::SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0,
+                   SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+    ::SetForegroundWindow(hwnd);
+  }
   SetBadgeCount(0);
   if (push_channel_) {
     push_channel_->InvokeMethod("onWindowFocused", nullptr);

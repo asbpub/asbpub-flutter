@@ -10,6 +10,7 @@ import '../../../core/theme/asb_tokens.dart';
 import '../../../core/utils/persian_utils.dart';
 import '../../../core/utils/platform_utils.dart';
 import '../../../shared/widgets/asb_adaptive_sheet.dart';
+import '../../../shared/widgets/asb_close_button.dart';
 import '../../../shared/widgets/asb_confirm_dialog.dart';
 import '../../../shared/widgets/asb_icons.dart';
 import '../../../shared/widgets/asb_rounded_frame.dart';
@@ -60,25 +61,36 @@ class _LibraryReadingPathViewState extends State<LibraryReadingPathView> {
               borderRadius: isDesktopNative
                   ? BorderRadius.circular(20)
                   : const BorderRadius.vertical(top: Radius.circular(20)),
+              border: isDesktopNative ? Border.all(color: palette.border) : null,
             ),
             padding: EdgeInsets.fromLTRB(
               16,
-              12,
+              isDesktopNative ? 16 : 12,
               16,
-              MediaQuery.viewPaddingOf(ctx).bottom + 16,
+              (isDesktopNative ? 0 : MediaQuery.viewPaddingOf(ctx).bottom) + 16,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  'مرتب‌سازی مسیر مطالعه',
-                  style: TextStyle(
-                    fontFamily: AsbFonts.display,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: palette.textPrimary,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'مرتب‌سازی مسیر مطالعه',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.display,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                    ),
+                    AsbCloseButton(
+                      color: palette.textSecondary,
+                      onPressed: () => Navigator.of(ctx).pop(),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 10),
                 for (final mode in _PathSortMode.values)
@@ -358,25 +370,36 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
               borderRadius: isDesktopNative
                   ? BorderRadius.circular(20)
                   : const BorderRadius.vertical(top: Radius.circular(20)),
+              border: isDesktopNative ? Border.all(color: palette.border) : null,
             ),
             padding: EdgeInsets.fromLTRB(
               16,
-              12,
+              isDesktopNative ? 16 : 12,
               16,
-              MediaQuery.viewPaddingOf(ctx).bottom + 16,
+              (isDesktopNative ? 0 : MediaQuery.viewPaddingOf(ctx).bottom) + 16,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  'مرتب‌سازی',
-                  style: TextStyle(
-                    fontFamily: AsbFonts.display,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: palette.textPrimary,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'مرتب‌سازی',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.display,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                    ),
+                    AsbCloseButton(
+                      color: palette.textSecondary,
+                      onPressed: () => Navigator.of(ctx).pop(),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 8),
                 ListTile(
@@ -432,16 +455,40 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
             borderRadius: isDesktopNative
                 ? BorderRadius.circular(20)
                 : const BorderRadius.vertical(top: Radius.circular(20)),
+            border: isDesktopNative ? Border.all(color: palette.border) : null,
           ),
           padding: EdgeInsets.fromLTRB(
             16,
-            12,
+            isDesktopNative ? 14 : 12,
             16,
-            MediaQuery.viewPaddingOf(ctx).bottom + 16,
+            (isDesktopNative ? 0 : MediaQuery.viewPaddingOf(ctx).bottom) + 16,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (isDesktopNative) ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        shelf.name,
+                        style: TextStyle(
+                          fontFamily: AsbFonts.display,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          color: palette.textPrimary,
+                        ),
+                      ),
+                    ),
+                    AsbCloseButton(
+                      color: palette.textSecondary,
+                      onPressed: () => Navigator.of(ctx).pop(),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Divider(height: 1, color: palette.border),
+              ],
               ListTile(
                 leading: AsbSvgIcon(
                   AsbIcons.pencil,
@@ -526,90 +573,115 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
               child: Container(
                 decoration: BoxDecoration(
                   color: palette.surface,
-                  borderRadius:
-                      const BorderRadius.vertical(top: Radius.circular(20)),
+                  borderRadius: isDesktopNative
+                      ? BorderRadius.circular(20)
+                      : const BorderRadius.vertical(top: Radius.circular(20)),
+                  border: isDesktopNative
+                      ? Border.all(color: palette.border)
+                      : null,
                 ),
                 padding: EdgeInsets.fromLTRB(
-                  16,
-                  10,
-                  16,
-                  MediaQuery.viewPaddingOf(ctx).bottom + 16,
+                  18,
+                  isDesktopNative ? 16 : 10,
+                  18,
+                  (isDesktopNative ? 0 : MediaQuery.viewPaddingOf(ctx).bottom) +
+                      16,
                 ),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Center(
-                        child: Container(
-                          width: 38,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: palette.border,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        work?.title ?? slug,
-                        style: TextStyle(
-                          fontFamily: AsbFonts.display,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                          color: palette.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        'افزودن به قفسه',
-                        style: TextStyle(
-                          fontFamily: AsbFonts.ui,
-                          fontSize: 12,
-                          color: palette.textMuted,
-                        ),
-                      ),
-                      CheckboxListTile(
-                        activeColor: AsbColors.ochre,
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text(
-                          'آن‌چه می‌خواهم مطالعه کنم',
-                          style: TextStyle(fontFamily: AsbFonts.ui, fontSize: 13.5),
-                        ),
-                        value: inWant,
-                        onChanged: (_) async {
-                          await lib.toggleWorkInShelf(
-                            shelfId: kWantShelfId,
-                            slug: slug,
-                          );
-                          await ref
-                              .read(librarySnapshotProvider.notifier)
-                              .refresh();
-                        },
-                      ),
-                      for (final shelf in snap.customShelves)
-                        CheckboxListTile(
-                          activeColor: AsbColors.ochre,
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(
-                            shelf.name,
-                            style: const TextStyle(
-                              fontFamily: AsbFonts.ui,
-                              fontSize: 13.5,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (!isDesktopNative) ...[
+                          Center(
+                            child: Container(
+                              width: 38,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                color: palette.border,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
                             ),
                           ),
-                          value: shelf.bookSlugs.contains(slug),
-                          onChanged: (_) async {
-                            await lib.toggleWorkInShelf(
-                              shelfId: shelf.id,
-                              slug: slug,
-                            );
-                            await ref
-                                .read(librarySnapshotProvider.notifier)
-                                .refresh();
-                          },
+                          const SizedBox(height: 10),
+                        ],
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                work?.title ?? slug,
+                                style: TextStyle(
+                                  fontFamily: AsbFonts.display,
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w700,
+                                  color: palette.textPrimary,
+                                ),
+                              ),
+                            ),
+                            AsbCloseButton(
+                              color: palette.textSecondary,
+                              onPressed: () => Navigator.of(ctx).pop(),
+                            ),
+                          ],
                         ),
-                      Divider(height: 1, color: palette.border),
+                        const SizedBox(height: 8),
+                        Divider(height: 1, color: palette.border),
+                        const SizedBox(height: 10),
+                      if (!isFinished || snap.customShelves.isNotEmpty) ...[
+                        Text(
+                          'افزودن به قفسه',
+                          style: TextStyle(
+                            fontFamily: AsbFonts.ui,
+                            fontSize: 12,
+                            color: palette.textMuted,
+                          ),
+                        ),
+                        if (!isFinished)
+                          CheckboxListTile(
+                            activeColor: AsbColors.ochre,
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text(
+                              'آن‌چه می‌خواهم مطالعه کنم',
+                              style: TextStyle(
+                                  fontFamily: AsbFonts.ui, fontSize: 13.5),
+                            ),
+                            value: inWant,
+                            onChanged: (_) async {
+                              await lib.toggleWorkInShelf(
+                                shelfId: kWantShelfId,
+                                slug: slug,
+                              );
+                              await ref
+                                  .read(librarySnapshotProvider.notifier)
+                                  .refresh();
+                            },
+                          ),
+                        for (final shelf in snap.customShelves)
+                          CheckboxListTile(
+                            activeColor: AsbColors.ochre,
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              shelf.name,
+                              style: const TextStyle(
+                                fontFamily: AsbFonts.ui,
+                                fontSize: 13.5,
+                              ),
+                            ),
+                            value: shelf.bookSlugs.contains(slug),
+                            onChanged: (_) async {
+                              await lib.toggleWorkInShelf(
+                                shelfId: shelf.id,
+                                slug: slug,
+                              );
+                              await ref
+                                  .read(librarySnapshotProvider.notifier)
+                                  .refresh();
+                            },
+                          ),
+                        Divider(height: 1, color: palette.border),
+                      ],
                       ListTile(
                         contentPadding: EdgeInsets.zero,
                         leading: isFinished
@@ -624,7 +696,7 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
                                 color: palette.textSecondary,
                               ),
                         title: Text(
-                          isFinished ? 'خواندن دوباره' : 'مطالعه کرده‌ام',
+                          isFinished ? 'مطالعه‌ی دوباره' : 'مطالعه کرده‌ام',
                           style: TextStyle(
                             fontFamily: AsbFonts.ui,
                             fontSize: 14,
@@ -714,7 +786,8 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
                           },
                         ),
                       ],
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -744,25 +817,36 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
             borderRadius: isDesktopNative
                 ? BorderRadius.circular(20)
                 : const BorderRadius.vertical(top: Radius.circular(20)),
+            border: isDesktopNative ? Border.all(color: palette.border) : null,
           ),
           padding: EdgeInsets.fromLTRB(
             18,
-            14,
+            isDesktopNative ? 16 : 14,
             18,
-            MediaQuery.viewPaddingOf(ctx).bottom + 18,
+            (isDesktopNative ? 0 : MediaQuery.viewPaddingOf(ctx).bottom) + 18,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'تاریخچه‌ی مطالعه‌ی ${work?.title ?? slug}',
-                style: TextStyle(
-                  fontFamily: AsbFonts.display,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  color: palette.textPrimary,
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'تاریخچه‌ی مطالعه‌ی ${work?.title ?? slug}',
+                      style: TextStyle(
+                        fontFamily: AsbFonts.display,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                  ),
+                  AsbCloseButton(
+                    color: palette.textSecondary,
+                    onPressed: () => Navigator.of(ctx).pop(),
+                  ),
+                ],
               ),
               const SizedBox(height: 12),
               if (events.isEmpty)
@@ -901,23 +985,16 @@ class _LibraryBooksGridViewState extends ConsumerState<LibraryBooksGridView> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (_query.isNotEmpty)
-                          IconButton(
+                          AsbCloseButton(
                             tooltip: 'پاک کردن',
-                            splashRadius: 16,
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(
-                              minWidth: 32,
-                              minHeight: 32,
-                            ),
+                            size: 28,
+                            iconSize: 16,
+                            borderRadius: 7,
+                            color: palette.textMuted,
                             onPressed: () {
                               _searchCtrl.clear();
                               setState(() => _query = '');
                             },
-                            icon: Icon(
-                              Icons.close_rounded,
-                              size: 18,
-                              color: palette.textMuted,
-                            ),
                           ),
                         Padding(
                           padding: const EdgeInsetsDirectional.only(

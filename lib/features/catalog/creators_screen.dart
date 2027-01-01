@@ -15,6 +15,7 @@ import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/utils/platform_utils.dart';
+import '../../shared/widgets/asb_close_button.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_pull_to_refresh.dart';
@@ -1367,14 +1368,9 @@ void _openCreatorShareSheet(BuildContext context, CreatorModel creator) {
                         ),
                       ),
                     ),
-                    IconButton(
-                      tooltip: 'بستن',
+                    AsbCloseButton(
+                      color: palette.textSecondary,
                       onPressed: () => Navigator.of(dlgCtx).pop(),
-                      icon: AsbSvgIcon(
-                        AsbIcons.close,
-                        size: 19,
-                        color: palette.textSecondary,
-                      ),
                     ),
                   ],
                 ),

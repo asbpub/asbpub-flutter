@@ -240,6 +240,15 @@ class AsbAppLinkHandler {
       }
     }
 
+    // Preserve `#comments` / `?section=comments` on work routes.
+    final wantsComments = uri.fragment.trim().toLowerCase() == 'comments' ||
+        (qp['section'] ?? '').trim().toLowerCase() == 'comments';
+    if (wantsComments &&
+        ((segs.length >= 3 && _sectionSlugs.contains(segs.first)) ||
+            (segs.length >= 2 && segs.first == 'work'))) {
+      targetPath = '$targetPath?section=comments';
+    }
+
     return AsbAppLinkResult(
       routePath: targetPath,
       toastMessage: toastMessage,

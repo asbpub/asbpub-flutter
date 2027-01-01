@@ -839,4 +839,59 @@ void main() {
       expect(hintColor!.a, lessThan(0.9));
     },
   );
+
+  testWidgets(
+    'AsbNotificationCard gift pill hugs text width and uses dark-theme green',
+    (tester) async {
+      const redeemedGift = AsbInboxNotification(
+        id: 'n-gift-pill',
+        kind: 'gift',
+        title: 'نشر اسب',
+        body: 'دریا هدیه‌ی شما را دریافت کرد.',
+        link: '/library?gift=GIFT-CCCC-DDDD',
+        code: '',
+        giftCode: 'GIFT-CCCC-DDDD',
+        giftStatus: 'redeemed',
+        createdAt: '2026-12-23T10:00:00Z',
+        read: true,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AsbTheme.dark(),
+          home: Scaffold(
+            body: Directionality(
+              textDirection: TextDirection.rtl,
+              child: SizedBox(
+                width: 720,
+                child: AsbNotificationCard(
+                  item: redeemedGift,
+                  onTap: () {},
+                  onCopyCode: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final labelFinder = find.text('دریافت‌شده');
+      expect(labelFinder, findsOneWidget);
+
+      final pillFinder = find.ancestor(
+        of: labelFinder,
+        matching: find.byWidgetPredicate((w) {
+          if (w is! Container) return false;
+          final d = w.decoration;
+          return d is BoxDecoration &&
+              d.borderRadius == BorderRadius.circular(999);
+        }),
+      );
+      expect(pillFinder, findsOneWidget);
+      expect(tester.getSize(pillFinder).width, lessThan(200.0));
+
+      final textWidget = tester.widget<Text>(labelFinder);
+      expect(textWidget.style?.color, equals(const Color(0xFF81C784)));
+    },
+  );
 }

@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/database/app_database.dart';
 import '../../core/network/asb_paid_content_cache.dart';
 import '../../core/providers/core_providers.dart';
+import '../../core/services/active_devices_service.dart';
 import '../../core/services/push_notification_service.dart';
 import '../../core/utils/persian_utils.dart';
 import '../reader/reader_sync_service.dart';
@@ -475,7 +476,7 @@ class AuthNotifier extends Notifier<AsbAuthState> {
     }
   }
 
-  Future<void> signOut() async {
+  Future<void> signOut({bool unregisterDevice = true}) async {
     final client = _client;
     state = state.copyWith(isLoading: true, clearMessages: true);
     try {
@@ -484,8 +485,16 @@ class AuthNotifier extends Notifier<AsbAuthState> {
           .unsubscribe(silent: true)
           .timeout(const Duration(seconds: 2));
     } catch (_) {}
+    if (unregisterDevice) {
+      try {
+        await ref
+            .read(activeDevicesServiceProvider)
+            .unregisterCurrentDevice()
+            .timeout(const Duration(seconds: 2));
+      } catch (_) {}
+    }
     try {
-      await client?.auth.signOut();
+      await client?.auth.signOut(scope: SignOutScope.local);
     } finally {
       await clearLocalAccountCaches(ref.read(appDatabaseProvider));
       state = const AsbAuthState();

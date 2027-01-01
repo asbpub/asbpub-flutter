@@ -35,6 +35,7 @@ import '../../core/utils/persian_utils.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../core/utils/screen_security.dart';
 import '../../shared/widgets/asb_adaptive_sheet.dart';
+import '../../shared/widgets/asb_close_button.dart';
 import '../../shared/widgets/asb_confirm_dialog.dart';
 import '../../shared/widgets/asb_editorial_widgets.dart';
 import '../../shared/widgets/asb_footnote_popover.dart';
@@ -499,6 +500,9 @@ class _WorkDetailScreenState extends ConsumerState<WorkDetailScreen>
       } else {
         Future.microtask(_loadInlineAnnotations);
       }
+    } else if (widget.scrollToComments && !oldWidget.scrollToComments) {
+      _didScrollToComments = false;
+      _maybeScrollToComments();
     }
   }
 
@@ -6009,33 +6013,34 @@ class _StoryShelfPickerSheetState extends State<_StoryShelfPickerSheet> {
       child: Container(
         decoration: BoxDecoration(
           color: palette.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          border: Border(
-            top: BorderSide(color: palette.border),
-          ),
+          borderRadius: isDesktopNative
+              ? BorderRadius.circular(20)
+              : const BorderRadius.vertical(top: Radius.circular(24)),
+          border: isDesktopNative ? Border.all(color: palette.border) : null,
         ),
         padding: EdgeInsets.fromLTRB(
           20,
-          10,
+          isDesktopNative ? 16 : 10,
           20,
-          bottomInset + math.max(bottomPad, 20),
+          bottomInset + (isDesktopNative ? 20 : math.max(bottomPad, 20)),
         ),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 12),
-                  decoration: BoxDecoration(
-                    color: palette.border,
-                    borderRadius: BorderRadius.circular(999),
+              if (!isDesktopNative)
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(
+                      color: palette.border,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
                   ),
                 ),
-              ),
               Row(
                 children: [
                   Expanded(
@@ -6049,21 +6054,10 @@ class _StoryShelfPickerSheetState extends State<_StoryShelfPickerSheet> {
                       ),
                     ),
                   ),
-                  InkWell(
-                    mouseCursor: SystemMouseCursors.click,
-                    onTap: () => Navigator.of(context).pop(),
-                    borderRadius: BorderRadius.circular(9),
-                    child: SizedBox(
-                      width: 34,
-                      height: 34,
-                      child: Center(
-                        child: AsbSvgIcon(
-                          AsbIcons.close,
-                          size: 20,
-                          color: palette.textSecondary,
-                        ),
-                      ),
-                    ),
+                  AsbCloseButton(
+                    size: 34,
+                    color: palette.textSecondary,
+                    onPressed: () => Navigator.of(context).pop(),
                   ),
                 ],
               ),

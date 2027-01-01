@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/asb_tokens.dart';
-import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_close_button.dart';
 
 /// Matches `confirmVpnOffBeforeGateway` in `16-premium-content-payments.js:389-413`:
 /// reminds the reader to turn off their VPN before entering the Iranian bank
@@ -32,14 +32,9 @@ Future<bool> showVpnOffBeforeGatewayDialog(BuildContext context) async {
                 children: [
                   Align(
                     alignment: AlignmentDirectional.topEnd,
-                    child: IconButton(
+                    child: AsbCloseButton(
+                      color: palette.textMuted,
                       onPressed: () => Navigator.of(ctx).pop(false),
-                      tooltip: 'بستن',
-                      icon: AsbSvgIcon(
-                        AsbIcons.close,
-                        size: 20,
-                        color: palette.textMuted,
-                      ),
                     ),
                   ),
                   const SizedBox(height: 4),

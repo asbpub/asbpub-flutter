@@ -7,7 +7,7 @@ import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
-import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_close_button.dart';
 import '../../shared/widgets/asb_text_context_menu.dart';
 import 'search_screen.dart';
 
@@ -114,17 +114,12 @@ class _AsbSlideDownSearchState extends ConsumerState<AsbSlideDownSearch> {
                         vertical: 12,
                       ),
                       suffixIcon: _query.isNotEmpty
-                          ? IconButton(
-                              tooltip: 'پاک کردن',
+                          ? AsbCloseButton.fieldClear(
+                              color: palette.textMuted,
                               onPressed: () {
                                 _controller.clear();
                                 setState(() => _query = '');
                               },
-                              icon: AsbSvgIcon(
-                                AsbIcons.close,
-                                size: 20,
-                                color: palette.textMuted,
-                              ),
                             )
                           : null,
                       border: OutlineInputBorder(

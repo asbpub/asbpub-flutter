@@ -51,13 +51,25 @@ Future<T?> showAsbAdaptiveSheet<T>({
                 maxWidth: desktopMaxWidth,
                 maxHeight: maxH,
               ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(20),
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: AsbRoundedScrollbarScope(
-                    radius: 20,
-                    child: builder(dlgCtx),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.32),
+                      blurRadius: 36,
+                      offset: const Offset(0, 14),
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(20),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: AsbRoundedScrollbarScope(
+                      radius: 20,
+                      child: builder(dlgCtx),
+                    ),
                   ),
                 ),
               ),

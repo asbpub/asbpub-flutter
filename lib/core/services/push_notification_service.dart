@@ -63,6 +63,7 @@ class PushNotificationService {
   };
 
   void Function(String url)? _onNotificationLink;
+  VoidCallback? _onInboxDirty;
   bool _started = false;
   bool _isAppForeground = true;
   int _unreadBadgeCount = 0;
@@ -92,8 +93,12 @@ class PushNotificationService {
 
   Future<void> clearAppBadge() => setAppBadge(0);
 
-  void start({required void Function(String url) onNotificationLink}) {
+  void start({
+    required void Function(String url) onNotificationLink,
+    VoidCallback? onInboxDirty,
+  }) {
     _onNotificationLink = onNotificationLink;
+    _onInboxDirty = onInboxDirty;
     if (!isAndroidNative && !isDesktopNative) return;
     if (_started) return;
     _started = true;
@@ -134,6 +139,7 @@ class PushNotificationService {
 
   void dispose() {
     _onNotificationLink = null;
+    _onInboxDirty = null;
     _stopDesktopPoller();
     if (_started) {
       _started = false;
@@ -240,47 +246,15 @@ class PushNotificationService {
     final prefs = await SharedPreferences.getInstance();
     final channelPrefs = await loadCachedPrefs();
     var newEvents = 0;
-
-    if (channelPrefs.comments && _hasSignedInUser) {
-      try {
-        final res = await api.getApi('/my/comments');
-        final rawList = res['data'] is List
-            ? res['data'] as List
-            : (res['comments'] is List ? res['comments'] as List : const <dynamic>[]);
-        var replyCount = 0;
-        String latestLink = '/library';
-        for (final item in rawList) {
-          if (item is! Map) continue;
-          final replies = item['replies'];
-          final rc = replies is List
-              ? replies.length
-              : (item['reply_count'] is num ? (item['reply_count'] as num).toInt() : 0);
-          if (rc > 0) {
-            replyCount += rc;
-            final slug = (item['story_slug'] ?? item['slug'] ?? '').toString().trim();
-            if (slug.isNotEmpty) latestLink = '/work/$slug';
-          }
-        }
-        final seenCount = prefs.getInt(_desktopSeenReplyCountKey);
-        if (seenCount == null) {
-          await prefs.setInt(_desktopSeenReplyCountKey, replyCount);
-        } else if (replyCount > seenCount) {
-          await prefs.setInt(_desktopSeenReplyCountKey, replyCount);
-          newEvents++;
-          await _showDesktopNotification(
-            title: 'پاسخ تازه‌ای به دیدگاه شما',
-            body: 'پاسخ جدیدی برای دیدگاه شما در نشر اسب ثبت شده است.',
-            link: latestLink,
-          );
-        } else if (replyCount < seenCount) {
-          await prefs.setInt(_desktopSeenReplyCountKey, replyCount);
-        }
-      } catch (_) {}
-    }
+    var inboxFiredComment = false;
 
     if (_hasSignedInUser) {
       try {
-        final res = await api.getApi('/notifications');
+        final platform = InstallTelemetryService.platformKind();
+        final res = await api.getApi(
+          '/notifications',
+          queryParameters: {'platform': platform},
+        );
         final rawItems = res['items'];
         if (rawItems is List && rawItems.isNotEmpty) {
           final firstRaw = rawItems.first;
@@ -295,6 +269,9 @@ class PushNotificationService {
                 await prefs.setString(_desktopSeenInboxIdKey, newestId);
                 if (newest['read'] != true) {
                   newEvents++;
+                  inboxFiredComment =
+                      (newest['kind'] ?? '').toString() == 'comments';
+                  _onInboxDirty?.call();
                   await _showDesktopNotification(
                     title: (newest['title'] ?? 'نشر اسب').toString(),
                     body: (newest['body'] ?? '').toString(),
@@ -304,6 +281,56 @@ class PushNotificationService {
               }
             }
           }
+        }
+      } catch (_) {}
+    }
+
+    if (channelPrefs.comments && _hasSignedInUser) {
+      try {
+        final res = await api.getApi('/my/comments');
+        final rawList = res['data'] is List
+            ? res['data'] as List
+            : (res['comments'] is List ? res['comments'] as List : const <dynamic>[]);
+        var replyCount = 0;
+        String latestLink = '/library';
+        var pickedLatestLink = false;
+        for (final item in rawList) {
+          if (item is! Map) continue;
+          final replies = item['replies'];
+          final rc = replies is List
+              ? replies.length
+              : (item['reply_count'] is num ? (item['reply_count'] as num).toInt() : 0);
+          if (rc > 0) {
+            replyCount += rc;
+            if (!pickedLatestLink) {
+              final rawUrl = (item['url'] ?? '').toString().trim();
+              final slug = (item['story_slug'] ?? item['slug'] ?? '').toString().trim();
+              if (rawUrl.isNotEmpty) {
+                latestLink = rawUrl.contains('#') ? rawUrl : '$rawUrl#comments';
+                pickedLatestLink = true;
+              } else if (slug.isNotEmpty) {
+                latestLink = '/work/$slug#comments';
+                pickedLatestLink = true;
+              }
+            }
+          }
+        }
+        final seenCount = prefs.getInt(_desktopSeenReplyCountKey);
+        if (seenCount == null) {
+          await prefs.setInt(_desktopSeenReplyCountKey, replyCount);
+        } else if (replyCount > seenCount) {
+          await prefs.setInt(_desktopSeenReplyCountKey, replyCount);
+          _onInboxDirty?.call();
+          if (!inboxFiredComment) {
+            newEvents++;
+            await _showDesktopNotification(
+              title: 'پاسخ تازه‌ای به دیدگاه شما',
+              body: 'پاسخ جدیدی برای دیدگاه شما در نشر اسب ثبت شده است.',
+              link: latestLink,
+            );
+          }
+        } else if (replyCount < seenCount) {
+          await prefs.setInt(_desktopSeenReplyCountKey, replyCount);
         }
       } catch (_) {}
     }

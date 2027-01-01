@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
-import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_close_button.dart';
 import '../../shared/widgets/asb_text_context_menu.dart';
 import 'payment_service.dart';
 import 'paywall_tier_picker.dart';
@@ -234,20 +234,13 @@ class _AsbDiscountCodeFieldState extends ConsumerState<AsbDiscountCodeField> {
                           ),
                         )
                       else if (widget.enabled)
-                        IconButton(
+                        AsbCloseButton(
                           tooltip: 'حذف کد تخفیف',
-                          visualDensity: VisualDensity.compact,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(
-                            minWidth: 28,
-                            minHeight: 28,
-                          ),
+                          size: 30,
+                          iconSize: 18,
+                          borderRadius: 8,
+                          color: palette.textSecondary,
                           onPressed: _clear,
-                          icon: AsbSvgIcon(
-                            AsbIcons.close,
-                            size: 20,
-                            color: palette.textSecondary,
-                          ),
                         ),
                     ],
                   ),

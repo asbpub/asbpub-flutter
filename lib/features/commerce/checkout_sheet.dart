@@ -9,7 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/utils/platform_utils.dart';
-import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_close_button.dart';
 import '../../shared/widgets/asb_text_context_menu.dart';
 import '../auth/auth_provider.dart';
 import 'discount_code_field.dart';
@@ -417,9 +417,14 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
       textDirection: TextDirection.rtl,
       child: Material(
         color: palette.surface,
-        borderRadius: isDesktopNative
-            ? BorderRadius.circular(20)
-            : const BorderRadius.vertical(top: Radius.circular(24)),
+        shape: isDesktopNative
+            ? RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+                side: BorderSide(color: palette.border),
+              )
+            : const RoundedRectangleBorder(
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              ),
         clipBehavior: Clip.antiAlias,
         child: SafeArea(
           top: false,
@@ -473,14 +478,9 @@ class _CheckoutSheetState extends ConsumerState<CheckoutSheet> {
                           ),
                         ),
                       ),
-                      IconButton(
-                        tooltip: 'بستن',
+                      AsbCloseButton(
+                        color: palette.textSecondary,
                         onPressed: () => Navigator.of(context).pop(),
-                        icon: AsbSvgIcon(
-                          AsbIcons.close,
-                          size: 20,
-                          color: palette.textSecondary,
-                        ),
                       ),
                     ],
                   ),

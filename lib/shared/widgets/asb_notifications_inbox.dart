@@ -11,19 +11,20 @@ import '../../core/services/app_link_handler.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../features/auth/auth_provider.dart';
+import 'asb_close_button.dart';
 import 'asb_icons.dart';
 import 'asb_toast.dart';
 
 const String kAsbEmptyNotificationsText = 'اعلان تازه‌ای ندارید.';
 
-String asbNotifKindLabel(String kind, String code) {
+String asbNotifKindLabel(String kind, String code, {String title = ''}) {
   return switch (kind) {
     'new_works' => 'اثر تازه',
     'reading_pick' => 'پیشنهاد مطالعه',
     'preorder' => 'پیش‌خرید',
     'gift' => 'هدیه',
     'app_update' => 'به‌روزرسانی برنامه',
-    'comments' => 'پاسخ دیدگاه',
+    'comments' => title.contains('ثبت شد') ? 'تأیید دیدگاه' : 'پاسخ دیدگاه',
     'coupon' => 'کد تخفیف',
     _ => code.isNotEmpty ? 'کد تخفیف' : 'اطلاعیه',
   };
@@ -113,7 +114,10 @@ class AsbNotificationCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.asb;
-    final label = asbNotifKindLabel(item.kind, item.code);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final redeemedColor =
+        isDark ? const Color(0xFF81C784) : const Color(0xFF2E7D32);
+    final label = asbNotifKindLabel(item.kind, item.code, title: item.title);
     final resolvedTime = timeText ?? asbNotifRelativeTime(item.createdAt);
     final isGift = item.kind == 'gift' && item.giftCode.isNotEmpty;
     final isRedeemed = item.giftStatus == 'redeemed';
@@ -242,29 +246,30 @@ class AsbNotificationCard extends StatelessWidget {
             ],
             if (isGift) ...[
               const SizedBox(height: 8),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: isRedeemed
-                      ? const Color(0xFF2E7D32).withValues(alpha: 0.12)
-                      : AsbColors.ochre.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
                     color: isRedeemed
-                        ? const Color(0xFF2E7D32).withValues(alpha: 0.35)
-                        : AsbColors.ochre.withValues(alpha: 0.45),
+                        ? const Color(0xFF2E7D32).withValues(alpha: 0.12)
+                        : AsbColors.ochre.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: isRedeemed
+                          ? redeemedColor.withValues(alpha: 0.35)
+                          : AsbColors.ochre.withValues(alpha: 0.45),
+                    ),
                   ),
-                ),
-                child: Text(
-                  isRedeemed ? 'دریافت‌شده' : 'مشاهده و دریافت هدیه',
-                  style: TextStyle(
-                    fontFamily: AsbFonts.ui,
-                    fontSize: 11.4,
-                    fontWeight: FontWeight.w600,
-                    color: isRedeemed
-                        ? const Color(0xFF2E7D32)
-                        : AsbColors.ochre,
+                  child: Text(
+                    isRedeemed ? 'دریافت‌شده' : 'مشاهده و دریافت هدیه',
+                    style: TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 11.4,
+                      fontWeight: FontWeight.w600,
+                      color: isRedeemed ? redeemedColor : AsbColors.ochre,
+                    ),
                   ),
                 ),
               ),
@@ -555,7 +560,7 @@ class _AsbNotificationsPanelState
         borderRadius: widget.isDesktop
             ? BorderRadius.circular(16)
             : const BorderRadius.vertical(top: Radius.circular(22)),
-        border: Border.all(color: palette.border),
+        border: widget.isDesktop ? Border.all(color: palette.border) : null,
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.16),
@@ -643,19 +648,12 @@ class _AsbNotificationsPanelState
                       ),
                     ),
                   const SizedBox(width: 6),
-                  IconButton(
-                    tooltip: 'بستن',
-                    onPressed: widget.onClose,
+                  AsbCloseButton(
+                    size: 32,
                     iconSize: 18,
-                    visualDensity: VisualDensity.compact,
-                    padding: EdgeInsets.zero,
-                    constraints:
-                        const BoxConstraints(minWidth: 28, minHeight: 28),
-                    icon: AsbSvgIcon(
-                      AsbIcons.close,
-                      size: 16,
-                      color: palette.textSecondary,
-                    ),
+                    borderRadius: 8,
+                    color: palette.textSecondary,
+                    onPressed: widget.onClose,
                   ),
                 ],
               ),

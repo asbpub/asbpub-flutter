@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/services/update_service.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import 'asb_close_button.dart';
 
 /// Sleek Telegram-style floating progress bar shown during in-app APK updates.
 class AsbUpdateProgressBar extends ConsumerWidget {
@@ -201,19 +202,12 @@ class AsbUpdateProgressBarContent extends StatelessWidget {
                             ),
                           ),
                         ),
-                      IconButton(
+                      AsbCloseButton(
+                        size: 32,
+                        iconSize: 18,
+                        borderRadius: 8,
+                        color: palette.textSecondary,
                         onPressed: onDismiss,
-                        tooltip: 'بستن',
-                        padding: const EdgeInsets.all(4),
-                        constraints: const BoxConstraints(
-                          minWidth: 28,
-                          minHeight: 28,
-                        ),
-                        icon: Icon(
-                          Icons.close_rounded,
-                          size: 17,
-                          color: palette.textSecondary,
-                        ),
                       ),
                     ] else if (pct != null &&
                         state.phase == AsbUpdatePhase.downloading)

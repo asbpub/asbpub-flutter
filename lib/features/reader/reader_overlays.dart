@@ -9,6 +9,7 @@ import '../../core/theme/asb_theme.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/utils/platform_utils.dart';
+import '../../shared/widgets/asb_close_button.dart';
 import '../../shared/widgets/asb_footnote_popover.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_text_context_menu.dart';
@@ -355,9 +356,11 @@ class _PillSvgIcon extends StatelessWidget {
       message: tooltip,
       child: Material(
         color: Colors.transparent,
+        borderRadius: BorderRadius.circular(9),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
           mouseCursor: SystemMouseCursors.click,
-          customBorder: const CircleBorder(),
+          borderRadius: BorderRadius.circular(9),
           splashColor: splashColor ?? Colors.white12,
           onTap: onTap,
           child: SizedBox(
@@ -1013,13 +1016,7 @@ class _SheetFrame extends StatelessWidget {
           borderRadius: isDesktop
               ? BorderRadius.circular(20)
               : const BorderRadius.vertical(top: Radius.circular(20)),
-          border: isDesktop
-              ? Border.all(color: theme.sheetBorder)
-              : Border(
-                  top: BorderSide(color: theme.sheetBorder),
-                  left: BorderSide(color: theme.sheetBorder),
-                  right: BorderSide(color: theme.sheetBorder),
-                ),
+          border: isDesktop ? Border.all(color: theme.sheetBorder) : null,
           boxShadow: [
             BoxShadow(
               color: const Color(0x47000000),
@@ -2431,14 +2428,8 @@ class _ReaderSearchSheetState extends State<ReaderSearchSheet> {
                 ),
                 suffixIcon: _controller.text.isEmpty
                     ? null
-                    : IconButton(
-                        icon: SvgPicture.string(
-                          ReaderOverlaySvgs.close,
-                          width: 20,
-                          height: 20,
-                          colorFilter:
-                              ColorFilter.mode(t.textSecondary, BlendMode.srcIn),
-                        ),
+                    : AsbCloseButton.fieldClear(
+                        color: t.textSecondary,
                         onPressed: () {
                           _controller.clear();
                           _runSearch('');

@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/asb_tokens.dart';
+import 'asb_close_button.dart';
 import 'asb_icons.dart';
 import 'asb_toast.dart';
 
@@ -118,14 +119,9 @@ Future<void> showAsbDesktopLinkShareDialog(
                           ),
                         ),
                       ),
-                      IconButton(
-                        tooltip: 'بستن',
+                      AsbCloseButton(
+                        color: palette.textSecondary,
                         onPressed: () => Navigator.of(dlgCtx).pop(),
-                        icon: AsbSvgIcon(
-                          AsbIcons.close,
-                          size: 18,
-                          color: palette.textSecondary,
-                        ),
                       ),
                     ],
                   ),

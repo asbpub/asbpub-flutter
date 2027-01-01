@@ -16,6 +16,7 @@ import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/asb_gallery_saver.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../shared/widgets/asb_adaptive_sheet.dart';
+import '../../shared/widgets/asb_close_button.dart';
 import '../../shared/widgets/asb_desktop_share_helper.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_rounded_frame.dart';
@@ -1575,6 +1576,7 @@ class _GiftCardSheetBodyState extends ConsumerState<_GiftCardSheetBody> {
           borderRadius: isDesktopNative
               ? BorderRadius.circular(20)
               : const BorderRadius.vertical(top: Radius.circular(20)),
+          border: isDesktopNative ? Border.all(color: palette.border) : null,
         ),
         padding: EdgeInsets.fromLTRB(
           14,
@@ -1620,22 +1622,11 @@ class _GiftCardSheetBodyState extends ConsumerState<_GiftCardSheetBody> {
                     ),
                     PositionedDirectional(
                       end: 0,
-                      child: IconButton(
+                      child: AsbCloseButton(
+                        size: 40,
+                        iconSize: 20,
+                        color: palette.textSecondary,
                         onPressed: () => Navigator.of(context).pop(),
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints.tightFor(
-                          width: 40,
-                          height: 40,
-                        ),
-                        style: IconButton.styleFrom(
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        icon: AsbSvgIcon(
-                          AsbIcons.close,
-                          size: 20,
-                          color: palette.textSecondary,
-                        ),
-                        tooltip: 'بستن',
                       ),
                     ),
                   ],

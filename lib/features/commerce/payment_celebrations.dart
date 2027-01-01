@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/platform_utils.dart';
+import '../../shared/widgets/asb_close_button.dart';
 import '../../shared/widgets/asb_icons.dart';
 
 /// Matches `.tip-thanks` in `asbpub/js/src/13-donation-system.js:232-285` and
@@ -248,16 +249,11 @@ class _PurchaseThanksModalState extends State<_PurchaseThanksModal> {
                 children: [
                   Align(
                     alignment: AlignmentDirectional.topEnd,
-                    child: IconButton(
+                    child: AsbCloseButton(
+                      color: palette.textMuted,
                       onPressed: _close,
-                      tooltip: 'بستن',
-                      icon: AsbSvgIcon(
-                            AsbIcons.close,
-                            size: 20,
-                            color: palette.textMuted,
-                          ),
-                        ),
-                      ),
+                    ),
+                  ),
                       const SizedBox(height: 4),
                       Text.rich(
                         TextSpan(

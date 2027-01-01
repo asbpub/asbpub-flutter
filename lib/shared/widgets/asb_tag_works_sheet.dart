@@ -48,7 +48,7 @@ void showAsbTagWorksSheet(
             borderRadius: isDesktopNative
                 ? BorderRadius.circular(20)
                 : const BorderRadius.vertical(top: Radius.circular(20)),
-            border: Border.all(color: palette.border),
+            border: isDesktopNative ? Border.all(color: palette.border) : null,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,

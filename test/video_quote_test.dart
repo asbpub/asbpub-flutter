@@ -1,8 +1,12 @@
 import 'dart:ui' as ui;
 
+import 'package:asbpub_app/features/home/widgets/free_week_widgets.dart';
 import 'package:asbpub_app/features/reader/quote_card_sheet.dart';
+import 'package:asbpub_app/features/reader/reader_overlays.dart';
+import 'package:asbpub_app/features/reader/reader_settings_provider.dart';
 import 'package:asbpub_app/features/reader/video_quote_engine.dart';
 import 'package:asbpub_app/features/reader/video_quote_sheet.dart';
+import 'package:asbpub_app/shared/widgets/asb_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -252,6 +256,236 @@ void main() {
 
       expect(find.byType(VideoQuoteSheet), findsNothing);
       expect(find.textContaining('۶۰۰'), findsOneWidget);
+    });
+
+    test('paintVideoQuoteFrame clips cover aura blur strictly inside frame bounds', () async {
+      final coverRec = ui.PictureRecorder();
+      final coverCanvas = Canvas(coverRec, const Rect.fromLTWH(0, 0, 16, 24));
+      coverCanvas.drawRect(
+        const Rect.fromLTWH(0, 0, 16, 24),
+        Paint()..color = const Color(0xFF9ED4E0),
+      );
+      final coverPic = coverRec.endRecording();
+      final coverImg = await coverPic.toImage(16, 24);
+      coverPic.dispose();
+
+      final accent = await sampleVideoCoverAccent(coverImg);
+      expect(accent, isNotNull);
+      final style = resolveVideoQuoteStyle(
+        selectedColorId: 'cover',
+        coverAccent: accent,
+        hasCoverImage: true,
+      );
+      final plan = splitVideoQuoteIntoSlides('آزمایش برش دقیق هاله‌ی جلد اثر.');
+      final layout = computeVideoQuoteLayout(plan);
+
+      const pad = 60.0;
+      const frameW = 360.0;
+      const frameH = 640.0;
+      const totalW = 480;
+      const totalH = 760;
+
+      final rec = ui.PictureRecorder();
+      final canvas = Canvas(
+        rec,
+        const Rect.fromLTWH(0, 0, totalW + 0.0, totalH + 0.0),
+      );
+      canvas.save();
+      canvas.translate(pad, pad);
+      paintVideoQuoteFrame(
+        canvas: canvas,
+        size: const Size(frameW, frameH),
+        plan: plan,
+        layout: layout,
+        sec: 2.5,
+        bgStyle: VideoQuoteBgStyle.aura,
+        style: style,
+        bookTitle: 'در آسمانی صاف',
+        author: 'دزموند ورّزل',
+        coverImage: coverImg,
+      );
+      canvas.restore();
+      final pic = rec.endRecording();
+      final rendered = await pic.toImage(totalW, totalH);
+      pic.dispose();
+      coverImg.dispose();
+
+      final bd = await rendered.toByteData(format: ui.ImageByteFormat.rawRgba);
+      rendered.dispose();
+      expect(bd, isNotNull);
+      final bytes = bd!.buffer.asUint8List();
+
+      var leakedPixels = 0;
+      for (var y = 0; y < totalH; y += 4) {
+        for (var x = 0; x < totalW; x += 4) {
+          final isOutside = x < 58 || x >= 422 || y < 58 || y >= 702;
+          if (!isOutside) continue;
+          final alpha = bytes[(y * totalW + x) * 4 + 3];
+          if (alpha != 0) leakedPixels++;
+        }
+      }
+      expect(leakedPixels, 0, reason: 'Cover blur must not bleed outside 9:16 frame bounds');
+    });
+
+    testWidgets('QuoteShareChooser matches neutral borders, RTL left arrows, and zero mobile side border', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () => showAsbQuoteShareChooser(
+                  context,
+                  imageSheet: const QuoteCardSheet(
+                    quote: 'جمله‌ای آزمایشی',
+                    bookTitle: 'نام اثر',
+                  ),
+                  quote: 'جمله‌ای آزمایشی برای اشتراک.',
+                  bookTitle: 'نام اثر',
+                  author: 'نویسنده',
+                  initialThemeId: 'dark',
+                ),
+                child: const Text('OPEN'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('OPEN'));
+      await tester.pumpAndSettle();
+
+      BoxDecoration? tileBorderDeco(Key key) {
+        final descendants = find.descendant(
+          of: find.byKey(key),
+          matching: find.byType(Container),
+        );
+        for (final el in descendants.evaluate()) {
+          final c = el.widget as Container;
+          final d = c.decoration;
+          if (d is BoxDecoration && d.border is Border) {
+            return d;
+          }
+        }
+        return null;
+      }
+
+      final imgDeco = tileBorderDeco(const ValueKey<String>('chooser_image_quote'));
+      final vidDeco = tileBorderDeco(const ValueKey<String>('chooser_video_quote'));
+      expect(imgDeco, isNotNull);
+      expect(vidDeco, isNotNull);
+      expect(
+        (vidDeco!.border! as Border).top.color,
+        equals((imgDeco!.border! as Border).top.color),
+      );
+      expect(
+        (vidDeco.border! as Border).top.width,
+        equals((imgDeco.border! as Border).top.width),
+      );
+
+      expect(find.byType(AsbAnimatedLeftArrow), findsNWidgets(2));
+      expect(find.byIcon(Icons.chevron_left_rounded), findsNothing);
+
+      final outerSheet = find.byWidgetPredicate((w) {
+        if (w is! Container) return false;
+        final d = w.decoration;
+        return d is BoxDecoration &&
+            d.borderRadius == const BorderRadius.vertical(top: Radius.circular(22));
+      });
+      expect(outerSheet, findsOneWidget);
+      final sheetDeco = (tester.widget<Container>(outerSheet).decoration!) as BoxDecoration;
+      expect(sheetDeco.border, isNull);
+    });
+
+    testWidgets('VideoQuoteSheet clips preview, uses outward house music arrows, and removes mobile side border', (tester) async {
+      final plan = splitVideoQuoteIntoSlides('متن کوتاه برای بررسی کادر و فلش‌ها.');
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: VideoQuoteSheet(
+                quote: 'متن کوتاه برای بررسی کادر و فلش‌ها.',
+                plan: plan,
+                bookTitle: 'در آسمانی صاف',
+                author: 'دزموند ورّزل',
+                initialThemeId: 'dark',
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final painterFinder = find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.painter is VideoQuotePainter,
+      );
+      expect(painterFinder, findsOneWidget);
+      expect(
+        find.ancestor(of: painterFinder, matching: find.byType(ClipRect)),
+        findsWidgets,
+      );
+
+      expect(find.byIcon(Icons.chevron_left_rounded), findsNothing);
+      expect(find.byIcon(Icons.chevron_right_rounded), findsNothing);
+
+      final prevFinder = find.byKey(const ValueKey<String>('vq_music_prev'));
+      final nextFinder = find.byKey(const ValueKey<String>('vq_music_next'));
+      expect(prevFinder, findsOneWidget);
+      expect(nextFinder, findsOneWidget);
+      expect(
+        tester.getCenter(prevFinder).dx,
+        greaterThan(tester.getCenter(nextFinder).dx),
+      );
+
+      expect(
+        find.descendant(of: prevFinder, matching: find.byType(AsbSvgIcon)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: nextFinder, matching: find.byType(AsbSvgIcon)),
+        findsOneWidget,
+      );
+
+      final prevFlips = find
+          .descendant(of: prevFinder, matching: find.byType(Transform))
+          .evaluate()
+          .where((e) => (e.widget as Transform).transform.storage[0] < 0);
+      expect(prevFlips, isNotEmpty);
+
+      final outerSheet = find.byWidgetPredicate((w) {
+        if (w is! Container) return false;
+        final d = w.decoration;
+        return d is BoxDecoration &&
+            d.borderRadius == const BorderRadius.vertical(top: Radius.circular(22));
+      });
+      expect(outerSheet, findsOneWidget);
+      final sheetDeco = (tester.widget<Container>(outerSheet).decoration!) as BoxDecoration;
+      expect(sheetDeco.border, isNull);
+    });
+
+    testWidgets('ReaderSettingsSheet omits side border on mobile', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ReaderSettingsSheet(
+              settings: const ReaderSettings(),
+              onTheme: (_) {},
+              onFont: (_) {},
+              onDecreaseFont: () {},
+              onIncreaseFont: () {},
+              onLineHeight: (_) {},
+            ),
+          ),
+        ),
+      );
+
+      final sheetFrame = find.byWidgetPredicate((w) {
+        if (w is! Container) return false;
+        final d = w.decoration;
+        return d is BoxDecoration &&
+            d.borderRadius == const BorderRadius.vertical(top: Radius.circular(20));
+      });
+      expect(sheetFrame, findsOneWidget);
+      final sheetDeco = (tester.widget<Container>(sheetFrame).decoration!) as BoxDecoration;
+      expect(sheetDeco.border, isNull);
     });
   });
 }

@@ -1,8 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import '../../core/utils/platform_utils.dart';
+import '../../shared/widgets/asb_close_button.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_text_context_menu.dart';
 import '../../shared/widgets/asb_toast.dart';
@@ -255,27 +259,24 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
       rootComment = byId[widget.rootCommentId!];
     }
 
-    return DraggableScrollableSheet(
-      initialChildSize: 0.86,
-      minChildSize: 0.50,
-      maxChildSize: 0.94,
-      expand: false,
-      builder: (context, scrollController) {
-        final replies = rootComment != null
-            ? _threadReplies(rootComment.id)
-            : const <WorkComment>[];
+    Widget buildBody(ScrollController? scrollController) {
+      final replies = rootComment != null
+          ? _threadReplies(rootComment.id)
+          : const <WorkComment>[];
 
-        return Directionality(
-          textDirection: TextDirection.rtl,
-          child: Container(
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(20)),
-              border: Border.all(color: palette.border),
-            ),
-            child: Column(
-              children: [
+      return Directionality(
+        textDirection: TextDirection.rtl,
+        child: Container(
+          decoration: BoxDecoration(
+            color: palette.surface,
+            borderRadius: isDesktopNative
+                ? BorderRadius.circular(20)
+                : const BorderRadius.vertical(top: Radius.circular(20)),
+            border: isDesktopNative ? Border.all(color: palette.border) : null,
+          ),
+          child: Column(
+            children: [
+              if (!isDesktopNative) ...[
                 const SizedBox(height: 8),
                 Container(
                   width: 40,
@@ -285,39 +286,33 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
                     borderRadius: BorderRadius.circular(999),
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          rootComment != null
-                              ? 'گفت‌وگو'
-                              : 'دیدگاه‌ها (${PersianUtils.toPersianDigits(_comments.length)})',
-                          style: TextStyle(
-                            fontFamily: AsbFonts.ui,
-                            fontSize: 15.5,
-                            fontWeight: FontWeight.w600,
-                            color: palette.textPrimary,
-                          ),
+              ],
+              Padding(
+                padding: isDesktopNative
+                    ? const EdgeInsets.fromLTRB(16, 12, 16, 10)
+                    : const EdgeInsets.fromLTRB(16, 6, 16, 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        rootComment != null
+                            ? 'گفت‌وگو'
+                            : 'دیدگاه‌ها (${PersianUtils.toPersianDigits(_comments.length)})',
+                        style: TextStyle(
+                          fontFamily: AsbFonts.ui,
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w600,
+                          color: palette.textPrimary,
                         ),
                       ),
-                      InkWell(
-                        mouseCursor: SystemMouseCursors.click,
-                        onTap: () => Navigator.of(context).pop(),
-                        borderRadius: BorderRadius.circular(9),
-                        child: Padding(
-                          padding: const EdgeInsets.all(6),
-                          child: AsbSvgIcon(
-                            AsbIcons.close,
-                            size: 20,
-                            color: palette.textSecondary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                    AsbCloseButton(
+                      color: palette.textSecondary,
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ],
                 ),
+              ),
                 Divider(height: 1, color: palette.border),
                 Expanded(
                   child: _loading
@@ -606,7 +601,20 @@ class _CommentsSheetState extends ConsumerState<CommentsSheet> {
             ),
           ),
         );
-      },
+      }
+
+    if (isDesktopNative) {
+      return SizedBox(
+        height: math.min(MediaQuery.sizeOf(context).height * 0.78, 640.0),
+        child: buildBody(null),
+      );
+    }
+    return DraggableScrollableSheet(
+      initialChildSize: 0.86,
+      minChildSize: 0.50,
+      maxChildSize: 0.94,
+      expand: false,
+      builder: (context, scrollController) => buildBody(scrollController),
     );
   }
 }

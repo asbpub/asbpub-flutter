@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/services/update_service.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
+import 'asb_close_button.dart';
 import 'asb_icons.dart';
 
 /// Shows a desktop-native obsidian-and-gold update prompt with optional
@@ -494,23 +495,12 @@ class AsbGentleUpdateBanner extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 4),
-                          MouseRegion(
-                            cursor: SystemMouseCursors.click,
-                            child: IconButton(
-                              onPressed: onDismiss,
-                              tooltip: 'بستن',
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(
-                                minWidth: 28,
-                                minHeight: 28,
-                              ),
-                              icon: Icon(
-                                Icons.close_rounded,
-                                size: 17,
-                                color: palette.textSecondary,
-                              ),
-                            ),
+                          AsbCloseButton(
+                            size: 32,
+                            iconSize: 18,
+                            borderRadius: 8,
+                            color: palette.textSecondary,
+                            onPressed: onDismiss,
                           ),
                         ],
                       ),
@@ -846,17 +836,14 @@ class _AsbDesktopUpdateCardContentState
                     ],
                   ),
                 ),
-                IconButton(
+                AsbCloseButton(
+                  size: 32,
+                  iconSize: 18,
+                  borderRadius: 8,
+                  color: palette.textSecondary,
                   onPressed: s.phase == AsbUpdatePhase.downloading
                       ? widget.onCancel
                       : widget.onDismiss,
-                  padding: const EdgeInsets.all(4),
-                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                  icon: Icon(
-                    Icons.close_rounded,
-                    size: 16,
-                    color: palette.textSecondary,
-                  ),
                 ),
               ],
             ),
@@ -898,83 +885,116 @@ class _AsbDesktopUpdateCardContentState
                         color: AsbColors.ochre.withValues(alpha: 0.14),
                       ),
                       if (s.progress == null)
-                        AnimatedBuilder(
-                          animation: _shimmerController,
-                          builder: (context, _) {
-                            final t = _shimmerController.value;
-                            return FractionallySizedBox(
-                              alignment: AlignmentDirectional(
-                                -1.4 + t * 2.8,
-                                0,
-                              ),
-                              widthFactor: 0.36,
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(999),
-                                  gradient: const LinearGradient(
-                                    colors: [
-                                      AsbColors.ochreHover,
-                                      AsbColors.ochre,
-                                      AsbColors.ochreHover,
-                                    ],
-                                  ),
-                                ),
-                              ),
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final barW = constraints.maxWidth;
+                            final pillW = barW * 0.36;
+                            return AnimatedBuilder(
+                              animation: _shimmerController,
+                              builder: (context, _) {
+                                final start = -pillW +
+                                    _shimmerController.value * (barW + pillW);
+                                return Stack(
+                                  children: [
+                                    PositionedDirectional(
+                                      start: start,
+                                      top: 0,
+                                      bottom: 0,
+                                      width: pillW,
+                                      child: Container(
+                                        decoration: BoxDecoration(
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                          gradient: const LinearGradient(
+                                            colors: [
+                                              AsbColors.ochreHover,
+                                              AsbColors.ochre,
+                                              AsbColors.ochreHover,
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              },
                             );
                           },
                         )
                       else
                         TweenAnimationBuilder<double>(
-                          tween: Tween<double>(end: s.progress!.clamp(0.0, 1.0)),
-                          duration: const Duration(milliseconds: 220),
-                          curve: Curves.easeOutCubic,
+                          tween: Tween<double>(
+                            begin: 0.0,
+                            end: s.progress!.clamp(0.0, 1.0),
+                          ),
+                          duration: const Duration(milliseconds: 140),
+                          curve: Curves.linear,
                           builder: (context, val, _) {
                             return FractionallySizedBox(
                               alignment: AlignmentDirectional.centerStart,
                               widthFactor: val,
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  Container(
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(999),
-                                      gradient: const LinearGradient(
-                                        colors: [
-                                          AsbColors.ochreHover,
-                                          AsbColors.ochre,
-                                        ],
+                              child: LayoutBuilder(
+                                builder: (context, fillConstraints) {
+                                  final fillW = fillConstraints.maxWidth;
+                                  final gleamW =
+                                      (fillW * 0.32).clamp(24.0, 96.0);
+                                  return Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      Container(
+                                        decoration: BoxDecoration(
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                          gradient: const LinearGradient(
+                                            colors: [
+                                              AsbColors.ochreHover,
+                                              AsbColors.ochre,
+                                            ],
+                                          ),
+                                        ),
                                       ),
-                                    ),
-                                  ),
-                                  if (isBusyBar && val > 0.08)
-                                    AnimatedBuilder(
-                                      animation: _shimmerController,
-                                      builder: (context, _) {
-                                        final t = _shimmerController.value;
-                                        return FractionallySizedBox(
-                                          alignment: Alignment(
-                                            -1.5 + t * 3.0,
-                                            0,
-                                          ),
-                                          widthFactor: 0.28,
-                                          child: DecoratedBox(
-                                            decoration: BoxDecoration(
-                                              gradient: LinearGradient(
-                                                colors: [
-                                                  Colors.white
-                                                      .withValues(alpha: 0.0),
-                                                  Colors.white
-                                                      .withValues(alpha: 0.36),
-                                                  Colors.white
-                                                      .withValues(alpha: 0.0),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                ],
+                                      if (isBusyBar && val > 0.08 && fillW > 0)
+                                        AnimatedBuilder(
+                                          animation: _shimmerController,
+                                          builder: (context, _) {
+                                            final start = -gleamW +
+                                                _shimmerController.value *
+                                                    (fillW + gleamW);
+                                            return Stack(
+                                              children: [
+                                                PositionedDirectional(
+                                                  start: start,
+                                                  top: 0,
+                                                  bottom: 0,
+                                                  width: gleamW,
+                                                  child: DecoratedBox(
+                                                    decoration: BoxDecoration(
+                                                      gradient: LinearGradient(
+                                                        colors: [
+                                                          Colors.white
+                                                              .withValues(
+                                                            alpha: 0.0,
+                                                          ),
+                                                          Colors.white
+                                                              .withValues(
+                                                            alpha: 0.36,
+                                                          ),
+                                                          Colors.white
+                                                              .withValues(
+                                                            alpha: 0.0,
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            );
+                                          },
+                                        ),
+                                    ],
+                                  );
+                                },
                               ),
                             );
                           },

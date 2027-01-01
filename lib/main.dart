@@ -14,7 +14,9 @@ import 'core/config/app_config.dart';
 import 'core/providers/catalog_providers.dart';
 import 'core/providers/core_providers.dart';
 import 'core/providers/currency_preference.dart';
+import 'core/providers/notifications_inbox_provider.dart';
 import 'core/router/app_router.dart';
+import 'core/services/active_devices_service.dart';
 import 'core/services/app_link_handler.dart';
 import 'core/services/install_telemetry_service.dart';
 import 'core/services/push_notification_service.dart';
@@ -35,6 +37,7 @@ import 'features/gift/gift_checkout_sheet.dart';
 import 'features/library/library_service.dart';
 import 'features/profile/profile_service.dart';
 import 'features/shell/launch_horse_overlay.dart';
+import 'shared/widgets/asb_active_devices_sheet.dart';
 import 'shared/widgets/asb_toast.dart';
 
 Future<void> main() async {
@@ -118,7 +121,12 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
         onExternalUri: _openUriExternally,
       );
       final push = ref.read(pushNotificationServiceProvider);
-      push.start(onNotificationLink: _handlePushLink);
+      push.start(
+        onNotificationLink: _handlePushLink,
+        onInboxDirty: () => unawaited(
+          ref.read(notificationsInboxProvider.notifier).refresh(force: true),
+        ),
+      );
       _pushService = push;
       final router = ref.read(appRouterProvider);
       _router = router;
@@ -127,6 +135,7 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
       _syncRouteSystemPolicies();
       _evaluateOnboarding(ref.read(authProvider).user);
       unawaited(_syncAccountScope(ref.read(authProvider).user));
+      unawaited(_verifyActiveDevice(ref.read(authProvider).user, isFreshLogin: false));
       unawaited(_verifyPendingPaymentOnResume());
       unawaited(
         InstallTelemetryService.reportIfNeeded(ref.read(apiClientProvider)),
@@ -162,6 +171,7 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
       _pushService?.setForegroundState(true);
       unawaited(_verifyPendingPaymentOnResume());
       unawaited(_pushService?.checkDesktopNotificationsNow());
+      unawaited(_verifyActiveDevice(ref.read(authProvider).user, isFreshLogin: false));
     } else {
       _pushService?.setForegroundState(false);
     }
@@ -169,6 +179,63 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
 
   BuildContext? get _rootNavigatorContext =>
       _router?.routerDelegate.navigatorKey.currentContext;
+
+  bool _checkingActiveDevice = false;
+  DateTime? _lastDeviceHeartbeatAt;
+
+  Future<void> _verifyActiveDevice(
+    User? user, {
+    required bool isFreshLogin,
+  }) async {
+    if (user == null || !mounted || _checkingActiveDevice) return;
+    final now = DateTime.now();
+    if (!isFreshLogin &&
+        _lastDeviceHeartbeatAt != null &&
+        now.difference(_lastDeviceHeartbeatAt!) < const Duration(seconds: 60)) {
+      return;
+    }
+    _checkingActiveDevice = true;
+    try {
+      final svc = ref.read(activeDevicesServiceProvider);
+      final res = isFreshLogin
+          ? await svc.registerCurrentDevice()
+          : await svc.heartbeatCurrentDevice();
+      _lastDeviceHeartbeatAt = DateTime.now();
+      if (!mounted) return;
+      if (res.status == AsbDeviceCheckStatus.revoked) {
+        await ref.read(authProvider.notifier).signOut(unregisterDevice: false);
+        showAsbToastWithMessenger(
+          _messengerKey.currentState,
+          kActiveDevicesRevokedToast,
+          isError: true,
+        );
+        return;
+      }
+      if (res.status == AsbDeviceCheckStatus.limitReached) {
+        final navCtx = _rootNavigatorContext;
+        if (navCtx != null && navCtx.mounted) {
+          final freed = await showAsbActiveDevicesModal(
+            navCtx,
+            isLimitGate: true,
+            initialDevices: res.devices,
+          );
+          if (freed != true && mounted) {
+            await ref.read(authProvider.notifier).signOut(unregisterDevice: false);
+          }
+        }
+        return;
+      }
+      if (res.status == AsbDeviceCheckStatus.registered) {
+        ref
+            .read(activeDevicesProvider.notifier)
+            .setDevices(res.devices, limit: res.limit);
+      }
+    } catch (_) {
+      // Fail-open when offline.
+    } finally {
+      _checkingActiveDevice = false;
+    }
+  }
 
   Future<void> _verifyPendingPaymentOnResume() async {
     if (_verifyingPendingResume || !mounted) return;
@@ -453,8 +520,8 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
   void _handleIncomingLink(AsbAppLinkResult link) {
     if (!mounted) return;
     final router = ref.read(appRouterProvider);
-    final currentPath = router.routerDelegate.currentConfiguration.uri.path;
-    if (currentPath != link.routePath) {
+    final currentLoc = router.routerDelegate.currentConfiguration.uri.toString();
+    if (currentLoc != link.routePath) {
       router.go(link.routePath);
     }
 
@@ -543,6 +610,9 @@ class _AsbpubAppState extends ConsumerState<AsbpubApp>
     ref.listen<AsbAuthState>(authProvider, (prev, next) {
       if (prev?.user?.id != next.user?.id) {
         unawaited(_syncAccountScope(next.user));
+        if (next.user != null) {
+          unawaited(_verifyActiveDevice(next.user, isFreshLogin: true));
+        }
       }
       if (prev?.user?.id != next.user?.id ||
           asbHasDisplayName(prev?.user?.userMetadata) !=

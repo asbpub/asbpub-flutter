@@ -762,14 +762,7 @@ Future<void> showAsbExcerptSheet(
             borderRadius: isDesktopNative
                 ? BorderRadius.circular(20)
                 : const BorderRadius.vertical(top: Radius.circular(24)),
-            border: isDesktopNative
-                ? Border(
-                    top: const BorderSide(color: AsbColors.ochre, width: 3),
-                    left: BorderSide(color: palette.border),
-                    right: BorderSide(color: palette.border),
-                    bottom: BorderSide(color: palette.border),
-                  )
-                : Border.all(color: palette.border),
+            border: isDesktopNative ? Border.all(color: palette.border) : null,
             boxShadow: [
               BoxShadow(
                 color: const Color(0xFF1F1A10).withValues(alpha: 0.24),
@@ -784,6 +777,12 @@ Future<void> showAsbExcerptSheet(
             mainAxisSize:
                 isDesktopNative ? MainAxisSize.min : MainAxisSize.max,
             children: [
+              if (isDesktopNative)
+                const SizedBox(
+                  height: 3,
+                  width: double.infinity,
+                  child: ColoredBox(color: AsbColors.ochre),
+                ),
               if (!isDesktopNative) ...[
                 const SizedBox(height: 8),
                 Container(

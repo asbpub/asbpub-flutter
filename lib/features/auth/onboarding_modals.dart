@@ -14,6 +14,7 @@ import '../../core/providers/catalog_providers.dart';
 import '../../core/services/push_notification_service.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/platform_utils.dart';
+import '../../shared/widgets/asb_close_button.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_text_context_menu.dart';
 import '../../shared/widgets/asb_toast.dart';
@@ -307,18 +308,9 @@ class _FirstRunNameDialogBoxState extends State<_FirstRunNameDialogBox> {
                   children: [
                     Align(
                       alignment: AlignmentDirectional.topEnd,
-                      child: IconButton(
+                      child: AsbCloseButton(
+                        color: palette.textMuted,
                         onPressed: () => Navigator.of(context).pop(),
-                        tooltip: 'بستن',
-                        style: IconButton.styleFrom(
-                          minimumSize: const Size(36, 36),
-                          padding: EdgeInsets.zero,
-                        ),
-                        icon: AsbSvgIcon(
-                          AsbIcons.close,
-                          size: 19,
-                          color: palette.textMuted,
-                        ),
                       ),
                     ),
                     Text(
@@ -770,26 +762,15 @@ class _AsbWelcomeDialogBoxState extends ConsumerState<AsbWelcomeDialogBox> {
                   PositionedDirectional(
                     top: 14,
                     end: 14,
-                    child: Material(
-                      color: palette.surface,
-                      shape: CircleBorder(
-                        side: BorderSide(color: palette.border),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(9),
+                        border: Border.all(color: palette.border),
                       ),
-                      child: InkWell(
-                        mouseCursor: SystemMouseCursors.click,
-                        customBorder: const CircleBorder(),
-                        onTap: _dismiss,
-                        child: SizedBox(
-                          width: 36,
-                          height: 36,
-                          child: Center(
-                            child: AsbSvgIcon(
-                              AsbIcons.close,
-                              size: 18,
-                              color: palette.textMuted,
-                            ),
-                          ),
-                        ),
+                      child: AsbCloseButton(
+                        backgroundColor: palette.surface,
+                        color: palette.textMuted,
+                        onPressed: _dismiss,
                       ),
                     ),
                   ),

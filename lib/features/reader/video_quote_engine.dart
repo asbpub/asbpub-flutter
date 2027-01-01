@@ -860,7 +860,10 @@ void _drawCoverAuraBg(
   double t,
 ) {
   final omega = (t / 12.0) * math.pi * 2.0;
-  canvas.drawRect(Rect.fromLTWH(0, 0, w, h), Paint()..color = baseColor);
+  final fullRect = Rect.fromLTWH(0, 0, w, h);
+  canvas.save();
+  canvas.clipRect(fullRect);
+  canvas.drawRect(fullRect, Paint()..color = baseColor);
 
   final src = Rect.fromLTWH(
     0,
@@ -916,7 +919,8 @@ void _drawCoverAuraBg(
     ],
     const [0.0, 0.45, 1.0],
   );
-  canvas.drawRect(Rect.fromLTWH(0, 0, w, h), Paint()..shader = veil);
+  canvas.drawRect(fullRect, Paint()..shader = veil);
+  canvas.restore();
 }
 
 Path _buildPlumePath(
@@ -1532,6 +1536,7 @@ void paintVideoQuoteFrame({
   const h = kVideoQuoteLogicalH;
   canvas.save();
   canvas.scale(size.width / w, size.height / h);
+  canvas.clipRect(const Rect.fromLTWH(0, 0, w, h));
 
   if (style.isCover && coverImage != null) {
     if (bgStyle == VideoQuoteBgStyle.mist) {

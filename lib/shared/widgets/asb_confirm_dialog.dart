@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/asb_tokens.dart';
-import 'asb_icons.dart';
+import 'asb_close_button.dart';
 
 /// Confirmation tone controlling safe default focus and button emphasis.
 enum AsbConfirmTone {
@@ -163,26 +163,10 @@ Future<bool?> showAsbConfirmDialog(
                 children: [
                   Align(
                     alignment: AlignmentDirectional.centerEnd,
-                    child: Semantics(
-                      button: true,
-                      label: 'بستن',
-                      child: InkWell(
-                        mouseCursor: SystemMouseCursors.click,
-                        key: const ValueKey<String>('confirm_dialog_close_btn'),
-                        onTap: () => Navigator.of(ctx).pop(false),
-                        borderRadius: BorderRadius.circular(10),
-                        child: SizedBox(
-                          width: 34,
-                          height: 34,
-                          child: Center(
-                            child: AsbSvgIcon(
-                              AsbIcons.close,
-                              size: 20,
-                              color: secFg,
-                            ),
-                          ),
-                        ),
-                      ),
+                    child: AsbCloseButton(
+                      buttonKey: const ValueKey<String>('confirm_dialog_close_btn'),
+                      color: secFg,
+                      onPressed: () => Navigator.of(ctx).pop(false),
                     ),
                   ),
                   const SizedBox(height: 2),

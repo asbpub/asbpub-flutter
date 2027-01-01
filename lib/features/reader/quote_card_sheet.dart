@@ -966,6 +966,9 @@ class _QuoteCardSheetState extends State<QuoteCardSheet> {
         borderRadius: isDesktopNative
             ? BorderRadius.circular(20)
             : const BorderRadius.vertical(top: Radius.circular(22)),
+        border: isDesktopNative
+            ? Border.all(color: _theme.boxInk.withValues(alpha: 0.14))
+            : null,
       ),
       child: Directionality(
         textDirection: TextDirection.rtl,

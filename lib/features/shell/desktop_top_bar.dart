@@ -14,6 +14,7 @@ import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/desktop_window_controls.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/utils/platform_utils.dart';
+import '../../shared/widgets/asb_close_button.dart';
 import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_notifications_inbox.dart';
 import '../../shared/widgets/asb_support_animations.dart';
@@ -769,15 +770,13 @@ class _AsbDesktopTopBarState extends ConsumerState<AsbDesktopTopBar> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (_query.isNotEmpty)
-                      IconButton(
+                      AsbCloseButton(
                         tooltip: 'پاک کردن',
-                        splashRadius: 16,
+                        size: 28,
+                        iconSize: 16,
+                        borderRadius: 7,
+                        color: hp.textMuted,
                         onPressed: _clearSearch,
-                        icon: AsbSvgIcon(
-                          AsbIcons.close,
-                          size: 18,
-                          color: hp.textMuted,
-                        ),
                       ),
                     Padding(
                       padding: const EdgeInsetsDirectional.only(

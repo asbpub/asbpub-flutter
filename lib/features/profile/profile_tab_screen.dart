@@ -11,12 +11,15 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/providers/catalog_providers.dart';
+import '../../core/services/active_devices_service.dart';
 import '../../core/services/push_notification_service.dart';
 import '../../core/services/update_service.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/utils/platform_utils.dart';
+import '../../shared/widgets/asb_active_devices_sheet.dart';
 import '../../shared/widgets/asb_adaptive_sheet.dart';
+import '../../shared/widgets/asb_close_button.dart';
 import '../../shared/widgets/asb_confirm_dialog.dart';
 import '../../shared/widgets/asb_feedback_sheet.dart';
 import '../../shared/widgets/asb_icons.dart';
@@ -647,6 +650,21 @@ class _ProfileTabScreenState extends ConsumerState<ProfileTabScreen> {
                       svgIcon: AsbIcons.profileOutline,
                       title: 'اطلاعات حساب',
                       onTap: () => _openAccountInfoModal(displayName),
+                    ),
+                    Divider(height: 1, color: palette.border),
+                    Builder(
+                      builder: (_) {
+                        final devState = ref.watch(activeDevicesProvider);
+                        final pill = devState.hasLoaded && devState.devices.isNotEmpty
+                            ? '${PersianUtils.toPersianDigits(devState.devices.length)} از ${PersianUtils.toPersianDigits(devState.limit)}'
+                            : null;
+                        return _SettingsRowTile(
+                          svgIcon: AsbIcons.devices,
+                          title: 'دستگاه‌های فعال',
+                          badgeText: pill,
+                          onTap: () => showAsbActiveDevicesModal(context),
+                        );
+                      },
                     ),
                     Divider(height: 1, color: palette.border),
                     _SettingsRowTile(
@@ -2188,32 +2206,36 @@ class _AccountInfoModalState extends State<_AccountInfoModal> {
         ),
         decoration: BoxDecoration(
           color: palette.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          borderRadius: isDesktopNative
+              ? BorderRadius.circular(20)
+              : const BorderRadius.vertical(top: Radius.circular(20)),
+          border: isDesktopNative ? Border.all(color: palette.border) : null,
         ),
         padding: EdgeInsets.fromLTRB(
-          14,
-          12,
-          14,
+          16,
+          isDesktopNative ? 16 : 12,
+          16,
           MediaQuery.viewInsetsOf(context).bottom +
-              MediaQuery.viewPaddingOf(context).bottom +
-              12,
+              (isDesktopNative ? 0 : MediaQuery.viewPaddingOf(context).bottom) +
+              16,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Centered 40x4 drag handle pill
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                margin: const EdgeInsets.only(top: 2, bottom: 10),
-                decoration: BoxDecoration(
-                  color: palette.border,
-                  borderRadius: BorderRadius.circular(999),
+            if (!isDesktopNative)
+              // Centered 40x4 drag handle pill
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(top: 2, bottom: 10),
+                  decoration: BoxDecoration(
+                    color: palette.border,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
                 ),
               ),
-            ),
 
             // Fixed header with top-left `×` and centered `اطلاعات حساب`
             Stack(
@@ -2230,24 +2252,10 @@ class _AccountInfoModalState extends State<_AccountInfoModal> {
                 ),
                 Align(
                   alignment: AlignmentDirectional.centerEnd,
-                  child: Tooltip(
-                    message: 'بستن',
-                    child: InkWell(
-                      mouseCursor: SystemMouseCursors.click,
-                      onTap: () => Navigator.of(context).pop(),
-                      borderRadius: BorderRadius.circular(10),
-                      child: SizedBox(
-                        width: 34,
-                        height: 34,
-                        child: Center(
-                          child: AsbSvgIcon(
-                            AsbIcons.close,
-                            size: 20,
-                            color: palette.textSecondary,
-                          ),
-                        ),
-                      ),
-                    ),
+                  child: AsbCloseButton(
+                    size: 34,
+                    color: palette.textSecondary,
+                    onPressed: () => Navigator.of(context).pop(),
                   ),
                 ),
               ],
@@ -3045,6 +3053,7 @@ class _SettingsRowTile extends StatelessWidget {
     required this.title,
     required this.onTap,
     this.leadingIcon,
+    this.badgeText,
     this.trailingChevronDown,
   });
 
@@ -3052,6 +3061,7 @@ class _SettingsRowTile extends StatelessWidget {
   final String title;
   final VoidCallback onTap;
   final Widget? leadingIcon;
+  final String? badgeText;
   final bool? trailingChevronDown;
 
   @override
@@ -3078,6 +3088,28 @@ class _SettingsRowTile extends StatelessWidget {
                   ),
                 ),
               ),
+              if (badgeText != null && badgeText!.isNotEmpty) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: AsbColors.ochre.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: AsbColors.ochre.withValues(alpha: 0.36),
+                    ),
+                  ),
+                  child: Text(
+                    badgeText!,
+                    style: const TextStyle(
+                      fontFamily: AsbFonts.ui,
+                      fontSize: 11.2,
+                      fontWeight: FontWeight.w700,
+                      color: AsbColors.ochre,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
               AnimatedRotation(
                 turns: trailingChevronDown == true ? -0.25 : 0.0,
                 duration: const Duration(milliseconds: 180),

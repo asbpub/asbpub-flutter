@@ -8,7 +8,7 @@ import '../../core/providers/catalog_providers.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/utils/platform_utils.dart';
-import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_close_button.dart';
 import '../../shared/widgets/asb_text_context_menu.dart';
 import '../../shared/widgets/work_card.dart';
 
@@ -80,16 +80,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               hintText: 'جست‌وجو در نشر اسب…',
               prefixIcon: const Icon(Icons.search_rounded),
               suffixIcon: _query.isNotEmpty
-                  ? IconButton(
+                  ? AsbCloseButton.fieldClear(
+                      color: palette.textSecondary,
                       onPressed: () {
                         _controller.clear();
                         setState(() => _query = '');
                       },
-                      icon: AsbSvgIcon(
-                        AsbIcons.close,
-                        size: 20,
-                        color: palette.textSecondary,
-                      ),
                     )
                   : null,
               filled: true,

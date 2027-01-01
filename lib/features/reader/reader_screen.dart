@@ -23,6 +23,7 @@ import '../../core/providers/core_providers.dart';
 import '../../core/services/reading_time_tracker.dart';
 import '../../core/services/spotlight_service.dart';
 import '../../core/theme/asb_theme.dart';
+import '../../shared/widgets/asb_close_button.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../core/utils/desktop_window_controls.dart';
@@ -3695,26 +3696,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                   PositionedDirectional(
                     top: 12,
                     end: 12,
-                    child: Tooltip(
-                      message: 'بستن',
-                      child: Material(
-                        color: const Color(0x991C1C1C),
-                        shape: const CircleBorder(),
-                        child: InkWell(
-                          mouseCursor: SystemMouseCursors.click,
-                          customBorder: const CircleBorder(),
-                          onTap: () => Navigator.of(ctx).pop(),
-                          child: const SizedBox(
-                            width: 42,
-                            height: 42,
-                            child: Icon(
-                              Icons.close_rounded,
-                              color: Colors.white,
-                              size: 22,
-                            ),
-                          ),
-                        ),
-                      ),
+                    child: AsbCloseButton(
+                      size: 40,
+                      iconSize: 20,
+                      color: Colors.white,
+                      backgroundColor: const Color(0x991C1C1C),
+                      onPressed: () => Navigator.of(ctx).pop(),
                     ),
                   ),
                 ],

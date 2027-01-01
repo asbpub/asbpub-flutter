@@ -16,8 +16,11 @@ import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/utils/platform_utils.dart';
 import '../../shared/widgets/asb_adaptive_sheet.dart';
+import '../../shared/widgets/asb_close_button.dart';
 import '../../shared/widgets/asb_desktop_share_helper.dart';
+import '../../shared/widgets/asb_icons.dart';
 import '../../shared/widgets/asb_toast.dart';
+import '../home/widgets/free_week_widgets.dart';
 import 'quote_card_sheet.dart';
 import 'video_quote_engine.dart';
 import 'video_quote_native.dart';
@@ -177,6 +180,7 @@ Future<void> showAsbQuoteShareChooser(
       isScrollControlled: true,
       isDismissible: false,
       enableDrag: false,
+      constraints: const BoxConstraints(maxWidth: double.infinity),
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withValues(alpha: 0.60),
       builder: (_) => sheet,
@@ -208,6 +212,7 @@ Future<void> showAsbQuoteShareChooser(
           context: context,
           useRootNavigator: true,
           isScrollControlled: true,
+          constraints: const BoxConstraints(maxWidth: double.infinity),
           backgroundColor: Colors.transparent,
           barrierColor: Colors.black.withValues(alpha: 0.45),
           builder: (sheetCtx) => _QuoteShareChooserCard(
@@ -250,13 +255,14 @@ class _QuoteShareChooserCard extends StatelessWidget {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Container(
+        width: isDesktop ? null : double.infinity,
         padding: EdgeInsets.fromLTRB(18, isDesktop ? 16 : 12, 18, bottomPad),
         decoration: BoxDecoration(
           color: surface.bg,
           borderRadius: isDesktop
               ? BorderRadius.circular(20)
               : const BorderRadius.vertical(top: Radius.circular(22)),
-          border: Border.all(color: surface.border),
+          border: isDesktop ? Border.all(color: surface.border) : null,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -286,14 +292,9 @@ class _QuoteShareChooserCard extends StatelessWidget {
                   ),
                 ),
                 const Spacer(),
-                IconButton(
-                  tooltip: 'بستن',
+                AsbCloseButton(
+                  color: surface.textSecondary,
                   onPressed: onClose,
-                  icon: Icon(
-                    Icons.close_rounded,
-                    size: 20,
-                    color: surface.textSecondary,
-                  ),
                 ),
               ],
             ),
@@ -304,7 +305,6 @@ class _QuoteShareChooserCard extends StatelessWidget {
               icon: Icons.image_outlined,
               title: 'نقل‌قول تصویری',
               subtitle: 'کارت ثابت با کادر نشر اسب',
-              highlighted: false,
               onTap: onSelectImage,
             ),
             const SizedBox(height: 10),
@@ -314,7 +314,6 @@ class _QuoteShareChooserCard extends StatelessWidget {
               icon: Icons.smart_display_outlined,
               title: 'نقل‌قول ویدئویی',
               subtitle: 'ویدئوی عمودی متحرک برای استوری',
-              highlighted: true,
               onTap: onSelectVideo,
             ),
           ],
@@ -331,7 +330,6 @@ class _ChooserOptionTile extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.subtitle,
-    required this.highlighted,
     required this.onTap,
   });
 
@@ -339,7 +337,6 @@ class _ChooserOptionTile extends StatelessWidget {
   final IconData icon;
   final String title;
   final String subtitle;
-  final bool highlighted;
   final VoidCallback onTap;
 
   @override
@@ -356,8 +353,8 @@ class _ChooserOptionTile extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: highlighted ? surface.accent : surface.border,
-              width: highlighted ? 1.2 : 1.0,
+              color: surface.border,
+              width: 1.0,
             ),
           ),
           child: Row(
@@ -397,10 +394,9 @@ class _ChooserOptionTile extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(
-                Icons.chevron_left_rounded,
-                size: 20,
-                color: highlighted ? surface.accent : surface.textMuted,
+              AsbAnimatedLeftArrow(
+                size: 14,
+                color: surface.accent,
               ),
             ],
           ),
@@ -917,13 +913,14 @@ class _VideoQuoteSheetState extends State<VideoQuoteSheet>
         child: Directionality(
           textDirection: TextDirection.rtl,
           child: Container(
+            width: isDesktopNative ? null : double.infinity,
             padding: EdgeInsets.fromLTRB(16, isDesktopNative ? 14 : 12, 16, bottomPad),
             decoration: BoxDecoration(
               color: _surface.bg,
               borderRadius: isDesktopNative
                   ? BorderRadius.circular(20)
                   : const BorderRadius.vertical(top: Radius.circular(22)),
-              border: Border.all(color: _surface.border),
+              border: isDesktopNative ? Border.all(color: _surface.border) : null,
             ),
             child: SingleChildScrollView(
               child: Column(
@@ -960,15 +957,11 @@ class _VideoQuoteSheetState extends State<VideoQuoteSheet>
                           ],
                         ),
                       ),
-                      IconButton(
-                        tooltip: 'بستن',
-                        onPressed:
-                            _isExporting ? null : () => Navigator.of(context).pop(),
-                        icon: Icon(
-                          Icons.close_rounded,
-                          size: 20,
-                          color: _surface.textSecondary,
-                        ),
+                      AsbCloseButton(
+                        color: _surface.textSecondary,
+                        onPressed: _isExporting
+                            ? null
+                            : () => Navigator.of(context).pop(),
                       ),
                     ],
                   ),
@@ -982,19 +975,21 @@ class _VideoQuoteSheetState extends State<VideoQuoteSheet>
                       decoration: BoxDecoration(
                         border: Border.all(color: _surface.border),
                       ),
-                      child: CustomPaint(
-                        painter: VideoQuotePainter(
-                          plan: widget.plan,
-                          layout: _layout,
-                          sec: _playbackSec,
-                          bgStyle: _bgStyle,
-                          style: style,
-                          bookTitle: widget.bookTitle,
-                          author: widget.author,
-                          coverImage: _coverImage,
-                          horsePic: _horsePic,
-                          quotePic: _quotePic,
-                          outroHorsePic: _outroHorsePic,
+                      child: ClipRect(
+                        child: CustomPaint(
+                          painter: VideoQuotePainter(
+                            plan: widget.plan,
+                            layout: _layout,
+                            sec: _playbackSec,
+                            bgStyle: _bgStyle,
+                            style: style,
+                            bookTitle: widget.bookTitle,
+                            author: widget.author,
+                            coverImage: _coverImage,
+                            horsePic: _horsePic,
+                            quotePic: _quotePic,
+                            outroHorsePic: _outroHorsePic,
+                          ),
                         ),
                       ),
                     ),
@@ -1241,16 +1236,13 @@ class _VideoQuoteSheetState extends State<VideoQuoteSheet>
                     ),
                     child: Row(
                       children: [
-                        IconButton(
+                        _VideoMusicArrowButton(
                           key: const ValueKey<String>('vq_music_prev'),
                           tooltip: 'قطعه‌ی قبلی',
-                          visualDensity: VisualDensity.compact,
-                          onPressed: _isExporting ? null : () => _stepMusic(-1),
-                          icon: Icon(
-                            Icons.chevron_right_rounded,
-                            size: 22,
-                            color: _surface.textPrimary,
-                          ),
+                          pointRight: true,
+                          surface: _surface,
+                          enabled: !_isExporting,
+                          onTap: () => _stepMusic(-1),
                         ),
                         Expanded(
                           child: Column(
@@ -1311,16 +1303,13 @@ class _VideoQuoteSheetState extends State<VideoQuoteSheet>
                             ],
                           ),
                         ),
-                        IconButton(
+                        _VideoMusicArrowButton(
                           key: const ValueKey<String>('vq_music_next'),
                           tooltip: 'قطعه‌ی بعدی',
-                          visualDensity: VisualDensity.compact,
-                          onPressed: _isExporting ? null : () => _stepMusic(1),
-                          icon: Icon(
-                            Icons.chevron_left_rounded,
-                            size: 22,
-                            color: _surface.textPrimary,
-                          ),
+                          pointRight: false,
+                          surface: _surface,
+                          enabled: !_isExporting,
+                          onTap: () => _stepMusic(1),
                         ),
                       ],
                     ),
@@ -1417,6 +1406,98 @@ class _VideoQuoteSheetState extends State<VideoQuoteSheet>
                   ),
                 ],
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _VideoMusicArrowButton extends StatefulWidget {
+  const _VideoMusicArrowButton({
+    super.key,
+    required this.tooltip,
+    required this.pointRight,
+    required this.surface,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final String tooltip;
+  final bool pointRight;
+  final _VideoQuoteSurface surface;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  State<_VideoMusicArrowButton> createState() => _VideoMusicArrowButtonState();
+}
+
+class _VideoMusicArrowButtonState extends State<_VideoMusicArrowButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _nudgeCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 180),
+  );
+
+  @override
+  void dispose() {
+    _nudgeCtrl.dispose();
+    super.dispose();
+  }
+
+  void _handleTap() {
+    if (!widget.enabled) return;
+    _nudgeCtrl.forward(from: 0.0);
+    widget.onTap();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final iconColor =
+        widget.enabled ? widget.surface.accent : widget.surface.textMuted;
+    final rawArrow = AsbSvgIcon(
+      AsbIcons.viewAllArrow,
+      size: 14,
+      color: iconColor,
+    );
+    final arrow = widget.pointRight
+        ? Transform.flip(flipX: true, child: rawArrow)
+        : rawArrow;
+    return Tooltip(
+      message: widget.tooltip,
+      child: Material(
+        color: widget.surface.subtleBg,
+        borderRadius: BorderRadius.circular(8),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          mouseCursor: widget.enabled
+              ? SystemMouseCursors.click
+              : SystemMouseCursors.basic,
+          borderRadius: BorderRadius.circular(8),
+          onTap: widget.enabled ? _handleTap : null,
+          child: Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: AsbColors.ochre.withValues(alpha: 0.40),
+              ),
+            ),
+            alignment: Alignment.center,
+            child: AnimatedBuilder(
+              animation: _nudgeCtrl,
+              builder: (_, child) {
+                final mag = math.sin(_nudgeCtrl.value * math.pi) * 3.5;
+                final dx = widget.pointRight ? mag : -mag;
+                return Transform.translate(
+                  offset: Offset(dx, 0),
+                  child: child,
+                );
+              },
+              child: arrow,
             ),
           ),
         ),

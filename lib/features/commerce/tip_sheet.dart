@@ -5,7 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme/asb_tokens.dart';
 import '../../core/utils/persian_utils.dart';
 import '../../core/utils/platform_utils.dart';
-import '../../shared/widgets/asb_icons.dart';
+import '../../shared/widgets/asb_close_button.dart';
 import '../../shared/widgets/asb_text_context_menu.dart';
 import '../auth/auth_modal.dart';
 import '../auth/auth_provider.dart';
@@ -188,6 +188,7 @@ class _TipSheetState extends ConsumerState<TipSheet> {
           borderRadius: isDesktopNative
               ? BorderRadius.circular(20)
               : const BorderRadius.vertical(top: Radius.circular(20)),
+          border: isDesktopNative ? Border.all(color: palette.border) : null,
         ),
         padding: EdgeInsets.fromLTRB(
           20,
@@ -202,7 +203,7 @@ class _TipSheetState extends ConsumerState<TipSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (!isDesktopNative)
+              if (!isDesktopNative) ...[
                 Center(
                   child: Container(
                     width: 38,
@@ -213,7 +214,8 @@ class _TipSheetState extends ConsumerState<TipSheet> {
                     ),
                   ),
                 ),
-              const SizedBox(height: 12),
+                const SizedBox(height: 12),
+              ],
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -244,14 +246,9 @@ class _TipSheetState extends ConsumerState<TipSheet> {
                       ],
                     ),
                   ),
-                  IconButton(
+                  AsbCloseButton(
+                    color: palette.textMuted,
                     onPressed: () => Navigator.of(context).pop(),
-                    tooltip: 'بستن',
-                    icon: AsbSvgIcon(
-                      AsbIcons.close,
-                      size: 20,
-                      color: palette.textMuted,
-                    ),
                   ),
                 ],
               ),
